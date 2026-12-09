@@ -2,6 +2,7 @@
 //! becomes an agent, and how session logs become chat events.
 
 mod agent;
+pub mod agy;
 pub mod ask;
 pub mod chat;
 pub mod claude;

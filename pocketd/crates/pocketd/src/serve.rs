@@ -2,6 +2,7 @@
 
 use crate::state::AgentTable;
 use crate::wire_io::*;
+use agents::agy::{AgyLocator, AgyMapper};
 use agents::ask::parse_prompt;
 use agents::chat::ChatSource;
 use agents::claude::{ClaudeLocator, ClaudeMapper};
@@ -495,6 +496,7 @@ impl Session {
         let (locator, mapper): (&dyn Locator, Box<dyn Mapper>) = match agent.kind {
             AgentKind::Claude => (&ClaudeLocator, Box::new(ClaudeMapper::new())),
             AgentKind::Codex => (&CodexLocator, Box::new(CodexMapper::new())),
+            AgentKind::Agy => (&AgyLocator, Box::new(AgyMapper::new())),
             _ => return Err(RpcError::new(NO_CHAT, "this agent has no native chat yet")),
         };
         let path = match self.logs.get(terminal) {

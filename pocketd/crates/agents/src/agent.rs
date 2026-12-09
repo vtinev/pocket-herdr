@@ -33,7 +33,7 @@ pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
             .and_then(|s| s.msg.clone())
             .filter(|m| !m.is_empty()),
         ask: None,
-        has_chat: matches!(kind, AgentKind::Claude | AgentKind::Codex),
+        has_chat: matches!(kind, AgentKind::Claude | AgentKind::Codex | AgentKind::Agy),
     })
 }
 
@@ -185,11 +185,11 @@ mod tests {
     }
 
     #[test]
-    fn only_claude_and_codex_have_chat() {
+    fn claude_codex_and_agy_have_chat() {
         for (app, chat) in [
             ("claude-code", true),
             ("codex", true),
-            ("antigravity", false),
+            ("antigravity", true),
             ("omp", false),
         ] {
             let t = term(json!({"status": {"state": "idle", "app": app}}));
