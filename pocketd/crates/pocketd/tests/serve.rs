@@ -159,6 +159,53 @@ fn chat_older_pages_before_the_window() {
 }
 
 #[test]
+fn a_subagent_thread_streams_its_own_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/sub";
+    let main = claude_log(dir.path(), cwd, &[&user_line("u1", "main")]);
+    let subs = main.with_extension("").join("subagents");
+    std::fs::create_dir_all(&subs).unwrap();
+    let sublog = subs.join("agent-a1.jsonl");
+    // Records in a subagent's log are all marked as sidechain.
+    let side = |id: &str, text: &str| {
+        let mut v: serde_json::Value = serde_json::from_str(&user_line(id, text)).unwrap();
+        v["isSidechain"] = json!(true);
+        v.to_string()
+    };
+    std::fs::write(&sublog, format!("{}\n", side("s1", "from the sub"))).unwrap();
+    std::fs::write(
+        subs.join("agent-a1.meta.json"),
+        json!({"toolUseId": "toolu_1", "description": "look around"}).to_string(),
+    )
+    .unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", cwd, "working")]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let sub = phone.call(
+        "chat.subscribe",
+        json!({"terminal": "t1", "subagent": "toolu_1"}),
+    );
+    assert_eq!(texts(&sub["result"]["events"]), ["from the sub"]);
+    let sub_id = sub["result"]["sub"].clone();
+
+    append(&sublog, &side("s2", "more"));
+    let pushed = phone.notification("chat.events");
+    assert_eq!(pushed["params"]["sub"], sub_id);
+    assert_eq!(texts(&pushed["params"]["events"]), ["more"]);
+
+    let older = phone.call(
+        "chat.older",
+        json!({"terminal": "t1", "subagent": "toolu_1", "before": sub["result"]["start"], "limit": 2}),
+    );
+    assert_eq!(older["result"]["events"], json!([]));
+    let unknown = phone.call(
+        "chat.subscribe",
+        json!({"terminal": "t1", "subagent": "toolu_9"}),
+    );
+    assert_eq!(unknown["error"]["code"], -32042);
+}
+
+#[test]
 fn chat_subscribe_for_unknown_terminal_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let hc = FakeHc::start(dir.path(), vec![]);

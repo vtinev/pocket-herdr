@@ -16,13 +16,10 @@ import 'widgets/command_panel.dart';
 import 'widgets/command_suggestions.dart';
 import 'widgets/composer.dart';
 import 'widgets/markdown_style.dart';
-import 'widgets/notice_view.dart';
-import 'widgets/message_view.dart';
-import 'widgets/plan_view.dart';
 import 'widgets/screen_view.dart';
-import 'widgets/subagent_row.dart';
+import 'subagent_screen.dart';
+import 'widgets/chat_item.dart';
 import 'widgets/tool_group.dart';
-import 'widgets/tool_row.dart';
 
 String _project(Agent a) {
   final name = (a.projectRoot ?? a.cwd)
@@ -344,18 +341,17 @@ class _Chat extends StatelessWidget {
 
   final ChatViewModel viewModel;
 
-  Widget _event(ChatEvent e) => switch (e) {
-    ChatMessage() => MessageView(message: e),
-    ChatThinking() => ThinkingView(thinking: e),
-    ChatTool() => ToolRow(tool: e),
-    ChatPlan() => PlanView(plan: e),
-    ChatSubagent() => SubagentRow(subagent: e),
-    ChatNotice() => NoticeView(notice: e),
-  };
-
-  Widget _item(List<ChatEvent> run) => run.length == 1
-      ? _event(run.single)
-      : ToolGroup(key: ValueKey('group/${run.first.id}'), steps: run);
+  void _openThread(BuildContext context, ChatSubagent sub) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SubagentScreen(
+            backend: viewModel.backend,
+            machineId: viewModel.machineId,
+            terminal: viewModel.terminal,
+            subagent: sub,
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -426,7 +422,10 @@ class _Chat extends StatelessWidget {
                 }
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: Tk.s4),
-                  child: _item(items[i]),
+                  child: chatItem(
+                    items[i],
+                    onSubagent: (sub) => _openThread(context, sub),
+                  ),
                 );
               },
             ),

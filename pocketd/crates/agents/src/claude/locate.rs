@@ -48,6 +48,37 @@ impl Locator for ClaudeLocator {
     }
 }
 
+/// The log of the subagent a `Task`/`Agent` tool call started: the session's
+/// `<session>/subagents/agent-<id>.meta.json` whose `toolUseId` matches names its
+/// `agent-<id>.jsonl`. An id that could leave the directory finds nothing.
+pub fn subagent_log(main_log: &Path, tool_use_id: &str) -> Option<PathBuf> {
+    if tool_use_id.is_empty()
+        || !tool_use_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return None;
+    }
+    let dir = main_log.with_extension("").join("subagents");
+    for entry in std::fs::read_dir(&dir).ok()?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(stem) = name.strip_suffix(".meta.json") else {
+            continue;
+        };
+        let Ok(text) = std::fs::read_to_string(entry.path()) else {
+            continue;
+        };
+        let Ok(meta) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
+        if meta["toolUseId"].as_str() == Some(tool_use_id) {
+            let log = dir.join(format!("{stem}.jsonl"));
+            return log.is_file().then_some(log);
+        }
+    }
+    None
+}
+
 /// A log may start a moment before hc records the terminal.
 const GRACE_MS: u64 = 2000;
 
@@ -122,6 +153,35 @@ mod tests {
             ClaudeLocator.locate(&t, &HashSet::new(), home.path()),
             Some(old)
         );
+    }
+
+    #[test]
+    fn subagent_log_is_found_by_its_tool_use_id() {
+        let home = tempfile::tempdir().unwrap();
+        let main = session(
+            home.path(),
+            "/w/app",
+            "s1.jsonl",
+            "2026-12-09T09:00:00.000Z",
+        );
+        let dir = main.with_extension("").join("subagents");
+        fs::create_dir_all(&dir).unwrap();
+        for (id, tool) in [("a1", "toolu_1"), ("b2", "toolu_2")] {
+            fs::write(dir.join(format!("agent-{id}.jsonl")), "{}\n").unwrap();
+            fs::write(
+                dir.join(format!("agent-{id}.meta.json")),
+                json!({"toolUseId": tool, "description": "d"}).to_string(),
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            subagent_log(&main, "toolu_2"),
+            Some(dir.join("agent-b2.jsonl"))
+        );
+        assert_eq!(subagent_log(&main, "toolu_9"), None);
+        assert_eq!(subagent_log(&main, "../x"), None);
+        assert_eq!(subagent_log(&main, "a/b"), None);
+        assert_eq!(subagent_log(&main, ".."), None);
     }
 
     #[test]

@@ -9,11 +9,21 @@ pub struct ClaudeMapper {
     model: Option<String>,
     /// The last command the person ran, to title its output.
     command: Option<String>,
+    /// A subagent's own log: every record in it is marked as a sidechain, and all of them are its thread.
+    own_thread: bool,
 }
 
 impl ClaudeMapper {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// For a subagent's log, whose records are all `isSidechain`.
+    pub fn for_subagent() -> Self {
+        Self {
+            own_thread: true,
+            ..Self::default()
+        }
     }
 
     fn user(&mut self, v: &Value) -> Vec<ChatEvent> {
@@ -170,7 +180,7 @@ impl Mapper for ClaudeMapper {
             return Vec::new();
         };
         // A subagent's own turns live in its own log; they are not this conversation.
-        if v["isSidechain"].as_bool() == Some(true) {
+        if !self.own_thread && v["isSidechain"].as_bool() == Some(true) {
             return Vec::new();
         }
         match v["type"].as_str() {
@@ -544,6 +554,9 @@ mod tests {
             serde_json::json!({"type": "user", "uuid": "s1", "isSidechain": true, "message": {"role": "user", "content": "from a subagent"}}),
         );
         assert!(m.map_line(&side).is_empty());
+        // In the subagent's own log the same record is its thread.
+        let mut own = ClaudeMapper::for_subagent();
+        assert_eq!(own.map_line(&side).len(), 1);
     }
 
     #[test]

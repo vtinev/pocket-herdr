@@ -5,7 +5,7 @@ use crate::wire_io::*;
 use agents::agy::{AgyLocator, AgyMapper};
 use agents::ask::parse_prompt;
 use agents::chat::ChatSource;
-use agents::claude::{ClaudeLocator, ClaudeMapper};
+use agents::claude::{subagent_log, ClaudeLocator, ClaudeMapper};
 use agents::codex::{CodexLocator, CodexMapper};
 use agents::{agent_from_terminal, AgentKind, Ask, AskKind, Cursor, Locator, Mapper, Phase};
 use hc::types::Terminal;
@@ -33,6 +33,8 @@ enum Input {
 
 struct ChatSub {
     terminal: String,
+    /// The `Task`/`Agent` tool call whose subagent thread this is; `None` for the agent's own chat.
+    subagent: Option<String>,
     source: ChatSource,
     /// The live part of the screen last sent (`chat.live`): sent again only when it changes.
     live: Option<String>,
@@ -687,6 +689,7 @@ impl Session {
     fn open_source(
         &mut self,
         terminal: &str,
+        subagent: Option<&str>,
         cursor: Option<&Cursor>,
     ) -> Result<ChatSource, RpcError> {
         let agent = self
@@ -694,11 +697,17 @@ impl Session {
             .agent(terminal)
             .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {terminal}")))?;
         let (locator, mapper): (&dyn Locator, Box<dyn Mapper>) = match agent.kind {
+            AgentKind::Claude if subagent.is_some() => {
+                (&ClaudeLocator, Box::new(ClaudeMapper::for_subagent()))
+            }
             AgentKind::Claude => (&ClaudeLocator, Box::new(ClaudeMapper::new())),
             AgentKind::Codex => (&CodexLocator, Box::new(CodexMapper::new())),
             AgentKind::Agy => (&AgyLocator, Box::new(AgyMapper::new())),
             _ => return Err(RpcError::new(NO_CHAT, "this agent has no native chat yet")),
         };
+        if subagent.is_some() && agent.kind != AgentKind::Claude {
+            return Err(RpcError::new(NO_CHAT, "this agent has no subagent threads"));
+        }
         let path = match self.logs.get(terminal) {
             Some(p) => p.clone(),
             None => {
@@ -713,6 +722,11 @@ impl Session {
                 self.logs.insert(terminal.to_string(), found.clone());
                 found
             }
+        };
+        let path = match subagent {
+            Some(id) => subagent_log(&path, id)
+                .ok_or_else(|| RpcError::new(NO_LOG, "no log found for this subagent yet"))?,
+            None => path,
         };
         match cursor {
             Some(c) => ChatSource::resume(path, mapper, c).map_err(unreadable),
@@ -732,7 +746,8 @@ impl Session {
         let window = params["window"]
             .as_u64()
             .map_or(DEFAULT_WINDOW, |n| n as usize);
-        let mut source = self.open_source(&terminal, cursor.as_ref())?;
+        let subagent = opt_subagent(params)?;
+        let mut source = self.open_source(&terminal, subagent.as_deref(), cursor.as_ref())?;
         let (events, cursor, start, has_older) = match cursor {
             Some(c) => {
                 let (events, now) = source.poll().map_err(unreadable)?;
@@ -750,6 +765,7 @@ impl Session {
             sub.clone(),
             ChatSub {
                 terminal,
+                subagent,
                 source,
                 live: None,
             },
@@ -766,15 +782,28 @@ impl Session {
         let limit = params["limit"]
             .as_u64()
             .map_or(DEFAULT_WINDOW, |n| n as usize);
-        let page = match self.subs.values().find(|s| s.terminal == terminal) {
+        let subagent = opt_subagent(params)?;
+        let page = match self
+            .subs
+            .values()
+            .find(|s| s.terminal == terminal && s.subagent == subagent)
+        {
             Some(sub) => sub.source.older(&before, limit),
             None => {
-                let mut source = self.open_source(terminal, None)?;
+                let mut source = self.open_source(terminal, subagent.as_deref(), None)?;
                 source.window(0).map_err(unreadable)?;
                 source.older(&before, limit)
             }
         };
         Ok(json!({"events": page.events, "start": page.start, "has_older": page.has_older}))
+    }
+}
+
+fn opt_subagent(params: &Value) -> Result<Option<String>, RpcError> {
+    match params.get("subagent") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => Err(RpcError::new(INVALID_PARAMS, "subagent: a string")),
     }
 }
 

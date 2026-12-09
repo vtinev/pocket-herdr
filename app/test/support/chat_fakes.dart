@@ -58,8 +58,20 @@ class FakeBackend implements ChatBackend {
 
   int opens = 0;
 
+  /// Subagent threads by the tool call that started them, and which were opened.
+  final threads = <String, ChatState>{};
+  final openedThreads = <String>[];
+
   @override
-  Stream<ChatState> open(String machineId, String terminal) {
+  Stream<ChatState> open(
+    String machineId,
+    String terminal, {
+    String? subagent,
+  }) {
+    if (subagent != null) {
+      openedThreads.add(subagent);
+      return Stream.value(threads[subagent] ?? const ChatState());
+    }
     opens++;
     return controller.stream;
   }
@@ -89,8 +101,9 @@ class FakeBackend implements ChatBackend {
   Future<OlderPage> loadOlder(
     String machineId,
     String terminal,
-    Cursor before,
-  ) async => older!;
+    Cursor before, {
+    String? subagent,
+  }) async => older!;
   @override
   Future<String> readScreen(
     String machineId,

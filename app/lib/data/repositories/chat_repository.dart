@@ -18,12 +18,18 @@ abstract interface class ChatCache {
 
 /// What the chat view model needs.
 abstract interface class ChatBackend {
-  Stream<ChatState> open(String machineId, String terminal);
+  /// [subagent] opens that subagent's own thread (the tool call that started it).
+  Stream<ChatState> open(String machineId, String terminal, {String? subagent});
   Future<void> send(String machineId, String terminal, String text);
   Future<void> interrupt(String machineId, String terminal);
   Future<void> rename(String machineId, String terminal, String title);
   Future<void> end(String machineId, String terminal);
-  Future<OlderPage> loadOlder(String machineId, String terminal, Cursor before);
+  Future<OlderPage> loadOlder(
+    String machineId,
+    String terminal,
+    Cursor before, {
+    String? subagent,
+  });
   Future<String> readScreen(String machineId, String terminal, {int lines});
   Future<List<SlashCommand>> listCommands(String machineId, String terminal);
   Future<void> pressKeys(String machineId, String terminal, List<String> keys);
@@ -55,12 +61,16 @@ class ChatRepository implements ChatBackend {
   }
 
   @override
-  Stream<ChatState> open(String machineId, String terminal) {
+  Stream<ChatState> open(
+    String machineId,
+    String terminal, {
+    String? subagent,
+  }) {
     late final StreamController<ChatState> out;
     _Session? session;
     out = StreamController<ChatState>(
       onListen: () {
-        session = _Session(this, machineId, terminal, out)..start();
+        session = _Session(this, machineId, terminal, subagent, out)..start();
       },
       onCancel: () => session?.close(),
     );
@@ -87,8 +97,9 @@ class ChatRepository implements ChatBackend {
   Future<OlderPage> loadOlder(
     String machineId,
     String terminal,
-    Cursor before,
-  ) => _client(machineId).older(terminal, before);
+    Cursor before, {
+    String? subagent,
+  }) => _client(machineId).older(terminal, before, subagent: subagent);
 
   @override
   Future<String> readScreen(
@@ -120,14 +131,17 @@ class ChatRepository implements ChatBackend {
 /// One open chat: cached copy first, then live, stale again if the link drops, resumed
 /// from the cursor when it comes back.
 class _Session {
-  _Session(this.repo, this.machineId, this.terminal, this.out);
+  _Session(this.repo, this.machineId, this.terminal, this.subagent, this.out);
 
   final ChatRepository repo;
   final String machineId;
   final String terminal;
+  final String? subagent;
   final StreamController<ChatState> out;
 
-  String get _key => '$machineId/$terminal';
+  String get _key => subagent == null
+      ? '$machineId/$terminal'
+      : '$machineId/$terminal/sub/$subagent';
 
   ChatState _state = const ChatState(stale: true);
   StreamSubscription<Map<String, LinkState>>? _links;
@@ -195,7 +209,11 @@ class _Session {
           _emit(_state.withLive(text));
         }
       });
-      final w = await client.subscribeChat(terminal, cursor: _state.cursor);
+      final w = await client.subscribeChat(
+        terminal,
+        cursor: _state.cursor,
+        subagent: subagent,
+      );
       if (_closed) {
         _quiet(client.unsubscribeChat(w.sub));
         return;

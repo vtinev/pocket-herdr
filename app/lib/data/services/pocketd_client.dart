@@ -140,11 +140,17 @@ class PocketdClient {
         ),
       );
 
-  Future<ChatWindow> subscribeChat(String terminal, {Cursor? cursor}) async {
+  /// [subagent] is the tool call that started a subagent: its own thread, not the agent's.
+  Future<ChatWindow> subscribeChat(
+    String terminal, {
+    Cursor? cursor,
+    String? subagent,
+  }) async {
     final r = await _call('chat.subscribe', {
       'terminal': terminal,
+      'subagent': ?subagent,
       'window': _window,
-      if (cursor != null) 'cursor': cursor.toJson(),
+      'cursor': ?cursor?.toJson(),
     });
     return ChatWindow(
       sub: r['sub']! as String,
@@ -178,9 +184,14 @@ class PocketdClient {
   Stream<ChatDelta> chatEvents(String sub) =>
       allChatEvents.where((d) => d.sub == sub);
 
-  Future<OlderPage> older(String terminal, Cursor before) async {
+  Future<OlderPage> older(
+    String terminal,
+    Cursor before, {
+    String? subagent,
+  }) async {
     final r = await _call('chat.older', {
       'terminal': terminal,
+      'subagent': ?subagent,
       'before': before.toJson(),
       'limit': _window,
     });
