@@ -39,6 +39,13 @@ fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> O
             .map(|f| f.cwd.as_str())
             .filter(|c| !c.is_empty())
             .unwrap_or(&t.cwd);
+        // Claude Code names each running process's session: the log is that session's,
+        // or none yet. Never a guess, which would show another agent's history.
+        if let Some(fg) = t.foreground.as_ref() {
+            if home.join(".claude").join("sessions").is_dir() {
+                return session_log(home, fg.pid, cwd).filter(|p| !taken.contains(p));
+            }
+        }
         let dir = home.join(".claude").join("projects").join(slug(cwd));
         let mut candidates = Vec::new();
         for entry in std::fs::read_dir(dir).ok()?.flatten() {
@@ -64,6 +71,30 @@ fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> O
             .max_by_key(|(_, modified, _)| *modified)
             .map(|(_, _, path)| path)
     }
+}
+
+/// The log of the session Claude Code runs as `pid` (its `~/.claude/sessions/<pid>.json`),
+/// if that file names a valid session id for `cwd` and the log exists.
+pub fn session_log(home: &Path, pid: i32, cwd: &str) -> Option<PathBuf> {
+    let file = home
+        .join(".claude")
+        .join("sessions")
+        .join(format!("{pid}.json"));
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
+    if v["cwd"].as_str()? != cwd {
+        return None;
+    }
+    let id = v["sessionId"].as_str()?;
+    if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return None;
+    }
+    let log = home
+        .join(".claude")
+        .join("projects")
+        .join(slug(cwd))
+        .join(format!("{id}.jsonl"));
+    log.is_file().then_some(log)
 }
 
 /// The log of the subagent a `Task`/`Agent` tool call started: the session's
@@ -200,6 +231,129 @@ mod tests {
         assert_eq!(subagent_log(&main, "../x"), None);
         assert_eq!(subagent_log(&main, "a/b"), None);
         assert_eq!(subagent_log(&main, ".."), None);
+    }
+
+    fn running(cwd: &str, created_ms: u64, pid: i32) -> Terminal {
+        serde_json::from_value(json!({
+            "address": "t1", "cwd": cwd, "created_ms": created_ms, "state": "live",
+            "foreground": {"pid": pid, "name": "claude", "argv": ["claude"], "cwd": cwd}
+        }))
+        .unwrap()
+    }
+
+    fn session_file(home: &Path, pid: i32, id: &str, cwd: &str) {
+        let dir = home.join(".claude/sessions");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join(format!("{pid}.json")),
+            json!({"pid": pid, "sessionId": id, "cwd": cwd}).to_string(),
+        )
+        .unwrap();
+    }
+
+    const OLD: &str = "c01999d3-9bc4-4dd3-94e0-da302c572e78";
+    const NEW: &str = "b9975380-d861-4cea-ad28-fb36b4e90e5c";
+
+    #[test]
+    fn session_log_by_pid() {
+        let home = tempfile::tempdir().unwrap();
+        session(
+            home.path(),
+            "/w",
+            &format!("{OLD}.jsonl"),
+            "2026-12-09T22:42:20.000Z",
+        );
+        let new = session(
+            home.path(),
+            "/w",
+            &format!("{NEW}.jsonl"),
+            "2026-12-09T22:50:48.000Z",
+        );
+        session_file(home.path(), 130717, NEW, "/w");
+        assert_eq!(session_log(home.path(), 130717, "/w"), Some(new));
+    }
+
+    #[test]
+    fn session_log_wrong_cwd_is_none() {
+        let home = tempfile::tempdir().unwrap();
+        session(
+            home.path(),
+            "/w",
+            &format!("{NEW}.jsonl"),
+            "2026-12-09T22:50:48.000Z",
+        );
+        session_file(home.path(), 130717, NEW, "/w");
+        assert_eq!(session_log(home.path(), 130717, "/other"), None);
+    }
+
+    #[test]
+    fn session_log_bad_id_is_none() {
+        let home = tempfile::tempdir().unwrap();
+        session(home.path(), "/w", "x.jsonl", "2026-12-09T22:50:48.000Z");
+        session_file(home.path(), 7, "../x", "/w");
+        assert_eq!(session_log(home.path(), 7, "/w"), None);
+    }
+
+    #[test]
+    fn locate_prefers_pid_over_first_started() {
+        let home = tempfile::tempdir().unwrap();
+        session(
+            home.path(),
+            "/w",
+            &format!("{OLD}.jsonl"),
+            "2026-12-09T22:42:20.000Z",
+        );
+        let new = session(
+            home.path(),
+            "/w",
+            &format!("{NEW}.jsonl"),
+            "2026-12-09T22:50:48.000Z",
+        );
+        session_file(home.path(), 130717, NEW, "/w");
+        // Created before both logs started: the first-started rule picks OLD.
+        let t = running("/w", 1_796_855_000_000, 130717);
+        assert_eq!(
+            ClaudeLocator.locate(&t, &HashSet::new(), home.path()),
+            Some(new)
+        );
+    }
+
+    #[test]
+    fn locate_waits_when_session_log_missing() {
+        let home = tempfile::tempdir().unwrap();
+        session(
+            home.path(),
+            "/w",
+            &format!("{OLD}.jsonl"),
+            "2026-12-09T22:52:00.000Z",
+        );
+        session_file(home.path(), 130717, NEW, "/w");
+        let t = running("/w", 1_796_856_472_726, 130717);
+        assert_eq!(ClaudeLocator.locate(&t, &HashSet::new(), home.path()), None);
+        assert_eq!(
+            ClaudeLocator.locate_started(&t, &HashSet::new(), home.path()),
+            None
+        );
+    }
+
+    #[test]
+    fn new_agent_never_gets_neighbours_log() {
+        let home = tempfile::tempdir().unwrap();
+        // The neighbour's log, still being written after the new terminal started.
+        session(
+            home.path(),
+            "/w",
+            &format!("{OLD}.jsonl"),
+            "2026-12-09T22:52:00.000Z",
+        );
+        session_file(home.path(), 129584, OLD, "/w");
+        // Pid 200's own session file is not written yet.
+        let t = running("/w", 1_796_856_472_726, 200);
+        assert_eq!(ClaudeLocator.locate(&t, &HashSet::new(), home.path()), None);
+        assert_eq!(
+            ClaudeLocator.locate_started(&t, &HashSet::new(), home.path()),
+            None
+        );
     }
 
     #[test]
