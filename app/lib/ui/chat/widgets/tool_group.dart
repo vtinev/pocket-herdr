@@ -2,14 +2,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/wire/chat_event.dart';
 import '../../theme/tokens.dart';
+import 'message_view.dart';
 import 'tool_row.dart';
 
-/// The chat as runs: consecutive tool calls become one run, everything else stays alone.
-/// Outcome first: a burst of tools is one line, the calls one tap down.
-List<List<ChatEvent>> foldTools(List<ChatEvent> events) {
+bool _isWork(ChatEvent e) => e is ChatTool || e is ChatThinking;
+
+/// The chat as runs: the work between two things said (tool calls and thoughts) is one
+/// run, everything else stays alone. Outcome first: a stretch of work is one line, its
+/// steps one tap down. Folding only tools let each thought split one stretch into a
+/// column of rows. An empty thought (the log kept none of it) is not shown at all.
+List<List<ChatEvent>> foldWork(List<ChatEvent> events) {
   final out = <List<ChatEvent>>[];
   for (final e in events) {
-    if (e is ChatTool && out.isNotEmpty && out.last.first is ChatTool) {
+    if (e is ChatThinking && e.text.trim().isEmpty) continue;
+    if (_isWork(e) && out.isNotEmpty && _isWork(out.last.first)) {
       out.last.add(e);
     } else {
       out.add([e]);
@@ -38,14 +44,30 @@ String summarizeTools(List<ChatTool> tools) {
         ToolKind.other => 'used ${_plural(n, 'tool', 'tools')}',
       },
   ];
+  if (parts.isEmpty) return 'Thought';
   final text = parts.join(', ');
   return text[0].toUpperCase() + text.substring(1);
 }
 
-class ToolGroup extends StatefulWidget {
-  const ToolGroup({super.key, required this.tools});
+/// What a running tool is doing, in the present: "Running cargo test".
+String doingNow(ChatTool t) {
+  final verb = switch (t.kind) {
+    ToolKind.bash || ToolKind.task => 'Running',
+    ToolKind.read => 'Reading',
+    ToolKind.edit => 'Editing',
+    ToolKind.search => 'Searching',
+    ToolKind.web => 'Fetching',
+    ToolKind.other => 'Using',
+  };
+  return '$verb ${t.title}';
+}
 
-  final List<ChatTool> tools;
+/// A stretch of work on one line: what it did (or, while it runs, what it is doing now),
+/// failures in red, one chevron. Open, its steps in order: tools and thoughts.
+class ToolGroup extends StatefulWidget {
+  const ToolGroup({super.key, required this.steps});
+
+  final List<ChatEvent> steps;
 
   @override
   State<ToolGroup> createState() => _ToolGroupState();
@@ -56,9 +78,12 @@ class _ToolGroupState extends State<ToolGroup> {
 
   @override
   Widget build(BuildContext context) {
-    final tools = widget.tools;
+    final tools = widget.steps.whereType<ChatTool>().toList();
     final failed = tools.where((t) => t.status == ToolStatus.error).length;
-    final running = tools.any((t) => t.status == ToolStatus.running);
+    final current = tools
+        .where((t) => t.status == ToolStatus.running)
+        .lastOrNull;
+    final running = current != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -74,7 +99,11 @@ class _ToolGroupState extends State<ToolGroup> {
                   child: Text.rich(
                     TextSpan(
                       children: [
-                        TextSpan(text: summarizeTools(tools)),
+                        TextSpan(
+                          text: current != null
+                              ? doingNow(current)
+                              : summarizeTools(tools),
+                        ),
                         if (failed > 0)
                           TextSpan(
                             text: ' · $failed failed',
@@ -91,10 +120,11 @@ class _ToolGroupState extends State<ToolGroup> {
                   ),
                 ),
                 const SizedBox(width: Tk.s4),
-                Icon(
-                  _open ? Icons.expand_less : Icons.chevron_right,
-                  size: 18,
-                  color: Tk.muted,
+                AnimatedRotation(
+                  turns: _open ? 0.25 : 0,
+                  duration: const Duration(milliseconds: 150),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(Icons.chevron_right, size: 18, color: Tk.muted),
                 ),
               ],
             ),
@@ -109,7 +139,15 @@ class _ToolGroupState extends State<ToolGroup> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final t in tools) ToolRow(key: ValueKey(t.id), tool: t),
+                for (final e in widget.steps)
+                  switch (e) {
+                    ChatTool() => ToolRow(key: ValueKey(e.id), tool: e),
+                    ChatThinking() => ThinkingView(
+                      key: ValueKey('k/${e.id}'),
+                      thinking: e,
+                    ),
+                    _ => const SizedBox.shrink(),
+                  },
               ],
             ),
           ),

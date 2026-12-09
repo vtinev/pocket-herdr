@@ -276,6 +276,59 @@ void main() {
     expect(find.text('a.dart'), findsOneWidget);
   });
 
+  testWidgets('a_stretch_of_work_with_thoughts_between_is_one_row', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        agentMsg('m1', 'Checking'),
+        tool('x', title: 'ls'),
+        const ChatThinking(id: 'k1', text: 'hmm'),
+        tool('y', title: 'pwd'),
+        const ChatThinking(id: 'k2', text: 'now read'),
+        tool('r', title: 'a.dart', kind: ToolKind.read),
+        agentMsg('m2', 'Done'),
+      ], cur(1)),
+    );
+    expect(find.byKey(const Key('tool-group')), findsOneWidget);
+    expect(find.text('Ran 2 commands, read 1 file'), findsOneWidget);
+    expect(find.text('Thought'), findsNothing, reason: 'inside the row');
+    await tester.tap(find.byKey(const Key('tool-group')));
+    await tester.pump();
+    expect(find.text('Thought'), findsNWidgets(2));
+    expect(find.text('a.dart'), findsOneWidget);
+  });
+
+  testWidgets('an_empty_thought_is_not_shown', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        agentMsg('m1', 'a'),
+        const ChatThinking(id: 'k', text: '  '),
+        tool('x', title: 'ls'),
+        agentMsg('m2', 'b'),
+      ], cur(1)),
+    );
+    expect(find.text('Thought'), findsNothing);
+    expect(find.byKey(const Key('tool-group')), findsNothing);
+    expect(find.text('ls'), findsOneWidget);
+  });
+
+  testWidgets('a_running_stretch_names_its_current_step', (tester) async {
+    await open(
+      tester,
+      a: agent('t1', phase: Phase.working),
+      state: const ChatState().apply([
+        tool('x', title: 'ls'),
+        tool('y', title: 'cargo test', status: ToolStatus.running),
+      ], cur(1)),
+    );
+    expect(find.textContaining('Running cargo test'), findsOneWidget);
+  });
+
   testWidgets('the_working_line_shows_what_the_screen_has_ahead_of_the_log', (
     tester,
   ) async {
@@ -347,18 +400,22 @@ void main() {
     expect(find.byKey(const Key('composer')), findsOneWidget);
   });
 
-  testWidgets('thinking stays collapsed until tapped', (tester) async {
+  testWidgets('a_thought_shows_its_first_line_until_tapped', (tester) async {
     await open(
       tester,
       a: agent('t1'),
       state: const ChatState().apply([
-        const ChatThinking(id: 'k', text: 'secret reasoning'),
+        const ChatThinking(
+          id: 'k',
+          text: 'Check the log first\nthen the screen',
+        ),
       ], cur(1)),
     );
-    expect(find.text('secret reasoning'), findsNothing);
+    expect(find.text('Check the log first'), findsOneWidget);
+    expect(find.textContaining('then the screen'), findsNothing);
     await tester.tap(find.text('Thought'));
     await tester.pump();
-    expect(find.text('secret reasoning'), findsOneWidget);
+    expect(find.textContaining('then the screen'), findsOneWidget);
   });
 
   testWidgets('truncated_output_says_so', (tester) async {

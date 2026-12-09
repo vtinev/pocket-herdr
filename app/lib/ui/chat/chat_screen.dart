@@ -224,15 +224,12 @@ class _Chat extends StatelessWidget {
 
   Widget _item(List<ChatEvent> run) => run.length == 1
       ? _event(run.single)
-      : ToolGroup(
-          key: ValueKey('group/${run.first.id}'),
-          tools: run.cast<ChatTool>(),
-        );
+      : ToolGroup(key: ValueKey('group/${run.first.id}'), steps: run);
 
   @override
   Widget build(BuildContext context) {
     final vm = viewModel;
-    final items = foldTools(vm.state.events).reversed.toList();
+    final items = foldWork(vm.state.events).reversed.toList();
     final ask = vm.pinnedAsk;
     return Column(
       children: [

@@ -68,6 +68,9 @@ class ThinkingView extends StatefulWidget {
 class _ThinkingViewState extends State<ThinkingView> {
   bool _open = false;
 
+  static String _firstLine(String text) =>
+      text.trim().split('\n').first.replaceAll(RegExp(r'^[#*_\s]+|[*_]+$'), '');
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -75,18 +78,40 @@ class _ThinkingViewState extends State<ThinkingView> {
       children: [
         InkWell(
           onTap: () => setState(() => _open = !_open),
+          // The same row as a tool call: leading mark, verb, 40 dp.
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: Tk.minTouch),
+            constraints: const BoxConstraints(minHeight: 40),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  _open ? Icons.expand_less : Icons.expand_more,
-                  size: 18,
-                  color: Tk.muted,
+                if (Tk.terminal)
+                  SizedBox(
+                    width: 16,
+                    child: Text(
+                      '●',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Tk.muted, fontSize: 11),
+                    ),
+                  )
+                else
+                  Icon(Icons.lightbulb_outline, size: 16, color: Tk.muted),
+                const SizedBox(width: Tk.s8),
+                Text(
+                  'Thought',
+                  style: TextStyle(color: Tk.muted, fontSize: 14),
                 ),
-                const SizedBox(width: Tk.s4),
-                Text('Thought', style: TextStyle(color: Tk.muted)),
+                // Its first line says what it was about; nine bare "Thought" rows
+                // said nothing. Open, the whole text replaces it.
+                if (!_open) ...[
+                  const SizedBox(width: Tk.s8),
+                  Expanded(
+                    child: Text(
+                      _firstLine(widget.thinking.text),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Tk.textSoft, fontSize: 14),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
