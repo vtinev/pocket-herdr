@@ -15,6 +15,7 @@ class Project {
     required this.path,
     required this.agents,
     this.remembered = false,
+    this.machineLive = true,
   });
 
   final String machineId;
@@ -25,22 +26,37 @@ class Project {
   /// Opened by the person, so it stays without agents until they forget it.
   final bool remembered;
 
+  /// Whether the machine is reachable now; what a folder without agents can say.
+  final bool machineLive;
+
   String get name =>
       path.split('/').where((p) => p.isNotEmpty).lastOrNull ?? path;
 
   int get needsYou =>
       agents.where((a) => a.agent.phase == Phase.needsYou).length;
-  bool get stale => agents.isNotEmpty && agents.every((a) => a.stale);
+
+  /// With agents: all of them are saved copies. Without: its machine is not live,
+  /// so the branch shown is the last one known.
+  bool get stale =>
+      agents.isEmpty ? !machineLive : agents.every((a) => a.stale);
 }
 
 class ProjectsViewModel extends ChangeNotifier {
-  ProjectsViewModel({required this.source, this.prefs, this.machines});
+  ProjectsViewModel({
+    required this.source,
+    this.prefs,
+    this.machines,
+    this.liveMachines,
+  });
 
   final AgentsSource source;
   final PrefStore? prefs;
 
   /// Id and name of each machine, to name a folder no agent works in.
   final List<(String, String)> Function()? machines;
+
+  /// The machines that are reachable now. Without it every machine counts as reachable.
+  final Set<String> Function()? liveMachines;
 
   static const _key = 'projects.opened';
   static const maxOpened = 30;
@@ -118,9 +134,13 @@ class ProjectsViewModel extends ChangeNotifier {
     for (final a in _agents) {
       names[a.machineId] = a.machineName;
     }
+    // A folder remembered on a machine that was removed stays in the prefs (it
+    // returns with the machine) but is not shown: it would be a dead end.
+    final known = machines == null ? null : names.keys.toSet();
     for (final e in _opened) {
-      byKey.putIfAbsent(e, () => []);
+      if (known == null || known.contains(e.$1)) byKey.putIfAbsent(e, () => []);
     }
+    final live = liveMachines?.call();
     projects =
         [
           for (final e in byKey.entries)
@@ -130,6 +150,7 @@ class ProjectsViewModel extends ChangeNotifier {
               path: e.key.$2,
               agents: e.value,
               remembered: _opened.contains(e.key),
+              machineLive: live == null || live.contains(e.key.$1),
             ),
         ]..sort((a, b) {
           if (a.machineName != b.machineName) {

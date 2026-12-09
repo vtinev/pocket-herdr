@@ -56,6 +56,10 @@ class AppServices {
       source: agents,
       prefs: prefs,
       machines: () => [for (final m in machines.machines) (m.id, m.name)],
+      liveMachines: () => {
+        for (final m in machines.machines)
+          if (machines.linkStates[m.id] == LinkState.ready) m.id,
+      },
     )..start();
     if (notifier case final n?) {
       notify = NotifyController(

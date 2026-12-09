@@ -64,10 +64,12 @@ void main() {
   ProjectsViewModel make(
     MemoryPrefs prefs, [
     List<MachineAgent> agents = const [],
+    Set<String>? live,
   ]) => ProjectsViewModel(
     source: FakeSource([...agents]),
     prefs: prefs,
     machines: () => [('m1', 'Desk'), ('m2', 'Laptop')],
+    liveMachines: live == null ? null : () => live,
   );
 
   test('an_opened_folder_stays_a_project_without_agents', () async {
@@ -204,6 +206,30 @@ void main() {
     final vm = make(MemoryPrefs())..start();
     await vm.remember('m1', '/w/app');
     expect(vm.projects.single.stale, isFalse);
+    vm.dispose();
+  });
+
+  test('remembered_folders_of_a_removed_machine_are_hidden', () async {
+    final prefs = MemoryPrefs();
+    final vm = make(prefs)..start();
+    await vm.remember('m1', '/w/app');
+    await vm.remember('gone', '/w/old');
+    expect([for (final p in vm.projects) p.machineId], ['m1']);
+    // Hidden, not forgotten: it comes back if the machine does.
+    final again = make(prefs)..start();
+    await again.load();
+    expect([for (final p in again.projects) p.machineId], ['m1']);
+    expect(await prefs.read('projects.opened'), contains('gone'));
+    vm.dispose();
+    again.dispose();
+  });
+
+  test('a_remembered_folder_on_an_offline_machine_is_stale', () async {
+    final vm = make(MemoryPrefs(), const [], {'m2'})..start();
+    await vm.remember('m1', '/w/app');
+    await vm.remember('m2', '/w/site');
+    final byMachine = {for (final p in vm.projects) p.machineId: p.stale};
+    expect(byMachine, {'m1': true, 'm2': false});
     vm.dispose();
   });
 }
