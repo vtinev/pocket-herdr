@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/tokens.dart';
+import '../chat_view_model.dart' show Attachment;
 
 /// The message box. Send is dimmed while empty; Stop replaces it while the agent works.
 class Composer extends StatefulWidget {
@@ -13,8 +14,10 @@ class Composer extends StatefulWidget {
     required this.canStop,
     required this.sending,
     required this.listenable,
+    required this.canSend,
     this.onAttach,
-    this.attaching = false,
+    this.attachments = const [],
+    this.onRemoveAttachment,
   });
 
   /// Where the text lives: the view model, so a failed send keeps it.
@@ -28,7 +31,13 @@ class Composer extends StatefulWidget {
 
   /// Opens the attach sheet; no button without it.
   final VoidCallback? onAttach;
-  final bool attaching;
+
+  /// Photos going with the next message, above the input.
+  final List<Attachment> attachments;
+  final ValueChanged<Attachment>? onRemoveAttachment;
+
+  /// Something to send and nothing still uploading.
+  final bool canSend;
 
   @override
   State<Composer> createState() => _ComposerState();
@@ -65,7 +74,12 @@ class _ComposerState extends State<Composer> {
 
   @override
   Widget build(BuildContext context) {
-    final empty = _controller.text.trim().isEmpty;
+    // The typed text counts at once; the view model hears it a frame later.
+    final canSend =
+        !widget.sending &&
+        (widget.canSend ||
+            (_controller.text.trim().isNotEmpty &&
+                !widget.attachments.any((a) => a.uploading)));
     return SafeArea(
       top: false,
       child: Padding(
@@ -78,69 +92,177 @@ class _ComposerState extends State<Composer> {
           ),
           child: Padding(
             padding: const EdgeInsets.all(Tk.s4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (widget.onAttach != null)
-                  IconButton(
-                    key: const Key('attach'),
-                    tooltip: 'Attach a photo',
-                    onPressed: widget.attaching ? null : widget.onAttach,
-                    icon: widget.attaching
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(Icons.add_rounded, color: Tk.textSoft),
+                if (widget.attachments.isNotEmpty)
+                  _Attachments(
+                    attachments: widget.attachments,
+                    onRemove: widget.onRemoveAttachment,
                   ),
-                Expanded(
-                  child: TextField(
-                    key: const Key('composer'),
-                    controller: _controller,
-                    minLines: 1,
-                    maxLines: 6,
-                    textCapitalization: TextCapitalization.sentences,
-                    onChanged: (v) {
-                      widget.onChanged(v);
-                      setState(() {});
-                    },
-                    style: const TextStyle(fontSize: 15),
-                    decoration: InputDecoration(
-                      hintText: 'Message the agent',
-                      hintStyle: TextStyle(color: Tk.muted),
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: Tk.s8,
-                        vertical: Tk.s12,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (widget.onAttach != null)
+                      IconButton(
+                        key: const Key('attach'),
+                        tooltip: 'Attach a photo',
+                        onPressed: widget.onAttach,
+                        icon: Icon(Icons.add_rounded, color: Tk.textSoft),
+                      ),
+                    Expanded(
+                      child: TextField(
+                        key: const Key('composer'),
+                        controller: _controller,
+                        minLines: 1,
+                        maxLines: 6,
+                        textCapitalization: TextCapitalization.sentences,
+                        onChanged: (v) {
+                          widget.onChanged(v);
+                          setState(() {});
+                        },
+                        style: const TextStyle(fontSize: 15),
+                        decoration: InputDecoration(
+                          hintText: 'Message the agent',
+                          hintStyle: TextStyle(color: Tk.muted),
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: Tk.s8,
+                            vertical: Tk.s12,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                if (widget.canStop)
-                  IconButton(
-                    key: const Key('stop'),
-                    tooltip: 'Stop',
-                    onPressed: widget.onStop,
-                    icon: Icon(Icons.stop_circle_outlined, color: Tk.danger),
-                  ),
-                IconButton.filled(
-                  key: const Key('send'),
-                  tooltip: 'Send',
-                  onPressed: empty || widget.sending ? null : widget.onSend,
-                  style: IconButton.styleFrom(
-                    backgroundColor: Tk.text,
-                    foregroundColor: Tk.background,
-                    disabledBackgroundColor: Tk.codeBg,
-                    disabledForegroundColor: Tk.muted,
-                    fixedSize: const Size.square(40),
-                  ),
-                  icon: const Icon(Icons.arrow_upward, size: 20),
+                    if (widget.canStop)
+                      IconButton(
+                        key: const Key('stop'),
+                        tooltip: 'Stop',
+                        onPressed: widget.onStop,
+                        icon: Icon(
+                          Icons.stop_circle_outlined,
+                          color: Tk.danger,
+                        ),
+                      ),
+                    IconButton.filled(
+                      key: const Key('send'),
+                      tooltip: 'Send',
+                      onPressed: canSend ? widget.onSend : null,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Tk.text,
+                        foregroundColor: Tk.background,
+                        disabledBackgroundColor: Tk.codeBg,
+                        disabledForegroundColor: Tk.muted,
+                        fixedSize: const Size.square(40),
+                      ),
+                      icon: const Icon(Icons.arrow_upward, size: 20),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The photos going with the next message: a thumbnail each, with an ✕ to take it out.
+class _Attachments extends StatelessWidget {
+  const _Attachments({required this.attachments, required this.onRemove});
+
+  final List<Attachment> attachments;
+  final ValueChanged<Attachment>? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 76,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(Tk.s8, Tk.s8, Tk.s8, 0),
+        itemCount: attachments.length,
+        separatorBuilder: (_, _) => const SizedBox(width: Tk.s8),
+        itemBuilder: (context, i) {
+          final a = attachments[i];
+          return SizedBox(
+            key: const Key('attachment'),
+            width: 68,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 0,
+                  bottom: 0,
+                  width: 60,
+                  height: 60,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(Tk.radiusChip),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.memory(
+                          a.bytes,
+                          fit: BoxFit.cover,
+                          cacheWidth: 180,
+                          gaplessPlayback: true,
+                          semanticLabel: a.name,
+                          errorBuilder: (_, _, _) => ColoredBox(
+                            color: Tk.codeBg,
+                            child: Icon(Icons.image_outlined, color: Tk.muted),
+                          ),
+                        ),
+                        if (a.uploading)
+                          ColoredBox(
+                            color: Tk.background.withValues(alpha: 0.55),
+                            child: const Center(
+                              child: SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                // The ✕ sits on the corner; its hit area is larger than it looks.
+                Positioned(
+                  right: -6,
+                  top: -6,
+                  child: IconButton(
+                    tooltip: 'Remove',
+                    onPressed: onRemove == null ? null : () => onRemove!(a),
+                    padding: const EdgeInsets.all(6),
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    icon: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Tk.text,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Tk.raised, width: 2),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 14,
+                          color: Tk.background,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

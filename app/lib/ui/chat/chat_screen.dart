@@ -322,12 +322,17 @@ class _Chat extends StatelessWidget {
           draft: () => vm.draft,
           listenable: vm,
           onChanged: vm.edit,
-          attaching: vm.attaching,
+          canSend: vm.canSend,
+          attachments: vm.attachments,
+          onRemoveAttachment: vm.removeAttachment,
           onAttach: vm.item.stale
               ? null
               : () async {
-                  final photo = await pickPhoto(context);
-                  if (photo != null) await vm.attach(photo.$1, photo.$2);
+                  final photos = await pickPhotos(context);
+                  // All show at once, in the order picked, and upload together.
+                  await Future.wait([
+                    for (final p in photos) vm.attach(p.$1, p.$2),
+                  ]);
                 },
           onSend: () async {
             final panel = await vm.send();

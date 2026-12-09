@@ -18,6 +18,19 @@ import '../home/answerer.dart';
 import '../shell/toast.dart';
 
 /// One agent's chat: its events, the draft being typed, and what the person can do.
+/// A photo on its way to, or already beside, the agent.
+class Attachment {
+  Attachment({required this.name, required this.bytes});
+
+  final String name;
+  final Uint8List bytes;
+
+  /// Where it is on the machine; null while uploading.
+  String? path;
+
+  bool get uploading => path == null;
+}
+
 class ChatViewModel extends ChangeNotifier {
   ChatViewModel({
     required this.backend,
@@ -203,9 +216,18 @@ class ChatViewModel extends ChangeNotifier {
 
   /// hc takes at most this much in one file.
   static const maxAttachBytes = 8 * 1024 * 1024;
-  bool attaching = false;
 
-  /// Puts a photo beside the agent and its path at the end of the draft; never sends.
+  /// Photos waiting to go with the next message, shown above the input.
+  final List<Attachment> attachments = [];
+
+  /// Something to send, and no photo still uploading.
+  bool get canSend =>
+      !sending &&
+      !attachments.any((a) => a.uploading) &&
+      (draft.trim().isNotEmpty || attachments.isNotEmpty);
+
+  /// Puts a photo beside the agent at once; its path goes with the next message.
+  /// Never sends.
   Future<void> attach(Uint8List bytes, String name) async {
     if (bytes.length > maxAttachBytes) {
       toasts.show(
@@ -213,18 +235,22 @@ class ChatViewModel extends ChangeNotifier {
       );
       return;
     }
-    attaching = true;
+    final a = Attachment(name: name, bytes: bytes);
+    attachments.add(a);
     notifyListeners();
     try {
-      final path = await backend.put(machineId, terminal, name, bytes);
-      final d = draft.trimRight();
-      draft = d.isEmpty ? '$path ' : '$d $path ';
+      a.path = await backend.put(machineId, terminal, name, bytes);
     } on Object catch (e) {
+      attachments.remove(a);
       toasts.show('Not attached: ${_reason(e)}');
     } finally {
-      attaching = false;
       notifyListeners();
     }
+  }
+
+  void removeAttachment(Attachment a) {
+    attachments.remove(a);
+    notifyListeners();
   }
 
   /// Presses navigation keys for a command's panel.
@@ -240,8 +266,14 @@ class ChatViewModel extends ChangeNotifier {
   /// (still there) with the reason when it fails. Returns the built-in it ran, if any:
   /// its panel is on the terminal screen.
   Future<SlashCommand?> send() async {
-    final text = draft.trim();
-    if (text.isEmpty || sending) return null;
+    if (!canSend) return null;
+    final typed = draft.trim();
+    // The agent reads a photo by its path, after what the person wrote.
+    final sent = [
+      typed,
+      for (final a in attachments) a.path!,
+    ].where((p) => p.isNotEmpty).toList();
+    final text = sent.join(' ');
     sending = true;
     notifyListeners();
     try {
@@ -250,6 +282,7 @@ class ChatViewModel extends ChangeNotifier {
       }
       await backend.send(machineId, terminal, text);
       draft = '';
+      attachments.clear();
       return _panelFor(text);
     } on Object catch (e) {
       toasts.show('Not sent: ${_reason(e)}');

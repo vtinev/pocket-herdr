@@ -90,6 +90,9 @@ class FakeBackend implements ChatBackend {
   final puts = <(String, int)>[];
   Object? putError;
 
+  /// Holds uploads until completed, to see what the person sees meanwhile.
+  Completer<void>? putGate;
+
   @override
   Future<String> put(
     String machineId,
@@ -97,6 +100,7 @@ class FakeBackend implements ChatBackend {
     String name,
     Uint8List bytes,
   ) async {
+    if (putGate != null) await putGate!.future;
     if (putError != null) throw putError!;
     puts.add((name, bytes.length));
     return '/files/$terminal/$name';

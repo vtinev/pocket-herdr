@@ -5,8 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/tokens.dart';
 
-/// The one attach sheet: a photo from the library or the camera, as bytes and a name.
-Future<(Uint8List, String)?> pickPhoto(BuildContext context) async {
+/// The one attach sheet: photos from the library (several at once) or one from the
+/// camera, as bytes and a name each. Empty when the person backs out.
+Future<List<(Uint8List, String)>> pickPhotos(BuildContext context) async {
   final source = await showModalBottomSheet<ImageSource>(
     context: context,
     backgroundColor: Tk.sheet,
@@ -30,14 +31,22 @@ Future<(Uint8List, String)?> pickPhoto(BuildContext context) async {
       ),
     ),
   );
-  if (source == null) return null;
+  if (source == null) return const [];
   // Scaled down on the phone: a 12 MP photo is more than an agent needs and the radio pays.
-  final file = await ImagePicker().pickImage(
-    source: source,
-    maxWidth: 2560,
-    maxHeight: 2560,
-    imageQuality: 85,
-  );
-  if (file == null) return null;
-  return (await file.readAsBytes(), file.name);
+  final picker = ImagePicker();
+  final files = source == ImageSource.gallery
+      ? await picker.pickMultiImage(
+          maxWidth: 2560,
+          maxHeight: 2560,
+          imageQuality: 85,
+        )
+      : [
+          ?await picker.pickImage(
+            source: source,
+            maxWidth: 2560,
+            maxHeight: 2560,
+            imageQuality: 85,
+          ),
+        ];
+  return [for (final f in files) (await f.readAsBytes(), f.name)];
 }
