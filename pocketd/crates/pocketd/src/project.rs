@@ -28,7 +28,8 @@ pub const LOGOS: &[&str] = &[
 ];
 /// A logo larger than this is not sent.
 pub const MAX_LOGO: u64 = 64 * 1024;
-const GIT_TIMEOUT: Duration = Duration::from_secs(2);
+/// One deadline around all the git calls of a request.
+const GIT_TIMEOUT: Duration = Duration::from_millis(2500);
 
 pub async fn info(path: &str, home: &Path) -> Result<Value, RpcError> {
     if path.contains('\0') {
@@ -37,16 +38,37 @@ pub async fn info(path: &str, home: &Path) -> Result<Value, RpcError> {
             "path: must not contain a NUL",
         ));
     }
-    let dir = resolve(path, home)?;
-    let root = std::fs::canonicalize(&dir).map_err(|e| fs_error(&e, &dir))?;
+    // Blocking filesystem work stays off the single runtime thread.
+    let (path, home) = (path.to_string(), home.to_path_buf());
+    let (root, logo) = tokio::task::spawn_blocking(move || {
+        let dir = resolve(&path, &home)?;
+        let root = std::fs::canonicalize(&dir).map_err(|e| fs_error(&e, &dir))?;
+        let logo = find_logo(&root);
+        Ok::<_, RpcError>((root, logo))
+    })
+    .await
+    .map_err(|e| RpcError::new(INVALID_PARAMS, format!("project.info: {e}")))??;
+    // One deadline for both git calls, so the answer never waits 2 x the timeout.
+    let (branch, behind, ahead) = tokio::time::timeout(GIT_TIMEOUT, git_state(&root))
+        .await
+        .unwrap_or((None, None, None));
+    let (logo_name, logo) = match logo {
+        Some((name, bytes)) => (Some(name), Some(base64(&bytes))),
+        None => (None, None),
+    };
+    Ok(json!({"branch": branch, "ahead": ahead, "behind": behind,
+        "logo": logo, "logo_name": logo_name}))
+}
+
+async fn git_state(root: &Path) -> (Option<String>, Option<u64>, Option<u64>) {
     // A detached checkout prints the literal "HEAD": it has no branch.
-    let branch = git(&root, &["rev-parse", "--abbrev-ref", "HEAD"])
+    let branch = git(root, &["rev-parse", "--abbrev-ref", "HEAD"])
         .await
         .filter(|b| b != "HEAD");
     let counts = match branch {
         Some(_) => {
             git(
-                &root,
+                root,
                 &["rev-list", "--left-right", "--count", "@{upstream}...HEAD"],
             )
             .await
@@ -59,12 +81,7 @@ pub async fn info(path: &str, home: &Path) -> Result<Value, RpcError> {
             Some((n.next()??, n.next()??))
         })
         .unzip();
-    let (logo_name, logo) = match find_logo(&root) {
-        Some((name, bytes)) => (Some(name), Some(base64(&bytes))),
-        None => (None, None),
-    };
-    Ok(json!({"branch": branch, "ahead": ahead, "behind": behind,
-        "logo": logo, "logo_name": logo_name}))
+    (branch, behind, ahead)
 }
 
 /// Trimmed stdout of a successful `git -C dir args`, else `None` (also when it is slow).
@@ -77,7 +94,7 @@ async fn git(dir: &Path, args: &[&str]) -> Option<String> {
         .stderr(Stdio::null())
         .kill_on_drop(true)
         .output();
-    let out = tokio::time::timeout(GIT_TIMEOUT, run).await.ok()?.ok()?;
+    let out = run.await.ok()?;
     if !out.status.success() {
         return None;
     }
