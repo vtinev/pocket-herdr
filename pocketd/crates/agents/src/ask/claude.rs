@@ -9,49 +9,65 @@ pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
 }
 
 const TRUST_ROWS: [&str; 2] = ["No, exit", "Yes, I trust this folder"];
+const TRUST_FOOTER: &str = "Enter to confirm · Esc to cancel";
 
 /// The folder-trust screen of a fresh session: no numbers, the cursor on one of two rows and
-/// Enter confirming it. Each choice's keys move the cursor from where it is now to its row,
-/// then press Enter; pocketd parses again just before answering, so "where it is now" is current.
+/// Enter confirming it. It is the whole bottom of the screen: the two rows on consecutive
+/// lines, the footer after them and nothing below it, so that its text printed inside tool
+/// output, with anything following, is not taken for it.
+///
+/// "No, exit" is Esc, which does not depend on where the cursor is when the key lands (hc
+/// presses keys after a quiet moment). "Yes" moves the cursor then Enter; the caller checks
+/// the cursor between the two, using `cursor_on`.
 /// Trusting lets the agent read, edit and run things there, so the ask is always high risk.
 fn parse_trust(lines: &[&str]) -> Option<Parsed> {
-    let head = lines
+    let footer = lines.len().checked_sub(1)?;
+    if lines[footer].trim() != TRUST_FOOTER {
+        return None;
+    }
+    let row_text = |i: usize| lines[i].trim_start().trim_start_matches(CURSORS).trim();
+    let mut second = footer.checked_sub(1)?;
+    while lines[second].trim().is_empty() {
+        second = second.checked_sub(1)?;
+    }
+    let first = second.checked_sub(1)?;
+    if row_text(first) != TRUST_ROWS[0] || row_text(second) != TRUST_ROWS[1] {
+        return None;
+    }
+    let head = lines[..first]
         .iter()
         .rposition(|l| l.trim() == "Accessing workspace:")?;
-    let folder = lines[head + 1..]
+    let folder = lines[head + 1..first]
         .iter()
         .map(|l| l.trim())
         .find(|l| !l.is_empty())?
         .to_string();
-    let mut rows = Vec::new();
-    for want in TRUST_ROWS {
-        let at = lines[head..].iter().rposition(|l| {
-            let t = l.trim_start();
-            t.trim_start_matches(CURSORS).trim() == want
-        })? + head;
-        rows.push(at);
-    }
-    let cursor = rows
+    let cursor = [first, second]
         .iter()
         .position(|&i| lines[i].trim_start().starts_with(CURSORS))?;
-    let choices = TRUST_ROWS
-        .iter()
-        .enumerate()
-        .map(|(row, label)| {
-            let mut keys: Vec<String> = Vec::new();
-            let step = if row > cursor { "down" } else { "up" };
-            keys.extend(std::iter::repeat_n(step.to_string(), row.abs_diff(cursor)));
-            keys.push("enter".to_string());
-            ((row + 1).to_string(), label.to_string(), keys)
-        })
-        .collect();
-    let last = *rows.iter().max()?;
+    let choices = vec![
+        (
+            "1".to_string(),
+            TRUST_ROWS[0].to_string(),
+            vec!["esc".to_string()],
+        ),
+        (
+            "2".to_string(),
+            TRUST_ROWS[1].to_string(),
+            if cursor == 0 {
+                vec!["down".to_string(), "enter".to_string()]
+            } else {
+                vec!["enter".to_string()]
+            },
+        ),
+    ];
     Some(Parsed {
         subject: folder,
         command: None,
         choices,
-        box_lines: lines[head..=last].iter().map(|l| l.to_string()).collect(),
+        box_lines: lines[head..=footer].iter().map(|l| l.to_string()).collect(),
         risk: Some(Risk::High),
+        cursor_on: Some((cursor + 1).to_string()),
     })
 }
 
@@ -81,6 +97,7 @@ fn parse_approval(lines: &[&str]) -> Option<Parsed> {
         choices,
         box_lines: lines[start..=last].iter().map(|l| l.to_string()).collect(),
         risk: None,
+        cursor_on: None,
     })
 }
 

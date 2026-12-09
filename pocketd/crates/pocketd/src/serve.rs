@@ -517,6 +517,43 @@ impl Session {
         let Some(hc) = self.hc.as_ref() else {
             return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
         };
+        let mut keys = keys.clone();
+        // A prompt that Enter confirms where the cursor stands (the folder-trust screen): move
+        // first, look again, and press Enter only if the cursor is on the row the person chose.
+        // hc presses keys after a quiet moment, so the cursor may not be where it was read.
+        if prompt.cursor_on.is_some() && keys.last().is_some_and(|k| k == "enter") {
+            keys.pop();
+            if !keys.is_empty() {
+                hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+            }
+            self.answered.insert((t.to_string(), since));
+            let hc = self
+                .hc
+                .as_ref()
+                .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+            let again: hc::types::ReadResult = hc
+                .call("terminal.read", json!({"terminal": t, "lines": 0}))
+                .await
+                .map_err(|e| hc_error(&e))?;
+            match parse_prompt(kind, &again.text) {
+                Some(p) if p.ask.id == ask_id && p.cursor_on.as_deref() == Some(choice_id) => {}
+                _ => {
+                    // Nothing was confirmed: the person may look again and answer.
+                    self.answered.remove(&(t.to_string(), since));
+                    return Err(RpcError::new(
+                        PROMPT_CHANGED,
+                        "the prompt changed; look again",
+                    ));
+                }
+            }
+            keys = vec!["enter".to_string()];
+        }
+        let hc = self
+            .hc
+            .as_ref()
+            .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
         hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
             .await
             .map_err(|e| hc_error(&e))?;
@@ -662,7 +699,7 @@ impl Session {
             .collect();
         for (id, terminal) in waiting {
             // Not found yet, or the agent is gone: still waiting.
-            if let Ok(source) = self.open_source(&terminal, None, None) {
+            if let Ok(source) = self.open_source(&terminal, None, None, true) {
                 if let Some(sub) = self.subs.get_mut(&id) {
                     sub.source = Some(source);
                 }
@@ -720,6 +757,7 @@ impl Session {
         terminal: &str,
         subagent: Option<&str>,
         cursor: Option<&Cursor>,
+        strict: bool,
     ) -> Result<ChatSource, RpcError> {
         let agent = self
             .table
@@ -745,9 +783,12 @@ impl Session {
                     .terminal(terminal)
                     .expect("an agent has a terminal");
                 let taken: HashSet<PathBuf> = self.logs.values().cloned().collect();
-                let found = locator.locate(t, &taken, &self.home).ok_or_else(|| {
-                    RpcError::new(NO_LOG, "no session log found for this agent yet")
-                })?;
+                let found = if strict {
+                    locator.locate_started(t, &taken, &self.home)
+                } else {
+                    locator.locate(t, &taken, &self.home)
+                }
+                .ok_or_else(|| RpcError::new(NO_LOG, "no session log found for this agent yet"))?;
                 self.logs.insert(terminal.to_string(), found.clone());
                 found
             }
@@ -778,11 +819,12 @@ impl Session {
         let subagent = opt_subagent(params)?;
         // An agent's own chat with no log yet is not an error: the chat is empty and waits.
         // A subagent thread without a log is, as there is nothing to wait for.
-        let mut source = match self.open_source(&terminal, subagent.as_deref(), cursor.as_ref()) {
-            Ok(source) => Some(source),
-            Err(e) if e.code == NO_LOG && subagent.is_none() => None,
-            Err(e) => return Err(e),
-        };
+        let mut source =
+            match self.open_source(&terminal, subagent.as_deref(), cursor.as_ref(), false) {
+                Ok(source) => Some(source),
+                Err(e) if e.code == NO_LOG && subagent.is_none() => None,
+                Err(e) => return Err(e),
+            };
         let (events, cursor, start, has_older) = match (source.as_mut(), cursor) {
             (None, _) => {
                 let none = Cursor {
@@ -842,7 +884,7 @@ impl Session {
                 has_older: false,
             },
             None => {
-                let mut source = self.open_source(terminal, subagent.as_deref(), None)?;
+                let mut source = self.open_source(terminal, subagent.as_deref(), None, false)?;
                 source.window(0).map_err(unreadable)?;
                 source.older(&before, limit)
             }

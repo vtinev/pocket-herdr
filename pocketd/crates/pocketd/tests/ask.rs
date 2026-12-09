@@ -146,3 +146,75 @@ fn a_changed_prompt_is_pushed_so_the_card_is_never_left_without_a_question() {
         "the phone now has the prompt that is really on screen"
     );
 }
+
+const TRUST: &str = "claude/bash-permission/screens/02-blocked.txt";
+
+/// The trust screen with the cursor on "Yes".
+fn trust_on_yes() -> String {
+    fixture_screen(TRUST)
+        .replace("❯ No, exit", "  No, exit")
+        .replace("  Yes, I trust this folder", "❯ Yes, I trust this folder")
+}
+
+fn trust_agent(dir: &std::path::Path, screens: &[&str]) -> (FakeHc, Phone) {
+    let hc = FakeHc::start(dir, vec![claude_terminal("t1", "/w/ask", "blocked")]);
+    hc.set_screens(screens);
+    let mut phone = Phone::start(dir, &hc.path);
+    phone.hello();
+    (hc, phone)
+}
+
+#[test]
+fn no_exit_presses_esc_whatever_the_cursor_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let (on_no, on_yes) = (fixture_screen(TRUST), trust_on_yes());
+    // The cursor has moved to Yes by the time the answer is read: Enter would trust the folder.
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_no, &on_yes]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
+    );
+    assert_eq!(r["result"], json!({}));
+    assert_eq!(hc.keys_sent(), [json!({"terminal": "t1", "keys": ["esc"]})]);
+}
+
+#[test]
+fn yes_moves_then_checks_the_cursor_before_enter() {
+    let dir = tempfile::tempdir().unwrap();
+    let (on_no, on_yes) = (fixture_screen(TRUST), trust_on_yes());
+    // read at hello, read at answer, read after the arrow.
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_no, &on_no, &on_yes]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"}),
+    );
+    assert_eq!(r["result"], json!({}));
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            json!({"terminal": "t1", "keys": ["down"]}),
+            json!({"terminal": "t1", "keys": ["enter"]}),
+        ]
+    );
+}
+
+#[test]
+fn yes_is_refused_when_the_cursor_is_not_on_yes_after_the_arrow() {
+    let dir = tempfile::tempdir().unwrap();
+    let on_no = fixture_screen(TRUST);
+    // The arrow did not land: the screen still has the cursor on "No, exit".
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_no, &on_no, &on_no]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"}),
+    );
+    assert_eq!(r["error"]["code"], -32020);
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["down"]})],
+        "Enter must never be pressed"
+    );
+}

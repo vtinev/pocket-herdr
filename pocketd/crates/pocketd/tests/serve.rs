@@ -130,6 +130,115 @@ fn a_chat_waits_for_its_log_and_then_streams_it() {
     assert_eq!(texts(&pushed["params"]["events"]), ["hello"]);
 }
 
+/// A log line whose time is before any terminal in these tests was created.
+fn old_line(id: &str, text: &str) -> String {
+    let mut v: serde_json::Value = serde_json::from_str(&user_line(id, text)).unwrap();
+    v["timestamp"] = json!("2026-12-09T10:00:00.000Z");
+    v.to_string()
+}
+
+/// Two chats are open: the waiting `t1` and a busy `t2` in another folder. Appending to
+/// `t2`'s log and reading its event means a whole poll tick, which looks for waiting logs
+/// first, has run since the append. Fails if `t1` was sent anything meanwhile.
+fn after_a_poll_tick(
+    phone: &mut Phone,
+    other_log: &std::path::Path,
+    other_sub: &serde_json::Value,
+    n: u32,
+) {
+    append(other_log, &user_line(&format!("tick{n}"), "tick"));
+    let pushed = phone.notification("chat.events");
+    assert_eq!(&pushed["params"]["sub"], other_sub, "t1 was sent {pushed}");
+}
+
+fn waiting_pair(
+    dir: &std::path::Path,
+) -> (
+    FakeHc,
+    Phone,
+    serde_json::Value,
+    serde_json::Value,
+    std::path::PathBuf,
+) {
+    let other_log = claude_log(dir, "/w/other", &[&user_line("o1", "other")]);
+    let hc = FakeHc::start(
+        dir,
+        vec![
+            claude_terminal("t1", "/w/fresh", "blocked"),
+            claude_terminal("t2", "/w/other", "working"),
+        ],
+    );
+    let mut phone = Phone::start(dir, &hc.path);
+    phone.hello();
+    let waiting = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert_eq!(waiting["result"]["waiting"], true, "{waiting}");
+    let busy = phone.call("chat.subscribe", json!({"terminal": "t2"}));
+    (
+        hc,
+        phone,
+        waiting["result"]["sub"].clone(),
+        busy["result"]["sub"].clone(),
+        other_log,
+    )
+}
+
+#[test]
+fn a_waiting_chat_never_takes_an_older_agents_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone, sub1, sub2, other_log) = waiting_pair(dir.path());
+    // Another agent's log, from before this terminal existed, appears in the same folder.
+    let folder = claude_log(dir.path(), "/w/fresh", &[])
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    std::fs::remove_file(folder.join("session.jsonl")).unwrap();
+    std::fs::write(
+        folder.join("older.jsonl"),
+        format!("{}\n", old_line("x1", "theirs")),
+    )
+    .unwrap();
+    for n in 0..2 {
+        after_a_poll_tick(&mut phone, &other_log, &sub2, n);
+    }
+    // Its own log starts: that one is streamed, and only that one.
+    claude_log(dir.path(), "/w/fresh", &[&user_line("m1", "mine")]);
+    let pushed = phone.notification("chat.events");
+    assert_eq!(pushed["params"]["sub"], sub1);
+    assert_eq!(texts(&pushed["params"]["events"]), ["mine"]);
+}
+
+#[test]
+fn a_waiting_chat_waits_for_its_log_to_have_a_first_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone, sub1, sub2, other_log) = waiting_pair(dir.path());
+    // The log file exists but is empty (its first record is not written yet), and an older
+    // agent's log was touched after it: neither may be taken.
+    let folder = claude_log(dir.path(), "/w/fresh", &[])
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    std::fs::write(
+        folder.join("older.jsonl"),
+        format!("{}\n", old_line("x1", "theirs")),
+    )
+    .unwrap();
+    // The older log is the most recently touched file, as the empty one is not.
+    let touched = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    std::fs::File::options()
+        .write(true)
+        .open(folder.join("older.jsonl"))
+        .unwrap()
+        .set_modified(touched)
+        .unwrap();
+    for n in 0..2 {
+        after_a_poll_tick(&mut phone, &other_log, &sub2, n);
+    }
+    append(&folder.join("session.jsonl"), &user_line("m1", "mine"));
+    let pushed = phone.notification("chat.events");
+    assert_eq!(pushed["params"]["sub"], sub1);
+    assert_eq!(texts(&pushed["params"]["events"]), ["mine"]);
+}
+
 #[test]
 fn chat_subscribe_with_cursor_sends_only_newer() {
     let dir = tempfile::tempdir().unwrap();

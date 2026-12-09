@@ -16,6 +16,8 @@ pub struct ParsedPrompt {
     pub ask: Ask,
     /// choice id -> the key names for hc `terminal.keys`.
     pub keys_for: HashMap<String, Vec<String>>,
+    /// For a prompt driven by a moving cursor: the choice id under it now.
+    pub cursor_on: Option<String>,
 }
 
 /// The prompt an agent is waiting on, from its screen text. `None` when there is none.
@@ -51,6 +53,7 @@ pub fn parse_prompt(kind: AgentKind, screen: &str) -> Option<ParsedPrompt> {
             risk,
         },
         keys_for,
+        cursor_on: parsed.cursor_on,
     })
 }
 
@@ -67,6 +70,8 @@ pub(crate) struct Parsed {
     pub box_lines: Vec<String>,
     /// Set when the prompt itself decides how risky it is, not a command.
     pub risk: Option<Risk>,
+    /// Choice id under the cursor, for a prompt that Enter confirms.
+    pub cursor_on: Option<String>,
 }
 
 pub(crate) struct Opt {
@@ -305,9 +310,28 @@ mod tests {
             choices,
             [("1", "No, exit"), ("2", "Yes, I trust this folder")]
         );
-        // The cursor starts on "No, exit": Enter confirms it, Yes is one row down.
-        assert_eq!(p.keys_for["1"], ["enter"]);
+        // "No, exit" is Esc whatever the cursor does; Yes is one row down, then Enter.
+        assert_eq!(p.keys_for["1"], ["esc"]);
         assert_eq!(p.keys_for["2"], ["down", "enter"]);
+        assert_eq!(p.cursor_on.as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn trust_text_inside_tool_output_is_not_a_trust_prompt() {
+        let trust = screen("claude/bash-permission/screens/02-blocked.txt");
+        let indented: String = trust.lines().map(|l| format!("    {l}\n")).collect();
+        let text = format!(
+            "● Bash(cat trust.txt)\n  ⎿  {}\n──────────\n❯ \n──────────\n  ? for shortcuts\n",
+            indented.trim_start()
+        );
+        assert_eq!(parse_prompt(AgentKind::Claude, &text), None);
+        // Printed above a real prompt, it is not the prompt either.
+        let with_real = format!(
+            "{indented}\n{}",
+            screen("claude/bash-permission/screens/05-blocked.txt")
+        );
+        let p = parse_prompt(AgentKind::Claude, &with_real).unwrap();
+        assert_eq!(p.ask.subject, "Do you want to proceed?");
     }
 
     #[test]
@@ -316,8 +340,9 @@ mod tests {
             .replace("❯ No, exit", "  No, exit")
             .replace("  Yes, I trust this folder", "❯ Yes, I trust this folder");
         let p = parse_prompt(AgentKind::Claude, &moved).unwrap();
-        assert_eq!(p.keys_for["1"], ["up", "enter"]);
+        assert_eq!(p.keys_for["1"], ["esc"]);
         assert_eq!(p.keys_for["2"], ["enter"]);
+        assert_eq!(p.cursor_on.as_deref(), Some("2"));
         let before = screen("claude/bash-permission/screens/02-blocked.txt");
         assert_eq!(
             p.ask.id,

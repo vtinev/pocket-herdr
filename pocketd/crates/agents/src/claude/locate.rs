@@ -17,6 +17,21 @@ pub struct ClaudeLocator;
 
 impl Locator for ClaudeLocator {
     fn locate(&self, t: &Terminal, taken: &HashSet<PathBuf>, home: &Path) -> Option<PathBuf> {
+        locate(t, taken, home, true)
+    }
+
+    fn locate_started(
+        &self,
+        t: &Terminal,
+        taken: &HashSet<PathBuf>,
+        home: &Path,
+    ) -> Option<PathBuf> {
+        locate(t, taken, home, false)
+    }
+}
+
+fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> Option<PathBuf> {
+    {
         // The agent's own working directory, which can differ from where the terminal started.
         let cwd = t
             .foreground
@@ -40,6 +55,9 @@ impl Locator for ClaudeLocator {
             .min_by_key(|(ts, _, _)| *ts);
         if let Some((_, _, path)) = started_after {
             return Some(path.clone());
+        }
+        if !guess {
+            return None;
         }
         candidates
             .into_iter()

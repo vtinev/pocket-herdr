@@ -37,4 +37,16 @@ pub trait Mapper: Send {
 pub trait Locator: Send + Sync {
     /// `taken` holds the logs other terminals already use.
     fn locate(&self, t: &Terminal, taken: &HashSet<PathBuf>, home: &Path) -> Option<PathBuf>;
+
+    /// Like `locate`, for an agent that had no log when its chat opened: only a log that
+    /// provably began with this terminal, never a guess such as the newest file, which may
+    /// be another agent's. Locators that cannot tell fall back to `locate`.
+    fn locate_started(
+        &self,
+        t: &Terminal,
+        taken: &HashSet<PathBuf>,
+        home: &Path,
+    ) -> Option<PathBuf> {
+        self.locate(t, taken, home)
+    }
 }
