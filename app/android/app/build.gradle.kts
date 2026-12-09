@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -40,7 +42,7 @@ android {
             create("release") {
                 val keystore = layout.buildDirectory.file("release.jks").get().asFile
                 keystore.parentFile.mkdirs()
-                keystore.writeBytes(java.util.Base64.getDecoder().decode(signingEnv.getValue("ANDROID_KEYSTORE_B64")!!.trim()))
+                keystore.writeBytes(Base64.getDecoder().decode(signingEnv.getValue("ANDROID_KEYSTORE_B64")!!.trim()))
                 storeFile = keystore
                 storePassword = signingEnv.getValue("ANDROID_KEYSTORE_PASSWORD")
                 keyAlias = signingEnv.getValue("ANDROID_KEY_ALIAS")
