@@ -7,21 +7,57 @@
       "draft": true,
       "force-tag-creation": true,
       "changelog-sections": [
-        { "type": "feat", "section": "Features" },
-        { "type": "fix", "section": "Fixes" },
-        { "type": "perf", "section": "Performance" },
-        { "type": "docs", "hidden": true },
-        { "type": "chore", "hidden": true },
-        { "type": "refactor", "hidden": true },
-        { "type": "test", "hidden": true },
-        { "type": "build", "hidden": true },
-        { "type": "ci", "hidden": true }
+        {
+          "type": "feat",
+          "section": "Features"
+        },
+        {
+          "type": "fix",
+          "section": "Fixes"
+        },
+        {
+          "type": "perf",
+          "section": "Performance"
+        },
+        {
+          "type": "docs",
+          "hidden": true
+        },
+        {
+          "type": "chore",
+          "hidden": true
+        },
+        {
+          "type": "refactor",
+          "hidden": true
+        },
+        {
+          "type": "test",
+          "hidden": true
+        },
+        {
+          "type": "build",
+          "hidden": true
+        },
+        {
+          "type": "ci",
+          "hidden": true
+        }
       ],
       "extra-files": [
-        { "type": "yaml", "path": "app/pubspec.yaml", "jsonpath": "$.version" },
-        { "type": "toml", "path": "pocketd/Cargo.toml", "jsonpath": "$.workspace.package.version" },
+        {
+          "type": "yaml",
+          "path": "app/pubspec.yaml",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "toml",
+          "path": "pocketd/Cargo.toml",
+          "jsonpath": "$.workspace.package.version"
+        },
         "app/lib/data/app_info.dart"
-      ]
+      ],
+      "release-as": "0.1.0"
     }
   }
 }
