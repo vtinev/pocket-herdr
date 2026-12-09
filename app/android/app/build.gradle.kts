@@ -25,6 +25,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // AGP 9's lint needs a Java 21 runtime (List.removeLast) and crashed on JDK 17
+    // while linting image_picker_android in the release build. Builds and CI use 17.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     defaultConfig {
         applicationId = "dev.pocketherdr.pocket_herdr"
         minSdk = flutter.minSdkVersion
