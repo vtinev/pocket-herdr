@@ -110,3 +110,39 @@ fn the_prompt_follows_the_agent_when_it_becomes_blocked() {
     assert_eq!(agent["phase"], "needs_you");
     assert_eq!(agent["ask"]["command"], "touch marker.txt && ls -la");
 }
+
+#[test]
+fn a_second_answer_for_the_same_prompt_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    // hc presses keys only after a quiet moment, so the screen still shows the prompt when a
+    // second tap arrives: pressing again would hit whatever comes next.
+    let (hc, mut phone) = blocked_agent(dir.path(), &[BASH_PROMPT, BASH_PROMPT, BASH_PROMPT]);
+    let ask = ask_of(&mut phone);
+    let params = json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"});
+    assert_eq!(
+        phone.call("ask.answer", params.clone())["result"],
+        json!({})
+    );
+    let again = phone.call("ask.answer", params);
+    assert_eq!(again["error"]["code"], -32021);
+    assert_eq!(hc.keys_sent().len(), 1, "one answer per prompt");
+}
+
+#[test]
+fn a_changed_prompt_is_pushed_so_the_card_is_never_left_without_a_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone) = blocked_agent(dir.path(), &[BASH_PROMPT, EDIT_PROMPT]);
+    let old = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": old["id"], "choice_id": "1"}),
+    );
+    assert_eq!(r["error"]["code"], -32020);
+    let changed = phone.notification("agents.changed");
+    let new = &changed["params"]["upsert"][0]["ask"];
+    assert!(!new.is_null());
+    assert_ne!(
+        new["id"], old["id"],
+        "the phone now has the prompt that is really on screen"
+    );
+}

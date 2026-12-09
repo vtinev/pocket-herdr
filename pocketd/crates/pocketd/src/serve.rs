@@ -43,6 +43,8 @@ struct Session {
     agents_subscribed: bool,
     /// Blocked terminal -> (its status time, the prompt read then): read again only when it changes.
     asks: HashMap<String, (u64, Option<Ask>)>,
+    /// (terminal, status time) of prompts already answered: one answer per prompt.
+    answered: std::collections::HashSet<(String, u64)>,
     subs: HashMap<String, ChatSub>,
     /// terminal address -> the log it was matched to.
     logs: HashMap<String, PathBuf>,
@@ -75,6 +77,7 @@ pub async fn run(session: &str) -> i32 {
         table: AgentTable::default(),
         agents_subscribed: false,
         asks: HashMap::new(),
+        answered: std::collections::HashSet::new(),
         subs: HashMap::new(),
         logs: HashMap::new(),
         next_sub: 1,
@@ -177,6 +180,9 @@ impl Session {
         if method == "hello" {
             return self.hello(params).await;
         }
+        if method == "ask.answer" {
+            return self.answer(params).await;
+        }
         let Some(hc) = self.hc.as_ref() else {
             return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
         };
@@ -205,39 +211,6 @@ impl Session {
                     .map_err(|e| hc_error(&e))?;
                 Ok(json!({}))
             }
-            "ask.answer" => {
-                let t = param_str(params, "terminal")?;
-                let (ask_id, choice_id) = (
-                    param_str(params, "ask_id")?,
-                    param_str(params, "choice_id")?,
-                );
-                let agent = self
-                    .table
-                    .agent(t)
-                    .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?;
-                // What is on screen now, not what the phone saw: the answer goes only to the
-                // prompt the person looked at, and is never retried.
-                let read: hc::types::ReadResult = hc
-                    .call("terminal.read", json!({"terminal": t, "lines": 0}))
-                    .await
-                    .map_err(|e| hc_error(&e))?;
-                let prompt = parse_prompt(agent.kind, &read.text).ok_or_else(|| {
-                    RpcError::new(NO_PROMPT, "the agent is not asking anything now")
-                })?;
-                if prompt.ask.id != ask_id {
-                    return Err(RpcError::new(
-                        PROMPT_CHANGED,
-                        "the prompt changed; look again",
-                    ));
-                }
-                let keys = prompt.keys_for.get(choice_id).ok_or_else(|| {
-                    RpcError::new(INVALID_PARAMS, format!("no choice {choice_id}"))
-                })?;
-                hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
-                    .await
-                    .map_err(|e| hc_error(&e))?;
-                Ok(json!({}))
-            }
             "screen.read" => {
                 let t = param_str(params, "terminal")?;
                 let lines = params["lines"].as_u64().unwrap_or(200);
@@ -252,6 +225,74 @@ impl Session {
                 format!("unknown method {other}"),
             )),
         }
+    }
+
+    /// Press the keys for one choice, but only on the prompt the person saw, only if it is
+    /// still on screen, and only once: hc presses keys after a quiet moment, so the screen
+    /// still shows the prompt for a while and a second answer would land on what comes next.
+    async fn answer(&mut self, params: &Value) -> Result<Value, RpcError> {
+        let t = param_str(params, "terminal")?;
+        let (ask_id, choice_id) = (
+            param_str(params, "ask_id")?,
+            param_str(params, "choice_id")?,
+        );
+        let kind = self
+            .table
+            .agent(t)
+            .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?
+            .kind;
+        let terminal = self.table.terminal(t).cloned();
+        let since = terminal
+            .as_ref()
+            .map_or(0, |x| x.status_ms.unwrap_or(x.created_ms));
+        if self.answered.contains(&(t.to_string(), since)) {
+            return Err(RpcError::new(
+                NO_PROMPT,
+                "already answered; waiting for the agent",
+            ));
+        }
+        let Some(hc) = self.hc.as_ref() else {
+            return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
+        };
+        // What is on screen now, not what the phone saw.
+        let read: hc::types::ReadResult = hc
+            .call("terminal.read", json!({"terminal": t, "lines": 0}))
+            .await
+            .map_err(|e| hc_error(&e))?;
+        let prompt = match parse_prompt(kind, &read.text) {
+            Some(p) if p.ask.id == ask_id => p,
+            other => {
+                // Remember what is really there and tell the phone, so the card is never left
+                // showing a prompt that is gone or no question at all.
+                let ask = other.as_ref().map(|p| {
+                    let mut ask = p.ask.clone();
+                    if let Some(term) = &terminal {
+                        ask.kind = ask_kind(term, ask.kind);
+                    }
+                    ask
+                });
+                let none = ask.is_none();
+                self.asks.insert(t.to_string(), (since, ask));
+                self.refresh().await;
+                return Err(if none {
+                    RpcError::new(NO_PROMPT, "the agent is not asking anything now")
+                } else {
+                    RpcError::new(PROMPT_CHANGED, "the prompt changed; look again")
+                });
+            }
+        };
+        let keys = prompt
+            .keys_for
+            .get(choice_id)
+            .ok_or_else(|| RpcError::new(INVALID_PARAMS, format!("no choice {choice_id}")))?;
+        let Some(hc) = self.hc.as_ref() else {
+            return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
+        };
+        hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
+            .await
+            .map_err(|e| hc_error(&e))?;
+        self.answered.insert((t.to_string(), since));
+        Ok(json!({}))
     }
 
     async fn hello(&mut self, params: &Value) -> Result<Value, RpcError> {
@@ -299,6 +340,12 @@ impl Session {
             Ok(list) => {
                 let asks = self.read_asks(&list.terminals).await;
                 let changes = self.table.replace(list.terminals, &asks);
+                let table = &self.table;
+                self.answered.retain(|(t, since)| {
+                    table
+                        .terminal(t)
+                        .is_some_and(|x| x.status_ms.unwrap_or(x.created_ms) == *since)
+                });
                 if self.agents_subscribed && !changes.is_empty() {
                     self.out.notify(
                         "agents.changed",
