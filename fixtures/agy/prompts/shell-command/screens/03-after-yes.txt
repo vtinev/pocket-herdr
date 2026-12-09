@@ -1,0 +1,33 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.27
+     ▀▀▀▀▀▀       demo user (plan)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (Medium)
+   ▄▀▀    ▀▀▄     /work/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Run the shell command: touch marker.txt && ls
+
+● Ran (touch marker.txt && ls) (ctrl+o to expand)
+
+  Ran touch marker.txt && ls.
+
+  Output:
+
+    marker.txt
+
+────────────────────────────────────────────────────────────
+> Run the shell command: touch marker2.txt && ls
+
+● Ran (touch marker2.txt && ls) (ctrl+o to expand)
+
+  Ran touch marker2.txt && ls.
+
+  Output:
+
+    marker2.txt  marker.txt
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                                                                                                                   Gemini 4 Neon · medium

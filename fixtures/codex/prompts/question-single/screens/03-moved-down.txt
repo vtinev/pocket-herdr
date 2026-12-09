@@ -1,0 +1,112 @@
+
+
+  >_ OpenAI Codex (v0.174.0)
+     /work/demo
+
+  To get started, describe a task or try one of these commands:
+
+  /init - create an AGENTS.md file with instructions for Codex
+  /status - show current session configuration
+  /permissions - choose what Codex is allowed to do
+  /model - choose what model and reasoning effort to use
+  /review - review any changes and find issues
+
+
+› Run the shell command: touch marker.txt && ls
+
+
+▸ Worked for 26s • 10:48 PM
+
+✔ You approved codex to run touch marker.txt && ls this time
+
+• marker.txt
+
+
+› Create a file notes.txt containing hello using apply_patch
+
+
+▸ Worked for 29s • 10:49 PM
+
+• Created notes.txt using apply_patch and verified it contains hello followed by a newline.
+
+
+› Run the shell command: touch marker4.txt && ls
+
+
+• I’ll run the command in the current directory.
+
+✗ You canceled the request to run touch marker4.txt && ls
+    ▸ Ran touch marker4.txt && ls (exit 1)
+
+■ Conversation interrupted - use /feedback if something went wrong
+
+
+› Ask me which colour the test banner should be — Red, Green or Blue — using your built-in way of asking the user a multiple-choice question, then tell me what I picked.
+
+
+• I’ll open the colour picker.
+
+? Which colour should the test banner be?
+
+  • Red
+  • Green
+  • Blue
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+• Working (42s • esc to interrupt)
+
+• Queued follow-up inputs
+
+
+  Which colour should the test banner be?
+
+    1. Red
+  › 2. Green
+    3. Blue
+    4. Other
+
+  enter submit   ^] skip   shift+→ main prompt

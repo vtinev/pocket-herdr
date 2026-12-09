@@ -1,0 +1,74 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.27
+     ▀▀▀▀▀▀       demo user (plan)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (Medium)
+   ▄▀▀    ▀▀▄     /work/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Run the shell command: touch marker.txt && ls
+
+● Ran (touch marker.txt && ls) (ctrl+o to expand)
+
+  Ran touch marker.txt && ls.
+
+  Output:
+
+    marker.txt
+
+────────────────────────────────────────────────────────────
+> Run the shell command: touch marker2.txt && ls
+
+● Ran (touch marker2.txt && ls) (ctrl+o to expand)
+
+  Ran touch marker2.txt && ls.
+
+  Output:
+
+    marker2.txt  marker.txt
+
+────────────────────────────────────────────────────────────
+> Run the shell command: touch marker3.txt && ls
+
+● Ran (touch marker3.txt && ls) failed (ctrl+o to expand)
+
+Command
+  ⎿  User declined the tool call
+
+────────────────────────────────────────────────────────────
+> Create a new file notes.txt containing the word hello, using your file edit tool
+
+● Edited 1 file (notes.txt) (ctrl+o to expand)
+
+  Created notes.txt containing hello.
+
+────────────────────────────────────────────────────────────
+> Create the file /work/demo-agy.txt containing hello, using your file edit tool
+
+● Edited 1 file (outside-agy.txt) (ctrl+o to expand)
+
+  Created /work/demo-agy.txt containing hello.
+
+────────────────────────────────────────────────────────────
+> Ask me which colour the test banner should be — Red, Green or Blue — using your built-in way of asking the user a multiple-choice question, then tell me what I picked.
+
+▸ Thought for 3s, 151 tokens
+  Prompt instructions require querying the user for a test banner color among specific options before proceeding. Formulating the prompt parameters to present these choices clearly, keeping standa...
+
+? Which colour should the test banner be?
+> Red
+
+  You picked Red.
+
+────────────────────────────────────────────────────────────
+> Now ask me to pick any toppings: cheese, ham, olives. Use your built-in multiple-choice question tool with multi-select allowed, then tell me what I picked.
+
+? Which toppings would you like?
+> cheese
+
+  You picked cheese.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                                                                                                                   Gemini 4 Neon · medium
