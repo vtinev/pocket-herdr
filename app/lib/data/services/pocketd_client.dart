@@ -1,3 +1,5 @@
+import '../models/slash_command.dart';
+
 import 'dart:async';
 
 import '../wire/agent.dart';
@@ -192,6 +194,19 @@ class PocketdClient {
     'ask.answer',
     {'terminal': terminal, 'ask_id': askId, 'choice_id': choiceId},
   );
+
+  /// The agent's `/` menu: its built-ins, skills and custom commands.
+  Future<List<SlashCommand>> commands(String terminal) async {
+    final r = await _call('commands.list', {'terminal': terminal});
+    return [
+      for (final c in r['commands']! as List)
+        SlashCommand.fromJson(c as Map<String, Object?>),
+    ];
+  }
+
+  /// Navigation keys for a command's panel; pocketd refuses them while a prompt waits.
+  Future<void> keys(String terminal, List<String> keys) =>
+      _call('agent.keys', {'terminal': terminal, 'keys': keys});
 
   Future<String> readScreen(String terminal) async =>
       (await _call('screen.read', {

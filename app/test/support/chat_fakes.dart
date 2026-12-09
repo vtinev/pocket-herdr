@@ -1,3 +1,5 @@
+import 'package:pocket_herdr/data/models/slash_command.dart';
+
 import 'dart:async';
 
 import 'package:pocket_herdr/data/models/chat_state.dart';
@@ -73,4 +75,24 @@ class FakeBackend implements ChatBackend {
   ) async => older!;
   @override
   Future<String> readScreen(String machineId, String terminal) async => screen;
+
+  List<SlashCommand> commands = const [];
+  int commandLoads = 0;
+  final keys = <List<String>>[];
+
+  @override
+  Future<List<SlashCommand>> listCommands(
+    String machineId,
+    String terminal,
+  ) async {
+    commandLoads++;
+    return commands;
+  }
+
+  @override
+  Future<void> pressKeys(
+    String machineId,
+    String terminal,
+    List<String> keys,
+  ) async => this.keys.add(keys);
 }

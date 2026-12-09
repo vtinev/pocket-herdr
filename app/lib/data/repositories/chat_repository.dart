@@ -1,3 +1,5 @@
+import '../models/slash_command.dart';
+
 import 'dart:async';
 
 import '../models/chat_state.dart';
@@ -19,6 +21,8 @@ abstract interface class ChatBackend {
   Future<void> interrupt(String machineId, String terminal);
   Future<OlderPage> loadOlder(String machineId, String terminal, Cursor before);
   Future<String> readScreen(String machineId, String terminal);
+  Future<List<SlashCommand>> listCommands(String machineId, String terminal);
+  Future<void> pressKeys(String machineId, String terminal, List<String> keys);
 }
 
 class ChatRepository implements ChatBackend {
@@ -69,6 +73,17 @@ class ChatRepository implements ChatBackend {
   @override
   Future<String> readScreen(String machineId, String terminal) =>
       _client(machineId).readScreen(terminal);
+
+  @override
+  Future<List<SlashCommand>> listCommands(String machineId, String terminal) =>
+      _client(machineId).commands(terminal);
+
+  @override
+  Future<void> pressKeys(
+    String machineId,
+    String terminal,
+    List<String> keys,
+  ) => _client(machineId).keys(terminal, keys);
 }
 
 /// One open chat: cached copy first, then live, stale again if the link drops, resumed

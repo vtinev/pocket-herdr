@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/models/chat_state.dart';
+import 'package:pocket_herdr/data/models/slash_command.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/data/wire/chat_event.dart';
 import 'package:pocket_herdr/ui/chat/chat_screen.dart';
@@ -55,7 +56,146 @@ Future<(ChatViewModel, FakeBackend)> open(
   return (vm, backend);
 }
 
+const caveman = SlashCommand(
+  name: 'caveman',
+  description: 'Terse voice',
+  trigger: '/',
+  source: 'user',
+);
+const cost = SlashCommand(
+  name: 'cost',
+  description: 'Show cost',
+  trigger: '/',
+  source: 'builtin',
+);
+
 void main() {
+  testWidgets('a_compaction_is_a_quiet_notice', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        agentMsg('m1', 'before'),
+        const ChatNotice(id: 'c1', text: 'Context compacted'),
+      ], cur(1)),
+    );
+    expect(find.text('Context compacted'), findsOneWidget);
+  });
+
+  testWidgets('a_command_output_shows_under_its_name', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        const ChatNotice(
+          id: 'o1',
+          text: '/mcp',
+          detail: 'Reconnected 2 servers',
+        ),
+      ], cur(1)),
+    );
+    expect(find.text('/mcp'), findsOneWidget);
+    expect(find.textContaining('Reconnected 2 servers'), findsOneWidget);
+  });
+
+  testWidgets('typing_a_slash_suggests_the_agents_commands', (tester) async {
+    final (vm, backend) = await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+    );
+    backend.commands = const [caveman, cost];
+    expect(find.text('/caveman'), findsNothing);
+    await tester.enterText(find.byKey(const Key('composer')), '/cav');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('/caveman'), findsOneWidget);
+    expect(
+      find.text('/cost'),
+      findsNothing,
+      reason: 'filtered by what was typed',
+    );
+    await tester.tap(find.text('/caveman'));
+    await tester.pump();
+    expect(vm.draft, '/caveman ');
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer')))
+          .controller!
+          .text,
+      '/caveman ',
+    );
+    expect(
+      find.text('/caveman'),
+      findsNothing,
+      reason: 'the list closes once a command is chosen',
+    );
+    expect(backend.commandLoads, 1);
+  });
+
+  testWidgets('a_sentence_is_not_a_command', (tester) async {
+    final (_, backend) = await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+    );
+    backend.commands = const [caveman];
+    await tester.enterText(find.byKey(const Key('composer')), 'fix /cav');
+    await tester.pump();
+    expect(find.text('/caveman'), findsNothing);
+    expect(backend.commandLoads, 0);
+  });
+
+  testWidgets('a_builtin_command_opens_its_live_panel_with_keys', (
+    tester,
+  ) async {
+    final (_, backend) = await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+    );
+    backend.commands = const [caveman, cost];
+    backend.screen = 'Total cost: \$1.20';
+    await tester.enterText(find.byKey(const Key('composer')), '/cost');
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('send')));
+    await tester.pumpAndSettle();
+    expect(backend.sent, ['/cost']);
+    expect(find.byKey(const Key('command-panel')), findsOneWidget);
+    expect(find.textContaining('Total cost'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('key-esc')));
+    await tester.pump();
+    expect(backend.keys, [
+      ['esc'],
+    ]);
+  });
+
+  testWidgets('a_skill_goes_to_the_chat_without_a_panel', (tester) async {
+    final (_, backend) = await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+    );
+    backend.commands = const [caveman, cost];
+    await tester.enterText(find.byKey(const Key('composer')), '/caveman');
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('send')));
+    await tester.pumpAndSettle();
+    expect(backend.sent, ['/caveman']);
+    expect(find.byKey(const Key('command-panel')), findsNothing);
+  });
+
+  testWidgets('a_working_agent_says_what_it_is_doing', (tester) async {
+    await open(
+      tester,
+      a: agent('t1', phase: Phase.working, activity: 'Running cargo build'),
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+    );
+    expect(find.textContaining('Running cargo build'), findsOneWidget);
+  });
+
   testWidgets('consecutive_tools_fold_into_one_row_until_tapped', (
     tester,
   ) async {

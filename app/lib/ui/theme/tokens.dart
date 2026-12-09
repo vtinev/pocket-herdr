@@ -15,6 +15,7 @@ abstract final class Tk {
   static const line = Color(0x1FFFFFFF);
   static const codeBg = Color(0x1AFFFFFF);
   static const accent = Color(0xFF6FA8FF);
+  static const accentSoft = Color(0xFFA8C9FF);
   static const attention = Color(0xFFF2B544);
   static const ok = Color(0xFF6CC08B);
   static const danger = Color(0xFFEF6B6B);

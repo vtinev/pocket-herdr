@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../data/models/chat_state.dart';
+import '../../data/models/slash_command.dart';
 import '../../data/repositories/agents_repository.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/services/pocketd_client.dart';
@@ -122,11 +123,79 @@ class ChatViewModel extends ChangeNotifier {
     _ => 'the connection failed',
   };
 
+  /// The agent's `/` menu, asked for the first time the person types a trigger.
+  List<SlashCommand>? commands;
+  bool _loadingCommands = false;
+
+  /// A word being typed at the very start: `/cav` or `$rev`, nothing after it yet.
+  static final _typingCommand = RegExp(r'^[/$][^\s]*$');
+
+  /// The draft as the person types it.
+  void edit(String text) {
+    draft = text;
+    if (_typingCommand.hasMatch(text) && commands == null) {
+      unawaited(_loadCommands());
+    }
+    notifyListeners();
+  }
+
+  Future<void> _loadCommands() async {
+    if (_loadingCommands || _item.stale) return;
+    _loadingCommands = true;
+    try {
+      commands = await backend.listCommands(machineId, terminal);
+    } on Object {
+      // No menu is no loss: the person can still type the command.
+    } finally {
+      _loadingCommands = false;
+      notifyListeners();
+    }
+  }
+
+  /// What the draft's first word could complete to; empty when it is not a command.
+  List<SlashCommand> get suggestions {
+    final list = commands;
+    if (list == null || !_typingCommand.hasMatch(draft)) return const [];
+    final trigger = draft[0];
+    final q = draft.substring(1).toLowerCase();
+    final matching = list.where(
+      (c) => c.trigger == trigger && c.name.toLowerCase().contains(q),
+    );
+    // Names that start with what was typed come first; a full match closes the list.
+    final starts = matching.where((c) => c.name.toLowerCase().startsWith(q));
+    final rest = matching.where((c) => !c.name.toLowerCase().startsWith(q));
+    final out = [...starts, ...rest];
+    if (out.length == 1 && out.single.name.toLowerCase() == q) return const [];
+    return out.take(30).toList();
+  }
+
+  /// Puts [command] in the draft, ready for its arguments.
+  void pick(SlashCommand command) {
+    draft = '${command.typed} ';
+    notifyListeners();
+  }
+
+  /// The built-in a sent line runs, whose answer is drawn on the terminal, not logged.
+  SlashCommand? _panelFor(String text) {
+    final word = text.split(RegExp(r'\s')).first;
+    return commands?.where((c) => c.builtin && c.typed == word).firstOrNull;
+  }
+
+  /// Presses navigation keys for a command's panel.
+  Future<void> press(List<String> keys) async {
+    try {
+      await backend.pressKeys(machineId, terminal, keys);
+    } on Object catch (e) {
+      toasts.show('Not pressed: ${_reason(e)}');
+    }
+  }
+
   /// Send the draft. It stays in [draft] until the agent has it, and comes back
-  /// (still there) with the reason when it fails.
-  Future<void> send() async {
+  /// (still there) with the reason when it fails. Returns the built-in it ran, if any:
+  /// its panel is on the terminal screen.
+  Future<SlashCommand?> send() async {
     final text = draft.trim();
-    if (text.isEmpty || sending) return;
+    if (text.isEmpty || sending) return null;
     sending = true;
     notifyListeners();
     try {
@@ -135,8 +204,10 @@ class ChatViewModel extends ChangeNotifier {
       }
       await backend.send(machineId, terminal, text);
       draft = '';
+      return _panelFor(text);
     } on Object catch (e) {
       toasts.show('Not sent: ${_reason(e)}');
+      return null;
     } finally {
       sending = false;
       notifyListeners();

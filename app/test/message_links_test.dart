@@ -1,16 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:markdown_widget/markdown_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/ui/chat/widgets/markdown_style.dart';
 
 Widget host(String md, void Function(String) onLink) => MaterialApp(
-  home: Scaffold(
-    body: MarkdownBlock(
-      data: md,
-      config: chatMarkdownConfig(onLink: onLink),
-      selectable: false,
-    ),
-  ),
+  home: Scaffold(body: ChatMarkdown(md, onLink: onLink)),
 );
 
 void main() {
@@ -19,18 +12,14 @@ void main() {
     await tester.pumpWidget(
       host('[the docs](https://example.com/a)', (u) => tapped = u),
     );
-    await tester.tapAt(
-      tester.getTopLeft(find.byType(RichText).first) + const Offset(30, 10),
-    );
+    await tester.tap(find.text('the docs'));
     expect(tapped, 'https://example.com/a');
   });
 
   testWidgets('a_bare_url_can_be_tapped', (tester) async {
     String? tapped;
     await tester.pumpWidget(host('https://example.com/x', (u) => tapped = u));
-    await tester.tapAt(
-      tester.getTopLeft(find.byType(RichText).first) + const Offset(30, 10),
-    );
+    await tester.tap(find.text('https://example.com/x'));
     expect(tapped, 'https://example.com/x');
   });
 

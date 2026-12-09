@@ -7,7 +7,10 @@ import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 import 'chat_view_model.dart';
 import 'model_label.dart';
+import 'widgets/command_panel.dart';
+import 'widgets/command_suggestions.dart';
 import 'widgets/composer.dart';
+import 'widgets/notice_view.dart';
 import 'widgets/message_view.dart';
 import 'widgets/plan_view.dart';
 import 'widgets/screen_view.dart';
@@ -183,6 +186,7 @@ class _Chat extends StatelessWidget {
     ChatTool() => ToolRow(tool: e),
     ChatPlan() => PlanView(plan: e),
     ChatSubagent() => SubagentRow(subagent: e),
+    ChatNotice() => NoticeView(notice: e),
   };
 
   Widget _item(List<ChatEvent> run) => run.length == 1
@@ -277,11 +281,25 @@ class _Chat extends StatelessWidget {
               onChoose: vm.answer,
             ),
           ),
+        if (vm.agent.phase == Phase.working && !vm.item.stale)
+          _WorkingLine(activity: vm.agent.activity),
+        if (vm.suggestions case final list when list.isNotEmpty)
+          CommandSuggestions(commands: list, onPick: vm.pick),
         Composer(
           draft: () => vm.draft,
           listenable: vm,
-          onChanged: (v) => vm.draft = v,
-          onSend: vm.send,
+          onChanged: vm.edit,
+          onSend: () async {
+            final panel = await vm.send();
+            if (panel != null && context.mounted) {
+              await showCommandPanel(
+                context,
+                command: panel,
+                read: () => vm.backend.readScreen(vm.machineId, vm.terminal),
+                press: vm.press,
+              );
+            }
+          },
           onStop: vm.stop,
           canStop: vm.canStop,
           sending: vm.sending,
@@ -289,4 +307,33 @@ class _Chat extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What the agent is doing now: its log only has a turn once the turn ends.
+class _WorkingLine extends StatelessWidget {
+  const _WorkingLine({required this.activity});
+
+  final String? activity;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(Tk.s16 + Tk.s4, Tk.s4, Tk.s16, Tk.s4),
+    child: Row(
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(color: Tk.accent, shape: BoxShape.circle),
+          child: SizedBox.square(dimension: 7),
+        ),
+        const SizedBox(width: Tk.s8),
+        Expanded(
+          child: Text(
+            activity ?? 'Working…',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Tk.muted, fontSize: 13),
+          ),
+        ),
+      ],
+    ),
+  );
 }

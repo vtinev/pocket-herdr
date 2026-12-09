@@ -107,6 +107,11 @@ sealed class ChatEvent {
           title: json['title']! as String,
           model: json['model'] as String?,
         ),
+        'notice' => ChatNotice(
+          id: json['id']! as String,
+          text: json['text']! as String,
+          detail: json['detail'] as String?,
+        ),
         final other => throw FormatException('unknown chat event type: $other'),
       };
 
@@ -236,5 +241,27 @@ class ChatSubagent extends ChatEvent {
     'parent_tool_id': parentToolId,
     'title': title,
     if (model != null) 'model': model,
+  };
+}
+
+/// Something that happened to the conversation, not said in it: a compaction, a
+/// command's output ([detail]).
+class ChatNotice extends ChatEvent {
+  const ChatNotice({required this.id, required this.text, this.detail});
+
+  @override
+  final String id;
+  final String text;
+  final String? detail;
+
+  @override
+  String get type => 'notice';
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': type,
+    'id': id,
+    'text': text,
+    if (detail != null) 'detail': detail,
   };
 }

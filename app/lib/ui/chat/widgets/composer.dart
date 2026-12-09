@@ -47,8 +47,13 @@ class _ComposerState extends State<Composer> {
 
   void _sync() {
     // The view model clears the draft after a good send, and keeps it after a bad one.
-    if (_controller.text != widget.draft()) {
-      _controller.text = widget.draft();
+    final draft = widget.draft();
+    if (_controller.text != draft) {
+      // Cursor at the end: a picked command is followed by its arguments.
+      _controller.value = TextEditingValue(
+        text: draft,
+        selection: TextSelection.collapsed(offset: draft.length),
+      );
     }
   }
 

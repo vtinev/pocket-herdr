@@ -36,12 +36,21 @@ class ChatMarkdown extends StatelessWidget {
         style: chatTextStyle.copyWith(fontSize: 15 * scale),
         child: MarkdownBlock(
           data: data,
-          config: chatMarkdownConfig(onLink: onLink, scale: scale),
+          config: chatMarkdownConfig(scale: scale),
           generator: MarkdownGenerator(
             generators: [
               SpanNodeGeneratorWithTag(
                 tag: MarkdownTag.code.name,
                 generator: (e, _, _) => _InlineCode(e.textContent, scale),
+              ),
+              SpanNodeGeneratorWithTag(
+                tag: MarkdownTag.a.name,
+                generator: (e, _, _) => _Link(
+                  e.textContent,
+                  e.attributes['href'] ?? e.textContent,
+                  onLink,
+                  scale,
+                ),
               ),
             ],
           ),
@@ -53,10 +62,7 @@ class ChatMarkdown extends StatelessWidget {
 }
 
 /// The one markdown look for agent text: phone-sized, not document-sized.
-MarkdownConfig chatMarkdownConfig({
-  void Function(String url) onLink = _noop,
-  double scale = 1,
-}) {
+MarkdownConfig chatMarkdownConfig({double scale = 1}) {
   TextStyle h(double size) => TextStyle(
     fontSize: size * scale,
     height: 1.3,
@@ -72,15 +78,6 @@ MarkdownConfig chatMarkdownConfig({
       _Heading('h4', h(15)),
       _Heading('h5', h(15)),
       _Heading('h6', h(15)),
-      // Links read as text with a quiet underline, like the rest of the message.
-      LinkConfig(
-        style: const TextStyle(
-          color: Tk.text,
-          decoration: TextDecoration.underline,
-          decorationColor: Tk.muted,
-        ),
-        onTap: onLink,
-      ),
       ListConfig(
         marginLeft: 22 * scale,
         marker: (ordered, depth, index) => _bullet(ordered, index, scale),
@@ -90,8 +87,6 @@ MarkdownConfig chatMarkdownConfig({
     ],
   );
 }
-
-void _noop(String _) {}
 
 /// List markers in the muted text colour; the package default is nearly invisible on dark.
 Widget _bullet(bool ordered, int index, double scale) => ordered
@@ -143,24 +138,71 @@ Widget _codeBlock(String code, double scale) => Container(
   ),
 );
 
-/// File names and commands in a sentence: monospace a size down on a faint wash. The
-/// package's own node lets the paragraph size win, which made code louder than prose.
-class _InlineCode extends ElementNode {
+/// File names and commands in a sentence: a rounded accent chip, a size down from the
+/// prose. The package's own node let the paragraph size win and had square corners.
+class _InlineCode extends SpanNode {
   _InlineCode(this.text, this.scale);
 
   final String text;
   final double scale;
 
   @override
-  TextStyle get style => (parentStyle ?? const TextStyle()).merge(
-    TextStyle(
-      fontFamily: Tk.fontMono,
-      fontSize: 13.5 * scale,
-      color: Tk.textSoft,
-      backgroundColor: Tk.codeBg,
+  InlineSpan build() => WidgetSpan(
+    alignment: PlaceholderAlignment.middle,
+    child: Container(
+      margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
+      padding: EdgeInsets.symmetric(horizontal: 5 * scale, vertical: 1),
+      decoration: BoxDecoration(
+        color: Tk.accent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Tk.accent.withValues(alpha: 0.22)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontFamily: Tk.fontMono,
+          fontSize: 13 * scale,
+          height: 1.35,
+          color: Tk.accentSoft,
+        ),
+      ),
     ),
   );
+}
+
+/// A link: accent text in a rounded outline, so it reads as something to tap.
+class _Link extends SpanNode {
+  _Link(this.text, this.href, this.onLink, this.scale);
+
+  final String text;
+  final String href;
+  final void Function(String url) onLink;
+  final double scale;
 
   @override
-  InlineSpan build() => TextSpan(text: text, style: style);
+  InlineSpan build() => WidgetSpan(
+    alignment: PlaceholderAlignment.middle,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onLink(href),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
+        padding: EdgeInsets.symmetric(horizontal: 6 * scale, vertical: 1),
+        decoration: BoxDecoration(
+          color: Tk.accent.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: Tk.accent.withValues(alpha: 0.35)),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 14 * scale,
+            height: 1.35,
+            color: Tk.accent,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
+    ),
+  );
 }
