@@ -111,6 +111,26 @@ fn chat_subscribe_streams_appended_lines() {
 }
 
 #[test]
+fn a_chat_waits_for_its_log_and_then_streams_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/fresh";
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", cwd, "blocked")]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    // A fresh agent on its trust screen has no log yet: that is not an error.
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert!(sub["error"].is_null(), "{sub}");
+    assert_eq!(sub["result"]["events"], json!([]));
+    assert_eq!(sub["result"]["waiting"], true);
+    let sub_id = sub["result"]["sub"].clone();
+
+    claude_log(dir.path(), cwd, &[&user_line("u1", "hello")]);
+    let pushed = phone.notification("chat.events");
+    assert_eq!(pushed["params"]["sub"], sub_id);
+    assert_eq!(texts(&pushed["params"]["events"]), ["hello"]);
+}
+
+#[test]
 fn chat_subscribe_with_cursor_sends_only_newer() {
     let dir = tempfile::tempdir().unwrap();
     let cwd = "/w/resume";

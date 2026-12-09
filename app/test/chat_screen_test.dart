@@ -403,6 +403,25 @@ void main() {
     expect(find.byKey(const Key('composer')), findsOneWidget);
   });
 
+  testWidgets('a_chat_without_a_log_yet_is_quiet_and_shows_the_prompt', (
+    tester,
+  ) async {
+    final a = agent(
+      't1',
+      phase: Phase.needsYou,
+      ask: ask(command: 'touch marker.txt'),
+    );
+    await open(tester, a: a, state: const ChatState());
+    expect(find.text('No messages yet'), findsOneWidget);
+    expect(find.textContaining("Couldn't open"), findsNothing);
+    expect(find.text('Try again'), findsNothing);
+    expect(
+      find.text('touch marker.txt'),
+      findsOneWidget,
+      reason: 'the prompt comes from the agent, not from the log',
+    );
+  });
+
   testWidgets('a_thought_shows_its_first_line_until_tapped', (tester) async {
     await open(
       tester,

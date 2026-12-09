@@ -4,7 +4,7 @@ use crate::state::AgentTable;
 use crate::wire_io::*;
 use agents::agy::{AgyLocator, AgyMapper};
 use agents::ask::parse_prompt;
-use agents::chat::ChatSource;
+use agents::chat::{ChatSource, Page};
 use agents::claude::{subagent_log, ClaudeLocator, ClaudeMapper};
 use agents::codex::{CodexLocator, CodexMapper};
 use agents::{agent_from_terminal, AgentKind, Ask, AskKind, Cursor, Locator, Mapper, Phase};
@@ -35,7 +35,9 @@ struct ChatSub {
     terminal: String,
     /// The `Task`/`Agent` tool call whose subagent thread this is; `None` for the agent's own chat.
     subagent: Option<String>,
-    source: ChatSource,
+    /// `None` while the agent has no log yet (a fresh session on its trust screen): looked
+    /// for on each poll tick until it exists.
+    source: Option<ChatSource>,
     /// The live part of the screen last sent (`chat.live`): sent again only when it changes.
     live: Option<String>,
 }
@@ -631,16 +633,39 @@ impl Session {
 
     async fn poll_chats(&mut self) {
         self.poll_live().await;
+        self.find_waiting_logs();
         for (id, sub) in self.subs.iter_mut() {
-            match sub.source.poll() {
+            let Some(source) = sub.source.as_mut() else {
+                continue;
+            };
+            match source.poll() {
                 Ok((events, cursor)) if !events.is_empty() => {
                     self.out.notify(
                         "chat.events",
-                        json!({"sub": id, "events": events, "cursor": cursor, "model": sub.source.model()}),
+                        json!({"sub": id, "events": events, "cursor": cursor, "model": source.model()}),
                     );
                 }
                 Ok(_) => {}
                 Err(e) => eprintln!("pocketd: reading the log of {} failed: {e}", sub.terminal),
+            }
+        }
+    }
+
+    /// Look for the log of every open chat that has none yet. Only unresolved chats cost a
+    /// directory read, and only while they are open.
+    fn find_waiting_logs(&mut self) {
+        let waiting: Vec<(String, String)> = self
+            .subs
+            .iter()
+            .filter(|(_, s)| s.source.is_none())
+            .map(|(id, s)| (id.clone(), s.terminal.clone()))
+            .collect();
+        for (id, terminal) in waiting {
+            // Not found yet, or the agent is gone: still waiting.
+            if let Ok(source) = self.open_source(&terminal, None, None) {
+                if let Some(sub) = self.subs.get_mut(&id) {
+                    sub.source = Some(source);
+                }
             }
         }
     }
@@ -751,20 +776,34 @@ impl Session {
             .as_u64()
             .map_or(DEFAULT_WINDOW, |n| n as usize);
         let subagent = opt_subagent(params)?;
-        let mut source = self.open_source(&terminal, subagent.as_deref(), cursor.as_ref())?;
-        let (events, cursor, start, has_older) = match cursor {
-            Some(c) => {
+        // An agent's own chat with no log yet is not an error: the chat is empty and waits.
+        // A subagent thread without a log is, as there is nothing to wait for.
+        let mut source = match self.open_source(&terminal, subagent.as_deref(), cursor.as_ref()) {
+            Ok(source) => Some(source),
+            Err(e) if e.code == NO_LOG && subagent.is_none() => None,
+            Err(e) => return Err(e),
+        };
+        let (events, cursor, start, has_older) = match (source.as_mut(), cursor) {
+            (None, _) => {
+                let none = Cursor {
+                    file: String::new(),
+                    offset: 0,
+                };
+                (Vec::new(), none.clone(), none, false)
+            }
+            (Some(source), Some(c)) => {
                 let (events, now) = source.poll().map_err(unreadable)?;
                 (events, now, c, false)
             }
-            None => {
+            (Some(source), None) => {
                 let page = source.window(window).map_err(unreadable)?;
                 (page.events, page.cursor, page.start, page.has_older)
             }
         };
+        let waiting = source.is_none();
         let sub = format!("s{}", self.next_sub);
         self.next_sub += 1;
-        let model = source.model().map(str::to_string);
+        let model = source.as_ref().and_then(|s| s.model()).map(str::to_string);
         self.subs.insert(
             sub.clone(),
             ChatSub {
@@ -775,7 +814,7 @@ impl Session {
             },
         );
         Ok(
-            json!({"sub": sub, "events": events, "cursor": cursor, "start": start, "has_older": has_older, "model": model}),
+            json!({"sub": sub, "events": events, "cursor": cursor, "start": start, "has_older": has_older, "model": model, "waiting": waiting}),
         )
     }
 
@@ -792,7 +831,16 @@ impl Session {
             .values()
             .find(|s| s.terminal == terminal && s.subagent == subagent)
         {
-            Some(sub) => sub.source.older(&before, limit),
+            Some(ChatSub {
+                source: Some(source),
+                ..
+            }) => source.older(&before, limit),
+            Some(_) => Page {
+                events: Vec::new(),
+                start: before.clone(),
+                cursor: before.clone(),
+                has_older: false,
+            },
             None => {
                 let mut source = self.open_source(terminal, subagent.as_deref(), None)?;
                 source.window(0).map_err(unreadable)?;

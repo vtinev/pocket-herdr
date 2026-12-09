@@ -404,37 +404,50 @@ class _Chat extends StatelessWidget {
         else if (vm.state.stale)
           SavedCopyBanner(offlineReason: vm.item.offlineReason),
         Expanded(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              if (n.metrics.extentAfter < 300) vm.loadOlder();
-              return false;
-            },
-            child: ListView.builder(
-              reverse: true,
-              padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, Tk.s16),
-              itemCount: items.length + (vm.loadingOlder ? 1 : 0),
-              itemBuilder: (context, i) {
-                if (i == items.length) {
-                  return Padding(
-                    padding: EdgeInsets.all(Tk.s12),
-                    child: Center(
-                      child: Text(
-                        'Loading older…',
-                        style: TextStyle(color: Tk.muted),
-                      ),
-                    ),
-                  );
-                }
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Tk.s4),
-                  child: chatItem(
-                    items[i],
-                    onSubagent: (sub) => _openThread(context, sub),
+          child: items.isEmpty && !vm.state.stale && vm.error == null
+              // A fresh agent has no log yet: quiet, not an error.
+              ? Center(
+                  child: Text(
+                    'No messages yet',
+                    style: TextStyle(color: Tk.muted),
                   ),
-                );
-              },
-            ),
-          ),
+                )
+              : NotificationListener<ScrollNotification>(
+                  onNotification: (n) {
+                    if (n.metrics.extentAfter < 300) vm.loadOlder();
+                    return false;
+                  },
+                  child: ListView.builder(
+                    reverse: true,
+                    padding: const EdgeInsets.fromLTRB(
+                      Tk.s16,
+                      Tk.s8,
+                      Tk.s16,
+                      Tk.s16,
+                    ),
+                    itemCount: items.length + (vm.loadingOlder ? 1 : 0),
+                    itemBuilder: (context, i) {
+                      if (i == items.length) {
+                        return Padding(
+                          padding: EdgeInsets.all(Tk.s12),
+                          child: Center(
+                            child: Text(
+                              'Loading older…',
+                              style: TextStyle(color: Tk.muted),
+                            ),
+                          ),
+                        );
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: Tk.s4),
+                        child: chatItem(
+                          items[i],
+                          onSubagent: (sub) => _openThread(context, sub),
+                        ),
+                      );
+                    },
+                  ),
+                ),
         ),
         if (ask != null)
           Padding(
