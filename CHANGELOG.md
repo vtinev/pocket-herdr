@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.1](https://github.com/vtinev/pocket-herdr/compare/v0.1.0...v0.1.1) (2026-12-09)
+
+
+### Fixes
+
+* **machines:** keep the auth segment labels on one line ([fcd6526](https://github.com/vtinev/pocket-herdr/commit/fcd6526059fc38b1225834316626f8374c7e73aa))
+* **machines:** reject http:// and ports in the address field ([1c94905](https://github.com/vtinev/pocket-herdr/commit/1c94905aff746fecdb562137d01f3d766f76f120))
+* **ssh:** declare INTERNET so the release app can open sockets ([9bbf32f](https://github.com/vtinev/pocket-herdr/commit/9bbf32f3c9b84186a0b074ec0975c73a19f59f55))
+
 ## 0.1.0 (2026-12-09)
 
 
