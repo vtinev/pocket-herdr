@@ -109,6 +109,18 @@ void main() {
     expect(find.text('Empty folder'), findsOneWidget);
   });
 
+  testWidgets('attach_offers_the_library_and_the_camera', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+    );
+    await tester.tap(find.byKey(const Key('attach')));
+    await tester.pumpAndSettle();
+    expect(find.text('Photo library'), findsOneWidget);
+    expect(find.text('Camera'), findsOneWidget);
+  });
+
   testWidgets('a_compaction_is_a_quiet_notice', (tester) async {
     await open(
       tester,

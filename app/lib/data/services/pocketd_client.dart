@@ -209,6 +209,15 @@ class PocketdClient {
   Future<void> keys(String terminal, List<String> keys) =>
       _call('agent.keys', {'terminal': terminal, 'keys': keys});
 
+  /// A file beside the agent (a photo), as base64; returns its path there.
+  Future<String> put(String terminal, String name, String base64) async =>
+      (await _call('agent.put', {
+            'terminal': terminal,
+            'name': name,
+            'data': base64,
+          }))['path']!
+          as String;
+
   Future<FsListing> listFolder(String path) async =>
       FsListing.fromJson(await _call('fs.list', {'path': path}));
 

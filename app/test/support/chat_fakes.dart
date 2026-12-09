@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:pocket_herdr/data/models/slash_command.dart';
 
 import 'dart:async';
@@ -84,6 +86,21 @@ class FakeBackend implements ChatBackend {
   }
 
   int screenReads = 0;
+
+  final puts = <(String, int)>[];
+  Object? putError;
+
+  @override
+  Future<String> put(
+    String machineId,
+    String terminal,
+    String name,
+    Uint8List bytes,
+  ) async {
+    if (putError != null) throw putError!;
+    puts.add((name, bytes.length));
+    return '/files/$terminal/$name';
+  }
 
   List<SlashCommand> commands = const [];
   int commandLoads = 0;

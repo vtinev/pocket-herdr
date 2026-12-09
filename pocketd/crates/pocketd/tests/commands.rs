@@ -75,3 +75,29 @@ fn only_navigation_keys_are_pressed() {
     assert!(hc.keys_sent().is_empty());
     assert!(hc.raw_sent().is_empty());
 }
+
+#[test]
+fn a_photo_lands_beside_the_agent_and_its_path_comes_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    let r = phone.call(
+        "agent.put",
+        json!({"terminal": "t1", "name": "photo.jpg", "data": "AAEC"}),
+    );
+    assert_eq!(r["result"]["path"], "/files/t1/photo.jpg", "{r}");
+    assert_eq!(hc.puts()[0]["data"], "AAEC");
+}
+
+#[test]
+fn a_photo_name_is_only_a_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    for name in ["../x.jpg", "a/b.jpg", "", ".."] {
+        let r = phone.call(
+            "agent.put",
+            json!({"terminal": "t1", "name": name, "data": "AAEC"}),
+        );
+        assert!(r["error"].is_object(), "{name}: {r}");
+    }
+    assert!(hc.puts().is_empty());
+}

@@ -10,6 +10,7 @@ import 'model_label.dart';
 import '../files/file_viewer.dart';
 import '../files/files_screen.dart';
 import '../files/path_link.dart';
+import 'widgets/attach_sheet.dart';
 import 'widgets/command_panel.dart';
 import 'widgets/command_suggestions.dart';
 import 'widgets/composer.dart';
@@ -324,6 +325,13 @@ class _Chat extends StatelessWidget {
           draft: () => vm.draft,
           listenable: vm,
           onChanged: vm.edit,
+          attaching: vm.attaching,
+          onAttach: vm.item.stale
+              ? null
+              : () async {
+                  final photo = await pickPhoto(context);
+                  if (photo != null) await vm.attach(photo.$1, photo.$2);
+                },
           onSend: () async {
             final panel = await vm.send();
             if (panel != null && context.mounted) {

@@ -211,6 +211,27 @@ impl Session {
                     .map_err(|e| hc_error(&e))?;
                 Ok(json!({}))
             }
+            "agent.put" => {
+                let t = param_str(params, "terminal")?;
+                let name = param_str(params, "name")?;
+                let data = param_str(params, "data")?;
+                // A bare file name: hc keeps it, and a path in it would be a path.
+                if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+                    return Err(RpcError::new(INVALID_PARAMS, "name: a file name"));
+                }
+                // hc takes at most 8 MiB raw, which is 4/3 of that in base64.
+                if data.len() > 8 * 1024 * 1024 / 3 * 4 + 4 {
+                    return Err(RpcError::new(INVALID_PARAMS, "data: at most 8 MiB"));
+                }
+                let r: Value = hc
+                    .call(
+                        "terminal.put",
+                        json!({"terminal": t, "name": name, "data": data}),
+                    )
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+                Ok(json!({"path": r["path"]}))
+            }
             "fs.list" => {
                 crate::fs::list(&crate::fs::resolve(param_str(params, "path")?, &self.home)?)
             }

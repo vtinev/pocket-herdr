@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../data/wire/fs.dart' show formatSize;
+
 import '../../data/models/chat_state.dart';
 import '../../data/models/slash_command.dart';
 import '../../data/repositories/agents_repository.dart';
@@ -184,6 +186,32 @@ class ChatViewModel extends ChangeNotifier {
   SlashCommand? _panelFor(String text) {
     final word = text.split(RegExp(r'\s')).first;
     return commands?.where((c) => c.builtin && c.typed == word).firstOrNull;
+  }
+
+  /// hc takes at most this much in one file.
+  static const maxAttachBytes = 8 * 1024 * 1024;
+  bool attaching = false;
+
+  /// Puts a photo beside the agent and its path at the end of the draft; never sends.
+  Future<void> attach(Uint8List bytes, String name) async {
+    if (bytes.length > maxAttachBytes) {
+      toasts.show(
+        'Too big to attach: ${formatSize(bytes.length)} (8 MB at most)',
+      );
+      return;
+    }
+    attaching = true;
+    notifyListeners();
+    try {
+      final path = await backend.put(machineId, terminal, name, bytes);
+      final d = draft.trimRight();
+      draft = d.isEmpty ? '$path ' : '$d $path ';
+    } on Object catch (e) {
+      toasts.show('Not attached: ${_reason(e)}');
+    } finally {
+      attaching = false;
+      notifyListeners();
+    }
   }
 
   /// Presses navigation keys for a command's panel.

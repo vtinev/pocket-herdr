@@ -26,6 +26,8 @@ struct Shared {
     keys: Mutex<Vec<Value>>,
     /// Bytes typed through framed `terminal.attach`, per terminal.
     raw: Mutex<Vec<(String, Vec<u8>)>>,
+    /// The params of every `terminal.put` call.
+    puts: Mutex<Vec<Value>>,
 }
 
 pub struct FakeHc {
@@ -68,6 +70,10 @@ impl FakeHc {
 
     pub fn keys_sent(&self) -> Vec<Value> {
         self.shared.keys.lock().unwrap().clone()
+    }
+
+    pub fn puts(&self) -> Vec<Value> {
+        self.shared.puts.lock().unwrap().clone()
     }
 
     /// Bytes typed straight into terminals, in order.
@@ -141,6 +147,11 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
                 json!({"seq": 1, "terminals": *shared.terminals.lock().unwrap()})
             }
             "terminal.list" => json!({"terminals": *shared.terminals.lock().unwrap()}),
+            "terminal.put" => {
+                shared.puts.lock().unwrap().push(req["params"].clone());
+                let name = req["params"]["name"].as_str().unwrap_or_default();
+                json!({"path": format!("/files/t1/{name}"), "bytes": 3})
+            }
             "terminal.send" | "terminal.interrupt" => json!({}),
             "terminal.keys" => {
                 shared.keys.lock().unwrap().push(req["params"].clone());

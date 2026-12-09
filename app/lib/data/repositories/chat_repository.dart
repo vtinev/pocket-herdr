@@ -1,6 +1,8 @@
 import '../models/slash_command.dart';
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import '../models/chat_state.dart';
 import '../services/link.dart';
@@ -23,6 +25,14 @@ abstract interface class ChatBackend {
   Future<String> readScreen(String machineId, String terminal, {int lines});
   Future<List<SlashCommand>> listCommands(String machineId, String terminal);
   Future<void> pressKeys(String machineId, String terminal, List<String> keys);
+
+  /// Puts a file beside the agent and returns where it landed.
+  Future<String> put(
+    String machineId,
+    String terminal,
+    String name,
+    Uint8List bytes,
+  );
 }
 
 class ChatRepository implements ChatBackend {
@@ -80,6 +90,14 @@ class ChatRepository implements ChatBackend {
   @override
   Future<List<SlashCommand>> listCommands(String machineId, String terminal) =>
       _client(machineId).commands(terminal);
+
+  @override
+  Future<String> put(
+    String machineId,
+    String terminal,
+    String name,
+    Uint8List bytes,
+  ) => _client(machineId).put(terminal, name, base64Encode(bytes));
 
   @override
   Future<void> pressKeys(

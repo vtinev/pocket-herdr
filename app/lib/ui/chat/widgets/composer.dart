@@ -13,6 +13,8 @@ class Composer extends StatefulWidget {
     required this.canStop,
     required this.sending,
     required this.listenable,
+    this.onAttach,
+    this.attaching = false,
   });
 
   /// Where the text lives: the view model, so a failed send keeps it.
@@ -23,6 +25,10 @@ class Composer extends StatefulWidget {
   final bool canStop;
   final bool sending;
   final Listenable listenable;
+
+  /// Opens the attach sheet; no button without it.
+  final VoidCallback? onAttach;
+  final bool attaching;
 
   @override
   State<Composer> createState() => _ComposerState();
@@ -75,6 +81,18 @@ class _ComposerState extends State<Composer> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
+                if (widget.onAttach != null)
+                  IconButton(
+                    key: const Key('attach'),
+                    tooltip: 'Attach a photo',
+                    onPressed: widget.attaching ? null : widget.onAttach,
+                    icon: widget.attaching
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.add_rounded, color: Tk.textSoft),
+                  ),
                 Expanded(
                   child: TextField(
                     key: const Key('composer'),
@@ -93,7 +111,7 @@ class _ComposerState extends State<Composer> {
                       border: InputBorder.none,
                       isDense: true,
                       contentPadding: EdgeInsets.symmetric(
-                        horizontal: Tk.s12,
+                        horizontal: Tk.s8,
                         vertical: Tk.s12,
                       ),
                     ),
