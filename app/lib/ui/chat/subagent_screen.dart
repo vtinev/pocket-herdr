@@ -7,7 +7,9 @@ import '../../data/repositories/chat_repository.dart';
 import '../../data/wire/chat_event.dart';
 import '../../data/services/link.dart' show RpcException;
 import '../theme/tokens.dart';
+import 'chat_view_model.dart';
 import 'widgets/chat_item.dart';
+import 'widgets/saved_copy_banner.dart';
 import 'widgets/tool_group.dart';
 
 /// A subagent's own thread, read only: what it was asked and what it did. There is nobody
@@ -19,12 +21,16 @@ class SubagentScreen extends StatefulWidget {
     required this.machineId,
     required this.terminal,
     required this.subagent,
+    required this.parent,
   });
 
   final ChatBackend backend;
   final String machineId;
   final String terminal;
   final ChatSubagent subagent;
+
+  /// The chat this thread belongs to: it knows whether the machine is reachable.
+  final ChatViewModel parent;
 
   @override
   State<SubagentScreen> createState() => _SubagentScreenState();
@@ -98,6 +104,7 @@ class _SubagentScreenState extends State<SubagentScreen> {
         machineId: widget.machineId,
         terminal: widget.terminal,
         subagent: sub,
+        parent: widget.parent,
       ),
     ),
   );
@@ -131,7 +138,12 @@ class _SubagentScreenState extends State<SubagentScreen> {
               ),
             )
           else if (_state.stale)
-            _Banner('Connecting…', color: Tk.attention),
+            ListenableBuilder(
+              listenable: widget.parent,
+              builder: (_, _) => SavedCopyBanner(
+                offlineReason: widget.parent.item.offlineReason,
+              ),
+            ),
           Expanded(
             child: NotificationListener<ScrollNotification>(
               onNotification: (n) {

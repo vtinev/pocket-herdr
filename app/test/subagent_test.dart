@@ -32,6 +32,36 @@ void main() {
     expect(find.textContaining('RpcException'), findsNothing);
   });
 
+  testWidgets('an_offline_thread_says_it_is_a_saved_copy', (tester) async {
+    const sub = ChatSubagent(
+      id: 'toolu_1',
+      parentToolId: 'toolu_1',
+      title: 'Look around',
+    );
+    final (_, backend) = await open(
+      tester,
+      a: agent('t1'),
+      stale: true,
+      state: const ChatState().apply([sub], cur(10)).copyWith(stale: true),
+    );
+    backend.threads['toolu_1'] = ChatState(
+      events: [agentMsg('s1', 'found three files')],
+      cursor: cur(5),
+      stale: true,
+    );
+    await tester.tap(find.textContaining('Subagent: Look around'));
+    await tester.pumpAndSettle();
+    final thread = find.byType(SubagentScreen);
+    expect(
+      find.descendant(
+        of: thread,
+        matching: find.text('Last seen from a saved copy · reconnecting'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Connecting…'), findsNothing);
+  });
+
   testWidgets('tapping_a_subagent_opens_its_thread', (tester) async {
     const sub = ChatSubagent(
       id: 'toolu_1',

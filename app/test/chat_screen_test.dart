@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -602,6 +603,23 @@ void main() {
       expect(save.onPressed, isNull);
     });
 
+    testWidgets('rename_and_end_are_dimmed_when_offline', (tester) async {
+      final (_, backend) = await open(tester, a: agent, stale: true);
+      await openMenu(tester);
+      final rename = find.widgetWithText(ListTile, 'Rename');
+      final end = find.widgetWithText(ListTile, 'End agent');
+      expect(tester.widget<ListTile>(rename).enabled, isFalse);
+      expect(tester.widget<ListTile>(end).enabled, isFalse);
+      expect(
+        find.descendant(of: rename, matching: find.text('Offline')),
+        findsOneWidget,
+      );
+      await tester.tap(rename);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(backend.renames, isEmpty);
+    });
+
     testWidgets('ending_needs_a_hold', (tester) async {
       final (_, backend) = await open(tester, a: agent);
       await openMenu(tester);
@@ -667,6 +685,62 @@ void main() {
       expect(toasts.message, contains('already gone'));
       expect(stayed, isFalse);
       expect(find.text('list'), findsOneWidget);
+    });
+
+    testWidgets('ending_closes_its_own_chat_even_if_covered', (tester) async {
+      tester.view.physicalSize = const Size(411, 891);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final backend = FakeBackend()..endGate = Completer<void>();
+      final item = onMachine('m1', agent);
+      final vm = ChatViewModel(
+        backend: backend,
+        source: FakeSource([item]),
+        initial: item,
+        toasts: Toasts(),
+      )..start();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PocketTheme.current(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ChatScreen(viewModel: vm),
+                ),
+              ),
+              child: const Text('list'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('list'));
+      await tester.pumpAndSettle();
+      await openMenu(tester);
+      await tester.tap(find.text('End agent'));
+      await tester.pumpAndSettle();
+      final hold = await tester.startGesture(
+        tester.getCenter(find.byType(HoldButton)),
+      );
+      await tester.pump();
+      await tester.pump(HoldButton.holdTime + const Duration(milliseconds: 50));
+      await hold.up();
+      await tester.pump();
+      // While the end is in flight, another page opens on top of the chat.
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(body: Text('cover')),
+              ),
+            ),
+      );
+      await tester.pumpAndSettle();
+      backend.endGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('cover'), findsOneWidget, reason: 'the cover stays');
+      expect(find.byType(ChatScreen, skipOffstage: false), findsNothing);
     });
 
     testWidgets('a_refused_end_stays_and_says_why', (tester) async {

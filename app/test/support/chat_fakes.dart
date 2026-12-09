@@ -53,6 +53,9 @@ class FakeBackend implements ChatBackend {
   final ends = <(String, String)>[];
   Object? renameError;
   Object? endError;
+
+  /// When set, `end` waits for it, so a test can act while an end is in flight.
+  Completer<void>? endGate;
   OlderPage? older;
   String screen = 'screen text';
 
@@ -95,6 +98,7 @@ class FakeBackend implements ChatBackend {
 
   @override
   Future<void> end(String machineId, String terminal) async {
+    await endGate?.future;
     if (endError != null) throw endError!;
     ends.add((machineId, terminal));
   }

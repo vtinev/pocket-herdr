@@ -16,6 +16,7 @@ import 'widgets/command_panel.dart';
 import 'widgets/command_suggestions.dart';
 import 'widgets/composer.dart';
 import 'widgets/markdown_style.dart';
+import 'widgets/saved_copy_banner.dart';
 import 'widgets/screen_view.dart';
 import 'subagent_screen.dart';
 import 'widgets/chat_item.dart';
@@ -173,6 +174,10 @@ class ChatScreen extends StatelessWidget {
   }
 }
 
+/// Why Rename and End are dimmed: the agent's machine is not reachable.
+Widget? _menuReason(ChatViewModel vm) =>
+    vm.item.stale ? Text(vm.item.offlineReason ?? 'Offline') : null;
+
 Future<void> _showMenu(BuildContext context, ChatViewModel vm) =>
     showModalBottomSheet<void>(
       context: context,
@@ -183,16 +188,20 @@ Future<void> _showMenu(BuildContext context, ChatViewModel vm) =>
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              enabled: !vm.item.stale,
               leading: const Icon(Icons.edit_outlined),
               title: const Text('Rename'),
+              subtitle: _menuReason(vm),
               onTap: () {
                 Navigator.of(sheet).pop();
                 _rename(context, vm);
               },
             ),
             ListTile(
+              enabled: !vm.item.stale,
               leading: Icon(Icons.stop_circle_outlined, color: Tk.danger),
               title: Text('End agent', style: TextStyle(color: Tk.danger)),
+              subtitle: _menuReason(vm),
               onTap: () {
                 Navigator.of(sheet).pop();
                 _confirmEnd(context, vm);
@@ -285,8 +294,16 @@ Future<void> _confirmEnd(BuildContext context, ChatViewModel vm) =>
                 label: 'End agent',
                 onFire: () async {
                   Navigator.of(sheet).pop();
-                  if (await vm.end() && context.mounted) {
-                    Navigator.of(context).maybePop();
+                  // This chat's own route: never whatever is on top by now (a
+                  // subagent thread opened meanwhile). Covered, it is removed
+                  // from underneath.
+                  final route = ModalRoute.of(context);
+                  if (await vm.end() && context.mounted && route != null) {
+                    if (route.isCurrent) {
+                      Navigator.of(context).pop();
+                    } else {
+                      Navigator.of(context).removeRoute(route);
+                    }
                   }
                 },
               ),
@@ -349,6 +366,7 @@ class _Chat extends StatelessWidget {
             machineId: viewModel.machineId,
             terminal: viewModel.terminal,
             subagent: sub,
+            parent: viewModel,
           ),
         ),
       );
@@ -384,20 +402,7 @@ class _Chat extends StatelessWidget {
             ),
           )
         else if (vm.state.stale)
-          Container(
-            width: double.infinity,
-            color: Tk.raised,
-            padding: const EdgeInsets.symmetric(
-              horizontal: Tk.s16,
-              vertical: Tk.s8,
-            ),
-            child: Text(
-              vm.item.offlineReason == null
-                  ? 'Connecting…'
-                  : 'Last seen from a saved copy · reconnecting',
-              style: TextStyle(color: Tk.attention, fontSize: 13),
-            ),
-          ),
+          SavedCopyBanner(offlineReason: vm.item.offlineReason),
         Expanded(
           child: NotificationListener<ScrollNotification>(
             onNotification: (n) {
