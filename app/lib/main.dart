@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
-import 'app_info.dart';
+import 'data/app_info.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
 import 'data/services/machine_store.dart';

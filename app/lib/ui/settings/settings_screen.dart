@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../app_info.dart';
+import '../../data/app_info.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});

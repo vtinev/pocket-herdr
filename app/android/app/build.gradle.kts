@@ -4,6 +4,15 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// versionCode from the version name: 1.2.3 -> 1_002_003. It only ever grows with the version,
+// and Android refuses an update whose versionCode is not higher.
+val versionParts = flutter.versionName.substringBefore('+').split('.').map { it.toInt() }
+val releaseVersionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
+
+val signingEnv = listOf("ANDROID_KEYSTORE_B64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD")
+    .associateWith { System.getenv(it) }
+val canSignRelease = signingEnv.values.all { !it.isNullOrBlank() }
+
 android {
     namespace = "dev.pocketherdr.pocket_herdr"
     compileSdk = flutter.compileSdkVersion
@@ -15,26 +24,46 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "dev.pocketherdr.pocket_herdr"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
-        versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        versionCode = releaseVersionCode
+        versionName = flutter.versionName.substringBefore('+')
+        // One universal ARM APK: phones are arm64, older ones arm32. No x86.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    signingConfigs {
+        if (canSignRelease) {
+            create("release") {
+                val keystore = layout.buildDirectory.file("release.jks").get().asFile
+                keystore.parentFile.mkdirs()
+                keystore.writeBytes(java.util.Base64.getDecoder().decode(signingEnv.getValue("ANDROID_KEYSTORE_B64")!!.trim()))
+                storeFile = keystore
+                storePassword = signingEnv.getValue("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = signingEnv.getValue("ANDROID_KEY_ALIAS")
+                keyPassword = signingEnv.getValue("ANDROID_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Never the debug keys: a release signed with them could not update the real app.
+            if (canSignRelease) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
+    }
+}
+
+// A release build without the signing secrets fails, instead of producing an APK nobody can update.
+gradle.taskGraph.whenReady {
+    val building = allTasks.any { it.name.contains("Release") && (it.name.startsWith("assemble") || it.name.startsWith("package") || it.name.startsWith("bundle")) }
+    if (building && !canSignRelease) {
+        throw GradleException("Release signing needs ${signingEnv.keys.joinToString()} in the environment.")
     }
 }
 
