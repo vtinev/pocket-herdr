@@ -930,6 +930,10 @@ fn opt_subagent(params: &Value) -> Result<Option<String>, RpcError> {
 
 /// hc's own word for why the agent is blocked beats what the screen suggests.
 fn ask_kind(t: &Terminal, parsed: AskKind) -> AskKind {
+    // A question read off the screen stays one: it is never an approval to allow.
+    if parsed == AskKind::Question {
+        return parsed;
+    }
     match t.status.as_ref().and_then(|s| s.kind.as_deref()) {
         Some("permission") => AskKind::Permission,
         Some("question") => AskKind::Question,

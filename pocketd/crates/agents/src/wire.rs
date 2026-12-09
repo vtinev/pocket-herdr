@@ -65,6 +65,12 @@ pub struct Choice {
     pub id: String,
     pub label: String,
     pub primary: bool,
+    /// A line under the label: what the option means (an agent's question lists one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Why this choice cannot be answered from the phone; the card shows it dimmed with this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

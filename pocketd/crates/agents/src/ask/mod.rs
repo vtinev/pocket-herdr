@@ -35,18 +35,23 @@ pub fn parse_prompt(kind: AgentKind, screen: &str) -> Option<ParsedPrompt> {
         .unwrap_or_else(|| parsed.command.as_deref().map_or(Risk::Normal, classify));
     let mut keys_for = HashMap::new();
     let mut choices = Vec::new();
-    for (id, label, keys) in parsed.choices {
+    for c in parsed.choices {
         choices.push(Choice {
-            primary: is_first_yes(&choices, &label),
-            id: id.clone(),
-            label,
+            // A question is not an approval: no choice of it is the one to allow.
+            primary: parsed.kind == AskKind::Permission && is_first_yes(&choices, &c.label),
+            id: c.id.clone(),
+            label: c.label,
+            detail: c.detail,
+            unavailable: c.unavailable,
         });
-        keys_for.insert(id, keys);
+        if !c.keys.is_empty() {
+            keys_for.insert(c.id, c.keys);
+        }
     }
     Some(ParsedPrompt {
         ask: Ask {
             id: ask_id(&parsed.box_lines),
-            kind: AskKind::Permission,
+            kind: parsed.kind,
             subject: parsed.subject,
             command: parsed.command,
             choices,
@@ -64,14 +69,36 @@ const WINDOW: usize = 40;
 pub(crate) struct Parsed {
     pub subject: String,
     pub command: Option<String>,
-    /// (choice id, label, key names)
-    pub choices: Vec<(String, String, Vec<String>)>,
+    pub kind: AskKind,
+    pub choices: Vec<ParsedChoice>,
     /// The prompt's own lines, for its identity.
     pub box_lines: Vec<String>,
     /// Set when the prompt itself decides how risky it is, not a command.
     pub risk: Option<Risk>,
     /// Choice id under the cursor, for a prompt that Enter confirms.
     pub cursor_on: Option<String>,
+}
+
+/// One choice a per-agent parser found: its keys are the hc key names that pick it (none when
+/// the phone cannot answer it, with `unavailable` saying why).
+pub(crate) struct ParsedChoice {
+    pub id: String,
+    pub label: String,
+    pub keys: Vec<String>,
+    pub detail: Option<String>,
+    pub unavailable: Option<String>,
+}
+
+impl ParsedChoice {
+    pub fn new(id: String, label: String, keys: Vec<String>) -> Self {
+        ParsedChoice {
+            id,
+            label,
+            keys,
+            detail: None,
+            unavailable: None,
+        }
+    }
 }
 
 pub(crate) struct Opt {
@@ -87,7 +114,7 @@ fn is_first_yes(done: &[Choice], label: &str) -> bool {
 pub(crate) const CURSORS: [char; 3] = ['❯', '›', '>'];
 
 /// `❯ 1. Yes` -> (cursor is here, 1, "Yes").
-fn parse_option(line: &str) -> Option<(bool, u32, String)> {
+pub(crate) fn parse_option(line: &str) -> Option<(bool, u32, String)> {
     let t = line.trim_start();
     let (cursor, t) = match t.chars().next() {
         Some(c) if CURSORS.contains(&c) => (true, t[c.len_utf8()..].trim_start()),
@@ -348,6 +375,144 @@ mod tests {
             p.ask.id,
             parse_prompt(AgentKind::Claude, &before).unwrap().ask.id
         );
+    }
+
+    const ASK: &str = "claude/ask-question/screens/01-ask.txt";
+
+    #[test]
+    fn an_ask_user_question_is_a_choice_with_its_options() {
+        let p = parse_prompt(AgentKind::Claude, &screen(ASK)).unwrap();
+        assert_eq!(p.ask.kind, AskKind::Question);
+        assert_eq!(p.ask.subject, "Which colour should the test banner be?");
+        assert_eq!(p.ask.risk, Risk::Normal);
+        let labels: Vec<_> = p.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["Red", "Green", "Blue"]);
+        assert!(p.ask.choices.iter().all(|c| !c.primary));
+        assert!(p.ask.choices.iter().all(|c| c.unavailable.is_none()));
+        assert_eq!(p.ask.id.len(), 16);
+        assert_eq!(p.cursor_on.as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn the_description_is_the_choice_detail() {
+        let p = parse_prompt(AgentKind::Claude, &screen(ASK)).unwrap();
+        assert_eq!(
+            p.ask.choices[1].detail.as_deref(),
+            Some("Calm and positive, signals success.")
+        );
+    }
+
+    #[test]
+    fn type_something_else_is_not_offered() {
+        let p = parse_prompt(AgentKind::Claude, &screen(ASK)).unwrap();
+        assert!(p.ask.choices.iter().all(|c| !c.label.contains("something")));
+        assert!(!p.keys_for.contains_key("4"));
+    }
+
+    #[test]
+    fn the_keys_are_relative_to_the_cursor_and_the_id_ignores_it() {
+        let first = parse_prompt(AgentKind::Claude, &screen(ASK)).unwrap();
+        assert_eq!(first.keys_for["1"], ["enter"]);
+        assert_eq!(first.keys_for["3"], ["down", "down", "enter"]);
+        let moved = parse_prompt(
+            AgentKind::Claude,
+            &screen("claude/ask-question/screens/02-ask-cursor-on-2.txt"),
+        )
+        .unwrap();
+        assert_eq!(moved.cursor_on.as_deref(), Some("2"));
+        assert_eq!(moved.keys_for["1"], ["up", "enter"]);
+        assert_eq!(moved.keys_for["2"], ["enter"]);
+        assert_eq!(moved.keys_for["3"], ["down", "enter"]);
+        // The options differ in wording between captures, so compare the same screen moved.
+        let same = screen(ASK)
+            .replace("❯ 1. Red", "  1. Red")
+            .replace("    2. Green", "  ❯ 2. Green");
+        assert_eq!(
+            parse_prompt(AgentKind::Claude, &same).unwrap().ask.id,
+            first.ask.id
+        );
+    }
+
+    #[test]
+    fn a_question_text_inside_tool_output_is_not_a_prompt() {
+        let ask = screen(ASK);
+        let indented: String = ask.lines().map(|l| format!("    {l}\n")).collect();
+        let text = format!(
+            "● Bash(cat ask.txt)\n  ⎿  {}\n──────────\n❯ \n──────────\n  ? for shortcuts\n",
+            indented.trim_start()
+        );
+        assert_eq!(parse_prompt(AgentKind::Claude, &text), None);
+        // A footer that is not the last line is not a prompt either.
+        assert_eq!(
+            parse_prompt(AgentKind::Claude, &format!("{ask}\n● and then more\n")),
+            None
+        );
+    }
+
+    #[test]
+    fn a_multi_select_question_is_shown_but_answered_at_the_desk() {
+        let p = parse_prompt(
+            AgentKind::Claude,
+            &screen("claude/ask-question/screens/03-ask-multi-select.txt"),
+        )
+        .unwrap();
+        assert_eq!(p.ask.kind, AskKind::Question);
+        assert_eq!(
+            p.ask.subject,
+            "Which toppings do you want on the test pizza?"
+        );
+        let labels: Vec<_> = p.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["Cheese", "Olives", "Mushrooms"]);
+        assert!(p
+            .ask
+            .choices
+            .iter()
+            .all(|c| c.unavailable.as_deref() == Some("Answer it at the desk")));
+        assert!(p.keys_for.is_empty());
+    }
+
+    #[test]
+    fn a_two_question_screen_is_shown_but_answered_at_the_desk() {
+        let p = parse_prompt(
+            AgentKind::Claude,
+            &screen("claude/ask-question/screens/04-ask-two-questions.txt"),
+        )
+        .unwrap();
+        assert_eq!(p.ask.subject, "Which colour should the banner be?");
+        assert_eq!(p.ask.choices.len(), 2);
+        assert!(p
+            .ask
+            .choices
+            .iter()
+            .all(|c| c.unavailable.as_deref() == Some("Answer it at the desk")));
+        assert!(p.keys_for.is_empty());
+    }
+
+    #[test]
+    fn the_screen_after_answering_is_no_prompt() {
+        assert_eq!(
+            parse_prompt(
+                AgentKind::Claude,
+                &screen("claude/ask-question/screens/05-answered.txt")
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_question_without_descriptions_is_still_a_question_not_an_approval() {
+        let bare: String = screen(ASK)
+            .lines()
+            .filter(|l| !l.starts_with("       "))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let p = parse_prompt(AgentKind::Claude, &bare).unwrap();
+        assert_eq!(p.ask.kind, AskKind::Question);
+        assert!(p
+            .ask
+            .choices
+            .iter()
+            .all(|c| !c.primary && c.detail.is_none()));
     }
 
     #[test]

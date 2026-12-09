@@ -428,4 +428,95 @@ void main() {
       findsNothing,
     );
   });
+
+  const colours = Ask(
+    id: 'q',
+    kind: AskKind.question,
+    subject: 'Which colour should the test banner be?',
+    risk: Risk.normal,
+    choices: [
+      Choice(
+        id: '1',
+        label: 'Red',
+        primary: false,
+        detail: 'Bold and attention-grabbing.',
+      ),
+      Choice(id: '2', label: 'Always green', primary: false),
+    ],
+  );
+
+  testWidgets('a_question_is_never_bulk_allowed_and_needs_no_hold', (
+    tester,
+  ) async {
+    final (m, _, _) = await setUp([
+      waiting('t1'),
+      waiting('t2'),
+      onMachine(
+        'a',
+        agent('t3', phase: Phase.needsYou, title: 'Asking', ask: colours),
+      ),
+    ]);
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    expect(m.bulkAllowable.map((a) => a.agent.terminal), ['t1', 't2']);
+    expect(m.bulkHeld.map((a) => a.agent.terminal), isNot(contains('t3')));
+    // Even a question whose option sounds like standing permission is one tap.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          body: AskCard(ask: colours, enabled: true, onChoose: (_) {}),
+        ),
+      ),
+    );
+    expect(find.byType(HoldButton), findsNothing);
+  });
+
+  testWidgets(
+    'the_card_shows_the_question_its_options_and_why_one_is_unavailable',
+    (tester) async {
+      final chosen = <String>[];
+      final ask = Ask(
+        id: colours.id,
+        kind: colours.kind,
+        subject: colours.subject,
+        risk: colours.risk,
+        choices: [
+          ...colours.choices,
+          const Choice(
+            id: '3',
+            label: 'Blue',
+            primary: false,
+            unavailable: 'Answer it at the desk',
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PocketTheme.current(),
+          home: Scaffold(
+            body: AskCard(ask: ask, enabled: true, onChoose: chosen.add),
+          ),
+        ),
+      );
+      expect(
+        find.text('Which colour should the test banner be?'),
+        findsOneWidget,
+      );
+      expect(find.text('Bold and attention-grabbing.'), findsOneWidget);
+      expect(find.text('Answer it at the desk'), findsOneWidget);
+      await tester.tap(find.text('Red'));
+      await tester.tap(find.text('Blue'));
+      expect(chosen, [
+        '1',
+      ], reason: 'an unavailable choice stays, dimmed, and does nothing');
+    },
+  );
+
+  test('a_choice_without_detail_or_reason_still_parses', () {
+    final c = Choice.fromJson({'id': '1', 'label': 'Yes', 'primary': true});
+    expect(c.detail, isNull);
+    expect(c.unavailable, isNull);
+    expect(c.toJson().containsKey('detail'), isFalse);
+  });
 }

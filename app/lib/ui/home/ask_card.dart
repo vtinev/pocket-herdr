@@ -35,9 +35,40 @@ class AskCard extends StatelessWidget {
   static bool needsHold(Choice c, bool high) =>
       _standing.hasMatch(c.label) || (high && _approves.hasMatch(c.label));
 
+  /// One option of a question: its label, the description under it, and when the phone
+  /// cannot answer it, dimmed with why. Never a hold: nothing in a question is approved.
+  Widget _option(Choice c) {
+    final reason = c.unavailable;
+    final detail = reason ?? c.detail;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Tk.s8),
+      child: OutlinedButton(
+        onPressed: enabled && reason == null ? () => onChoose(c.id) : null,
+        style: OutlinedButton.styleFrom(
+          alignment: Alignment.centerLeft,
+          minimumSize: const Size.fromHeight(Tk.minTouch),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(c.label, overflow: TextOverflow.ellipsis),
+            if (detail != null)
+              Text(
+                detail,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Tk.muted, fontSize: 12),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final high = ask.risk == Risk.high;
+    final question = ask.kind == AskKind.question;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Tk.raised,
@@ -71,29 +102,32 @@ class AskCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: Tk.s12),
-            Wrap(
-              spacing: Tk.s8,
-              runSpacing: Tk.s8,
-              children: [
-                for (final c in ask.choices)
-                  if (needsHold(c, high))
-                    HoldButton(
-                      label: c.label,
-                      enabled: enabled,
-                      onFire: () => onChoose(c.id),
-                    )
-                  else if (c.primary)
-                    FilledButton(
-                      onPressed: enabled ? () => onChoose(c.id) : null,
-                      child: Text(c.label, overflow: TextOverflow.ellipsis),
-                    )
-                  else
-                    OutlinedButton(
-                      onPressed: enabled ? () => onChoose(c.id) : null,
-                      child: Text(c.label, overflow: TextOverflow.ellipsis),
-                    ),
-              ],
-            ),
+            if (question)
+              for (final c in ask.choices) _option(c)
+            else
+              Wrap(
+                spacing: Tk.s8,
+                runSpacing: Tk.s8,
+                children: [
+                  for (final c in ask.choices)
+                    if (needsHold(c, high))
+                      HoldButton(
+                        label: c.label,
+                        enabled: enabled,
+                        onFire: () => onChoose(c.id),
+                      )
+                    else if (c.primary)
+                      FilledButton(
+                        onPressed: enabled ? () => onChoose(c.id) : null,
+                        child: Text(c.label, overflow: TextOverflow.ellipsis),
+                      )
+                    else
+                      OutlinedButton(
+                        onPressed: enabled ? () => onChoose(c.id) : null,
+                        child: Text(c.label, overflow: TextOverflow.ellipsis),
+                      ),
+                ],
+              ),
           ],
         ),
       ),

@@ -23,22 +23,38 @@ enum Risk {
 }
 
 class Choice {
-  const Choice({required this.id, required this.label, required this.primary});
+  const Choice({
+    required this.id,
+    required this.label,
+    required this.primary,
+    this.detail,
+    this.unavailable,
+  });
 
   factory Choice.fromJson(Map<String, Object?> json) => Choice(
     id: json['id']! as String,
     label: json['label']! as String,
     primary: json['primary']! as bool,
+    detail: json['detail'] as String?,
+    unavailable: json['unavailable'] as String?,
   );
 
   final String id;
   final String label;
   final bool primary;
 
+  /// A line under the label: what the option means. Absent from older pocketd.
+  final String? detail;
+
+  /// Why the phone cannot answer this choice; the card shows it dimmed with this reason.
+  final String? unavailable;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'label': label,
     'primary': primary,
+    if (detail != null) 'detail': detail,
+    if (unavailable != null) 'unavailable': unavailable,
   };
 }
 

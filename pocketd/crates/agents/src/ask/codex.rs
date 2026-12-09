@@ -1,7 +1,8 @@
 //! Codex's approval prompt: a "Would you like to ..." question, details (`$ command` or
 //! `Destination: path`), then options whose last word is a key in parentheses.
 
-use super::{find_options, nearest_above, Parsed};
+use super::{find_options, nearest_above, Parsed, ParsedChoice};
+use crate::AskKind;
 
 pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
     let (first, last, options) = find_options(lines)?;
@@ -28,10 +29,11 @@ pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
             } else {
                 key.to_string()
             };
-            (o.number.to_string(), label.trim().to_string(), vec![key])
+            ParsedChoice::new(o.number.to_string(), label.trim().to_string(), vec![key])
         })
         .collect();
     Some(Parsed {
+        kind: AskKind::Permission,
         subject,
         command,
         choices,

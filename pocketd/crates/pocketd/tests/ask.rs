@@ -272,3 +272,72 @@ fn a_failed_reread_lets_the_person_try_again() {
         Some(&json!({"terminal": "t1", "keys": ["enter"]}))
     );
 }
+
+const QUESTION: &str = "claude/ask-question/screens/01-ask.txt";
+
+/// The question with the cursor on option `n` (1 to 3).
+fn question_on(n: usize) -> String {
+    let rows = ["1. Red", "2. Green", "3. Blue"];
+    let mut text = fixture_screen(QUESTION).replace("❯ 1. Red", "  1. Red");
+    text = text.replace(&format!("  {}", rows[n - 1]), &format!("❯ {}", rows[n - 1]));
+    text
+}
+
+#[test]
+fn answering_moves_the_cursor_then_waits_then_enters() {
+    let dir = tempfile::tempdir().unwrap();
+    let (on_1, on_3) = (question_on(1), question_on(3));
+    // hello, answer, then the first re-read still shows the old cursor, the second the new.
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_1, &on_1, &on_1, &on_3]);
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["kind"], "question");
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "3"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            json!({"terminal": "t1", "keys": ["down", "down"]}),
+            json!({"terminal": "t1", "keys": ["enter"]}),
+        ]
+    );
+}
+
+#[test]
+fn a_question_answer_never_presses_enter_if_the_cursor_is_elsewhere() {
+    let dir = tempfile::tempdir().unwrap();
+    let on_1 = question_on(1);
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_1]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"}),
+    );
+    assert_eq!(r["error"]["code"], -32020);
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["down"]})],
+        "Enter must never be pressed"
+    );
+}
+
+#[test]
+fn a_multi_select_choice_cannot_be_answered_from_the_phone() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/ask", "blocked")]);
+    hc.set_screens(&[&fixture_screen(
+        "claude/ask-question/screens/03-ask-multi-select.txt",
+    )]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["choices"][0]["unavailable"], "Answer it at the desk");
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
+    );
+    assert!(r["error"].is_object(), "{r}");
+    assert!(hc.keys_sent().is_empty());
+}
