@@ -1,0 +1,182 @@
+import 'dart:async';
+
+import '../wire/agent.dart';
+import '../wire/chat_event.dart';
+import '../wire/cursor.dart';
+import 'link.dart';
+
+export 'link.dart' show RpcException;
+
+/// pocketd could not serve us because app and machine run different versions.
+class VersionMismatch implements Exception {
+  const VersionMismatch(this.pocketdVersion);
+  final String pocketdVersion;
+}
+
+/// The prompt on screen is no longer the one the person answered. Nothing was pressed.
+class PromptChanged implements Exception {
+  const PromptChanged();
+}
+
+/// The agent is not asking anything now. Nothing was pressed.
+class NoPrompt implements Exception {
+  const NoPrompt();
+}
+
+class HcNotRunning implements Exception {
+  const HcNotRunning(this.socket);
+  final String? socket;
+}
+
+class AgentsChanged {
+  const AgentsChanged({required this.upsert, required this.removed});
+  final List<Agent> upsert;
+  final List<String> removed;
+}
+
+class ChatWindow {
+  const ChatWindow({
+    required this.sub,
+    required this.events,
+    required this.cursor,
+    required this.start,
+    required this.hasOlder,
+  });
+  final String sub;
+  final List<ChatEvent> events;
+
+  /// Where the log ends: hand it back to resume after a drop.
+  final Cursor cursor;
+
+  /// Where the first event here begins: hand it to [PocketdClient.older].
+  final Cursor start;
+  final bool hasOlder;
+}
+
+class ChatDelta {
+  const ChatDelta({required this.events, required this.cursor});
+  final List<ChatEvent> events;
+  final Cursor cursor;
+}
+
+class OlderPage {
+  const OlderPage({
+    required this.events,
+    required this.start,
+    required this.hasOlder,
+  });
+  final List<ChatEvent> events;
+  final Cursor start;
+  final bool hasOlder;
+}
+
+/// The phone's view of one machine's pocketd.
+class PocketdClient {
+  PocketdClient(this._link);
+
+  final Link _link;
+
+  static const _window = 300;
+
+  Future<Map<String, Object?>> _call(
+    String method,
+    Map<String, Object?> params,
+  ) async {
+    try {
+      return await _link.call(method, params);
+    } on RpcException catch (e) {
+      throw switch (e.code) {
+        -32010 => VersionMismatch(
+          (e.data?['pocketd_version'] as String?) ?? '',
+        ),
+        -32020 => const PromptChanged(),
+        -32021 => const NoPrompt(),
+        -32030 => HcNotRunning(e.data?['socket'] as String?),
+        _ => e,
+      };
+    }
+  }
+
+  List<ChatEvent> _events(Object? raw) => [
+    for (final e in raw! as List)
+      ?ChatEvent.tryFromJson(e as Map<String, Object?>),
+  ];
+
+  Future<List<Agent>> subscribeAgents() async {
+    final r = await _call('agents.subscribe', {});
+    return [
+      for (final a in r['agents']! as List)
+        Agent.fromJson(a as Map<String, Object?>),
+    ];
+  }
+
+  Stream<AgentsChanged> get agentChanges => _link.notifications
+      .where((n) => n.method == 'agents.changed')
+      .map(
+        (n) => AgentsChanged(
+          upsert: [
+            for (final a in n.params['upsert']! as List)
+              Agent.fromJson(a as Map<String, Object?>),
+          ],
+          removed: [for (final t in n.params['removed']! as List) t as String],
+        ),
+      );
+
+  Future<ChatWindow> subscribeChat(String terminal, {Cursor? cursor}) async {
+    final r = await _call('chat.subscribe', {
+      'terminal': terminal,
+      'window': _window,
+      if (cursor != null) 'cursor': cursor.toJson(),
+    });
+    return ChatWindow(
+      sub: r['sub']! as String,
+      events: _events(r['events']),
+      cursor: Cursor.fromJson(r['cursor']! as Map<String, Object?>),
+      start: Cursor.fromJson(r['start']! as Map<String, Object?>),
+      hasOlder: r['has_older']! as bool,
+    );
+  }
+
+  Stream<ChatDelta> chatEvents(String sub) => _link.notifications
+      .where((n) => n.method == 'chat.events' && n.params['sub'] == sub)
+      .map(
+        (n) => ChatDelta(
+          events: _events(n.params['events']),
+          cursor: Cursor.fromJson(n.params['cursor']! as Map<String, Object?>),
+        ),
+      );
+
+  Future<OlderPage> older(String terminal, Cursor before) async {
+    final r = await _call('chat.older', {
+      'terminal': terminal,
+      'before': before.toJson(),
+      'limit': _window,
+    });
+    return OlderPage(
+      events: _events(r['events']),
+      start: Cursor.fromJson(r['start']! as Map<String, Object?>),
+      hasOlder: r['has_older']! as bool,
+    );
+  }
+
+  Future<void> unsubscribeChat(String sub) =>
+      _call('chat.unsubscribe', {'sub': sub});
+
+  Future<void> send(String terminal, String text) =>
+      _call('agent.send', {'terminal': terminal, 'text': text});
+
+  Future<void> interrupt(String terminal) =>
+      _call('agent.interrupt', {'terminal': terminal});
+
+  Future<void> answer(String terminal, String askId, String choiceId) => _call(
+    'ask.answer',
+    {'terminal': terminal, 'ask_id': askId, 'choice_id': choiceId},
+  );
+
+  Future<String> readScreen(String terminal) async =>
+      (await _call('screen.read', {
+            'terminal': terminal,
+            'lines': 200,
+          }))['text']!
+          as String;
+}

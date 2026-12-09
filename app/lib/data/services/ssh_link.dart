@@ -1,0 +1,398 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:dartssh2/dartssh2.dart';
+import 'package:flutter/services.dart' show rootBundle;
+
+import '../models/machine_profile.dart';
+import 'installer.dart';
+import 'link.dart';
+import 'link_session.dart';
+
+/// A [RemoteHost] over a dartssh2 connection.
+class DartSshHost implements RemoteHost {
+  DartSshHost(this.client);
+
+  final SSHClient client;
+
+  @override
+  Future<RemoteResult> run(String command) async {
+    final r = await client.runWithResult(command);
+    return RemoteResult(
+      utf8.decode(r.stdout, allowMalformed: true),
+      r.exitCode ?? -1,
+    );
+  }
+
+  @override
+  Future<RemoteResult> upload(String command, Uint8List bytes) async {
+    final session = await client.execute(command);
+    session.stdin.add(bytes);
+    await session.stdin.close();
+    final out = await session.stdout
+        .cast<List<int>>()
+        .transform(utf8.decoder)
+        .join();
+    await session.done;
+    return RemoteResult(out, session.exitCode ?? -1);
+  }
+
+  @override
+  Future<RemoteChannel> exec(String command) async =>
+      _SshChannel(await client.execute(command));
+
+  @override
+  void close() => client.close();
+}
+
+class _SshChannel implements RemoteChannel {
+  _SshChannel(this._session);
+
+  final SSHSession _session;
+
+  @override
+  late final Stream<String> lines = _session.stdout
+      .cast<List<int>>()
+      .transform(utf8.decoder)
+      .transform(const LineSplitter());
+
+  @override
+  void write(String line) => _session.stdin.add(utf8.encode('$line\n'));
+
+  @override
+  Future<void> close() async => _session.close();
+}
+
+/// Link kinds where retrying the same thing cannot help: the person has to act.
+const _needsAttention = {
+  LinkFailure.authFailed,
+  LinkFailure.hostKeyChanged,
+  LinkFailure.unsupportedArch,
+  LinkFailure.hcMissing,
+  LinkFailure.versionMismatch,
+  LinkFailure.installFailed,
+};
+
+/// One machine over SSH. Everything slow (the network, crypto, the JSON from pocketd)
+/// runs in its own isolate so the UI thread never waits for it.
+class SshLink implements Link {
+  SshLink({
+    required this.version,
+    required this.sumsText,
+    required this.loadAsset,
+  });
+
+  /// A link that installs the pocketd bundled in the APK.
+  static Future<SshLink> fromBundle(String version) async => SshLink(
+    version: version,
+    sumsText: await rootBundle.loadString('assets/pocketd/SHA256SUMS'),
+    loadAsset: (name) async =>
+        (await rootBundle.load('assets/pocketd/$name')).buffer.asUint8List(),
+  );
+
+  final String version;
+  final String sumsText;
+  final Future<Uint8List> Function(String assetName) loadAsset;
+
+  final _states = StreamController<LinkState>.broadcast();
+  final _notifications = StreamController<RpcNotification>.broadcast();
+  final _calls = <int, Completer<Map<String, Object?>>>{};
+  int _nextCall = 1;
+  Isolate? _isolate;
+  ReceivePort? _inbox;
+  SendPort? _toWorker;
+  String? _hostKey;
+
+  @override
+  Stream<LinkState> get states => _states.stream;
+
+  @override
+  Stream<RpcNotification> get notifications => _notifications.stream;
+
+  @override
+  String? get observedHostKey => _hostKey;
+
+  @override
+  Future<void> connect(MachineProfile profile) async {
+    await close();
+    _states.add(LinkState.connecting);
+    final inbox = ReceivePort();
+    _inbox = inbox;
+    final ready = Completer<void>();
+    inbox.listen((Object? m) {
+      final msg = m! as List<Object?>;
+      switch (msg[0]) {
+        case 'port':
+          _toWorker = msg[1]! as SendPort;
+        case 'hostkey':
+          _hostKey = msg[1] as String?;
+        case 'ready':
+          _states.add(LinkState.ready);
+          ready.complete();
+        case 'failed':
+          final kind = LinkFailure.values.byName(msg[1]! as String);
+          _states.add(
+            _needsAttention.contains(kind)
+                ? LinkState.attention
+                : LinkState.closed,
+          );
+          if (!ready.isCompleted) {
+            ready.completeError(LinkError(kind, msg[2]! as String));
+          }
+        case 'asset':
+          final name = msg[1]! as String;
+          loadAsset(name).then(
+            (bytes) => _toWorker?.send([
+              'asset',
+              name,
+              TransferableTypedData.fromList([bytes]),
+            ]),
+          );
+        case 'result':
+          _calls.remove(msg[1])?.complete(msg[2]! as Map<String, Object?>);
+        case 'error':
+          final data = msg[4] as Map<String, Object?>?;
+          final link = data?['link'] as String?;
+          _calls
+              .remove(msg[1])
+              ?.completeError(
+                link != null
+                    ? LinkError(
+                        LinkFailure.values.byName(link),
+                        msg[3]! as String,
+                      )
+                    : RpcException(msg[2]! as int, msg[3]! as String, data),
+              );
+        case 'notify':
+          _notifications.add(
+            RpcNotification(
+              msg[1]! as String,
+              (msg[2]! as Map).cast<String, Object?>(),
+            ),
+          );
+        case 'closed':
+          _failPending();
+          _states.add(LinkState.closed);
+      }
+    });
+    _isolate = await Isolate.spawn(_worker, <Object?>[
+      inbox.sendPort,
+      jsonEncode(profile.toJson()),
+      version,
+      sumsText,
+    ]);
+    return ready.future;
+  }
+
+  @override
+  Future<Map<String, Object?>> call(
+    String method,
+    Map<String, Object?> params,
+  ) {
+    final to = _toWorker;
+    if (to == null) {
+      return Future.error(const LinkError(LinkFailure.closed, 'not connected'));
+    }
+    final id = _nextCall++;
+    final completer = Completer<Map<String, Object?>>();
+    _calls[id] = completer;
+    to.send(['call', id, method, params]);
+    return completer.future;
+  }
+
+  void _failPending() {
+    for (final c in _calls.values) {
+      c.completeError(
+        const LinkError(LinkFailure.closed, 'the connection closed'),
+      );
+    }
+    _calls.clear();
+  }
+
+  @override
+  Future<void> close() async {
+    _toWorker?.send(['close']);
+    _toWorker = null;
+    _isolate?.kill();
+    _isolate = null;
+    _inbox?.close();
+    _inbox = null;
+    _failPending();
+  }
+}
+
+String _hex(Uint8List bytes) =>
+    bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
+/// The isolate entry point: SSH, install, pocketd, and the JSON, off the UI thread.
+Future<void> _worker(List<Object?> init) async {
+  final toMain = init[0]! as SendPort;
+  final profile = MachineProfile.fromJson(
+    (jsonDecode(init[1]! as String) as Map).cast<String, Object?>(),
+  );
+  final version = init[2]! as String;
+  final installer = Installer(sums: Installer.parseSums(init[3]! as String));
+  final inbox = ReceivePort();
+  toMain.send(['port', inbox.sendPort]);
+
+  final assets = <String, Completer<Uint8List>>{};
+  LinkSession? session;
+  SSHClient? client;
+  inbox.listen((Object? m) {
+    final msg = m! as List<Object?>;
+    switch (msg[0]) {
+      case 'asset':
+        assets
+            .remove(msg[1])
+            ?.complete(
+              (msg[2]! as TransferableTypedData).materialize().asUint8List(),
+            );
+      case 'call':
+        final id = msg[1]! as int;
+        final peer = session?.peer;
+        if (peer == null) {
+          toMain.send([
+            'error',
+            id,
+            0,
+            'not connected',
+            {'link': 'closed'},
+          ]);
+          return;
+        }
+        peer
+            .call(msg[2]! as String, (msg[3]! as Map).cast<String, Object?>())
+            .then(
+              (r) => toMain.send(['result', id, r]),
+              onError: (Object e) {
+                if (e is RpcException) {
+                  toMain.send(['error', id, e.code, e.message, e.data]);
+                } else if (e is LinkError) {
+                  toMain.send([
+                    'error',
+                    id,
+                    0,
+                    e.detail,
+                    {'link': e.kind.name},
+                  ]);
+                } else {
+                  toMain.send([
+                    'error',
+                    id,
+                    0,
+                    '$e',
+                    {'link': 'closed'},
+                  ]);
+                }
+              },
+            );
+      case 'close':
+        client?.close();
+        inbox.close();
+    }
+  });
+
+  String? seenKey;
+  var keyMismatch = false;
+  FutureOr<bool> verify(String type, Uint8List fingerprint) {
+    seenKey = '$type:${_hex(fingerprint)}';
+    if (profile.hostKey == null || profile.hostKey == seenKey) return true;
+    keyMismatch = true;
+    return false;
+  }
+
+  Future<SSHClient> open(
+    SSHSocket socket,
+    String user, {
+    required bool pinHostKey,
+  }) async {
+    final auth = profile.auth;
+    final c = SSHClient(
+      socket,
+      username: user,
+      identities: auth is KeyAuth
+          ? SSHKeyPair.fromPem(auth.privateKeyPem, auth.passphrase)
+          : null,
+      onPasswordRequest: auth is PasswordAuth ? () => auth.password : null,
+      onVerifyHostKey: pinHostKey ? verify : (_, _) => true,
+      keepAliveInterval: const Duration(seconds: 30),
+    );
+    try {
+      await c.authenticated;
+    } on SSHAuthFailError catch (e) {
+      throw LinkError(LinkFailure.authFailed, e.message);
+    } catch (e) {
+      throw keyMismatch
+          ? const LinkError(
+              LinkFailure.hostKeyChanged,
+              'the machine presented a different host key',
+            )
+          : LinkError(LinkFailure.unreachable, '$e');
+    }
+    return c;
+  }
+
+  try {
+    Future<SSHSocket> dial(String host, int port) async {
+      try {
+        return await SSHSocket.connect(
+          host,
+          port,
+          timeout: const Duration(seconds: 15),
+        );
+      } on Object catch (e) {
+        throw LinkError(LinkFailure.unreachable, '$host:$port: $e');
+      }
+    }
+
+    SSHSocket socket;
+    final jump = profile.jumpHost;
+    if (jump == null) {
+      socket = await dial(profile.host, profile.port);
+    } else {
+      // `[user@]host[:port]`. The jump host's own key is not pinned in this version.
+      final userAndHost = jump.contains('@')
+          ? jump.split('@')
+          : [profile.user, jump];
+      final hostAndPort = userAndHost[1].split(':');
+      final jumpPort = hostAndPort.length > 1
+          ? int.tryParse(hostAndPort[1]) ?? 22
+          : 22;
+      final jumpClient = await open(
+        await dial(hostAndPort[0], jumpPort),
+        userAndHost[0],
+        pinHostKey: false,
+      );
+      socket = await jumpClient.forwardLocal(profile.host, profile.port);
+    }
+    client = await open(socket, profile.user, pinHostKey: true);
+    client.done.then(
+      (_) => toMain.send(['closed']),
+      onError: (Object _) => toMain.send(['closed']),
+    );
+    session = await LinkSession.establish(
+      host: DartSshHost(client),
+      installer: installer,
+      loadAsset: (name) {
+        final c = assets[name] = Completer<Uint8List>();
+        toMain.send(['asset', name]);
+        return c.future;
+      },
+      version: version,
+    );
+    session.peer.notifications.listen(
+      (n) => toMain.send(['notify', n.method, n.params]),
+    );
+    session.peer.closed.then((_) => toMain.send(['closed']));
+    toMain.send(['hostkey', seenKey]);
+    toMain.send(['ready']);
+  } on LinkError catch (e) {
+    toMain.send(['failed', e.kind.name, e.detail]);
+    client?.close();
+  } on Object catch (e) {
+    toMain.send(['failed', LinkFailure.unreachable.name, '$e']);
+    client?.close();
+  }
+}
