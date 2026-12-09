@@ -6,12 +6,13 @@ import '../theme/tokens.dart';
 
 /// The question an agent is waiting on, answerable from the card.
 /// The command is shown whole: the person sees what they approve.
-class AskCard extends StatelessWidget {
+class AskCard extends StatefulWidget {
   const AskCard({
     super.key,
     required this.ask,
     required this.enabled,
     required this.onChoose,
+    this.onSubmit,
   });
 
   final Ask ask;
@@ -19,6 +20,9 @@ class AskCard extends StatelessWidget {
   /// False while an answer is in flight or the copy is not live: every choice is dimmed.
   final bool enabled;
   final ValueChanged<String> onChoose;
+
+  /// A multi-select question: the ids ticked when the person submits.
+  final ValueChanged<List<String>>? onSubmit;
 
   static final _approves = RegExp(
     r'^\s*(yes|allow|approve|run|accept)\b',
@@ -35,25 +39,59 @@ class AskCard extends StatelessWidget {
   static bool needsHold(Choice c, bool high) =>
       _standing.hasMatch(c.label) || (high && _approves.hasMatch(c.label));
 
+  @override
+  State<AskCard> createState() => _AskCardState();
+}
+
+class _AskCardState extends State<AskCard> {
+  /// The boxes of a multi-select question: what the screen shows, until the person ticks.
+  late final Set<String> _ticked = {
+    for (final c in widget.ask.choices)
+      if (c.checked) c.id,
+  };
+
+  Ask get ask => widget.ask;
+  bool get enabled => widget.enabled;
+  bool get _high => ask.risk == Risk.high;
+
+  /// The lines under a label: the description, then why the phone cannot answer it.
+  List<Widget> _notes(Choice c) => [
+    for (final line in [?c.detail, ?c.unavailable])
+      Text(
+        line,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: Tk.muted, fontSize: 12),
+      ),
+  ];
+
   /// One option of a question: its label, the description under it, and when the phone
   /// cannot answer it, dimmed with why. A plain question is one tap.
-  Widget _option(Choice c, bool high) {
+  Widget _option(Choice c) {
     final reason = c.unavailable;
     // A second guard: whatever the ask's kind, a risky or standing choice is held.
-    if (needsHold(c, high)) {
+    if (AskCard.needsHold(c, _high)) {
       return Padding(
         padding: const EdgeInsets.only(bottom: Tk.s8),
-        child: HoldButton(
-          label: c.label,
-          enabled: enabled && reason == null,
-          onFire: () => onChoose(c.id),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HoldButton(
+              label: c.label,
+              enabled: enabled && reason == null,
+              onFire: () => widget.onChoose(c.id),
+            ),
+            ..._notes(c),
+          ],
         ),
       );
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: Tk.s8),
       child: OutlinedButton(
-        onPressed: enabled && reason == null ? () => onChoose(c.id) : null,
+        onPressed: enabled && reason == null
+            ? () => widget.onChoose(c.id)
+            : null,
         style: OutlinedButton.styleFrom(
           alignment: Alignment.centerLeft,
           minimumSize: const Size.fromHeight(Tk.minTouch),
@@ -62,22 +100,92 @@ class AskCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(c.label, overflow: TextOverflow.ellipsis),
-            for (final line in [?c.detail, ?reason])
-              Text(
-                line,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Tk.muted, fontSize: 12),
-              ),
+            ..._notes(c),
           ],
         ),
       ),
     );
   }
 
+  /// One box of a multi-select question. Ticking is local; Submit sends them all.
+  Widget _box(Choice c) {
+    final on = enabled && c.unavailable == null;
+    return InkWell(
+      onTap: on ? () => setState(() => _toggle(c.id)) : null,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: Tk.minTouch),
+        child: Row(
+          children: [
+            Checkbox(
+              value: _ticked.contains(c.id),
+              onChanged: on ? (_) => setState(() => _toggle(c.id)) : null,
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(c.label, overflow: TextOverflow.ellipsis),
+                  ..._notes(c),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _toggle(String id) {
+    if (!_ticked.remove(id)) _ticked.add(id);
+  }
+
+  Widget _submit() {
+    final ids = [
+      for (final c in ask.choices)
+        if (_ticked.contains(c.id)) c.id,
+    ];
+    final send = widget.onSubmit;
+    // Submitting a standing or risky choice is held, like choosing it alone.
+    final hold = ask.choices.any(
+      (c) => _ticked.contains(c.id) && AskCard.needsHold(c, _high),
+    );
+    final on = enabled && send != null;
+    return Padding(
+      padding: const EdgeInsets.only(top: Tk.s8),
+      child: hold
+          ? HoldButton(
+              label: 'Submit',
+              enabled: on,
+              onFire: () => send?.call(ids),
+            )
+          : FilledButton(
+              onPressed: on ? () => send(ids) : null,
+              child: const Text('Submit'),
+            ),
+    );
+  }
+
+  /// The questions of a call that asks several, the one showing now in full strength.
+  Widget _tabs() => Padding(
+    padding: const EdgeInsets.only(bottom: Tk.s8),
+    child: Wrap(
+      spacing: Tk.s12,
+      children: [
+        for (final t in ask.tabs)
+          Text(
+            t,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: t == ask.tab ? FontWeight.w600 : FontWeight.w400,
+              color: t == ask.tab ? Tk.text : Tk.muted,
+            ),
+          ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final high = ask.risk == Risk.high;
     final question = ask.kind == AskKind.question;
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -89,6 +197,7 @@ class AskCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (ask.tabs.isNotEmpty) _tabs(),
             Text(
               ask.subject,
               maxLines: 2,
@@ -112,28 +221,31 @@ class AskCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: Tk.s12),
-            if (question)
-              for (final c in ask.choices) _option(c, high)
+            if (ask.multi) ...[
+              for (final c in ask.choices) _box(c),
+              _submit(),
+            ] else if (question)
+              for (final c in ask.choices) _option(c)
             else
               Wrap(
                 spacing: Tk.s8,
                 runSpacing: Tk.s8,
                 children: [
                   for (final c in ask.choices)
-                    if (needsHold(c, high))
+                    if (AskCard.needsHold(c, _high))
                       HoldButton(
                         label: c.label,
                         enabled: enabled,
-                        onFire: () => onChoose(c.id),
+                        onFire: () => widget.onChoose(c.id),
                       )
                     else if (c.primary)
                       FilledButton(
-                        onPressed: enabled ? () => onChoose(c.id) : null,
+                        onPressed: enabled ? () => widget.onChoose(c.id) : null,
                         child: Text(c.label, overflow: TextOverflow.ellipsis),
                       )
                     else
                       OutlinedButton(
-                        onPressed: enabled ? () => onChoose(c.id) : null,
+                        onPressed: enabled ? () => widget.onChoose(c.id) : null,
                         child: Text(c.label, overflow: TextOverflow.ellipsis),
                       ),
                 ],

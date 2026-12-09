@@ -217,13 +217,20 @@ class PocketdClient {
   Future<void> end(String terminal) =>
       _call('agent.end', {'terminal': terminal});
 
-  Future<void> answer(String terminal, String askId, String choiceId) async {
+  Future<void> answer(String terminal, String askId, String choiceId) =>
+      _answer({'terminal': terminal, 'ask_id': askId, 'choice_id': choiceId});
+
+  /// A multi-select question: the choices to end up ticked, then Submit.
+  Future<void> answerMany(
+    String terminal,
+    String askId,
+    List<String> choiceIds,
+  ) =>
+      _answer({'terminal': terminal, 'ask_id': askId, 'choice_ids': choiceIds});
+
+  Future<void> _answer(Map<String, Object?> params) async {
     try {
-      await _call('ask.answer', {
-        'terminal': terminal,
-        'ask_id': askId,
-        'choice_id': choiceId,
-      });
+      await _call('ask.answer', params);
     } on RpcException catch (e) {
       // The agent was ended: its prompt is gone, not a failure to retry.
       if (e.code == -32040) throw const NoPrompt();

@@ -334,6 +334,9 @@ class ChatViewModel extends ChangeNotifier {
 
   Future<void> answer(String choiceId) => _answerer.answer(_item, choiceId);
 
+  Future<void> answerMany(List<String> choiceIds) =>
+      _answerer.answerMany(_item, choiceIds);
+
   /// Older events, when the person scrolls to the top.
   Future<void> loadOlder() async {
     final before = state.start;

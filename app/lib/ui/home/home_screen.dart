@@ -177,6 +177,8 @@ class HomeScreen extends StatelessWidget {
                                     answering: viewModel.isAnswering(item),
                                     onAnswer: (choice) =>
                                         viewModel.answer(item, choice),
+                                    onAnswerMany: (ids) =>
+                                        viewModel.answerMany(item, ids),
                                   ),
                                 );
                               },

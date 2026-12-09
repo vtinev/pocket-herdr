@@ -324,25 +324,6 @@ fn a_question_answer_never_presses_enter_if_the_cursor_is_elsewhere() {
 }
 
 #[test]
-fn a_multi_select_choice_cannot_be_answered_from_the_phone() {
-    let dir = tempfile::tempdir().unwrap();
-    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/ask", "blocked")]);
-    hc.set_screens(&[&fixture_screen(
-        "claude/ask-question/screens/03-ask-multi-select.txt",
-    )]);
-    let mut phone = Phone::start(dir.path(), &hc.path);
-    phone.hello();
-    let ask = ask_of(&mut phone);
-    assert_eq!(ask["choices"][0]["unavailable"], "Answer it at the desk");
-    let r = phone.call(
-        "ask.answer",
-        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
-    );
-    assert!(r["error"].is_object(), "{r}");
-    assert!(hc.keys_sent().is_empty());
-}
-
-#[test]
 fn a_permission_screen_stays_a_permission_when_hc_says_question() {
     let dir = tempfile::tempdir().unwrap();
     // hc's status kind may be stale (the question just answered): the screen decides.
@@ -358,16 +339,127 @@ fn a_permission_screen_stays_a_permission_when_hc_says_question() {
     assert_eq!(ask["choices"][0]["primary"], true);
 }
 
+/// A multi-select screen the way Claude draws it: three options, the type-it-yourself row and
+/// Submit; `ticked` for rows 1 to 3 and the cursor on row 1 to 5 (5 is Submit).
+fn multi_screen(ticked: [bool; 3], cursor: usize) -> String {
+    let mut out = format!("{}\n  Ask · Toppings\n\n", "─".repeat(60));
+    out += "  Which toppings do you want on the test pizza?\n";
+    for (i, label) in ["Cheese", "Olives", "Mushrooms"].iter().enumerate() {
+        let on = if cursor == i + 1 { "❯" } else { " " };
+        let b = if ticked[i] { "✔" } else { " " };
+        out += &format!(
+            "  {on} {}. [{b}] {label}\n           A line about {label}.\n",
+            i + 1
+        );
+    }
+    let on = if cursor == 4 { "❯" } else { " " };
+    out += &format!("  {on} 4. [ ] Type something else\n");
+    out += &if cursor == 5 {
+        "  ❯    Submit\n\n  ↑/↓ to navigate · enter to confirm · esc to cancel\n".to_string()
+    } else {
+        "       Submit\n\n  ↑/↓ to navigate · space to toggle · esc to cancel\n".to_string()
+    };
+    out
+}
+
+fn multi_agent(dir: &std::path::Path, screens: &[String]) -> (FakeHc, Phone) {
+    let refs: Vec<&str> = screens.iter().map(String::as_str).collect();
+    trust_agent(dir, &refs)
+}
+
+fn submit_params(ask: &Value, ids: &[&str]) -> Value {
+    json!({"terminal": "t1", "ask_id": ask["id"], "choice_ids": ids})
+}
+
+#[test]
+fn submitting_toggles_only_what_differs_then_submits() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = multi_screen([false; 3], 1);
+    // hello, the answer's read, then one read after each move or Space.
+    let (hc, mut phone) = multi_agent(
+        dir.path(),
+        &[
+            none.clone(),
+            none,
+            multi_screen([true, false, false], 1),
+            multi_screen([true, false, false], 3),
+            multi_screen([true, false, true], 3),
+            multi_screen([true, false, true], 5),
+        ],
+    );
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["multi"], true);
+    let r = phone.call("ask.answer", submit_params(&ask, &["1", "3"]));
+    assert_eq!(r["result"], json!({}), "{r}");
+    let keys = |k: &[&str]| json!({"terminal": "t1", "keys": k});
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            keys(&["space"]),
+            keys(&["down", "down"]),
+            keys(&["space"]),
+            keys(&["down", "down"]),
+            keys(&["enter"]),
+        ]
+    );
+}
+
+#[test]
+fn submit_is_never_pressed_unless_the_ticked_set_matches() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = multi_screen([false; 3], 1);
+    // The Space lands on another row: the box asked for never shows ticked.
+    let (hc, mut phone) = multi_agent(
+        dir.path(),
+        &[none.clone(), none, multi_screen([false, true, false], 1)],
+    );
+    let ask = ask_of(&mut phone);
+    let r = phone.call("ask.answer", submit_params(&ask, &["1"]));
+    assert_eq!(r["error"]["code"], -32020, "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["space"]})]
+    );
+}
+
+#[test]
+fn nothing_ticked_and_nothing_asked_goes_straight_to_submit() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = multi_screen([false; 3], 1);
+    let (hc, mut phone) = multi_agent(
+        dir.path(),
+        &[none.clone(), none, multi_screen([false; 3], 5)],
+    );
+    let ask = ask_of(&mut phone);
+    let r = phone.call("ask.answer", submit_params(&ask, &[]));
+    assert_eq!(r["result"], json!({}), "{r}");
+    let keys = |k: &[&str]| json!({"terminal": "t1", "keys": k});
+    assert_eq!(
+        hc.keys_sent(),
+        [keys(&["down", "down", "down", "down"]), keys(&["enter"])]
+    );
+}
+
+/// Several questions that each tick boxes were never captured: shown, answered at the desk.
+fn tabbed_multi() -> String {
+    multi_screen([false; 3], 1)
+        .replace("Ask · Toppings", "Ask  Toppings   Size   Submit")
+        .replace(
+            "space to toggle · esc",
+            "space to toggle · ←/→ to switch · esc",
+        )
+}
+
 #[test]
 fn an_unavailable_choice_says_to_answer_it_at_the_desk() {
     let dir = tempfile::tempdir().unwrap();
-    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/ask", "blocked")]);
-    hc.set_screens(&[&fixture_screen(
-        "claude/ask-question/screens/03-ask-multi-select.txt",
-    )]);
-    let mut phone = Phone::start(dir.path(), &hc.path);
-    phone.hello();
+    let screen = tabbed_multi().replace(
+        "↑/↓ to navigate · space to toggle · ←/→ to switch · esc to cancel",
+        "↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
+    );
+    let (hc, mut phone) = multi_agent(dir.path(), &[screen]);
     let ask = ask_of(&mut phone);
+    assert_eq!(ask["choices"][0]["unavailable"], "Answer it at the desk");
     let r = phone.call(
         "ask.answer",
         json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
@@ -379,6 +471,62 @@ fn an_unavailable_choice_says_to_answer_it_at_the_desk() {
             .to_lowercase()
             .contains("answer it at the desk"),
         "{r}"
+    );
+    assert!(hc.keys_sent().is_empty());
+}
+
+#[test]
+fn a_tabbed_question_answers_the_current_tab_and_moves_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let tab1 = |n: usize| {
+        let t = fixture_screen("claude/ask-question/screens/04-ask-two-questions.txt");
+        if n == 2 {
+            t.replace("❯ 1. Red", "  1. Red")
+                .replace("    2. Green", "  ❯ 2. Green")
+        } else {
+            t
+        }
+    };
+    let tab2 = fixture_screen("claude/ask-question/screens/11-tabs-second-question.txt");
+    // hello, the answer's read, the read after the arrow, the read after Enter.
+    let (hc, mut phone) = multi_agent(dir.path(), &[tab1(1), tab1(1), tab1(2), tab2]);
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["tab"], "Colour");
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            json!({"terminal": "t1", "keys": ["down"]}),
+            json!({"terminal": "t1", "keys": ["enter"]}),
+        ]
+    );
+    // The screen moved to the next tab: the phone is told, and may answer it.
+    let changed = phone.notification("agents.changed");
+    let next = &changed["params"]["upsert"][0]["ask"];
+    assert_eq!(next["tab"], "Size");
+    assert_ne!(next["id"], ask["id"]);
+}
+
+#[test]
+fn the_review_tab_offers_submit() {
+    let dir = tempfile::tempdir().unwrap();
+    let review = fixture_screen("claude/ask-question/screens/12-tabs-review.txt");
+    let (hc, mut phone) = multi_agent(dir.path(), &[review]);
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["tab"], "Submit");
+    assert_eq!(ask["choices"][0]["label"], "Submit answers");
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["enter"]})]
     );
 }
 
@@ -407,5 +555,45 @@ fn a_retry_waits_for_earlier_arrows_to_land() {
             json!({"terminal": "t1", "keys": ["enter"]}),
         ],
         "the arrows are never sent twice"
+    );
+}
+
+fn terminal_at(state: &str, status_ms: u64) -> Value {
+    let mut t = claude_terminal("t1", "/w/ask", state);
+    t["status_ms"] = json!(status_ms);
+    t
+}
+
+#[test]
+fn pending_arrows_are_forgotten_when_the_prompt_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (on_1, on_3) = (question_on(1), question_on(3));
+    let mut screens: Vec<&str> = vec![&on_1; 9];
+    screens.push(&on_3);
+    let hc = FakeHc::start(dir.path(), vec![terminal_at("blocked", 1_796_816_100_000)]);
+    hc.set_screens(&screens);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let ask = ask_of(&mut phone);
+    let params = json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "3"});
+    // hello and the answer's read, then five waits: the arrows never show. Pending.
+    let first = phone.call("ask.answer", params.clone());
+    assert_eq!(first["error"]["code"], -32020);
+    // The agent works on, then asks the same thing again: what was pending is long gone.
+    hc.set_terminals(vec![terminal_at("working", 1_796_816_200_000)]);
+    phone.notification("agents.changed");
+    hc.set_terminals(vec![terminal_at("blocked", 1_796_816_300_000)]);
+    phone.notification("agents.changed");
+    let retry = phone.call("ask.answer", params);
+    assert_eq!(retry["result"], json!({}), "{retry}");
+    let down = json!({"terminal": "t1", "keys": ["down", "down"]});
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            down.clone(),
+            down,
+            json!({"terminal": "t1", "keys": ["enter"]})
+        ],
+        "a prompt that came back is read fresh: no waiting on arrows that are gone"
     );
 }

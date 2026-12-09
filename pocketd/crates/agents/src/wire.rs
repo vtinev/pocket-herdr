@@ -71,6 +71,13 @@ pub struct Choice {
     /// Why this choice cannot be answered from the phone; the card shows it dimmed with this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<String>,
+    /// A multi-select option's box as the screen shows it now.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub checked: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -83,6 +90,14 @@ pub struct Ask {
     pub command: Option<String>,
     pub choices: Vec<Choice>,
     pub risk: Risk,
+    /// A multi-select question: the person ticks several choices, then submits them all.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub multi: bool,
+    /// The tab bar of a call with several questions, and the one showing now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tabs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
 }
 
 /// A position in an agent's session log.

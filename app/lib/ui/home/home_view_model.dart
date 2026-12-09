@@ -105,6 +105,9 @@ class HomeViewModel extends ChangeNotifier {
   Future<void> answer(MachineAgent a, String choiceId) =>
       _answerer.answer(a, choiceId);
 
+  Future<void> answerMany(MachineAgent a, List<String> choiceIds) =>
+      _answerer.answerMany(a, choiceIds);
+
   bool _permission(MachineAgent a) {
     final ask = askFor(a);
     return a.agent.phase == Phase.needsYou &&

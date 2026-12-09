@@ -33,6 +33,7 @@ class AgentCard extends StatelessWidget {
     required this.ask,
     required this.answering,
     required this.onAnswer,
+    this.onAnswerMany,
   });
 
   final MachineAgent item;
@@ -43,6 +44,7 @@ class AgentCard extends StatelessWidget {
   final Ask? ask;
   final bool answering;
   final ValueChanged<String> onAnswer;
+  final ValueChanged<List<String>>? onAnswerMany;
 
   /// Only states worth a glance get a dot; done and idle stay quiet.
   static Color? _phaseDot(Phase p) => switch (p) {
@@ -140,6 +142,7 @@ class AgentCard extends StatelessWidget {
                   ask: ask!,
                   enabled: !item.stale && !answering,
                   onChoose: onAnswer,
+                  onSubmit: onAnswerMany,
                 ),
               ],
             ],

@@ -149,6 +149,12 @@ class FakeSource implements AgentsSource {
     answers.add((a.agent.terminal, choiceId));
     if (answerError != null) throw answerError!;
   }
+
+  @override
+  Future<void> answerMany(MachineAgent a, List<String> choiceIds) async {
+    answers.add((a.agent.terminal, choiceIds.join(',')));
+    if (answerError != null) throw answerError!;
+  }
 }
 
 FakeSource sourceOf(List<MachineAgent> list) => FakeSource(list);

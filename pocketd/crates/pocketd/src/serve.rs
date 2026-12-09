@@ -55,8 +55,9 @@ struct Session {
     agents_subscribed: bool,
     /// Blocked terminal -> (its status time, the prompt read then): read again only when it changes.
     asks: HashMap<String, (u64, Option<Ask>)>,
-    /// (terminal, status time) of prompts already answered: one answer per prompt.
-    answered: std::collections::HashSet<(String, u64)>,
+    /// (terminal, status time) -> the prompt answered then: one answer per prompt. Another
+    /// prompt under the same status (the next tab of a question) may be answered.
+    answered: HashMap<(String, u64), String>,
     /// (terminal, ask id) whose arrows were sent but never seen to land: a retry first waits
     /// for the cursor to settle, or it would send the arrows again.
     unsettled: std::collections::HashSet<(String, String)>,
@@ -92,7 +93,7 @@ pub async fn run(session: &str) -> i32 {
         table: AgentTable::default(),
         agents_subscribed: false,
         asks: HashMap::new(),
-        answered: std::collections::HashSet::new(),
+        answered: HashMap::new(),
         unsettled: std::collections::HashSet::new(),
         subs: HashMap::new(),
         logs: HashMap::new(),
@@ -468,10 +469,23 @@ impl Session {
     /// still shows the prompt for a while and a second answer would land on what comes next.
     async fn answer(&mut self, params: &Value) -> Result<Value, RpcError> {
         let t = param_str(params, "terminal")?;
-        let (ask_id, choice_id) = (
-            param_str(params, "ask_id")?,
-            param_str(params, "choice_id")?,
-        );
+        let ask_id = param_str(params, "ask_id")?;
+        // A multi-select question is answered with the set to end up ticked.
+        let wanted: Option<Vec<String>> = match params.get("choice_ids") {
+            None | Some(Value::Null) => None,
+            Some(Value::Array(a)) => Some(
+                a.iter()
+                    .map(|v| v.as_str().map(str::to_string))
+                    .collect::<Option<_>>()
+                    .ok_or_else(|| RpcError::new(INVALID_PARAMS, "choice_ids: strings"))?,
+            ),
+            Some(_) => return Err(RpcError::new(INVALID_PARAMS, "choice_ids: a list")),
+        };
+        let choice_id = if wanted.is_some() {
+            ""
+        } else {
+            param_str(params, "choice_id")?
+        };
         let kind = self
             .table
             .agent(t)
@@ -481,7 +495,11 @@ impl Session {
         let since = terminal
             .as_ref()
             .map_or(0, |x| x.status_ms.unwrap_or(x.created_ms));
-        if self.answered.contains(&(t.to_string(), since)) {
+        if self
+            .answered
+            .get(&(t.to_string(), since))
+            .is_some_and(|id| id == ask_id)
+        {
             return Err(RpcError::new(
                 NO_PROMPT,
                 "already answered; waiting for the agent",
@@ -528,6 +546,17 @@ impl Session {
         } else {
             prompt
         };
+        if let Some(want) = wanted {
+            return self
+                .answer_multi(kind, t, since, ask_id, &want, prompt)
+                .await;
+        }
+        if prompt.multi.is_some() {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                "tick the boxes, then submit them together",
+            ));
+        }
         if let Some(why) = prompt
             .ask
             .choices
@@ -558,7 +587,8 @@ impl Session {
                     .await
                     .map_err(|e| hc_error(&e))?;
             }
-            self.answered.insert((t.to_string(), since));
+            self.answered
+                .insert((t.to_string(), since), ask_id.to_string());
             // Whatever stops here, nothing was confirmed: the person may try again.
             if let Err(e) = self.wait_for_cursor(kind, t, ask_id, choice_id).await {
                 self.answered.remove(&(t.to_string(), since));
@@ -576,8 +606,191 @@ impl Session {
         hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
             .await
             .map_err(|e| hc_error(&e))?;
-        self.answered.insert((t.to_string(), since));
+        self.answered
+            .insert((t.to_string(), since), ask_id.to_string());
+        if !prompt.ask.tabs.is_empty() {
+            self.follow_tab(kind, t, since, ask_id).await;
+        }
         Ok(json!({}))
+    }
+
+    /// After a tab's answer the screen moves to the next tab while hc's status does not change,
+    /// so nothing else would tell the phone: look until the screen shows another prompt (or
+    /// none), remember it and push it. Bounded; if it never changes the phone keeps what it has.
+    async fn follow_tab(&mut self, kind: AgentKind, t: &str, since: u64, ask_id: &str) {
+        for read in 0..CURSOR_READS {
+            if read > 0 {
+                tokio::time::sleep(CURSOR_WAIT).await;
+            }
+            let Some(hc) = self.hc.as_ref() else {
+                return;
+            };
+            let Ok(again) = hc
+                .call::<hc::types::ReadResult>("terminal.read", json!({"terminal": t, "lines": 0}))
+                .await
+            else {
+                return;
+            };
+            let next = parse_prompt(kind, &again.text);
+            if next.as_ref().is_some_and(|p| p.ask.id == ask_id) {
+                continue;
+            }
+            let terminal = self.table.terminal(t).cloned();
+            let ask = next.map(|p| {
+                let mut ask = p.ask;
+                if let Some(term) = &terminal {
+                    ask.kind = ask_kind(term, ask.kind);
+                }
+                ask
+            });
+            self.asks.insert(t.to_string(), (since, ask));
+            self.refresh().await;
+            return;
+        }
+    }
+
+    /// Answer a multi-select question: tick or untick only the rows whose box differs from the
+    /// set asked for, then walk to Submit and press Enter. Every move and every Space is
+    /// confirmed by reading the screen again (the cursor on the row meant, the box flipped), as
+    /// `wait_for_cursor` does for one choice. Enter is pressed only when a read shows exactly
+    /// the set asked for with the cursor on Submit; anything else is refused with nothing
+    /// submitted, and keys sent but not seen to land make the next try settle first.
+    async fn answer_multi(
+        &mut self,
+        kind: AgentKind,
+        t: &str,
+        since: u64,
+        ask_id: &str,
+        want: &[String],
+        mut prompt: agents::ask::ParsedPrompt,
+    ) -> Result<Value, RpcError> {
+        let Some(first) = prompt.multi.clone() else {
+            return Err(RpcError::new(INVALID_PARAMS, "not a multi-select question"));
+        };
+        let offered: Vec<usize> = prompt
+            .ask
+            .choices
+            .iter()
+            .filter_map(|c| c.id.parse().ok())
+            .collect();
+        let mut wanted = Vec::new();
+        for id in want {
+            let n: usize = id.parse().unwrap_or(0);
+            if !offered.contains(&n) {
+                return Err(RpcError::new(INVALID_PARAMS, format!("no choice {id}")));
+            }
+            wanted.push(n);
+        }
+        if first.rows.is_empty() {
+            return Err(RpcError::new(INVALID_PARAMS, "no choices"));
+        }
+        let key = (t.to_string(), ask_id.to_string());
+        self.answered
+            .insert((t.to_string(), since), ask_id.to_string());
+        let mut sent = false;
+        // Each step: one row to fix, else Submit. Bounded: a toggle per row, a move for each.
+        for _ in 0..first.rows.len() * 2 + 3 {
+            let state = prompt.multi.clone().expect("every read here is multi");
+            let differs = offered
+                .iter()
+                .copied()
+                .find(|&n| state.rows[n - 1] != wanted.contains(&n));
+            let goal = differs.unwrap_or_else(|| state.submit_row());
+            let step: Result<agents::ask::ParsedPrompt, RpcError> = async {
+                if state.cursor != goal {
+                    let dir = if goal > state.cursor { "down" } else { "up" };
+                    let keys = vec![dir; goal.abs_diff(state.cursor)];
+                    self.send_keys(t, json!(keys)).await?;
+                    sent = true;
+                    prompt = self
+                        .wait_until(kind, t, ask_id, |m| m.cursor == goal)
+                        .await?;
+                }
+                if let Some(n) = differs {
+                    let now = !state.rows[n - 1];
+                    self.send_keys(t, json!(["space"])).await?;
+                    sent = true;
+                    return self
+                        .wait_until(kind, t, ask_id, |m| m.cursor == n && m.rows[n - 1] == now)
+                        .await;
+                }
+                Ok(prompt.clone())
+            }
+            .await;
+            match step {
+                Ok(p) => prompt = p,
+                Err(e) => {
+                    self.answered.remove(&(t.to_string(), since));
+                    if sent {
+                        self.unsettled.insert(key);
+                    }
+                    return Err(e);
+                }
+            }
+            let m = prompt.multi.as_ref().expect("multi");
+            let matches = offered
+                .iter()
+                .all(|&n| m.rows[n - 1] == wanted.contains(&n));
+            if differs.is_none() && matches && m.cursor == m.submit_row() {
+                self.send_keys(t, json!(["enter"])).await.inspect_err(|_| {
+                    self.answered.remove(&(t.to_string(), since));
+                })?;
+                return Ok(json!({}));
+            }
+        }
+        self.answered.remove(&(t.to_string(), since));
+        self.unsettled.insert(key);
+        Err(RpcError::new(
+            PROMPT_CHANGED,
+            "the prompt changed; look again",
+        ))
+    }
+
+    async fn send_keys(&self, t: &str, keys: Value) -> Result<(), RpcError> {
+        let hc = self
+            .hc
+            .as_ref()
+            .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+        hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
+            .await
+            .map_err(|e| hc_error(&e))?;
+        Ok(())
+    }
+
+    /// Read the screen until it shows the same multi-select prompt in a state `done` accepts.
+    /// hc presses keys after a quiet moment, so the first reads can still show the old one.
+    /// Bounded like `wait_for_cursor`; any other prompt, or none, ends it.
+    async fn wait_until(
+        &self,
+        kind: AgentKind,
+        t: &str,
+        ask_id: &str,
+        done: impl Fn(&agents::ask::MultiState) -> bool,
+    ) -> Result<agents::ask::ParsedPrompt, RpcError> {
+        for read in 0..CURSOR_READS {
+            if read > 0 {
+                tokio::time::sleep(CURSOR_WAIT).await;
+            }
+            let hc = self
+                .hc
+                .as_ref()
+                .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+            let again: hc::types::ReadResult = hc
+                .call("terminal.read", json!({"terminal": t, "lines": 0}))
+                .await
+                .map_err(|e| hc_error(&e))?;
+            match parse_prompt(kind, &again.text) {
+                Some(p) if p.ask.id == ask_id && p.multi.as_ref().is_some_and(&done) => {
+                    return Ok(p);
+                }
+                Some(p) if p.ask.id == ask_id => {}
+                _ => break,
+            }
+        }
+        Err(RpcError::new(
+            PROMPT_CHANGED,
+            "the prompt changed; look again",
+        ))
     }
 
     /// Read until two reads in a row show the cursor on the same row of the same prompt, from
@@ -602,7 +815,7 @@ impl Session {
                 .map_err(|e| hc_error(&e))?;
             match parse_prompt(kind, &again.text) {
                 Some(p) if p.ask.id == ask_id => {
-                    if p.cursor_on == last.cursor_on {
+                    if p.cursor_on == last.cursor_on && p.multi == last.multi {
                         return Ok(p);
                     }
                     last = p;
@@ -699,11 +912,15 @@ impl Session {
                 let asks = self.read_asks(&list.terminals).await;
                 let changes = self.table.replace(list.terminals, &asks);
                 let table = &self.table;
-                self.answered.retain(|(t, since)| {
+                self.answered.retain(|(t, since), _| {
                     table
                         .terminal(t)
                         .is_some_and(|x| x.status_ms.unwrap_or(x.created_ms) == *since)
                 });
+                // Arrows pending for a prompt that is gone are forgotten with it.
+                self.unsettled
+                    .retain(|(t, id)| asks.get(t).is_some_and(|a| a.id == *id));
+
                 if self.agents_subscribed && !changes.is_empty() {
                     self.out.notify(
                         "agents.changed",

@@ -33,7 +33,17 @@ class Answerer extends ChangeNotifier {
     MachineAgent a,
     String choiceId, {
     bool quiet = false,
-  }) async {
+  }) => _send(a, () => source.answer(a, choiceId), quiet);
+
+  /// A multi-select question: the set of choices to end up ticked, then Submit.
+  Future<AnswerOutcome> answerMany(MachineAgent a, List<String> choiceIds) =>
+      _send(a, () => source.answerMany(a, choiceIds), false);
+
+  Future<AnswerOutcome> _send(
+    MachineAgent a,
+    Future<void> Function() send,
+    bool quiet,
+  ) async {
     final key = _key(a);
     if (a.stale) {
       if (!quiet) {
@@ -48,7 +58,7 @@ class Answerer extends ChangeNotifier {
     if (!_answering.add(key)) return AnswerOutcome.failed;
     notifyListeners();
     try {
-      await source.answer(a, choiceId);
+      await send();
       _resolved.add(key);
       return AnswerOutcome.ok;
     } on PromptChanged {

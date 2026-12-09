@@ -18,6 +18,23 @@ pub struct ParsedPrompt {
     pub keys_for: HashMap<String, Vec<String>>,
     /// For a prompt driven by a moving cursor: the choice id under it now.
     pub cursor_on: Option<String>,
+    /// For a multi-select question: its boxes and the cursor, for the answer to walk.
+    pub multi: Option<MultiState>,
+}
+
+/// A multi-select screen as read: the state of each row's box (the "Type something else" row
+/// included, so the arrows add up) and where the cursor is. Rows are numbered from 1, and the
+/// Submit row after the last one is `rows.len() + 1`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MultiState {
+    pub rows: Vec<bool>,
+    pub cursor: usize,
+}
+
+impl MultiState {
+    pub fn submit_row(&self) -> usize {
+        self.rows.len() + 1
+    }
 }
 
 /// The prompt an agent is waiting on, from its screen text. `None` when there is none.
@@ -43,6 +60,7 @@ pub fn parse_prompt(kind: AgentKind, screen: &str) -> Option<ParsedPrompt> {
             label: c.label,
             detail: c.detail,
             unavailable: c.unavailable,
+            checked: c.checked,
         });
         if !c.keys.is_empty() {
             keys_for.insert(c.id, c.keys);
@@ -56,9 +74,13 @@ pub fn parse_prompt(kind: AgentKind, screen: &str) -> Option<ParsedPrompt> {
             command: parsed.command,
             choices,
             risk,
+            multi: parsed.multi.is_some(),
+            tabs: parsed.tabs,
+            tab: parsed.tab,
         },
         keys_for,
         cursor_on: parsed.cursor_on,
+        multi: parsed.multi,
     })
 }
 
@@ -77,6 +99,9 @@ pub(crate) struct Parsed {
     pub risk: Option<Risk>,
     /// Choice id under the cursor, for a prompt that Enter confirms.
     pub cursor_on: Option<String>,
+    pub multi: Option<MultiState>,
+    pub tabs: Vec<String>,
+    pub tab: Option<String>,
 }
 
 /// One choice a per-agent parser found: its keys are the hc key names that pick it (none when
@@ -87,6 +112,7 @@ pub(crate) struct ParsedChoice {
     pub keys: Vec<String>,
     pub detail: Option<String>,
     pub unavailable: Option<String>,
+    pub checked: bool,
 }
 
 impl ParsedChoice {
@@ -97,6 +123,7 @@ impl ParsedChoice {
             keys,
             detail: None,
             unavailable: None,
+            checked: false,
         }
     }
 }
@@ -449,43 +476,83 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_multi_select_question_is_shown_but_answered_at_the_desk() {
-        let p = parse_prompt(
+    fn q(name: &str) -> ParsedPrompt {
+        parse_prompt(
             AgentKind::Claude,
-            &screen("claude/ask-question/screens/03-ask-multi-select.txt"),
+            &screen(&format!("claude/ask-question/screens/{name}.txt")),
         )
-        .unwrap();
+        .unwrap_or_else(|| panic!("{name} is a prompt"))
+    }
+
+    #[test]
+    fn a_multi_select_question_lists_checkboxes_with_their_state() {
+        let p = q("08-multi-ticked-1-and-3");
         assert_eq!(p.ask.kind, AskKind::Question);
+        assert!(p.ask.multi);
         assert_eq!(
             p.ask.subject,
             "Which toppings do you want on the test pizza?"
         );
-        let labels: Vec<_> = p.ask.choices.iter().map(|c| c.label.as_str()).collect();
-        assert_eq!(labels, ["Cheese", "Olives", "Mushrooms"]);
-        assert!(p
+        let rows: Vec<_> = p
             .ask
             .choices
             .iter()
-            .all(|c| c.unavailable.as_deref() == Some("Answer it at the desk")));
-        assert!(p.keys_for.is_empty());
+            .map(|c| (c.label.as_str(), c.checked))
+            .collect();
+        assert_eq!(
+            rows,
+            [("Cheese", true), ("Olives", false), ("Mushrooms", true)]
+        );
+        assert!(p.ask.choices.iter().all(|c| c.unavailable.is_none()));
+        // Four rows (the type-it-yourself row counts for the arrows), the cursor on the third.
+        assert_eq!(
+            p.multi,
+            Some(MultiState {
+                rows: vec![true, false, true, false],
+                cursor: 3
+            })
+        );
+        assert!(p.keys_for.is_empty(), "answered with the set, not one key");
+        // The cursor on Submit, the ticks and the footer are not part of the identity.
+        let on_submit = q("09-multi-cursor-on-submit");
+        assert_eq!(on_submit.multi.unwrap().cursor, 5);
+        assert_eq!(on_submit.ask.id, p.ask.id);
+        assert_eq!(q("07-multi-row1-ticked").ask.id, p.ask.id);
+        // The first capture (older footer wording) is the same screen unticked.
+        let old = q("03-ask-multi-select");
+        assert!(old.ask.multi && old.ask.choices.iter().all(|c| !c.checked));
     }
 
     #[test]
-    fn a_two_question_screen_is_shown_but_answered_at_the_desk() {
-        let p = parse_prompt(
-            AgentKind::Claude,
-            &screen("claude/ask-question/screens/04-ask-two-questions.txt"),
-        )
-        .unwrap();
-        assert_eq!(p.ask.subject, "Which colour should the banner be?");
-        assert_eq!(p.ask.choices.len(), 2);
-        assert!(p
-            .ask
-            .choices
-            .iter()
-            .all(|c| c.unavailable.as_deref() == Some("Answer it at the desk")));
-        assert!(p.keys_for.is_empty());
+    fn a_tabbed_question_answers_the_current_tab_and_moves_on() {
+        let first = q("04-ask-two-questions");
+        assert_eq!(first.ask.tabs, ["Colour", "Size", "Submit"]);
+        assert_eq!(first.ask.tab.as_deref(), Some("Colour"));
+        assert_eq!(first.ask.subject, "Which colour should the banner be?");
+        assert!(first.ask.choices.iter().all(|c| c.unavailable.is_none()));
+        assert_eq!(first.keys_for["2"], ["down", "enter"]);
+        let second = q("11-tabs-second-question");
+        assert_eq!(second.ask.tab.as_deref(), Some("Size"));
+        assert_eq!(second.ask.subject, "Which size should the banner be?");
+        assert_ne!(second.ask.id, first.ask.id);
+    }
+
+    #[test]
+    fn the_review_tab_offers_submit() {
+        let p = q("12-tabs-review");
+        assert_eq!(p.ask.tab.as_deref(), Some("Submit"));
+        let labels: Vec<_> = p.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["Submit answers", "Cancel"]);
+        assert!(p.ask.command.as_deref().unwrap().contains("Colour:  Green"));
+        assert_eq!(p.keys_for["1"], ["enter"]);
+    }
+
+    #[test]
+    fn the_screens_after_submitting_are_no_prompt() {
+        for name in ["10-multi-submitted", "13-tabs-submitted"] {
+            let text = screen(&format!("claude/ask-question/screens/{name}.txt"));
+            assert_eq!(parse_prompt(AgentKind::Claude, &text), None, "{name}");
+        }
     }
 
     #[test]

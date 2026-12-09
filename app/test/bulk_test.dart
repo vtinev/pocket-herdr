@@ -45,6 +45,10 @@ class LiveSource implements AgentsSource {
     final e = refuse[a.agent.terminal];
     if (e != null) throw e;
   }
+
+  @override
+  Future<void> answerMany(MachineAgent a, List<String> choiceIds) =>
+      answer(a, choiceIds.join(','));
 }
 
 MachineAgent waiting(
@@ -577,4 +581,115 @@ void main() {
       expect(find.text('Answer it at the desk'), findsOneWidget);
     },
   );
+
+  const toppings = Ask(
+    id: 'm',
+    kind: AskKind.question,
+    subject: 'Which toppings?',
+    risk: Risk.normal,
+    multi: true,
+    choices: [
+      Choice(id: '1', label: 'Cheese', primary: false, checked: true),
+      Choice(id: '2', label: 'Olives', primary: false),
+      Choice(id: '3', label: 'Mushrooms', primary: false),
+    ],
+  );
+
+  Future<void> show(WidgetTester tester, Widget card) => tester.pumpWidget(
+    MaterialApp(
+      theme: PocketTheme.current(),
+      home: Scaffold(body: SingleChildScrollView(child: card)),
+    ),
+  );
+
+  testWidgets('ticking_boxes_and_submit_sends_the_set', (tester) async {
+    final sent = <List<String>>[];
+    final single = <String>[];
+    await show(
+      tester,
+      AskCard(
+        ask: toppings,
+        enabled: true,
+        onChoose: single.add,
+        onSubmit: sent.add,
+      ),
+    );
+    // The boxes start as the screen shows them.
+    expect(
+      tester.widgetList<Checkbox>(find.byType(Checkbox)).map((c) => c.value),
+      [true, false, false],
+    );
+    await tester.tap(find.text('Olives'));
+    await tester.pump();
+    await tester.tap(find.text('Cheese'));
+    await tester.pump();
+    await tester.tap(find.text('Mushrooms'));
+    await tester.pump();
+    expect(sent, isEmpty, reason: 'ticking is local until Submit');
+    await tester.tap(find.widgetWithText(FilledButton, 'Submit'));
+    expect(sent, [
+      ['2', '3'],
+    ]);
+    expect(single, isEmpty);
+  });
+
+  testWidgets('a_ticked_standing_choice_makes_submit_a_hold', (tester) async {
+    const risky = Ask(
+      id: 'm',
+      kind: AskKind.question,
+      subject: 'Which?',
+      risk: Risk.normal,
+      multi: true,
+      choices: [
+        Choice(id: '1', label: 'Always allow', primary: false),
+        Choice(id: '2', label: 'Never', primary: false),
+      ],
+    );
+    await show(
+      tester,
+      AskCard(ask: risky, enabled: true, onChoose: (_) {}, onSubmit: (_) {}),
+    );
+    expect(find.byType(HoldButton), findsNothing);
+    await tester.tap(find.text('Always allow'));
+    await tester.pump();
+    expect(find.byType(HoldButton), findsOneWidget);
+  });
+
+  testWidgets('a_held_question_choice_still_shows_its_detail', (tester) async {
+    const ask = Ask(
+      id: 'q',
+      kind: AskKind.question,
+      subject: 'Which?',
+      risk: Risk.normal,
+      choices: [
+        Choice(
+          id: '1',
+          label: 'Always green',
+          primary: false,
+          detail: 'Green from now on.',
+          unavailable: 'Answer it at the desk',
+        ),
+      ],
+    );
+    await show(tester, AskCard(ask: ask, enabled: true, onChoose: (_) {}));
+    expect(find.byType(HoldButton), findsOneWidget);
+    expect(find.text('Green from now on.'), findsOneWidget);
+    expect(find.text('Answer it at the desk'), findsOneWidget);
+  });
+
+  testWidgets('a_tabbed_question_shows_which_tab_it_is', (tester) async {
+    const tabbed = Ask(
+      id: 't',
+      kind: AskKind.question,
+      subject: 'Which size?',
+      risk: Risk.normal,
+      tabs: ['Colour', 'Size', 'Submit'],
+      tab: 'Size',
+      choices: [Choice(id: '1', label: 'Small', primary: false)],
+    );
+    await show(tester, AskCard(ask: tabbed, enabled: true, onChoose: (_) {}));
+    expect(find.text('Colour'), findsOneWidget);
+    expect(find.text('Size'), findsOneWidget);
+    expect(find.text('Which size?'), findsOneWidget);
+  });
 }

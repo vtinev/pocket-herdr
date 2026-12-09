@@ -39,6 +39,7 @@ class MachineAgent {
 abstract interface class AgentsSource {
   Stream<List<MachineAgent>> get agents;
   Future<void> answer(MachineAgent agent, String choiceId);
+  Future<void> answerMany(MachineAgent agent, List<String> choiceIds);
 }
 
 /// Every machine's agents in one list. Starts from the saved copy, goes live per
@@ -240,5 +241,15 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
       throw StateError('This copy is not live, so it cannot answer.');
     }
     await client.answer(agent.agent.terminal, ask.id, choiceId);
+  }
+
+  @override
+  Future<void> answerMany(MachineAgent agent, List<String> choiceIds) async {
+    final ask = agent.agent.ask;
+    final client = feed.clientFor(agent.machineId);
+    if (agent.stale || ask == null || client == null) {
+      throw StateError('This copy is not live, so it cannot answer.');
+    }
+    await client.answerMany(agent.agent.terminal, ask.id, choiceIds);
   }
 }

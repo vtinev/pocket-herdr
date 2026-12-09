@@ -229,4 +229,10 @@ class _GatedSource implements AgentsSource {
     await gate.future;
     await inner.answer(a, choiceId);
   }
+
+  @override
+  Future<void> answerMany(MachineAgent a, List<String> choiceIds) async {
+    await gate.future;
+    await inner.answerMany(a, choiceIds);
+  }
 }

@@ -1,7 +1,7 @@
 //! Claude Code's approval box: a rule, a header, the command or file between dashed rules,
 //! the question, then numbered options with a cursor on one of them.
 
-use super::{find_options, nearest_above, parse_option, Parsed, ParsedChoice, CURSORS};
+use super::{find_options, nearest_above, parse_option, MultiState, Parsed, ParsedChoice, CURSORS};
 use crate::{AskKind, Risk};
 
 pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
@@ -73,130 +73,224 @@ fn parse_trust(lines: &[&str]) -> Option<Parsed> {
         box_lines: lines[head..=footer].iter().map(|l| l.to_string()).collect(),
         risk: Some(Risk::High),
         cursor_on: Some((cursor + 1).to_string()),
+        multi: None,
+        tabs: vec![],
+        tab: None,
     })
 }
 
-const QUESTION_FOOTER: &str = "↑/↓ to navigate · Enter to select · Esc to cancel";
-/// The footers of the question screens the phone cannot answer: toggling several options, or
-/// several questions behind tabs. Both need more than arrows and Enter, so they are shown and
-/// answered at the desk instead of guessing at keys.
-const QUESTION_FOOTERS_AT_DESK: [&str; 2] = [
-    "↑/↓ to navigate · Space to toggle · Esc to cancel",
-    "↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel",
+/// The footers of an AskUserQuestion screen, lower-cased (the wording's case differs between
+/// versions): one question, a multi-select with the cursor on an option, a multi-select with
+/// it on Submit, and a call with several questions behind tabs.
+const QUESTION_FOOTERS: [&str; 4] = [
+    "↑/↓ to navigate · enter to select · esc to cancel",
+    "↑/↓ to navigate · space to toggle · esc to cancel",
+    "↑/↓ to navigate · enter to confirm · esc to cancel",
+    "↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
 ];
+const TABS_FOOTER: &str = "↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel";
 const AT_DESK: &str = "Answer it at the desk";
 const TYPE_ELSE: &str = "Type something else";
+const REVIEW_SUBMIT: &str = "Submit answers";
+const TICKED: &str = "[✔] ";
+const UNTICKED: &str = "[ ] ";
 
-/// Claude's AskUserQuestion: a rule, "Ask · <header>", the question, numbered options each
-/// with a description line, then the footer as the last line of the screen. The footer being
-/// last is what tells it from the same text printed in tool output.
+fn is_question_footer(line: &str) -> bool {
+    QUESTION_FOOTERS.contains(&line.trim().to_lowercase().as_str())
+}
+
+/// One numbered row of the question, before it becomes a choice.
+struct Row {
+    number: u32,
+    label: String,
+    detail: Vec<String>,
+    /// The box of a multi-select row; `None` for a single-select one.
+    checked: Option<bool>,
+}
+
+/// Claude's AskUserQuestion: a rule, "Ask · <header>" (or a tab bar when a call asks several
+/// questions), the question, numbered options each with a description line, then the footer
+/// as the last line of the screen. The footer being last is what tells it from the same text
+/// printed in tool output.
 ///
 /// A single question is answered with arrows then Enter, relative to the cursor the screen
-/// shows now; the caller checks the cursor before Enter (`cursor_on`). "Type something else"
-/// needs typing, so it is left out. A multi-select question and a several-question call show
-/// the question and options but every choice is unavailable ("Answer it at the desk").
+/// shows now; the caller checks the cursor before Enter (`cursor_on`). A multi-select one has
+/// boxes (`[ ]`, `[✔]`) and a Submit row after the last option: it is answered with a set
+/// (`multi` carries the boxes and the cursor for the walk). A tab bar shows which questions are
+/// done (✔); the page is the first one not done, and when all are the review page, whose
+/// "Submit answers" row sends them. "Type something else" needs typing, so it is left out.
 fn parse_question(lines: &[&str]) -> Option<Parsed> {
     let footer = lines.iter().rposition(|l| !l.trim().is_empty())?;
-    let footer_text = lines[footer].trim();
-    let at_desk = QUESTION_FOOTERS_AT_DESK.contains(&footer_text);
-    if footer_text != QUESTION_FOOTER && !at_desk {
+    if !is_question_footer(lines[footer]) {
         return None;
     }
+    let tabbed_footer = lines[footer].trim().to_lowercase() == TABS_FOOTER;
     let head = lines[..footer].iter().rposition(|l| {
         let t = l.trim();
         t.starts_with("Ask · ") || (t.starts_with("Ask  ") && t.ends_with("Submit"))
     })?;
+    let header = lines[head].trim();
+    let tabbed = !header.starts_with("Ask · ");
+    // The footer says what the header says.
+    if tabbed != tabbed_footer {
+        return None;
+    }
     // The box opens with a rule just above the header.
     if !head.checked_sub(1).is_some_and(|i| is_rule(lines[i], '─')) {
         return None;
     }
+    let tab_marks: Vec<&str> = if tabbed {
+        header["Ask".len()..]
+            .split("  ")
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let tabs: Vec<String> = tab_marks
+        .iter()
+        .map(|t| t.trim_end_matches('✔').trim().to_string())
+        .collect();
+    let tab = (!tabs.is_empty()).then(|| {
+        let open = tab_marks.len().saturating_sub(1);
+        tab_marks[..open]
+            .iter()
+            .position(|t| !t.ends_with('✔'))
+            .map_or(tabs[open].clone(), |i| tabs[i].clone())
+    });
+
     let mut question: Vec<&str> = Vec::new();
-    let mut options: Vec<(u32, String, Vec<String>)> = Vec::new();
-    let mut cursor = None;
+    let mut rows: Vec<Row> = Vec::new();
+    let mut cursor: Option<usize> = None;
+    let mut submit_row = false;
     let mut ended = false;
     for line in &lines[head + 1..footer] {
         let t = line.trim();
+        let bare = t.trim_start_matches(CURSORS).trim();
         if t.is_empty() {
-            ended |= !options.is_empty();
+            ended |= !rows.is_empty();
         } else if ended {
             // Anything after the option block but the footer is not this prompt.
             return None;
         } else if let Some((on, number, label)) = parse_option(line) {
-            if number as usize != options.len() + 1 {
+            if number as usize != rows.len() + 1 {
                 return None;
             }
             if on {
                 if cursor.is_some() {
                     return None;
                 }
-                cursor = Some(number);
+                cursor = Some(number as usize);
             }
-            options.push((number, label, Vec::new()));
-        } else if t == "Submit" {
+            let (checked, label) = match label
+                .strip_prefix(UNTICKED)
+                .map(|l| (false, l))
+                .or_else(|| label.strip_prefix(TICKED).map(|l| (true, l)))
+            {
+                Some((c, l)) => (Some(c), l.trim().to_string()),
+                None => (None, label),
+            };
+            rows.push(Row {
+                number,
+                label,
+                detail: Vec::new(),
+                checked,
+            });
+        } else if bare == "Submit" && rows.first().is_some_and(|r| r.checked.is_some()) {
+            if cursor.is_some() && t.starts_with(CURSORS) {
+                return None;
+            }
+            if t.starts_with(CURSORS) {
+                cursor = Some(rows.len() + 1);
+            }
+            submit_row = true;
             ended = true;
-        } else if let Some(last) = options.last_mut() {
-            last.2.push(t.to_string());
+        } else if let Some(last) = rows.last_mut() {
+            last.detail.push(t.to_string());
         } else {
             // A long question wraps over several lines before the first option.
             question.push(t);
         }
     }
-    if question.is_empty() {
+    let cursor = cursor?;
+    let first = rows.first()?;
+    let multi = first.checked.is_some();
+    if rows.iter().any(|r| r.checked.is_some() != multi) || multi != submit_row {
         return None;
     }
-    let question = question.join(" ");
-    let cursor = cursor?;
+    // The review page lists the answers where a question would be.
+    let review = tabbed && !multi && first.label == REVIEW_SUBMIT;
+    let (subject, command) = if review {
+        (
+            "Review your answers".to_string(),
+            Some(question.join("\n")).filter(|c| !c.is_empty()),
+        )
+    } else if question.is_empty() {
+        return None;
+    } else {
+        (question.join(" "), None)
+    };
+    // Several questions that each tick boxes: not seen yet, so not answered from here.
+    let at_desk = tabbed && multi;
+    let state = (multi && !at_desk).then(|| MultiState {
+        rows: rows.iter().map(|r| r.checked == Some(true)).collect(),
+        cursor,
+    });
     let mut choices = Vec::new();
-    for (number, label, detail) in options {
-        let label = label
-            .strip_prefix("[ ] ")
-            .or_else(|| label.strip_prefix("[x] "))
-            .or_else(|| label.strip_prefix("[✔] "))
-            .unwrap_or(&label)
-            .trim()
-            .to_string();
-        if label == TYPE_ELSE {
+    for row in rows {
+        if row.label == TYPE_ELSE {
             continue;
         }
-        let keys = if at_desk {
+        let keys = if multi {
             Vec::new()
         } else {
+            let number = row.number as usize;
             let (dir, n) = if number >= cursor {
                 ("down", number - cursor)
             } else {
                 ("up", cursor - number)
             };
-            let mut keys = vec![dir.to_string(); n as usize];
+            let mut keys = vec![dir.to_string(); n];
             keys.push("enter".to_string());
             keys
         };
-        let mut choice = ParsedChoice::new(number.to_string(), label, keys);
-        if !detail.is_empty() {
-            choice.detail = Some(detail.join(" "));
+        let mut choice = ParsedChoice::new(row.number.to_string(), row.label, keys);
+        if !row.detail.is_empty() {
+            choice.detail = Some(row.detail.join(" "));
         }
         if at_desk {
             choice.unavailable = Some(AT_DESK.to_string());
         }
+        choice.checked = row.checked == Some(true);
         choices.push(choice);
     }
     if choices.is_empty() {
         return None;
     }
+    // The ticks and the footer change as the person answers; the question does not.
+    let box_lines = lines[head..footer]
+        .iter()
+        .map(|l| l.replace(TICKED, UNTICKED))
+        .collect();
     Some(Parsed {
         kind: AskKind::Question,
-        subject: question,
-        command: None,
+        subject,
+        command,
         choices,
-        box_lines: lines[head..=footer].iter().map(|l| l.to_string()).collect(),
+        box_lines,
         risk: Some(Risk::Normal),
         cursor_on: Some(cursor.to_string()),
+        multi: state,
+        tabs,
+        tab,
     })
 }
 
 fn parse_approval(lines: &[&str]) -> Option<Parsed> {
     // A question's footer means the question parser had its say; it is never an approval.
     let last = lines.iter().rev().find(|l| !l.trim().is_empty())?.trim();
-    if last == QUESTION_FOOTER || QUESTION_FOOTERS_AT_DESK.contains(&last) {
+    if is_question_footer(last) {
         return None;
     }
     let (first, last, options) = find_options(lines)?;
@@ -226,6 +320,9 @@ fn parse_approval(lines: &[&str]) -> Option<Parsed> {
         box_lines: lines[start..=last].iter().map(|l| l.to_string()).collect(),
         risk: None,
         cursor_on: None,
+        multi: None,
+        tabs: vec![],
+        tab: None,
     })
 }
 

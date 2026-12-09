@@ -120,6 +120,9 @@ mod tests {
             command: None,
             choices: vec![],
             risk: agents::Risk::Normal,
+            multi: false,
+            tabs: vec![],
+            tab: None,
         };
         table.replace(vec![terminal("t1", "blocked")], &HashMap::new());
         let with_ask = table.replace(

@@ -457,6 +457,7 @@ class _Chat extends StatelessWidget {
               ask: ask,
               enabled: !vm.item.stale && !vm.answering,
               onChoose: vm.answer,
+              onSubmit: vm.answerMany,
             ),
           ),
         if (vm.agent.phase == Phase.working && !vm.item.stale)
