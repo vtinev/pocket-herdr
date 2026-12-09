@@ -112,7 +112,7 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                 ),
               const _Label('Agent'),
               if (vm.kindsError != null)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(horizontal: Tk.s16),
                   child: Text(
                     "Couldn't ask the machine which agents it has.",
@@ -125,7 +125,7 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                   child: LinearProgressIndicator(),
                 )
               else if (kinds.agents.isEmpty && kinds.templates.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(horizontal: Tk.s16),
                   child: Text(
                     'No known agents are installed there.',
@@ -170,10 +170,7 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
               if (vm.error != null)
                 Padding(
                   padding: const EdgeInsets.all(Tk.s16),
-                  child: Text(
-                    vm.error!,
-                    style: const TextStyle(color: Tk.danger),
-                  ),
+                  child: Text(vm.error!, style: TextStyle(color: Tk.danger)),
                 ),
             ],
           ),
@@ -196,7 +193,7 @@ class _Label extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s16, Tk.s16, Tk.s8),
     child: Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         color: Tk.muted,
         fontSize: 13,
         fontWeight: FontWeight.w600,
@@ -241,7 +238,7 @@ class _FolderTile extends StatelessWidget {
         path,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Tk.muted, fontSize: 12),
+        style: TextStyle(color: Tk.muted, fontSize: 12),
       ),
       onTap: onTap,
     );

@@ -52,7 +52,7 @@ class CommandSuggestions extends StatelessWidget {
                             c.typed,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: Tk.fontMono,
                               fontSize: 13.5,
                               color: Tk.accent,
@@ -62,7 +62,7 @@ class CommandSuggestions extends StatelessWidget {
                         const SizedBox(width: Tk.s8),
                         Text(
                           c.source,
-                          style: const TextStyle(color: Tk.muted, fontSize: 11),
+                          style: TextStyle(color: Tk.muted, fontSize: 11),
                         ),
                       ],
                     ),
@@ -71,7 +71,7 @@ class CommandSuggestions extends StatelessWidget {
                         c.description,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Tk.muted, fontSize: 12.5),
+                        style: TextStyle(color: Tk.muted, fontSize: 12.5),
                       ),
                   ],
                 ),

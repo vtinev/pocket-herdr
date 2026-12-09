@@ -28,6 +28,8 @@ Future<void> main() async {
     chatCache: FileChatCache(dir),
     prefs: FilePrefStore(dir),
   );
+  // Before the first frame, so the app never flashes the default theme.
+  await services.theme.load();
   runApp(PocketHerdrApp(services: services));
   await services.start();
 }

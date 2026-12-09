@@ -57,7 +57,17 @@ class _ToolRowState extends State<ToolRow> {
             constraints: const BoxConstraints(minHeight: 40),
             child: Row(
               children: [
-                Icon(_icon(t.kind), size: 16, color: color),
+                if (Tk.terminal)
+                  SizedBox(
+                    width: 16,
+                    child: Text(
+                      '●',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: color, fontSize: 11),
+                    ),
+                  )
+                else
+                  Icon(_icon(t.kind), size: 16, color: color),
                 const SizedBox(width: Tk.s8),
                 Text(
                   _verb(t.kind),
@@ -69,7 +79,7 @@ class _ToolRowState extends State<ToolRow> {
                     t.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: Tk.fontMono,
                       fontSize: 12.5,
                       color: Tk.textSoft,
@@ -80,12 +90,12 @@ class _ToolRowState extends State<ToolRow> {
                   const SizedBox(width: Tk.s8),
                   Text(
                     '+${counts.added}',
-                    style: const TextStyle(color: Tk.ok, fontSize: 13),
+                    style: TextStyle(color: Tk.ok, fontSize: 13),
                   ),
                   const SizedBox(width: Tk.s4),
                   Text(
                     '−${counts.removed}',
-                    style: const TextStyle(color: Tk.danger, fontSize: 13),
+                    style: TextStyle(color: Tk.danger, fontSize: 13),
                   ),
                 ],
               ],
@@ -117,7 +127,7 @@ class _ToolRowState extends State<ToolRow> {
                     ),
                   ),
                 if (t.truncated)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(top: Tk.s8),
                     child: Text(
                       'Showing the last 4 KB',

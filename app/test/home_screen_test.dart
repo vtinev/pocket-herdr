@@ -24,7 +24,7 @@ Future<HomeViewModel> model(List<MachineAgent> list, {Toasts? toasts}) async {
 
 Widget app(HomeViewModel m, {void Function(MachineAgent)? onOpen}) =>
     MaterialApp(
-      theme: PocketTheme.dark(),
+      theme: PocketTheme.current(),
       home: HomeScreen(viewModel: m, onOpen: onOpen ?? (_) {}),
     );
 
@@ -34,7 +34,7 @@ void main() {
     var opened = 0;
     await tester.pumpWidget(
       MaterialApp(
-        theme: PocketTheme.dark(),
+        theme: PocketTheme.current(),
         home: HomeScreen(viewModel: m, onOpen: (_) {}, onNew: () => opened++),
       ),
     );

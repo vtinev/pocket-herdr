@@ -32,7 +32,7 @@ class ProjectsScreen extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(title: const Text('Projects')),
           body: projects.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
                     'Projects show up here once an agent works in one.',
                     style: TextStyle(color: Tk.muted),
@@ -58,7 +58,7 @@ class ProjectsScreen extends StatelessWidget {
                             ),
                             child: Text(
                               p.machineName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: Tk.muted,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -101,7 +101,7 @@ class _ProjectTile extends StatelessWidget {
     final n = project.agents.length;
     return ListTile(
       minTileHeight: 60,
-      leading: const Icon(Icons.folder_rounded, color: Tk.accent),
+      leading: Icon(Icons.folder_rounded, color: Tk.accent),
       title: Text(
         project.name,
         style: TextStyle(
@@ -113,7 +113,7 @@ class _ProjectTile extends StatelessWidget {
         '${project.path} · $n agent${n == 1 ? '' : 's'}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Tk.muted, fontSize: 12),
+        style: TextStyle(color: Tk.muted, fontSize: 12),
       ),
       trailing: project.needsYou > 0
           ? Container(
@@ -124,7 +124,7 @@ class _ProjectTile extends StatelessWidget {
               ),
               child: Text(
                 '${project.needsYou}',
-                style: const TextStyle(
+                style: TextStyle(
                   color: Tk.background,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -190,7 +190,7 @@ class ProjectPage extends StatelessWidget {
                   ].where((s) => s.isNotEmpty).join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: Tk.muted),
+                  style: TextStyle(fontSize: 12, color: Tk.muted),
                 ),
               ],
             ),
@@ -220,7 +220,7 @@ class ProjectPage extends StatelessWidget {
                 ),
               ),
               if (p.agents.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(Tk.s16),
                   child: Text(
                     'No agents here right now.',

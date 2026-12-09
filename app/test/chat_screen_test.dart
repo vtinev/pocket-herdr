@@ -47,7 +47,7 @@ Future<(ChatViewModel, FakeBackend)> open(
   )..start();
   await tester.pumpWidget(
     MaterialApp(
-      theme: PocketTheme.dark(),
+      theme: PocketTheme.current(),
       home: ChatScreen(viewModel: vm),
     ),
   );

@@ -64,7 +64,7 @@ class AgentCard extends StatelessWidget {
       color: Tk.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Tk.radiusCard),
-        side: needs ? const BorderSide(color: Tk.attention) : BorderSide.none,
+        side: needs ? BorderSide(color: Tk.attention) : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -113,7 +113,7 @@ class AgentCard extends StatelessWidget {
                   '${_projectName(a)} · ${item.machineName} · $age',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Tk.muted, fontSize: 13),
+                  style: TextStyle(color: Tk.muted, fontSize: 13),
                 ),
               ),
               if (item.stale && item.offlineReason != null) ...[
@@ -122,7 +122,7 @@ class AgentCard extends StatelessWidget {
                   item.offlineReason!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Tk.attention, fontSize: 13),
+                  style: TextStyle(color: Tk.attention, fontSize: 13),
                 ),
               ] else if (a.activity != null) ...[
                 const SizedBox(height: Tk.s4),

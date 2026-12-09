@@ -17,15 +17,15 @@ class NoticeView extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: Tk.s8),
         child: Row(
           children: [
-            const Expanded(child: Divider(color: Tk.line)),
+            Expanded(child: Divider(color: Tk.line)),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Tk.s12),
               child: Text(
                 notice.text,
-                style: const TextStyle(color: Tk.muted, fontSize: 12),
+                style: TextStyle(color: Tk.muted, fontSize: 12),
               ),
             ),
-            const Expanded(child: Divider(color: Tk.line)),
+            Expanded(child: Divider(color: Tk.line)),
           ],
         ),
       );
@@ -35,7 +35,7 @@ class NoticeView extends StatelessWidget {
       children: [
         Text(
           notice.text,
-          style: const TextStyle(
+          style: TextStyle(
             color: Tk.muted,
             fontSize: 12,
             fontFamily: Tk.fontMono,
@@ -55,7 +55,7 @@ class NoticeView extends StatelessWidget {
             detail,
             maxLines: 12,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: Tk.fontMono,
               fontSize: 12.5,
               height: 1.45,

@@ -69,7 +69,7 @@ class HomeScreen extends StatelessWidget {
               ),
               Expanded(
                 child: sections.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Padding(
                           padding: EdgeInsets.all(Tk.s24),
                           child: Text(
@@ -94,7 +94,7 @@ class HomeScreen extends StatelessWidget {
                                   '${s.title} · ${s.count}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: Tk.muted,
                                     fontWeight: FontWeight.w600,
                                   ),

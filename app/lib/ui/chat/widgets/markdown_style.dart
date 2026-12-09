@@ -9,14 +9,16 @@ import '../../theme/tokens.dart';
 /// untrusted text, so no other scheme is ever launched.
 Future<void> openLink(String url) async {
   final uri = Uri.tryParse(url.trim());
-  if (uri == null || !const {'http', 'https', 'mailto'}.contains(uri.scheme)) {
+  if (uri == null || !{'http', 'https', 'mailto'}.contains(uri.scheme)) {
     return;
   }
   await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
 /// The body text of a chat (also the person's own bubbles).
-const chatTextStyle = TextStyle(fontSize: 15, height: 1.45, color: Tk.text);
+// A getter: the theme can change while the app runs.
+TextStyle get chatTextStyle =>
+    TextStyle(fontSize: 15, height: 1.45, color: Tk.text);
 
 /// Agent markdown at the phone's text size, scaled exactly once.
 ///
@@ -119,7 +121,7 @@ Widget _bullet(bool ordered, int index, double scale) => ordered
         padding: EdgeInsets.only(top: 9 * scale),
         child: SizedBox.square(
           dimension: 5 * scale,
-          child: const DecoratedBox(
+          child: DecoratedBox(
             decoration: BoxDecoration(color: Tk.muted, shape: BoxShape.circle),
           ),
         ),

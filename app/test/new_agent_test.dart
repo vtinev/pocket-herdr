@@ -82,7 +82,7 @@ void main() {
     StartedAgent? started;
     await tester.pumpWidget(
       MaterialApp(
-        theme: PocketTheme.dark(),
+        theme: PocketTheme.current(),
         home: NewAgentScreen(viewModel: v, onStarted: (s) => started = s),
       ),
     );

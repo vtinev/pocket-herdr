@@ -36,7 +36,7 @@ void main() {
     String? newAt;
     await tester.pumpWidget(
       MaterialApp(
-        theme: PocketTheme.dark(),
+        theme: PocketTheme.current(),
         home: ProjectsScreen(
           viewModel: vm,
           onOpenAgent: (_) {},

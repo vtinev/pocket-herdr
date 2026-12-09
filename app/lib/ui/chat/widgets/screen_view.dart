@@ -111,7 +111,7 @@ class _ScreenViewState extends State<ScreenView> with WidgetsBindingObserver {
             padding: const EdgeInsets.fromLTRB(Tk.s16, 0, Tk.s16, Tk.s8),
             child: Text(
               widget.note!,
-              style: const TextStyle(color: Tk.muted, fontSize: 12),
+              style: TextStyle(color: Tk.muted, fontSize: 12),
             ),
           ),
         if (_error != null)
@@ -119,7 +119,7 @@ class _ScreenViewState extends State<ScreenView> with WidgetsBindingObserver {
             padding: const EdgeInsets.fromLTRB(Tk.s16, 0, Tk.s16, Tk.s8),
             child: Text(
               _error!,
-              style: const TextStyle(color: Tk.attention, fontSize: 12),
+              style: TextStyle(color: Tk.attention, fontSize: 12),
             ),
           ),
         // As tall as the screen's text, up to the room there is.
@@ -168,7 +168,7 @@ class _ScreenViewState extends State<ScreenView> with WidgetsBindingObserver {
                           children: [
                             for (final b in screenBlocks(lines))
                               b == null
-                                  ? const Padding(
+                                  ? Padding(
                                       padding: EdgeInsets.symmetric(
                                         vertical: Tk.s4,
                                       ),

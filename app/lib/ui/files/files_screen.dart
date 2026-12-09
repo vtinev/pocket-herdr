@@ -123,14 +123,14 @@ class _FilesScreenState extends State<FilesScreen> {
         (_, final List<FsEntry> list) when list.isEmpty => Center(
           child: Text(
             hiddenCount > 0 ? 'Only dotfiles here' : 'Empty folder',
-            style: const TextStyle(color: Tk.muted),
+            style: TextStyle(color: Tk.muted),
           ),
         ),
         (_, final List<FsEntry> list) => ListView.builder(
           itemCount: list.length + (listing!.truncated ? 1 : 0),
           itemBuilder: (context, i) {
             if (i == list.length) {
-              return const Padding(
+              return Padding(
                 padding: EdgeInsets.all(Tk.s16),
                 child: Text(
                   'Showing the first 2000 entries',
@@ -160,14 +160,11 @@ class _FilesScreenState extends State<FilesScreen> {
               ),
               trailing: e.size == null
                   ? (dir
-                        ? const Icon(
-                            Icons.chevron_right_rounded,
-                            color: Tk.muted,
-                          )
+                        ? Icon(Icons.chevron_right_rounded, color: Tk.muted)
                         : null)
                   : Text(
                       formatSize(e.size!),
-                      style: const TextStyle(color: Tk.muted, fontSize: 12),
+                      style: TextStyle(color: Tk.muted, fontSize: 12),
                     ),
               onTap: () => _open(e),
             );
@@ -208,7 +205,7 @@ class PathTitle extends StatelessWidget {
           '$machineName · $parent',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12, color: Tk.muted),
+          style: TextStyle(fontSize: 12, color: Tk.muted),
         ),
       ],
     );

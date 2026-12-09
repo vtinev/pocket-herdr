@@ -15,7 +15,7 @@ FsEntry file(String n, int size) =>
     FsEntry(name: n, kind: FsKind.file, size: size, hidden: n.startsWith('.'));
 
 Future<void> show(WidgetTester tester, Widget w) async {
-  await tester.pumpWidget(MaterialApp(theme: PocketTheme.dark(), home: w));
+  await tester.pumpWidget(MaterialApp(theme: PocketTheme.current(), home: w));
   await tester.pumpAndSettle();
 }
 

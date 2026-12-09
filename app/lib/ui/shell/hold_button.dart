@@ -10,7 +10,7 @@ class HoldButton extends StatefulWidget {
     required this.label,
     required this.onFire,
     this.enabled = true,
-    this.color = Tk.danger,
+    this.color,
   });
 
   static const holdTime = Duration(milliseconds: 600);
@@ -18,7 +18,9 @@ class HoldButton extends StatefulWidget {
   final String label;
   final VoidCallback onFire;
   final bool enabled;
-  final Color color;
+
+  /// Danger by default: a hold guards what is risky.
+  final Color? color;
 
   @override
   State<HoldButton> createState() => _HoldButtonState();
@@ -103,7 +105,9 @@ class _HoldButtonState extends State<HoldButton>
               animation: _fill,
               builder: (context, _) => DecoratedBox(
                 decoration: BoxDecoration(
-                  border: Border.all(color: enabled ? widget.color : Tk.muted),
+                  border: Border.all(
+                    color: enabled ? (widget.color ?? Tk.danger) : Tk.muted,
+                  ),
                   borderRadius: BorderRadius.circular(Tk.radiusPill),
                 ),
                 child: Stack(
@@ -114,7 +118,9 @@ class _HoldButtonState extends State<HoldButton>
                         alignment: Alignment.centerLeft,
                         widthFactor: _fill.value,
                         child: ColoredBox(
-                          color: widget.color.withValues(alpha: 0.35),
+                          color: (widget.color ?? Tk.danger).withValues(
+                            alpha: 0.35,
+                          ),
                         ),
                       ),
                     ),
@@ -126,7 +132,9 @@ class _HoldButtonState extends State<HoldButton>
                       child: Text(
                         'Hold: ${widget.label}',
                         style: TextStyle(
-                          color: enabled ? widget.color : Tk.muted,
+                          color: enabled
+                              ? (widget.color ?? Tk.danger)
+                              : Tk.muted,
                           fontWeight: FontWeight.w600,
                         ),
                         overflow: TextOverflow.ellipsis,

@@ -1,0 +1,82 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/services/cache_store.dart';
+import 'palette.dart';
+import 'themes.dart';
+import 'tokens.dart';
+
+/// The chosen theme, remembered on the phone.
+class ThemeController extends ChangeNotifier {
+  ThemeController({required this.prefs});
+
+  final PrefStore prefs;
+  Palette palette = Themes.dark;
+
+  static const _key = 'theme';
+
+  Future<void> load() async {
+    palette = Themes.byId(await prefs.read(_key));
+    Tk.use(palette);
+    notifyListeners();
+  }
+
+  Future<void> select(String id) async {
+    palette = Themes.byId(id);
+    Tk.use(palette);
+    notifyListeners();
+    await prefs.write(_key, palette.id);
+  }
+}
+
+/// The MaterialApp, rebuilt in place when the theme changes. Every widget reads its
+/// colours from [Tk], so every element is rebuilt; state (a half-typed draft, the open
+/// chat) is kept because nothing is replaced.
+class ThemedApp extends StatefulWidget {
+  const ThemedApp({
+    super.key,
+    required this.controller,
+    required this.home,
+    this.builder,
+    this.title = 'pocket-herdr',
+  });
+
+  final ThemeController controller;
+  final Widget home;
+  final TransitionBuilder? builder;
+  final String title;
+
+  @override
+  State<ThemedApp> createState() => _ThemedAppState();
+}
+
+class _ThemedAppState extends State<ThemedApp> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    void rebuild(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(rebuild);
+    }
+
+    setState(() {});
+    (context as Element).visitChildren(rebuild);
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: widget.title,
+    theme: PocketTheme.current(),
+    builder: widget.builder,
+    home: widget.home,
+  );
+}

@@ -61,7 +61,7 @@ class AskCard extends StatelessWidget {
                 child: SingleChildScrollView(
                   child: SelectableText(
                     command,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: Tk.fontMono,
                       fontSize: 13,
                       color: Tk.text,

@@ -20,11 +20,11 @@ import 'ui/files/files_screen.dart';
 import 'ui/new_agent/new_agent_screen.dart';
 import 'ui/projects/projects_screen.dart';
 import 'ui/projects/projects_view_model.dart';
+import 'ui/theme/theme_controller.dart';
 import 'ui/new_agent/new_agent_view_model.dart';
 import 'ui/settings/settings_screen.dart';
 import 'ui/shell/tabs.dart';
 import 'ui/shell/toast.dart';
-import 'ui/theme/tokens.dart';
 
 /// Everything the screens share, built once at start.
 class AppServices {
@@ -57,6 +57,7 @@ class AppServices {
   late final FilesRepository files;
   late final LaunchRepository launch;
   late final ProjectsViewModel projects;
+  late final ThemeController theme = ThemeController(prefs: prefs);
   late final AgentsRepository agents;
   late final Toasts toasts;
   late final HomeViewModel home;
@@ -169,9 +170,8 @@ class PocketHerdrApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'pocket-herdr',
-      theme: PocketTheme.dark(),
+    return ThemedApp(
+      controller: services.theme,
       // Honour the phone's text size, up to a point: past 1.15x a phone-sized layout
       // turns into a few words per line (seen on a phone set to large text).
       builder: (context, child) {
@@ -213,7 +213,7 @@ class PocketHerdrApp extends StatelessWidget {
             ),
           ),
           machines: MachinesScreen(repository: services.machines),
-          settings: const SettingsScreen(),
+          settings: SettingsScreen(theme: services.theme),
         ),
       ),
     );

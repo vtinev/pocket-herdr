@@ -12,6 +12,22 @@ class MessageView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (message.role == Role.user && Tk.terminal) {
+      // Terminal: the prompt line, as the agent's own terminal shows it.
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('›', style: chatTextStyle.copyWith(color: Tk.accent)),
+          const SizedBox(width: Tk.s8),
+          Expanded(
+            child: SelectableText(
+              message.text,
+              style: chatTextStyle.copyWith(color: Tk.textSoft),
+            ),
+          ),
+        ],
+      );
+    }
     if (message.role == Role.user) {
       return Align(
         alignment: Alignment.centerRight,
@@ -70,7 +86,7 @@ class _ThinkingViewState extends State<ThinkingView> {
                   color: Tk.muted,
                 ),
                 const SizedBox(width: Tk.s4),
-                const Text('Thought', style: TextStyle(color: Tk.muted)),
+                Text('Thought', style: TextStyle(color: Tk.muted)),
               ],
             ),
           ),
@@ -80,7 +96,7 @@ class _ThinkingViewState extends State<ThinkingView> {
             padding: const EdgeInsets.only(left: Tk.s24),
             child: SelectableText(
               widget.thinking.text,
-              style: const TextStyle(color: Tk.muted),
+              style: TextStyle(color: Tk.muted),
             ),
           ),
       ],

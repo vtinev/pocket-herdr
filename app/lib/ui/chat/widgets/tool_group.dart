@@ -78,7 +78,7 @@ class _ToolGroupState extends State<ToolGroup> {
                         if (failed > 0)
                           TextSpan(
                             text: ' · $failed failed',
-                            style: const TextStyle(color: Tk.danger),
+                            style: TextStyle(color: Tk.danger),
                           ),
                       ],
                     ),
@@ -103,7 +103,7 @@ class _ToolGroupState extends State<ToolGroup> {
         if (_open)
           Container(
             padding: const EdgeInsets.only(left: Tk.s12),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               border: Border(left: BorderSide(color: Tk.line, width: 2)),
             ),
             child: Column(

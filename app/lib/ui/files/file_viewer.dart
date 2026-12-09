@@ -67,7 +67,7 @@ class _FileViewerState extends State<FileViewer> {
           machineName: widget.machineName,
           onRetry: _load,
         ),
-        (_, null) => const Center(child: CircularProgressIndicator()),
+        (_, null) => Center(child: CircularProgressIndicator()),
         (_, final FsFile f) => _body(f),
       },
     );
@@ -86,16 +86,16 @@ class _FileViewerState extends State<FileViewer> {
       return Center(
         child: Text(
           'Binary file, ${formatSize(f.size)}',
-          style: const TextStyle(color: Tk.muted),
+          style: TextStyle(color: Tk.muted),
         ),
       );
     }
     final note = f.truncated
         ? Padding(
-            padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, 0),
+            padding: EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, 0),
             child: Text(
               'Showing the first 2 MB of ${formatSize(f.size)}',
-              style: const TextStyle(color: Tk.attention, fontSize: 12),
+              style: TextStyle(color: Tk.attention, fontSize: 12),
             ),
           )
         : null;
@@ -107,7 +107,7 @@ class _FileViewerState extends State<FileViewer> {
         Expanded(
           child: markdown
               ? SingleChildScrollView(
-                  padding: const EdgeInsets.all(Tk.s16),
+                  padding: EdgeInsets.all(Tk.s16),
                   child: ChatMarkdown(text),
                 )
               : _Code(text: text),
@@ -127,7 +127,7 @@ class _Code extends StatelessWidget {
     final lines = text.endsWith('\n')
         ? text.substring(0, text.length - 1).split('\n')
         : text.split('\n');
-    const style = TextStyle(
+    final style = TextStyle(
       fontFamily: Tk.fontMono,
       fontSize: 12.5,
       height: 1.5,
@@ -135,12 +135,12 @@ class _Code extends StatelessWidget {
     );
     // Numbers stay put while long lines scroll sideways.
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(vertical: Tk.s12),
+      padding: EdgeInsets.symmetric(vertical: Tk.s12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Tk.s12),
+            padding: EdgeInsets.symmetric(horizontal: Tk.s12),
             child: Text(
               [for (var i = 1; i <= lines.length; i++) '$i'].join('\n'),
               textAlign: TextAlign.right,
@@ -150,7 +150,7 @@ class _Code extends StatelessWidget {
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(right: Tk.s16),
+              padding: EdgeInsets.only(right: Tk.s16),
               child: SelectableText(lines.join('\n'), style: style),
             ),
           ),

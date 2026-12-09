@@ -107,10 +107,7 @@ class ChatScreen extends StatelessWidget {
                                 subtitle,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Tk.muted,
-                                ),
+                                style: TextStyle(fontSize: 12, color: Tk.muted),
                               ),
                             ],
                           ),
@@ -145,7 +142,7 @@ class ChatScreen extends StatelessWidget {
                   ),
                   Expanded(
                     child: ClipRRect(
-                      borderRadius: const BorderRadius.vertical(
+                      borderRadius: BorderRadius.vertical(
                         top: Radius.circular(Tk.radiusSheet),
                       ),
                       child: ColoredBox(
@@ -252,7 +249,7 @@ class _Chat extends StatelessWidget {
                 Expanded(
                   child: Text(
                     "Couldn't open this chat: ${vm.errorText}",
-                    style: const TextStyle(color: Tk.danger, fontSize: 13),
+                    style: TextStyle(color: Tk.danger, fontSize: 13),
                   ),
                 ),
                 TextButton(
@@ -274,7 +271,7 @@ class _Chat extends StatelessWidget {
               vm.item.offlineReason == null
                   ? 'Connecting…'
                   : 'Last seen from a saved copy · reconnecting',
-              style: const TextStyle(color: Tk.attention, fontSize: 13),
+              style: TextStyle(color: Tk.attention, fontSize: 13),
             ),
           ),
         Expanded(
@@ -289,7 +286,7 @@ class _Chat extends StatelessWidget {
               itemCount: items.length + (vm.loadingOlder ? 1 : 0),
               itemBuilder: (context, i) {
                 if (i == items.length) {
-                  return const Padding(
+                  return Padding(
                     padding: EdgeInsets.all(Tk.s12),
                     child: Center(
                       child: Text(
@@ -364,7 +361,7 @@ class _WorkingLine extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(Tk.s16 + Tk.s4, Tk.s4, Tk.s16, Tk.s4),
     child: Row(
       children: [
-        const DecoratedBox(
+        DecoratedBox(
           decoration: BoxDecoration(color: Tk.accent, shape: BoxShape.circle),
           child: SizedBox.square(dimension: 7),
         ),
@@ -374,7 +371,7 @@ class _WorkingLine extends StatelessWidget {
             activity ?? 'Working…',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Tk.muted, fontSize: 13),
+            style: TextStyle(color: Tk.muted, fontSize: 13),
           ),
         ),
       ],

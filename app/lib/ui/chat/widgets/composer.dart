@@ -91,7 +91,7 @@ class _ComposerState extends State<Composer> {
                             dimension: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.add_rounded, color: Tk.textSoft),
+                        : Icon(Icons.add_rounded, color: Tk.textSoft),
                   ),
                 Expanded(
                   child: TextField(
@@ -105,7 +105,7 @@ class _ComposerState extends State<Composer> {
                       setState(() {});
                     },
                     style: const TextStyle(fontSize: 15),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: 'Message the agent',
                       hintStyle: TextStyle(color: Tk.muted),
                       border: InputBorder.none,
@@ -122,10 +122,7 @@ class _ComposerState extends State<Composer> {
                     key: const Key('stop'),
                     tooltip: 'Stop',
                     onPressed: widget.onStop,
-                    icon: const Icon(
-                      Icons.stop_circle_outlined,
-                      color: Tk.danger,
-                    ),
+                    icon: Icon(Icons.stop_circle_outlined, color: Tk.danger),
                   ),
                 IconButton.filled(
                   key: const Key('send'),

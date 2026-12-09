@@ -23,7 +23,7 @@ Future<void> showCommandPanel(
     isScrollControlled: true,
     backgroundColor: Tk.sheet,
     showDragHandle: true,
-    shape: const RoundedRectangleBorder(
+    shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(Tk.radiusSheet)),
     ),
     builder: (context) => ConstrainedBox(
@@ -42,14 +42,14 @@ Future<void> showCommandPanel(
                 children: [
                   Text(
                     command.typed,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: Tk.fontMono,
                       fontSize: 15,
                       color: Tk.accent,
                     ),
                   ),
                   const SizedBox(width: Tk.s8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'live on the terminal',
                       overflow: TextOverflow.ellipsis,
@@ -136,10 +136,7 @@ class _Key extends StatelessWidget {
         child: Center(
           child: icon != null
               ? Icon(icon, size: 22, color: accent ? Tk.accent : Tk.text)
-              : Text(
-                  label!,
-                  style: const TextStyle(fontSize: 13, color: Tk.text),
-                ),
+              : Text(label!, style: TextStyle(fontSize: 13, color: Tk.text)),
         ),
       ),
     ),
