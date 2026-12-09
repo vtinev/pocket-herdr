@@ -1,0 +1,8 @@
+{
+ "agent": "agy",
+ "cli_version": "Antigravity CLI 1.5.27",
+ "cwd": "/w/agy",
+ "terminal_created_ms": 1796832882674,
+ "captured_at": "2026-12-09",
+ "files": "transcript.jsonl is brain/<conversationId>/.system_generated/logs/transcript.jsonl; history.jsonl holds that conversation's lines of history.jsonl. The path, user name and conversation id are replaced."
+}
