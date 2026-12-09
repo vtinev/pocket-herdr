@@ -301,6 +301,33 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  /// Sets the agent's title. The new title shows when hc reports it back.
+  Future<bool> rename(String title) async {
+    try {
+      await backend.rename(machineId, terminal, title);
+      return true;
+    } on Object catch (e) {
+      toasts.show("Couldn't rename: ${_reason(e)}");
+      return false;
+    }
+  }
+
+  /// Ends the agent's program. True when the agent is gone afterwards, including
+  /// when it was already gone, so the screen can leave.
+  Future<bool> end() async {
+    try {
+      await backend.end(machineId, terminal);
+      toasts.show('Ended');
+      return true;
+    } on RpcException {
+      toasts.show('That agent is already gone');
+      return true;
+    } on Object catch (e) {
+      toasts.show("Couldn't end it: ${_reason(e)}");
+      return false;
+    }
+  }
+
   Future<void> answer(String choiceId) => _answerer.answer(_item, choiceId);
 
   /// Older events, when the person scrolls to the top.

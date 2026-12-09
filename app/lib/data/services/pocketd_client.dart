@@ -199,6 +199,12 @@ class PocketdClient {
   Future<void> interrupt(String terminal) =>
       _call('agent.interrupt', {'terminal': terminal});
 
+  Future<void> rename(String terminal, String title) =>
+      _call('agent.rename', {'terminal': terminal, 'title': title});
+
+  Future<void> end(String terminal) =>
+      _call('agent.end', {'terminal': terminal});
+
   Future<void> answer(String terminal, String askId, String choiceId) => _call(
     'ask.answer',
     {'terminal': terminal, 'ask_id': askId, 'choice_id': choiceId},

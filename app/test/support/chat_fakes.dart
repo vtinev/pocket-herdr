@@ -49,6 +49,10 @@ class FakeBackend implements ChatBackend {
   final sent = <String>[];
   Object? sendError;
   int interrupts = 0;
+  final renames = <(String, String, String)>[];
+  final ends = <(String, String)>[];
+  Object? renameError;
+  Object? endError;
   OlderPage? older;
   String screen = 'screen text';
 
@@ -69,6 +73,18 @@ class FakeBackend implements ChatBackend {
   @override
   Future<void> interrupt(String machineId, String terminal) async =>
       interrupts++;
+  @override
+  Future<void> rename(String machineId, String terminal, String title) async {
+    if (renameError != null) throw renameError!;
+    renames.add((machineId, terminal, title));
+  }
+
+  @override
+  Future<void> end(String machineId, String terminal) async {
+    if (endError != null) throw endError!;
+    ends.add((machineId, terminal));
+  }
+
   @override
   Future<OlderPage> loadOlder(
     String machineId,

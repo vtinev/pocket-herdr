@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/models/chat_state.dart';
 import 'package:pocket_herdr/data/models/slash_command.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
+import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/wire/chat_event.dart';
+import 'package:pocket_herdr/ui/shell/hold_button.dart';
 import 'package:pocket_herdr/ui/chat/chat_screen.dart';
 import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
 import 'package:pocket_herdr/ui/shell/toast.dart';
@@ -546,5 +548,118 @@ void main() {
           .text,
       isEmpty,
     );
+  });
+
+  group('the chat menu', () {
+    final agent = Agent(
+      terminal: 't1',
+      kind: AgentKind.claude,
+      title: 'Refactor auth',
+      cwd: '/w/app',
+      phase: Phase.idle,
+      phaseSinceMs: 1,
+      hasChat: true,
+    );
+
+    Future<void> openMenu(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the_menu_renames_the_agent', (tester) async {
+      final (_, backend) = await open(tester, a: agent);
+      await openMenu(tester);
+      await tester.tap(find.text('Rename'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Fix login',
+      );
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(backend.renames, [('m1', 't1', 'Fix login')]);
+    });
+
+    testWidgets('rename_with_nothing_typed_cannot_be_saved', (tester) async {
+      await open(tester, a: agent);
+      await openMenu(tester);
+      await tester.tap(find.text('Rename'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        '   ',
+      );
+      await tester.pump();
+      final save = tester.widget<TextButton>(
+        find.widgetWithText(TextButton, 'Save'),
+      );
+      expect(save.onPressed, isNull);
+    });
+
+    testWidgets('ending_needs_a_hold', (tester) async {
+      final (_, backend) = await open(tester, a: agent);
+      await openMenu(tester);
+      await tester.tap(find.text('End agent'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HoldButton), findsOneWidget);
+      expect(find.text('Hold: End agent'), findsOneWidget);
+      await tester.tap(find.byType(HoldButton));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(backend.ends, isEmpty);
+      await tester.pumpAndSettle();
+      expect(backend.ends, isEmpty, reason: 'a tap is not a hold');
+    });
+
+    testWidgets('ending_a_gone_agent_says_so_and_leaves', (tester) async {
+      tester.view.physicalSize = const Size(411, 891);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final backend = FakeBackend()
+        ..endError = const RpcException(-32050, 'no such terminal', null);
+      final item = onMachine('m1', agent);
+      final toasts = Toasts();
+      final vm = ChatViewModel(
+        backend: backend,
+        source: FakeSource([item]),
+        initial: item,
+        toasts: toasts,
+      )..start();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PocketTheme.current(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ChatScreen(viewModel: vm),
+                ),
+              ),
+              child: const Text('list'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('list'));
+      await tester.pumpAndSettle();
+      await openMenu(tester);
+      await tester.tap(find.text('End agent'));
+      await tester.pumpAndSettle();
+      final hold = await tester.startGesture(
+        tester.getCenter(find.byType(HoldButton)),
+      );
+      await tester.pump();
+      await tester.pump(HoldButton.holdTime + const Duration(milliseconds: 50));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(toasts.message, contains('already gone'));
+      expect(find.byType(ChatScreen), findsNothing);
+      expect(find.text('list'), findsOneWidget);
+    });
   });
 }

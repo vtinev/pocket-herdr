@@ -41,6 +41,13 @@ void main() {
     expect(vm.sending, isFalse);
   });
 
+  test('rename_failure_says_why', () async {
+    final (vm, backend, _, toasts) = await make();
+    backend.renameError = const RpcException(-32050, 'hc refused', null);
+    expect(await vm.rename('Fix login'), isFalse);
+    expect(toasts.message, "Couldn't rename: hc refused");
+  });
+
   test('a good send clears the draft', () async {
     final (vm, backend, _, _) = await make();
     vm.draft = 'go';

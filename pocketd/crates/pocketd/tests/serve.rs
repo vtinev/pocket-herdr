@@ -231,3 +231,63 @@ fn a_working_agy_chat_shows_what_its_screen_has_before_the_log_does() {
     let live = phone.notification("chat.live");
     assert_eq!(live["params"]["text"], serde_json::Value::Null);
 }
+
+fn hello_phone(dir: &std::path::Path, hc: &FakeHc) -> Phone {
+    let mut phone = Phone::start(dir, &hc.path);
+    phone.hello();
+    phone
+}
+
+fn renamed(title: &str) -> (Vec<serde_json::Value>, serde_json::Value) {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/app", "idle")]);
+    let mut phone = hello_phone(dir.path(), &hc);
+    let r = phone.call("agent.rename", json!({"terminal": "t1", "title": title}));
+    (hc.labels(), r)
+}
+
+#[test]
+fn rename_sets_the_pocket_title_label() {
+    let (labels, r) = renamed("Fix login");
+    assert_eq!(r["result"], json!({}));
+    assert_eq!(
+        labels,
+        vec![json!({"terminal": "t1", "labels": {"pocket-title": "Fix login"}})]
+    );
+}
+
+#[test]
+fn rename_refuses_an_empty_title() {
+    let (labels, r) = renamed("   ");
+    assert_eq!(r["error"]["code"], -32602);
+    assert!(labels.is_empty());
+}
+
+#[test]
+fn rename_keeps_one_line_of_sixty() {
+    let (labels, _) = renamed("  a\nb");
+    assert_eq!(labels[0]["labels"]["pocket-title"], "a");
+    let (labels, _) = renamed(&"x".repeat(80));
+    assert_eq!(labels[0]["labels"]["pocket-title"], "x".repeat(60));
+}
+
+#[test]
+fn end_kills_the_terminal() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/app", "idle")]);
+    let mut phone = hello_phone(dir.path(), &hc);
+    let r = phone.call("agent.end", json!({"terminal": "t1"}));
+    assert_eq!(r["result"], json!({}));
+    assert_eq!(hc.kills(), vec![json!({"terminal": "t1"})]);
+}
+
+#[test]
+fn end_of_a_gone_terminal_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![]);
+    hc.fail_kill_with("no such terminal t1");
+    let mut phone = hello_phone(dir.path(), &hc);
+    let r = phone.call("agent.end", json!({"terminal": "t1"}));
+    assert_eq!(r["error"]["code"], -32050);
+    assert_eq!(r["error"]["message"], "no such terminal t1");
+}

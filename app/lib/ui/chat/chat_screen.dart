@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/wire/agent.dart';
 import '../../data/wire/chat_event.dart';
 import '../home/ask_card.dart';
+import '../shell/hold_button.dart';
 import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 import 'chat_view_model.dart';
@@ -137,6 +138,12 @@ class ChatScreen extends StatelessWidget {
                               ),
                             ),
                           ),
+                        _RoundButton(
+                          key: const Key('chat-menu'),
+                          tooltip: 'More',
+                          icon: Icons.more_vert,
+                          onPressed: () => _showMenu(context, vm),
+                        ),
                       ],
                     ),
                   ),
@@ -170,8 +177,132 @@ class ChatScreen extends StatelessWidget {
 }
 
 /// A round, quiet button for the header: 44 dp to see, 48 dp to hit.
+Future<void> _showMenu(BuildContext context, ChatViewModel vm) =>
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Tk.sheet,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Rename'),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                _rename(context, vm);
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.stop_circle_outlined, color: Tk.danger),
+              title: Text('End agent', style: TextStyle(color: Tk.danger)),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                _confirmEnd(context, vm);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+
+Future<void> _rename(BuildContext context, ChatViewModel vm) async {
+  final title = await showDialog<String>(
+    context: context,
+    builder: (_) => _RenameDialog(initial: vm.item.agent.title),
+  );
+  if (title != null) await vm.rename(title);
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final _text = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Rename'),
+    content: TextField(
+      controller: _text,
+      autofocus: true,
+      maxLength: 60,
+      maxLines: 1,
+      onChanged: (_) => setState(() {}),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      TextButton(
+        onPressed: _text.text.trim().isEmpty
+            ? null
+            : () => Navigator.of(context).pop(_text.text.trim()),
+        child: const Text('Save'),
+      ),
+    ],
+  );
+}
+
+Future<void> _confirmEnd(BuildContext context, ChatViewModel vm) =>
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Tk.sheet,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(Tk.s16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                vm.item.agent.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: Tk.s8),
+              Text(
+                "Ends the program in its terminal. This can't be undone.",
+                style: TextStyle(color: Tk.muted),
+              ),
+              const SizedBox(height: Tk.s16),
+              HoldButton(
+                label: 'End agent',
+                onFire: () async {
+                  Navigator.of(sheet).pop();
+                  if (await vm.end() && context.mounted) {
+                    Navigator.of(context).maybePop();
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
 class _RoundButton extends StatelessWidget {
   const _RoundButton({
+    super.key,
     required this.tooltip,
     required this.icon,
     required this.onPressed,

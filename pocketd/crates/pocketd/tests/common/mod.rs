@@ -32,6 +32,12 @@ struct Shared {
     puts: Mutex<Vec<Value>>,
     /// The params of every `terminal.run` call.
     runs: Mutex<Vec<Value>>,
+    /// The params of every `terminal.label` call.
+    labels: Mutex<Vec<Value>>,
+    /// The params of every `terminal.kill` call.
+    kills: Mutex<Vec<Value>>,
+    /// An hc error message `terminal.kill` answers with, when set.
+    kill_error: Mutex<Option<String>>,
 }
 
 pub struct FakeHc {
@@ -78,6 +84,19 @@ impl FakeHc {
 
     pub fn runs(&self) -> Vec<Value> {
         self.shared.runs.lock().unwrap().clone()
+    }
+
+    pub fn labels(&self) -> Vec<Value> {
+        self.shared.labels.lock().unwrap().clone()
+    }
+
+    pub fn kills(&self) -> Vec<Value> {
+        self.shared.kills.lock().unwrap().clone()
+    }
+
+    /// Make `terminal.kill` fail with this hc error message.
+    pub fn fail_kill_with(&self, message: &str) {
+        *self.shared.kill_error.lock().unwrap() = Some(message.to_string());
     }
 
     pub fn puts(&self) -> Vec<Value> {
@@ -181,6 +200,19 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
                 json!({"path": format!("/files/t1/{name}"), "bytes": 3})
             }
             "terminal.send" | "terminal.interrupt" => json!({}),
+            "terminal.label" => {
+                shared.labels.lock().unwrap().push(req["params"].clone());
+                json!({})
+            }
+            "terminal.kill" => {
+                shared.kills.lock().unwrap().push(req["params"].clone());
+                if let Some(message) = shared.kill_error.lock().unwrap().clone() {
+                    let err = json!({"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32004, "message": message}});
+                    writer.write_all(format!("{err}\n").as_bytes()).unwrap();
+                    continue;
+                }
+                json!({})
+            }
             "terminal.keys" => {
                 shared.keys.lock().unwrap().push(req["params"].clone());
                 json!({})

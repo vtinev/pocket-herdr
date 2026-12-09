@@ -21,6 +21,8 @@ abstract interface class ChatBackend {
   Stream<ChatState> open(String machineId, String terminal);
   Future<void> send(String machineId, String terminal, String text);
   Future<void> interrupt(String machineId, String terminal);
+  Future<void> rename(String machineId, String terminal, String title);
+  Future<void> end(String machineId, String terminal);
   Future<OlderPage> loadOlder(String machineId, String terminal, Cursor before);
   Future<String> readScreen(String machineId, String terminal, {int lines});
   Future<List<SlashCommand>> listCommands(String machineId, String terminal);
@@ -72,6 +74,14 @@ class ChatRepository implements ChatBackend {
   @override
   Future<void> interrupt(String machineId, String terminal) =>
       _client(machineId).interrupt(terminal);
+
+  @override
+  Future<void> rename(String machineId, String terminal, String title) =>
+      _client(machineId).rename(terminal, title);
+
+  @override
+  Future<void> end(String machineId, String terminal) =>
+      _client(machineId).end(terminal);
 
   @override
   Future<OlderPage> loadOlder(

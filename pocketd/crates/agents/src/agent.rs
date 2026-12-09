@@ -76,7 +76,11 @@ fn kind_from_foreground(t: &Terminal) -> Option<AgentKind> {
 
 fn title(t: &Terminal) -> String {
     let non_empty = |s: &Option<String>| s.clone().filter(|v| !v.is_empty());
-    non_empty(&t.name)
+    t.labels
+        .get("pocket-title")
+        .filter(|v| !v.is_empty())
+        .cloned()
+        .or_else(|| non_empty(&t.name))
         .or_else(|| non_empty(&t.title))
         .or_else(|| t.status.as_ref().and_then(|s| non_empty(&s.title)))
         .unwrap_or_else(|| {
@@ -106,6 +110,14 @@ mod tests {
         let raw = include_str!("../../../../fixtures/hc/terminal-list.json");
         let v: Value = serde_json::from_str(raw).unwrap();
         serde_json::from_value(v["result"]["terminals"].clone()).unwrap()
+    }
+
+    #[test]
+    fn a_pocket_title_label_names_the_agent_first() {
+        let t = term(json!({"name": "t-name", "labels": {"pocket-title": "Fix login"}}));
+        assert_eq!(title(&t), "Fix login");
+        let t = term(json!({"name": "t-name", "labels": {"pocket-title": ""}}));
+        assert_eq!(title(&t), "t-name");
     }
 
     #[test]

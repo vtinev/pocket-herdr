@@ -246,6 +246,35 @@ impl Session {
                     .map_err(|e| hc_error(&e))?;
                 Ok(json!({}))
             }
+            "agent.rename" => {
+                let t = param_str(params, "terminal")?;
+                let title: String = param_str(params, "title")?
+                    .trim()
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .chars()
+                    .take(60)
+                    .collect();
+                if title.is_empty() {
+                    return Err(RpcError::new(INVALID_PARAMS, "title is empty"));
+                }
+                hc.call::<Value>(
+                    "terminal.label",
+                    json!({"terminal": t, "labels": {"pocket-title": title}}),
+                )
+                .await
+                .map_err(|e| hc_error(&e))?;
+                Ok(json!({}))
+            }
+            "agent.end" => {
+                let t = param_str(params, "terminal")?;
+                hc.call::<Value>("terminal.kill", json!({"terminal": t}))
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+                Ok(json!({}))
+            }
             "agents.kinds" => {
                 let installed = crate::start::installed().await;
                 let agents: Vec<Value> = crate::start::KNOWN
