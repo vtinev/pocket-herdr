@@ -153,6 +153,24 @@ void main() {
     expect(find.text('dev ↓3'), findsOneWidget);
   });
 
+  testWidgets('a_logo_is_decoded_at_its_display_size', (tester) async {
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: ProjectLogo(
+          info: ProjectInfo(logo: base64Decode(png)),
+          name: 'zed',
+          size: 24,
+        ),
+      ),
+    );
+    final provider = tester.widget<Image>(find.byType(Image)).image;
+    expect(provider, isA<ResizeImage>());
+    expect((provider as ResizeImage).width, 72);
+  });
+
   testWidgets('a_broken_image_falls_back_to_the_initial', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

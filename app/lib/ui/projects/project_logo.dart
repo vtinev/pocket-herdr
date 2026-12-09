@@ -51,6 +51,10 @@ class ProjectLogo extends StatelessWidget {
                 logo,
                 width: size,
                 height: size,
+                // A logo can be a huge PNG in a small file: never decode it
+                // larger than it is drawn.
+                cacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
+                    .round(),
                 fit: BoxFit.cover,
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) => _initial(),
