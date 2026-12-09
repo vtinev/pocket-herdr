@@ -1,16 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
-/// The three places of the app: Agents, Machines, Settings. All three stay alive,
+/// The places of the app: Agents, Projects, Machines, Settings. All stay alive,
 /// so coming back to a tab shows it as it was.
 class Tabs extends StatefulWidget {
   const Tabs({
     super.key,
     required this.agents,
+    required this.projects,
     required this.machines,
     required this.settings,
   });
 
   final Widget agents;
+  final Widget projects;
   final Widget machines;
   final Widget settings;
 
@@ -26,7 +28,12 @@ class _TabsState extends State<Tabs> {
     return Scaffold(
       body: IndexedStack(
         index: _index,
-        children: [widget.agents, widget.machines, widget.settings],
+        children: [
+          widget.agents,
+          widget.projects,
+          widget.machines,
+          widget.settings,
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
@@ -36,6 +43,11 @@ class _TabsState extends State<Tabs> {
             icon: Icon(Icons.inbox_outlined),
             selectedIcon: Icon(Icons.inbox),
             label: 'Agents',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.folder_outlined),
+            selectedIcon: Icon(Icons.folder),
+            label: 'Projects',
           ),
           NavigationDestination(
             icon: Icon(Icons.dns_outlined),

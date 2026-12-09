@@ -1,0 +1,263 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/repositories/agents_repository.dart';
+import '../../data/wire/agent.dart';
+import '../shell/provider_logo.dart';
+import '../theme/tokens.dart';
+import 'projects_view_model.dart';
+
+/// The folders agents work in, per machine; a project shows its agents, its files and
+/// a way to start another agent there.
+class ProjectsScreen extends StatelessWidget {
+  const ProjectsScreen({
+    super.key,
+    required this.viewModel,
+    required this.onOpenAgent,
+    required this.onFiles,
+    required this.onNewAgent,
+  });
+
+  final ProjectsViewModel viewModel;
+  final void Function(MachineAgent) onOpenAgent;
+  final void Function(Project) onFiles;
+  final void Function(Project) onNewAgent;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: viewModel,
+      builder: (context, _) {
+        final projects = viewModel.projects;
+        final machines = projects.map((p) => p.machineId).toSet().length;
+        return Scaffold(
+          appBar: AppBar(title: const Text('Projects')),
+          body: projects.isEmpty
+              ? const Center(
+                  child: Text(
+                    'Projects show up here once an agent works in one.',
+                    style: TextStyle(color: Tk.muted),
+                  ),
+                )
+              : ListView.builder(
+                  itemCount: projects.length,
+                  itemBuilder: (context, i) {
+                    final p = projects[i];
+                    final header =
+                        machines > 1 &&
+                        (i == 0 || projects[i - 1].machineId != p.machineId);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (header)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              Tk.s16,
+                              Tk.s16,
+                              Tk.s16,
+                              Tk.s4,
+                            ),
+                            child: Text(
+                              p.machineName,
+                              style: const TextStyle(
+                                color: Tk.muted,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        _ProjectTile(
+                          project: p,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ProjectPage(
+                                viewModel: viewModel,
+                                machineId: p.machineId,
+                                path: p.path,
+                                onOpenAgent: onOpenAgent,
+                                onFiles: onFiles,
+                                onNewAgent: onNewAgent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _ProjectTile extends StatelessWidget {
+  const _ProjectTile({required this.project, required this.onTap});
+
+  final Project project;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = project.agents.length;
+    return ListTile(
+      minTileHeight: 60,
+      leading: const Icon(Icons.folder_rounded, color: Tk.accent),
+      title: Text(
+        project.name,
+        style: TextStyle(
+          fontSize: 15,
+          color: project.stale ? Tk.muted : Tk.text,
+        ),
+      ),
+      subtitle: Text(
+        '${project.path} · $n agent${n == 1 ? '' : 's'}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: Tk.muted, fontSize: 12),
+      ),
+      trailing: project.needsYou > 0
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: Tk.attention,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '${project.needsYou}',
+                style: const TextStyle(
+                  color: Tk.background,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
+          : null,
+      onTap: onTap,
+    );
+  }
+}
+
+/// One project, kept live from the view model so its agents stay current.
+class ProjectPage extends StatelessWidget {
+  const ProjectPage({
+    super.key,
+    required this.viewModel,
+    required this.machineId,
+    required this.path,
+    required this.onOpenAgent,
+    required this.onFiles,
+    required this.onNewAgent,
+  });
+
+  final ProjectsViewModel viewModel;
+  final String machineId;
+  final String path;
+  final void Function(MachineAgent) onOpenAgent;
+  final void Function(Project) onFiles;
+  final void Function(Project) onNewAgent;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: viewModel,
+      builder: (context, _) {
+        final p =
+            viewModel.projects
+                .where((x) => x.machineId == machineId && x.path == path)
+                .firstOrNull ??
+            Project(
+              machineId: machineId,
+              machineName: '',
+              path: path,
+              agents: const [],
+            );
+        return Scaffold(
+          appBar: AppBar(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.name,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  [
+                    p.machineName,
+                    p.path,
+                  ].where((s) => s.isNotEmpty).join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: Tk.muted),
+                ),
+              ],
+            ),
+          ),
+          body: ListView(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(Tk.s16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => onFiles(p),
+                        icon: const Icon(Icons.folder_outlined),
+                        label: const Text('Files'),
+                      ),
+                    ),
+                    const SizedBox(width: Tk.s12),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => onNewAgent(p),
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('New agent here'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (p.agents.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(Tk.s16),
+                  child: Text(
+                    'No agents here right now.',
+                    style: TextStyle(color: Tk.muted),
+                  ),
+                ),
+              for (final a in p.agents)
+                ListTile(
+                  minTileHeight: 56,
+                  leading: ProviderLogo(a.agent.kind, size: 18),
+                  title: Text(
+                    a.agent.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    _phase(a.agent.phase),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: a.agent.phase == Phase.needsYou
+                          ? Tk.attention
+                          : Tk.muted,
+                    ),
+                  ),
+                  onTap: () => onOpenAgent(a),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  static String _phase(Phase p) => switch (p) {
+    Phase.needsYou => 'Needs you',
+    Phase.working => 'Working',
+    Phase.idle => 'Idle',
+    _ => p.name[0].toUpperCase() + p.name.substring(1),
+  };
+}

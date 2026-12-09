@@ -16,7 +16,10 @@ import 'ui/home/answerer.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
 import 'ui/machines/machines_screen.dart';
+import 'ui/files/files_screen.dart';
 import 'ui/new_agent/new_agent_screen.dart';
+import 'ui/projects/projects_screen.dart';
+import 'ui/projects/projects_view_model.dart';
 import 'ui/new_agent/new_agent_view_model.dart';
 import 'ui/settings/settings_screen.dart';
 import 'ui/shell/tabs.dart';
@@ -35,6 +38,7 @@ class AppServices {
     files = FilesRepository(feed: machines);
     launch = LaunchRepository(feed: machines);
     agents = AgentsRepository(feed: machines, cache: cache);
+    projects = ProjectsViewModel(source: agents)..start();
     toasts = Toasts();
     answerer = Answerer(source: agents, toasts: toasts);
     home = HomeViewModel(
@@ -52,6 +56,7 @@ class AppServices {
   late final ChatRepository chats;
   late final FilesRepository files;
   late final LaunchRepository launch;
+  late final ProjectsViewModel projects;
   late final AgentsRepository agents;
   late final Toasts toasts;
   late final HomeViewModel home;
@@ -96,7 +101,11 @@ class PocketHerdrApp extends StatelessWidget {
     );
   }
 
-  Future<void> _newAgent(BuildContext context, {String? folder}) async {
+  Future<void> _newAgent(
+    BuildContext context, {
+    String? machineId,
+    String? folder,
+  }) async {
     final ready = [
       for (final m in services.machines.machines)
         if (services.machines.linkStates[m.id] == LinkState.ready)
@@ -113,6 +122,7 @@ class PocketHerdrApp extends StatelessWidget {
       launch: services.launch,
       machines: ready,
       agents: agents,
+      machineId: ready.any((m) => m.$1 == machineId) ? machineId : null,
       folder: folder,
     );
     await nav.push(
@@ -182,6 +192,24 @@ class PocketHerdrApp extends StatelessWidget {
               viewModel: services.home,
               onOpen: (item) => _openChat(context, item),
               onNew: () => _newAgent(context),
+            ),
+          ),
+          projects: Builder(
+            builder: (context) => ProjectsScreen(
+              viewModel: services.projects,
+              onOpenAgent: (item) => _openChat(context, item),
+              onFiles: (p) => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => FilesScreen(
+                    files: services.files,
+                    machineId: p.machineId,
+                    machineName: p.machineName,
+                    path: p.path,
+                  ),
+                ),
+              ),
+              onNewAgent: (p) =>
+                  _newAgent(context, machineId: p.machineId, folder: p.path),
             ),
           ),
           machines: MachinesScreen(repository: services.machines),
