@@ -7,6 +7,8 @@ use std::collections::HashMap;
 pub struct ClaudeMapper {
     calls: HashMap<String, ToolCall>,
     model: Option<String>,
+    /// The last command the person ran, to title its output.
+    command: Option<String>,
 }
 
 impl ClaudeMapper {
@@ -19,8 +21,39 @@ impl ClaudeMapper {
             return Vec::new();
         }
         let id = v["uuid"].as_str().unwrap_or_default();
+        if v["isCompactSummary"].as_bool() == Some(true) {
+            return vec![ChatEvent::Notice {
+                id: id.to_string(),
+                text: "Context compacted".to_string(),
+                detail: None,
+            }];
+        }
         match &v["message"]["content"] {
-            Value::String(text) => user_message(id, text).into_iter().collect(),
+            Value::String(text) => {
+                if let Some(out) = tag(text, "local-command-stdout") {
+                    let out = out.trim();
+                    if out.is_empty() {
+                        return Vec::new();
+                    }
+                    return vec![ChatEvent::Notice {
+                        id: id.to_string(),
+                        text: self.command.clone().unwrap_or_else(|| "Output".to_string()),
+                        detail: Some(out.to_string()),
+                    }];
+                }
+                if let Some(name) = tag(text, "command-name") {
+                    let name = name.trim().to_string();
+                    let args = tag(text, "command-args").unwrap_or_default().trim();
+                    self.command = Some(name.clone());
+                    let typed = if args.is_empty() {
+                        name
+                    } else {
+                        format!("{name} {args}")
+                    };
+                    return user_message(id, &typed).into_iter().collect();
+                }
+                user_message(id, text).into_iter().collect()
+            }
             Value::Array(blocks) => {
                 let mut out = Vec::new();
                 let mut typed = Vec::new();
@@ -176,6 +209,15 @@ fn user_message(id: &str, raw: &str) -> Option<ChatEvent> {
         role: Role::User,
         text: text.to_string(),
     })
+}
+
+/// The text inside the first `<name>…</name>` in `s`.
+fn tag<'a>(s: &'a str, name: &str) -> Option<&'a str> {
+    let open = format!("<{name}>");
+    let close = format!("</{name}>");
+    let start = s.find(&open)? + open.len();
+    let end = s[start..].find(&close)? + start;
+    Some(&s[start..end])
 }
 
 fn strip_hc(s: &str) -> &str {
@@ -535,5 +577,59 @@ mod tests {
         assert_eq!(m.model(), Some("claude-opus-5-5"));
         m.map_line(r#"{"type":"assistant","uuid":"d","message":{"model":"claude-sonnet-5-5","content":[]}}"#);
         assert_eq!(m.model(), Some("claude-sonnet-5-5"));
+    }
+
+    #[test]
+    fn claude_compaction_is_a_notice_not_a_message() {
+        let mut m = ClaudeMapper::new();
+        let ev = m.map_line(r#"{"type":"user","uuid":"c1","isCompactSummary":true,"message":{"role":"user","content":"This session is being continued from a previous conversation that ran out of context."}}"#);
+        assert_eq!(
+            ev,
+            vec![ChatEvent::Notice {
+                id: "c1".into(),
+                text: "Context compacted".into(),
+                detail: None
+            }]
+        );
+    }
+
+    #[test]
+    fn claude_command_reads_as_the_person_typed_it() {
+        let mut m = ClaudeMapper::new();
+        let ev = m.map_line(r#"{"type":"user","uuid":"u1","message":{"role":"user","content":"<command-name>/mcp</command-name>\n            <command-message>mcp</command-message>\n            <command-args>reconnect -all</command-args>"}}"#);
+        assert_eq!(
+            ev,
+            vec![ChatEvent::Message {
+                id: "u1".into(),
+                role: Role::User,
+                text: "/mcp reconnect -all".into()
+            }]
+        );
+        let ev = m.map_line(r#"{"type":"user","uuid":"u2","message":{"role":"user","content":"<command-message>caveman</command-message>\n<command-name>/caveman</command-name>"}}"#);
+        assert_eq!(
+            ev,
+            vec![ChatEvent::Message {
+                id: "u2".into(),
+                role: Role::User,
+                text: "/caveman".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn claude_command_output_is_a_notice_under_the_command() {
+        let mut m = ClaudeMapper::new();
+        m.map_line(r#"{"type":"user","uuid":"u1","message":{"role":"user","content":"<command-name>/mcp</command-name><command-args></command-args>"}}"#);
+        let ev = m.map_line(r#"{"type":"user","uuid":"o1","message":{"role":"user","content":"<local-command-stdout>Couldn't reconnect to pane: ENOENT</local-command-stdout>"}}"#);
+        assert_eq!(
+            ev,
+            vec![ChatEvent::Notice {
+                id: "o1".into(),
+                text: "/mcp".into(),
+                detail: Some("Couldn't reconnect to pane: ENOENT".into())
+            }]
+        );
+        // An empty output says nothing.
+        assert!(m.map_line(r#"{"type":"user","uuid":"o2","message":{"role":"user","content":"<local-command-stdout></local-command-stdout>"}}"#).is_empty());
     }
 }

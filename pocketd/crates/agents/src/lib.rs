@@ -6,6 +6,7 @@ pub mod ask;
 pub mod chat;
 pub mod claude;
 pub mod codex;
+pub mod commands;
 mod log;
 mod text;
 mod toolcall;

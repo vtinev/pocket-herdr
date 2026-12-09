@@ -165,6 +165,14 @@ pub enum ChatEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<String>,
     },
+    /// Something that happened to the conversation, not said in it: a compaction, a
+    /// command's output. `detail` is the output, when there is one.
+    Notice {
+        id: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+    },
 }
 
 impl ChatEvent {
@@ -176,6 +184,7 @@ impl ChatEvent {
             ChatEvent::Tool { id, .. } => ("tool", id),
             ChatEvent::Plan { id, .. } => ("plan", id),
             ChatEvent::Subagent { id, .. } => ("subagent", id),
+            ChatEvent::Notice { id, .. } => ("notice", id),
         }
     }
 }

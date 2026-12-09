@@ -211,6 +211,38 @@ impl Session {
                     .map_err(|e| hc_error(&e))?;
                 Ok(json!({}))
             }
+            "commands.list" => {
+                let t = param_str(params, "terminal")?;
+                let a = self
+                    .table
+                    .agent(t)
+                    .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?;
+                let project = std::path::PathBuf::from(a.project_root.as_deref().unwrap_or(&a.cwd));
+                let home = std::env::var_os("HOME")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_default();
+                let commands = agents::commands::commands_for(a.kind, &home, &project);
+                Ok(json!({"commands": commands}))
+            }
+            "agent.keys" => {
+                let t = param_str(params, "terminal")?;
+                let keys = nav_keys(&params["keys"])?;
+                let a = self
+                    .table
+                    .agent(t)
+                    .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?;
+                // A prompt is answered from its card, which checks it is still the same one.
+                if a.ask.is_some() || self.asks.get(t).is_some_and(|(_, ask)| ask.is_some()) {
+                    return Err(RpcError::new(
+                        PROMPT_CHANGED,
+                        "the agent is asking something; answer it from its card",
+                    ));
+                }
+                hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+                Ok(json!({}))
+            }
             "screen.read" => {
                 let t = param_str(params, "terminal")?;
                 let lines = params["lines"].as_u64().unwrap_or(200);
@@ -521,4 +553,24 @@ fn machine_name() -> String {
         .filter(|s| !s.is_empty())
         .or_else(|| std::env::var("HOSTNAME").ok())
         .unwrap_or_else(|| "unknown".into())
+}
+
+/// The keys a command's panel needs, and nothing that types or signals.
+fn nav_keys(v: &Value) -> Result<Vec<String>, RpcError> {
+    const ALLOWED: &[&str] = &[
+        "up", "down", "left", "right", "enter", "esc", "tab", "space",
+    ];
+    let keys: Vec<String> = v
+        .as_array()
+        .ok_or_else(|| RpcError::new(INVALID_PARAMS, "keys: a list"))?
+        .iter()
+        .map(|k| k.as_str().unwrap_or_default().to_string())
+        .collect();
+    if keys.is_empty() || keys.len() > 16 || keys.iter().any(|k| !ALLOWED.contains(&k.as_str())) {
+        return Err(RpcError::new(
+            INVALID_PARAMS,
+            format!("keys: 1 to 16 of {}", ALLOWED.join(", ")),
+        ));
+    }
+    Ok(keys)
 }
