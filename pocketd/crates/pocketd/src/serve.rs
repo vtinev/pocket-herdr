@@ -64,6 +64,9 @@ struct Session {
     subs: HashMap<String, ChatSub>,
     /// terminal address -> the log it was matched to.
     logs: HashMap<String, PathBuf>,
+    /// Terminals whose log is a guess (no log provably began with them): replaced once
+    /// one does.
+    guessed: HashSet<String>,
     next_sub: u64,
 }
 
@@ -97,6 +100,7 @@ pub async fn run(session: &str) -> i32 {
         unsettled: std::collections::HashSet::new(),
         subs: HashMap::new(),
         logs: HashMap::new(),
+        guessed: HashSet::new(),
         next_sub: 1,
     };
     loop {
@@ -1381,20 +1385,40 @@ impl Session {
             let Some(agent) = self.table.agent(&terminal) else {
                 continue;
             };
-            if agent.kind != AgentKind::Claude {
-                continue;
-            }
-            let Some(fg) = self
-                .table
-                .terminal(&terminal)
-                .and_then(|t| t.foreground.clone())
-            else {
+            let Some(t) = self.table.terminal(&terminal) else {
                 continue;
             };
-            let Some(now) = session_log(&self.home, fg.pid, &fg.cwd) else {
+            let now = if agent.kind == AgentKind::Claude {
+                t.foreground
+                    .as_ref()
+                    .and_then(|fg| session_log(&self.home, fg.pid, &fg.cwd))
+            } else {
+                None
+            };
+            // A guessed log gives way to one that provably began with the terminal.
+            let now = now.or_else(|| {
+                if !self.guessed.contains(&terminal) {
+                    return None;
+                }
+                let locator: &dyn Locator = match agent.kind {
+                    AgentKind::Claude => &ClaudeLocator,
+                    AgentKind::Codex => &CodexLocator,
+                    AgentKind::Agy => &AgyLocator,
+                    _ => return None,
+                };
+                let taken: HashSet<PathBuf> = self
+                    .logs
+                    .iter()
+                    .filter(|(k, _)| **k != terminal)
+                    .map(|(_, v)| v.clone())
+                    .collect();
+                locator.locate_started(t, &taken, &self.home)
+            });
+            let Some(now) = now else {
                 continue;
             };
             if self.logs.get(&terminal) != Some(&now) {
+                self.guessed.remove(&terminal);
                 self.logs.insert(terminal.clone(), now);
                 moved.push(terminal);
             }
@@ -1509,13 +1533,43 @@ impl Session {
                     .table
                     .terminal(terminal)
                     .expect("an agent has a terminal");
-                let taken: HashSet<PathBuf> = self.logs.values().cloned().collect();
-                let found = if strict {
-                    locator.locate_started(t, &taken, &self.home)
-                } else {
-                    locator.locate(t, &taken, &self.home)
+                let kind = agent.kind;
+                let mut taken: HashSet<PathBuf> = self.logs.values().cloned().collect();
+                // Every other agent of this kind in this folder keeps its own log, whether
+                // or not its chat was ever opened, and makes a guess unsafe.
+                let mut shared = false;
+                for other in self.table.agents() {
+                    if other.terminal == terminal || other.kind != kind {
+                        continue;
+                    }
+                    let Some(o) = self.table.terminal(&other.terminal) else {
+                        continue;
+                    };
+                    if work_dir(o) != work_dir(t) {
+                        continue;
+                    }
+                    shared = true;
+                    if !self.logs.contains_key(&other.terminal) {
+                        if let Some(p) = locator.locate_started(o, &taken, &self.home) {
+                            taken.insert(p);
+                        }
+                    }
                 }
-                .ok_or_else(|| RpcError::new(NO_LOG, "no session log found for this agent yet"))?;
+                let own = locator.locate_started(t, &taken, &self.home);
+                let guess = if own.is_none() && !strict && !shared {
+                    locator.locate(t, &taken, &self.home)
+                } else {
+                    None
+                };
+                let guessed = guess.is_some();
+                let found = own.or(guess).ok_or_else(|| {
+                    RpcError::new(NO_LOG, "no session log found for this agent yet")
+                })?;
+                if guessed {
+                    self.guessed.insert(terminal.to_string());
+                } else {
+                    self.guessed.remove(terminal);
+                }
                 self.logs.insert(terminal.to_string(), found.clone());
                 found
             }
@@ -1636,6 +1690,15 @@ fn unsure_send() -> RpcError {
 
 fn unconfirmed_choice() -> RpcError {
     RpcError::new(UNCONFIRMED, "Couldn't confirm; look again")
+}
+
+/// Where an agent works: its program's directory, else where the terminal started.
+fn work_dir(t: &hc::types::Terminal) -> &str {
+    t.foreground
+        .as_ref()
+        .map(|f| f.cwd.as_str())
+        .filter(|c| !c.is_empty())
+        .unwrap_or(&t.cwd)
 }
 
 fn unsure_sent() -> RpcError {

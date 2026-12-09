@@ -9,6 +9,21 @@ pub struct CodexLocator;
 
 impl Locator for CodexLocator {
     fn locate(&self, t: &Terminal, taken: &HashSet<PathBuf>, home: &Path) -> Option<PathBuf> {
+        locate(t, taken, home, true)
+    }
+
+    fn locate_started(
+        &self,
+        t: &Terminal,
+        taken: &HashSet<PathBuf>,
+        home: &Path,
+    ) -> Option<PathBuf> {
+        locate(t, taken, home, false)
+    }
+}
+
+fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> Option<PathBuf> {
+    {
         let cwd = t
             .foreground
             .as_ref()
@@ -42,6 +57,9 @@ impl Locator for CodexLocator {
             .min_by_key(|(ts, _, _)| *ts);
         if let Some((_, _, path)) = started_after {
             return Some(path.clone());
+        }
+        if !guess {
+            return None;
         }
         candidates
             .into_iter()
@@ -164,6 +182,26 @@ mod tests {
             CodexLocator.locate(&terminal("/w/app", created), &HashSet::new(), home.path()),
             Some(p)
         );
+    }
+
+    #[test]
+    fn codex_locate_started_never_guesses() {
+        let home = tempfile::tempdir().unwrap();
+        rollout(
+            home.path(),
+            "2026/12/09",
+            "rollout-old.jsonl",
+            "/w/app",
+            "2026-12-09T09:00:00.000Z",
+        );
+        let t = terminal("/w/app", 1_796_816_000_000);
+        assert_eq!(
+            CodexLocator.locate_started(&t, &HashSet::new(), home.path()),
+            None
+        );
+        assert!(CodexLocator
+            .locate(&t, &HashSet::new(), home.path())
+            .is_some());
     }
 
     #[test]
