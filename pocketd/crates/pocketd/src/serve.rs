@@ -176,6 +176,11 @@ impl Session {
             self.spawn_mod_run(id, &req["params"]);
             return;
         }
+        // `git` may be slow: answered on its own task too.
+        if method == "project.info" && !id.is_null() {
+            self.spawn_project_info(id, &req["params"]);
+            return;
+        }
         let result = self.dispatch(method, &req["params"]).await;
         if id.is_null() {
             return; // a notification: nothing to answer
@@ -184,6 +189,21 @@ impl Session {
             Ok(v) => self.out.response(id, v),
             Err(e) => self.out.error(id, &e),
         }
+    }
+
+    fn spawn_project_info(&self, id: &Value, params: &Value) {
+        let path = param_str(params, "path").map(str::to_string);
+        let (out, id, home) = (self.out.clone(), id.clone(), self.home.clone());
+        tokio::spawn(async move {
+            let result = match path {
+                Ok(path) => crate::project::info(&path, &home).await,
+                Err(e) => Err(e),
+            };
+            match result {
+                Ok(v) => out.response(&id, v),
+                Err(e) => out.error(&id, &e),
+            }
+        });
     }
 
     fn spawn_mod_run(&self, id: &Value, params: &Value) {

@@ -1,5 +1,6 @@
 mod fs;
 mod mods;
+mod project;
 mod serve;
 mod start;
 mod state;

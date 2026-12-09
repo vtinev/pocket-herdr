@@ -33,7 +33,7 @@ pub fn resolve(path: &str, home: &Path) -> Result<PathBuf, RpcError> {
     ))
 }
 
-fn fs_error(e: &std::io::Error, path: &Path) -> RpcError {
+pub fn fs_error(e: &std::io::Error, path: &Path) -> RpcError {
     let kind = match e.kind() {
         std::io::ErrorKind::NotFound => "not_found",
         std::io::ErrorKind::PermissionDenied => "denied",

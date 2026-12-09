@@ -311,6 +311,27 @@ impl Phone {
         }
     }
 
+    /// Send a request without waiting for its answer; returns its id for [`Phone::response`].
+    pub fn send(&mut self, method: &str, params: Value) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        let line = format!(
+            "{}\n",
+            json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+        );
+        self.stdin
+            .as_mut()
+            .unwrap()
+            .write_all(line.as_bytes())
+            .unwrap();
+        id
+    }
+
+    /// The next message that arrives, in order, whatever it is.
+    pub fn next_message(&mut self) -> Value {
+        self.backlog.pop_front().unwrap_or_else(|| self.recv())
+    }
+
     /// The next notification named `method`, whether it already arrived or is still coming.
     pub fn notification(&mut self, method: &str) -> Value {
         if let Some(i) = self.backlog.iter().position(|v| v["method"] == method) {
