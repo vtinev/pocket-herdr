@@ -14,6 +14,8 @@ use std::time::Duration;
 
 /// A generous bound for "the event must arrive": it is awaited, never slept for.
 pub const WAIT: Duration = Duration::from_secs(20);
+/// A screen entry that makes that `terminal.read` fail.
+pub const READ_FAILS: &str = "\u{0}read fails";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Default)]
@@ -238,6 +240,11 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
                 } else {
                     screens.front().cloned()
                 };
+                if text.as_deref() == Some(READ_FAILS) {
+                    let err = json!({"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32000, "message": "read failed"}});
+                    writer.write_all(format!("{err}\n").as_bytes()).unwrap();
+                    continue;
+                }
                 json!({"text": text.unwrap_or_default(), "complete": true})
             }
             other => {

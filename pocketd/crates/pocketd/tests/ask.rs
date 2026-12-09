@@ -218,3 +218,57 @@ fn yes_is_refused_when_the_cursor_is_not_on_yes_after_the_arrow() {
         "Enter must never be pressed"
     );
 }
+
+fn yes_params(ask: &Value) -> Value {
+    json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"})
+}
+
+#[test]
+fn yes_waits_for_the_cursor_to_move_before_enter() {
+    let dir = tempfile::tempdir().unwrap();
+    let (on_no, on_yes) = (fixture_screen(TRUST), trust_on_yes());
+    // hello, answer, then the first re-read still shows No, the second shows Yes.
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_no, &on_no, &on_no, &on_yes]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call("ask.answer", yes_params(&ask));
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            json!({"terminal": "t1", "keys": ["down"]}),
+            json!({"terminal": "t1", "keys": ["enter"]}),
+        ]
+    );
+}
+
+#[test]
+fn yes_gives_up_if_the_cursor_never_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let on_no = fixture_screen(TRUST);
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_no]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call("ask.answer", yes_params(&ask));
+    assert_eq!(r["error"]["code"], -32020);
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["down"]})],
+        "Enter must never be pressed"
+    );
+}
+
+#[test]
+fn a_failed_reread_lets_the_person_try_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (on_no, on_yes) = (fixture_screen(TRUST), trust_on_yes());
+    // hello, answer, the re-read fails; then the retry's answer read and re-read work.
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_no, &on_no, READ_FAILS, &on_no, &on_yes]);
+    let ask = ask_of(&mut phone);
+    let failed = phone.call("ask.answer", yes_params(&ask));
+    assert!(!failed["error"].is_null(), "{failed}");
+    let again = phone.call("ask.answer", yes_params(&ask));
+    assert_eq!(again["result"], json!({}), "{again}");
+    assert_eq!(
+        hc.keys_sent().last(),
+        Some(&json!({"terminal": "t1", "keys": ["enter"]}))
+    );
+}

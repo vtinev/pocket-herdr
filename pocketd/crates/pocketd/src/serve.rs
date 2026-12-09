@@ -19,6 +19,9 @@ use tokio::sync::mpsc;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// How often an open chat looks at its log when hc says nothing.
+/// How often, and how many times, the cursor is looked for after the arrow of a trust answer.
+const CURSOR_READS: u32 = 5;
+const CURSOR_WAIT: Duration = Duration::from_millis(400);
 const CHAT_POLL: Duration = Duration::from_secs(1);
 /// Screen lines read for the live part: enough to reach back to the prompt.
 const LIVE_READ_LINES: u64 = 120;
@@ -529,24 +532,10 @@ impl Session {
                     .map_err(|e| hc_error(&e))?;
             }
             self.answered.insert((t.to_string(), since));
-            let hc = self
-                .hc
-                .as_ref()
-                .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
-            let again: hc::types::ReadResult = hc
-                .call("terminal.read", json!({"terminal": t, "lines": 0}))
-                .await
-                .map_err(|e| hc_error(&e))?;
-            match parse_prompt(kind, &again.text) {
-                Some(p) if p.ask.id == ask_id && p.cursor_on.as_deref() == Some(choice_id) => {}
-                _ => {
-                    // Nothing was confirmed: the person may look again and answer.
-                    self.answered.remove(&(t.to_string(), since));
-                    return Err(RpcError::new(
-                        PROMPT_CHANGED,
-                        "the prompt changed; look again",
-                    ));
-                }
+            // Whatever stops here, nothing was confirmed: the person may try again.
+            if let Err(e) = self.wait_for_cursor(kind, t, ask_id, choice_id).await {
+                self.answered.remove(&(t.to_string(), since));
+                return Err(e);
             }
             keys = vec!["enter".to_string()];
         }
@@ -559,6 +548,43 @@ impl Session {
             .map_err(|e| hc_error(&e))?;
         self.answered.insert((t.to_string(), since));
         Ok(json!({}))
+    }
+
+    /// After the arrow: read the screen until the cursor is on `choice_id` of the same prompt.
+    /// hc presses keys after a quiet moment, so the first reads can still show the old cursor.
+    /// Bounded: `CURSOR_READS` reads, `CURSOR_WAIT` apart. Any other outcome is an error.
+    async fn wait_for_cursor(
+        &self,
+        kind: AgentKind,
+        t: &str,
+        ask_id: &str,
+        choice_id: &str,
+    ) -> Result<(), RpcError> {
+        for read in 0..CURSOR_READS {
+            if read > 0 {
+                tokio::time::sleep(CURSOR_WAIT).await;
+            }
+            let hc = self
+                .hc
+                .as_ref()
+                .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+            let again: hc::types::ReadResult = hc
+                .call("terminal.read", json!({"terminal": t, "lines": 0}))
+                .await
+                .map_err(|e| hc_error(&e))?;
+            match parse_prompt(kind, &again.text) {
+                Some(p) if p.ask.id == ask_id && p.cursor_on.as_deref() == Some(choice_id) => {
+                    return Ok(());
+                }
+                // The same prompt, the cursor not there yet: look again.
+                Some(p) if p.ask.id == ask_id => {}
+                _ => break,
+            }
+        }
+        Err(RpcError::new(
+            PROMPT_CHANGED,
+            "the prompt changed; look again",
+        ))
     }
 
     async fn hello(&mut self, params: &Value) -> Result<Value, RpcError> {
