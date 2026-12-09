@@ -341,4 +341,25 @@ void main() {
       "Allowed 1 · 1 couldn't be sent. Check the machine and try again.",
     );
   });
+
+  testWidgets('the_sheet_closes_itself_even_if_covered', (tester) async {
+    final (m, source, _) = await setUp([waiting('t1'), waiting('t2')]);
+    source.gate = Completer<void>();
+    await open(tester, m, 'Allow all (2)');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
+    await tester.pump();
+    final context = tester.element(find.byType(HomeScreen));
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => const AlertDialog(content: Text('on top')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    source.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('on top'), findsOneWidget, reason: 'the dialog stays');
+    expect(find.widgetWithText(FilledButton, 'Allow 2'), findsNothing);
+  });
 }

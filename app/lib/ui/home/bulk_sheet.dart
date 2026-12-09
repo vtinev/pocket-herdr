@@ -84,8 +84,18 @@ class BulkSheetState extends State<BulkSheet> {
     final vm = widget.viewModel;
     final route = ModalRoute.of(context);
     final result = await vm.allowAll(items);
-    // Only this sheet's own route: never whatever is on top by now.
-    if (mounted && (route?.isCurrent ?? false)) widget.close();
+    if (mounted) {
+      setState(() => _sending = false);
+      // Only this sheet's own route: never whatever is on top by now. Covered by a dialog,
+      // it is removed from underneath, so it is never left behind unable to close.
+      if (route != null) {
+        if (route.isCurrent) {
+          widget.close();
+        } else {
+          Navigator.of(context).removeRoute(route);
+        }
+      }
+    }
     vm.toasts.show(result.summary);
   }
 
