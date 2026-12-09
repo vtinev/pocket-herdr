@@ -1,1 +1,11 @@
+//! Client for herdr-core (`hc`): socket discovery, JSON-RPC 2.0 over its Unix
+//! socket, and the event subscription.
 
+mod error;
+mod path;
+mod rpc;
+pub mod types;
+
+pub use error::HcError;
+pub use path::{socket_path, Env};
+pub use rpc::{EventStream, Hc, HcEvent};
