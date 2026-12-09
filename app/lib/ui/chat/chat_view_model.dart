@@ -153,6 +153,8 @@ class ChatViewModel extends ChangeNotifier {
   static String reasonOf(Object e) => switch (e) {
     RpcException(:final message) => message,
     HcNotRunning() => 'herdr-core is not running there',
+    PromptShowing(:final message) => message,
+    ScreenChanged() => 'the screen changed, look again',
     StateError(:final message) => message,
     _ => 'the connection failed',
   };

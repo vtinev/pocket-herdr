@@ -172,33 +172,6 @@ enum Stage {
     Enter,
 }
 
-/// Placeholders agents show in an empty input box.
-const PLACEHOLDERS: &[&str] = &["Try \"", "Ask Codex to do anything"];
-
-/// Whether the input box at the bottom of the screen holds text someone typed: a line in
-/// the last few that starts with the agent's prompt glyph and has text after it. A
-/// placeholder or a menu row does not count. An unknown placeholder counts as a draft,
-/// which only ever refuses a line.
-fn desk_draft(screen: &str) -> bool {
-    let lines: Vec<&str> = screen.lines().filter(|l| !l.trim().is_empty()).collect();
-    lines[lines.len().saturating_sub(12)..].iter().any(|l| {
-        let l = l.trim_start_matches(|c: char| c.is_whitespace() || c == '│' || c == '|');
-        let Some(rest) = l
-            .strip_prefix('❯')
-            .or_else(|| l.strip_prefix('›'))
-            .or_else(|| l.strip_prefix('>'))
-        else {
-            return false;
-        };
-        let rest = rest.trim();
-        let menu = rest
-            .split(['.', ')'])
-            .next()
-            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
-        !rest.is_empty() && !menu && !PLACEHOLDERS.iter().any(|p| rest.starts_with(p))
-    })
-}
-
 /// What `screen.read` reads, and so what a screen hash is over.
 const SCREEN_READ_LINES: u64 = 200;
 
@@ -333,7 +306,36 @@ impl Session {
                     hc::type_bytes(&self.socket, t, paste.as_bytes())
                         .await
                         .map_err(|e| hc_error(&e))?;
-                    self.guard(hc, t, params, Stage::Enter).await?;
+                    // The agent takes a paste a moment after it arrives: wait (a few reads
+                    // at most) until it shows in the input before pressing Enter, or an
+                    // Enter right behind the paste is read as a newline inside it.
+                    let tail: String = clean
+                        .lines()
+                        .rfind(|l| !l.trim().is_empty())
+                        .unwrap_or("")
+                        .trim()
+                        .chars()
+                        .take(20)
+                        .collect();
+                    for _ in 0..5 {
+                        let read: hc::types::ReadResult = hc
+                            .call(
+                                "terminal.read",
+                                json!({"terminal": t, "lines": SCREEN_READ_LINES}),
+                            )
+                            .await
+                            .map_err(|e| hc_error(&e))?;
+                        if tail.is_empty() || read.text.contains(&tail) {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(40)).await;
+                    }
+                    if let Err(e) = self.guard(hc, t, params, Stage::Enter).await {
+                        // Take the paste back out: Ctrl-U clears the input line.
+                        let _ = hc::type_bytes(&self.socket, t, b"\x15").await;
+                        return Err(RpcError::new(e.code, "Not sent — the prompt changed")
+                            .with_data(e.data.unwrap_or(Value::Null)));
+                    }
                     hc::type_bytes(&self.socket, t, b"\r")
                         .await
                         .map_err(|e| hc_error(&e))?;
@@ -546,7 +548,6 @@ impl Session {
     /// - a prompt the cards can answer is showing: it is answered from its card;
     /// - the agent needs the person on a dialog the phone cannot read: keys need the hash
     ///   of the screen the person looked at, and a line cannot answer a dialog;
-    /// - a line would land on a draft someone is typing at the desk.
     async fn guard(
         &self,
         hc: &Hc,
@@ -592,9 +593,6 @@ impl Session {
                 Some(h) if h == screen_hash(&now.text) => Ok(true),
                 Some(_) => Err(changed("The screen changed; look again")),
             };
-        }
-        if stage == Stage::Line && desk_draft(&now.text) {
-            return Err(showing("Someone is typing at the desk"));
         }
         Ok(true)
     }

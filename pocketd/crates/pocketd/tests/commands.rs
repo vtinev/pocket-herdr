@@ -255,31 +255,24 @@ fn a_send_never_waits_before_its_enter() {
             ("t1".to_string(), b"\r".to_vec()),
         ]
     );
+}
 
-    // The screen read just before the Enter shows a prompt now: the text is typed, the
-    // Enter is not.
+#[test]
+fn a_refused_enter_clears_the_paste() {
+    // The prompt appears between the paste and the Enter: no Enter, and the pasted text is
+    // cleared (Ctrl-U) so it cannot be taken by the prompt or left in the box.
     let dir = tempfile::tempdir().unwrap();
     let (hc, mut phone) = phone_with(dir.path(), "done");
     hc.set_screens(&[IDLE_INPUT, &fixture_screen(BASH_PROMPT)]);
     let r = phone.call("agent.send", json!({"terminal": "t1", "text": "hi"}));
     assert_eq!(r["error"]["data"]["kind"], "prompt_showing", "{r}");
-    assert_eq!(hc.raw_sent().len(), 1, "no Enter");
-}
-
-#[test]
-fn a_send_does_not_clobber_a_draft_at_the_desk() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hc, mut phone) = phone_with(dir.path(), "done");
-    hc.set_screens(&["Done.\n\n❯ half a thought\n"]);
-    let r = phone.call("agent.send", json!({"terminal": "t1", "text": "hi"}));
     assert!(
-        r["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("typing at the desk"),
+        r["error"]["message"].as_str().unwrap().contains("Not sent"),
         "{r}"
     );
-    assert!(hc.raw_sent().is_empty() && hc.sends().is_empty());
+    let sent = hc.raw_sent();
+    assert_eq!(sent.len(), 2, "paste, then the clear: never an Enter");
+    assert_eq!(sent[1].1, b"\x15");
 }
 
 #[test]
@@ -311,4 +304,70 @@ fn a_working_agent_takes_keys_even_as_its_timer_moves() {
     );
     assert_eq!(r["result"], json!({}), "{r}");
     assert_eq!(hc.raw_sent().len(), 1);
+}
+
+/// Every idle, done and working screen captured from a real agent.
+fn quiet_screens() -> Vec<(String, String)> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "txt") {
+                out.push(p);
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures");
+    let mut files = Vec::new();
+    walk(&root, &mut files);
+    files.sort();
+    files
+        .into_iter()
+        .filter_map(|p| {
+            let rel = p
+                .strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            let name = p.file_name().unwrap().to_string_lossy().to_lowercase();
+            let quiet = ["idle", "done", "working", "reply-to-approve"]
+                .iter()
+                .any(|w| name.contains(w));
+            quiet.then(|| (rel.clone(), std::fs::read_to_string(&p).unwrap()))
+        })
+        .collect()
+}
+
+#[test]
+fn a_message_sends_on_every_idle_and_working_fixture() {
+    let screens = quiet_screens();
+    assert!(screens.len() > 25, "found {}", screens.len());
+    for state in ["idle", "working"] {
+        for kind in ["claude", "codex", "agy"] {
+            let dir = tempfile::tempdir().unwrap();
+            let term = match kind {
+                "agy" => agy_terminal("t1", "/w/p", state),
+                "codex" => {
+                    let mut t = claude_terminal("t1", "/w/p", state);
+                    t["status"]["app"] = json!("codex");
+                    t["foreground"] =
+                        json!({"pid": 1, "name": "codex", "argv": ["codex"], "cwd": "/w/p"});
+                    t
+                }
+                _ => claude_terminal("t1", "/w/p", state),
+            };
+            let hc = FakeHc::start(dir.path(), vec![term]);
+            let mut phone = Phone::start(dir.path(), &hc.path);
+            phone.hello();
+            phone.call("agents.subscribe", json!({}));
+            for (rel, text) in screens.iter().filter(|(r, _)| r.starts_with(kind)) {
+                let before = hc.raw_sent().len();
+                hc.set_screens(&[text]);
+                let r = phone.call("agent.send", json!({"terminal": "t1", "text": "hello"}));
+                assert_eq!(r["result"], json!({}), "{kind} {state} {rel}: {r}");
+                assert_eq!(hc.raw_sent().len(), before + 2, "{rel}: paste and Enter");
+            }
+        }
+    }
 }

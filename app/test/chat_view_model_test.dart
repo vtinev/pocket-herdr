@@ -41,6 +41,19 @@ void main() {
     expect(vm.sending, isFalse);
   });
 
+  test('the_composer_says_why_a_send_was_refused', () async {
+    final (vm, backend, _, toasts) = await make();
+    vm.draft = 'ok, run it';
+    backend.sendError = const PromptShowing('Answer it from its card');
+    await vm.send();
+    expect(toasts.message, 'Not sent: Answer it from its card');
+    expect(vm.draft, 'ok, run it', reason: 'typed text survives');
+    backend.sendError = const ScreenChanged();
+    await vm.send();
+    expect(toasts.message, 'Not sent: the screen changed, look again');
+    expect(vm.draft, 'ok, run it');
+  });
+
   test('rename_failure_says_why', () async {
     final (vm, backend, _, toasts) = await make();
     backend.renameError = const RpcException(-32050, 'hc refused', null);
