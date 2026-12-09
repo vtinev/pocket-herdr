@@ -5,6 +5,7 @@ import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/ui/files/files_screen.dart';
 import 'package:pocket_herdr/ui/projects/projects_screen.dart';
 import 'package:pocket_herdr/ui/projects/projects_view_model.dart';
+import 'package:pocket_herdr/ui/shell/toast.dart';
 import 'package:pocket_herdr/ui/theme/tokens.dart';
 
 import 'support/files_fakes.dart';
@@ -171,6 +172,38 @@ void main() {
     expect(find.byType(FilesScreen), findsNothing);
     expect(find.text('new'), findsOneWidget);
     expect(vm.projects.single.machineId, 'm2');
+    vm.dispose();
+  });
+
+  testWidgets('open_folder_without_machines_says_what_to_do', (tester) async {
+    final toasts = Toasts();
+    final vm = make(MemoryPrefs())..start();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: ProjectsScreen(
+          viewModel: vm,
+          files: FakeFiles(),
+          machines: () => const [],
+          toasts: toasts,
+          onOpenAgent: (_) {},
+          onFiles: (_) {},
+          onNewAgent: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open folder'));
+    await tester.pumpAndSettle();
+    expect(toasts.message, 'Add a machine first, in the Machines tab.');
+    expect(find.byType(FilesScreen), findsNothing);
+    vm.dispose();
+  });
+
+  test('a_remembered_folder_without_agents_is_not_stale', () async {
+    final vm = make(MemoryPrefs())..start();
+    await vm.remember('m1', '/w/app');
+    expect(vm.projects.single.stale, isFalse);
     vm.dispose();
   });
 }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/repositories/agents_repository.dart';
 import '../../data/repositories/files_repository.dart';
 import '../files/files_screen.dart';
+import '../shell/toast.dart';
 import '../../data/wire/agent.dart';
 import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
@@ -21,6 +22,7 @@ class ProjectsScreen extends StatelessWidget {
     required this.onNewAgent,
     this.files,
     this.machines,
+    this.toasts,
   });
 
   final ProjectsViewModel viewModel;
@@ -31,12 +33,16 @@ class ProjectsScreen extends StatelessWidget {
   /// Where "Open folder" browses; without it the button is not shown.
   final FilesBackend? files;
   final List<(String, String)> Function()? machines;
+  final Toasts? toasts;
 
   Future<void> _openFolder(BuildContext context) async {
     final files = this.files;
     if (files == null) return;
     final all = machines?.call() ?? const [];
-    if (all.isEmpty) return;
+    if (all.isEmpty) {
+      toasts?.show('Add a machine first, in the Machines tab.');
+      return;
+    }
     final nav = Navigator.of(context);
     var (id, name) = all.first;
     if (all.length > 1) {

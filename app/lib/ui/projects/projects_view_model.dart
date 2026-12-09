@@ -30,7 +30,7 @@ class Project {
 
   int get needsYou =>
       agents.where((a) => a.agent.phase == Phase.needsYou).length;
-  bool get stale => agents.every((a) => a.stale);
+  bool get stale => agents.isNotEmpty && agents.every((a) => a.stale);
 }
 
 class ProjectsViewModel extends ChangeNotifier {

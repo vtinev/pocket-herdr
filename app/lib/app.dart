@@ -338,6 +338,7 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
                 ),
               ),
               files: services.files,
+              toasts: services.toasts,
               machines: () => [
                 for (final m in services.machines.machines) (m.id, m.name),
               ],
