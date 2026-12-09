@@ -2,9 +2,16 @@ use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
+/// One complete line of a log and the byte offset where it starts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LogLine {
+    pub text: String,
+    pub start: u64,
+}
+
 /// The complete lines of `path` from byte `offset`, and the offset just after the last
 /// one. A partial last line (the agent is mid-write) is left for the next read.
-pub fn read_from(path: &Path, offset: u64) -> io::Result<(Vec<String>, u64)> {
+pub fn read_lines(path: &Path, offset: u64) -> io::Result<(Vec<LogLine>, u64)> {
     let mut file = File::open(path)?;
     let len = file.metadata()?.len();
     // A log shorter than the cursor was replaced: read it from the start.
@@ -15,15 +22,24 @@ pub fn read_from(path: &Path, offset: u64) -> io::Result<(Vec<String>, u64)> {
     let Some(end) = bytes.iter().rposition(|b| *b == b'\n') else {
         return Ok((Vec::new(), start));
     };
-    let lines = bytes[..end]
-        .split(|b| *b == b'\n')
-        .map(|l| {
-            String::from_utf8_lossy(l)
+    let mut lines = Vec::new();
+    let mut at = 0usize;
+    for raw in bytes[..end].split(|b| *b == b'\n') {
+        lines.push(LogLine {
+            text: String::from_utf8_lossy(raw)
                 .trim_end_matches('\r')
-                .to_string()
-        })
-        .collect();
+                .to_string(),
+            start: start + at as u64,
+        });
+        at += raw.len() + 1;
+    }
     Ok((lines, start + end as u64 + 1))
+}
+
+/// Like [`read_lines`], without the offsets.
+pub fn read_from(path: &Path, offset: u64) -> io::Result<(Vec<String>, u64)> {
+    let (lines, end) = read_lines(path, offset)?;
+    Ok((lines.into_iter().map(|l| l.text).collect(), end))
 }
 
 #[cfg(test)]
