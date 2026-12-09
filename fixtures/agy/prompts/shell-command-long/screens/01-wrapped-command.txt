@@ -1,0 +1,70 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.27
+     ▀▀▀▀▀▀       demo user (plan)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (Medium)
+   ▄▀▀    ▀▀▄     /work/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Use your built-in multiple-choice question tool with multi-select allowed to ask me which toppings I want: cheese, ham, olives. Then tell me what I picked and stop.
+
+▸ Thought for 4s, 255 tokens
+  The request specifies presenting a multi-select toppings choice for cheese, ham, and olives using the interactive prompting tool. Initial thought is to format the query directly, though prompt g...
+
+? Which toppings do you want?
+
+  You didn't pick any toppings (empty selection).
+
+────────────────────────────────────────────────────────────
+> Again: use the multi-select question tool for toppings cheese, ham, olives. Then tell me what I picked and stop.
+
+? Which toppings do you want?
+> cheese
+
+  You picked: cheese.
+
+────────────────────────────────────────────────────────────
+> Once more: multi-select question tool, toppings cheese, ham, olives. Then tell me what I picked and stop.
+
+? Which toppings do you want?
+(skipped)
+
+  You skipped the question (no toppings picked).
+
+────────────────────────────────────────────────────────────
+> Use your built-in single-choice question tool: which colour, Red, Green or Blue. Then tell me what I picked and stop.
+
+? Which colour do you want?
+(skipped)
+
+  You skipped the question (no colour picked).
+
+────────────────────────────────────────────────────────────
+> Run exactly this shell command, no changes: echo
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  && echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  && echo cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc && touch zzz-end-marker.txt && ls
+
+○ Thought for 4.1s (Execution request requires running a long duplicated character string. Direct command execution handles arbitrary string payloads without interpretation issues. Proceeding to...)
+● Ran (echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...) (ctrl+o to expand)
+
+Command
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Requesting permission for:
+   echo
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+&& echo
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb &&
+echo cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc && touch zzz-end-marker.txt && ls
+
+Run this command?
+> 1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with 'echo'
+  3. Yes, and always allow for commands that start with 'echo' (Persist to settings.json)
+  4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel                                                                                                                                                                     Gemini 4 Neon · medium

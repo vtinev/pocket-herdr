@@ -1,0 +1,34 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.27
+     ▀▀▀▀▀▀       demo user (plan)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (Medium)
+   ▄▀▀    ▀▀▄     /work/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Use your built-in multiple-choice question tool with multi-select allowed to ask me which toppings I want: cheese, ham, olives. Then tell me what I picked and stop.
+
+▸ Thought for 4s, 255 tokens
+  The request specifies presenting a multi-select toppings choice for cheese, ham, and olives using the interactive prompting tool. Initial thought is to format the query directly, though prompt g...
+
+? Which toppings do you want?
+
+  You didn't pick any toppings (empty selection).
+
+────────────────────────────────────────────────────────────
+> Again: use the multi-select question tool for toppings cheese, ham, olives. Then tell me what I picked and stop.
+
+? Which toppings do you want?
+
+Question
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Which toppings do you want?
+
+  1. [x] cheese
+> 2. [ ] ham
+  3. [ ] olives
+  4. Write-in...
+
+  ↑/↓ Navigate · space Toggle · enter Submit · esc Skip
+esc to cancel                                                                                                                                                              auto · Gemini 4 Neon · medium
