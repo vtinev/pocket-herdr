@@ -81,6 +81,16 @@ class ChatState {
   ChatState apply(List<ChatEvent> incoming, Cursor to, {String? model}) {
     final at = cursor;
     if (at != null && at.file == to.file && to.offset <= at.offset) return this;
+    if (at != null && at.file != to.file) {
+      // The agent moved to another log: another conversation, never merged with this one.
+      return ChatState(
+        events: incoming,
+        cursor: to,
+        stale: stale,
+        model: model,
+        live: live,
+      );
+    }
     return copyWith(events: _merge(events, incoming), cursor: to, model: model);
   }
 

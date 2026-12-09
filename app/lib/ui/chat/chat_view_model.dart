@@ -112,6 +112,13 @@ class ChatViewModel extends ChangeNotifier {
         .open(machineId, terminal)
         .listen(
           (s) {
+            // Older pages of another log belong to another session.
+            final was = state.cursor?.file;
+            if (was != null && s.cursor != null && s.cursor!.file != was) {
+              _older = const [];
+              _olderStart = null;
+              _olderHasOlder = true;
+            }
             state = _older.isEmpty
                 ? s
                 : s.prepend(

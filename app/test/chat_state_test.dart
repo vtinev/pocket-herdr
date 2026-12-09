@@ -28,9 +28,17 @@ void main() {
     expect(s.apply([agentMsg('b', 'x')], cur(150)).events.length, 2);
     expect(
       s.apply([agentMsg('b', 'x')], cur(5, 'other.jsonl')).events.length,
-      2,
+      1,
       reason: 'a new file starts over',
     );
+  });
+
+  test('newLogFileReplacesEvents', () {
+    final s = const ChatState()
+        .apply([userMsg('u1', 'old')], cur(10, 'a.jsonl'))
+        .apply([userMsg('u2', 'new')], cur(10, 'b.jsonl'));
+    expect(s.events.map((e) => (e as ChatMessage).text), ['new']);
+    expect(s.cursor, cur(10, 'b.jsonl'));
   });
 
   test('prepend_keeps_order_without_duplicates', () {

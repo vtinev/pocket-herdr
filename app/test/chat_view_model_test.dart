@@ -208,6 +208,28 @@ void main() {
     expect(vm.state.hasOlder, isFalse);
   });
 
+  test('older history of another session is dropped', () async {
+    final (vm, backend, _, _) = await make();
+    backend.controller.add(
+      const ChatState(hasOlder: true)
+          .apply([agentMsg('b', 'b')], cur(50))
+          .copyWith(start: cur(40)),
+    );
+    await settle();
+    backend.older = OlderPage(
+      events: [agentMsg('a', 'a')],
+      start: cur(0),
+      hasOlder: false,
+    );
+    await vm.loadOlder();
+    // The terminal now runs a new session: its own log.
+    backend.controller.add(
+      const ChatState().apply([agentMsg('n', 'n')], cur(5, 'new.jsonl')),
+    );
+    await settle();
+    expect(vm.state.events.map((e) => e.id), ['n']);
+  });
+
   test('a chat that fails to open shows why and can be tried again', () async {
     final (vm, backend, _, _) = await make();
     backend.controller.addError(const RpcException(-32042, 'no log yet'));
