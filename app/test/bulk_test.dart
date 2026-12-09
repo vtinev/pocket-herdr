@@ -6,9 +6,11 @@ import 'package:pocket_herdr/data/repositories/agents_repository.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/data/wire/ask.dart';
+import 'package:pocket_herdr/ui/home/ask_card.dart';
 import 'package:pocket_herdr/ui/home/bulk_sheet.dart';
 import 'package:pocket_herdr/ui/home/home_screen.dart';
 import 'package:pocket_herdr/ui/home/home_view_model.dart';
+import 'package:pocket_herdr/ui/shell/hold_button.dart';
 import 'package:pocket_herdr/ui/shell/toast.dart';
 import 'package:pocket_herdr/ui/theme/tokens.dart';
 
@@ -373,5 +375,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('on top'), findsOneWidget, reason: 'the dialog stays');
     expect(find.widgetWithText(FilledButton, 'Allow 2'), findsNothing);
+  });
+
+  testWidgets('trusting_a_folder_needs_a_hold_and_is_never_bulk_allowed', (
+    tester,
+  ) async {
+    const no = Choice(id: '1', label: 'No, exit', primary: false);
+    const yes = Choice(
+      id: '2',
+      label: 'Yes, I trust this folder',
+      primary: true,
+    );
+    const trust = Ask(
+      id: 'trust',
+      kind: AskKind.permission,
+      subject: '/work',
+      risk: Risk.high,
+      choices: [no, yes],
+    );
+    expect(AskCard.needsHold(yes, true), isTrue);
+    expect(AskCard.needsHold(no, true), isFalse);
+
+    final (m, _, _) = await setUp([
+      waiting('t1'),
+      waiting('t2'),
+      onMachine(
+        'a',
+        agent('t3', phase: Phase.needsYou, title: 'Fresh', ask: trust),
+      ),
+    ]);
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    expect(m.bulkAllowable.map((a) => a.agent.terminal), ['t1', 't2']);
+    expect(m.bulkHeld.map((a) => a.agent.terminal), ['t3']);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          body: AskCard(ask: trust, enabled: true, onChoose: (_) {}),
+        ),
+      ),
+    );
+    expect(find.widgetWithText(OutlinedButton, 'No, exit'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is HoldButton && w.label == 'Yes, I trust this folder',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(FilledButton, 'Yes, I trust this folder'),
+      findsNothing,
+    );
   });
 }

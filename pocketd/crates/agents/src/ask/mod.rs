@@ -28,7 +28,9 @@ pub fn parse_prompt(kind: AgentKind, screen: &str) -> Option<ParsedPrompt> {
         AgentKind::Codex => codex::parse(lines)?,
         _ => return None,
     };
-    let risk = parsed.command.as_deref().map_or(Risk::Normal, classify);
+    let risk = parsed
+        .risk
+        .unwrap_or_else(|| parsed.command.as_deref().map_or(Risk::Normal, classify));
     let mut keys_for = HashMap::new();
     let mut choices = Vec::new();
     for (id, label, keys) in parsed.choices {
@@ -63,6 +65,8 @@ pub(crate) struct Parsed {
     pub choices: Vec<(String, String, Vec<String>)>,
     /// The prompt's own lines, for its identity.
     pub box_lines: Vec<String>,
+    /// Set when the prompt itself decides how risky it is, not a command.
+    pub risk: Option<Risk>,
 }
 
 pub(crate) struct Opt {
@@ -75,7 +79,7 @@ fn is_first_yes(done: &[Choice], label: &str) -> bool {
     label.starts_with("Yes") && !done.iter().any(|c| c.primary)
 }
 
-const CURSORS: [char; 3] = ['❯', '›', '>'];
+pub(crate) const CURSORS: [char; 3] = ['❯', '›', '>'];
 
 /// `❯ 1. Yes` -> (cursor is here, 1, "Yes").
 fn parse_option(line: &str) -> Option<(bool, u32, String)> {
@@ -269,7 +273,6 @@ mod tests {
     fn screens_without_a_prompt_have_none() {
         for rel in [
             "claude/bash-permission/screens/04-working.txt",
-            "claude/bash-permission/screens/02-blocked.txt", // the folder-trust screen is not an approval
             "claude/plain-turn/screens/05-done.txt",
             "codex/exec-approval/screens/05-working.txt",
             "codex/plain-turn/screens/04-done.txt",
@@ -281,6 +284,45 @@ mod tests {
             };
             assert_eq!(parse_prompt(kind, &screen(rel)), None, "{rel}");
         }
+    }
+
+    #[test]
+    fn the_folder_trust_screen_is_a_choice_with_its_folder() {
+        let p = parse_prompt(
+            AgentKind::Claude,
+            &screen("claude/bash-permission/screens/02-blocked.txt"),
+        )
+        .unwrap();
+        assert_eq!(p.ask.subject, "/work");
+        assert_eq!(p.ask.risk, Risk::High);
+        let choices: Vec<_> = p
+            .ask
+            .choices
+            .iter()
+            .map(|c| (c.id.as_str(), c.label.as_str()))
+            .collect();
+        assert_eq!(
+            choices,
+            [("1", "No, exit"), ("2", "Yes, I trust this folder")]
+        );
+        // The cursor starts on "No, exit": Enter confirms it, Yes is one row down.
+        assert_eq!(p.keys_for["1"], ["enter"]);
+        assert_eq!(p.keys_for["2"], ["down", "enter"]);
+    }
+
+    #[test]
+    fn the_trust_keys_follow_the_cursor() {
+        let moved = screen("claude/bash-permission/screens/02-blocked.txt")
+            .replace("❯ No, exit", "  No, exit")
+            .replace("  Yes, I trust this folder", "❯ Yes, I trust this folder");
+        let p = parse_prompt(AgentKind::Claude, &moved).unwrap();
+        assert_eq!(p.keys_for["1"], ["up", "enter"]);
+        assert_eq!(p.keys_for["2"], ["enter"]);
+        let before = screen("claude/bash-permission/screens/02-blocked.txt");
+        assert_eq!(
+            p.ask.id,
+            parse_prompt(AgentKind::Claude, &before).unwrap().ask.id
+        );
     }
 
     #[test]

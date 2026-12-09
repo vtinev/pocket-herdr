@@ -36,6 +36,7 @@ pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
         command,
         choices,
         box_lines: lines[start..=last].iter().map(|l| l.to_string()).collect(),
+        risk: None,
     })
 }
 
