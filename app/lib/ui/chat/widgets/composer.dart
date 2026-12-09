@@ -43,18 +43,35 @@ class Composer extends StatefulWidget {
   State<Composer> createState() => _ComposerState();
 }
 
-class _ComposerState extends State<Composer> {
+class _ComposerState extends State<Composer> with WidgetsBindingObserver {
   final _controller = TextEditingController();
+  final _focus = FocusNode();
 
   @override
   void initState() {
     super.initState();
     _controller.text = widget.draft();
     widget.listenable.addListener(_sync);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// Coming back to the app leaves the keyboard closed. Flutter gives focus back to
+  /// the field on resume, which asked for the keyboard while Android was still
+  /// coming back and left an empty keyboard-sized space (seen on the owner's phone).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    // After Flutter's own restore, which runs in this same notification.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _focus.hasFocus) _focus.unfocus();
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _focus.dispose();
     widget.listenable.removeListener(_sync);
     _controller.dispose();
     super.dispose();
@@ -115,6 +132,7 @@ class _ComposerState extends State<Composer> {
                       child: TextField(
                         key: const Key('composer'),
                         controller: _controller,
+                        focusNode: _focus,
                         minLines: 1,
                         maxLines: 6,
                         textCapitalization: TextCapitalization.sentences,
