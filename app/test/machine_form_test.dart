@@ -58,6 +58,32 @@ void main() {
     }
   });
 
+  test('an address with a scheme or path is rejected with a hint', () {
+    final vm = viewModel();
+    for (final bad in [
+      'http://192.168.50.33',
+      'ssh://host',
+      'host/path',
+      'host:22',
+      'a b',
+      '',
+    ]) {
+      vm.host = bad;
+      expect(vm.errorFor(MachineField.host), isNotNull, reason: bad);
+    }
+    vm.host = 'http://192.168.50.33';
+    expect(vm.errorFor(MachineField.host), contains('without http://'));
+    for (final ok in [
+      '192.168.50.33',
+      'my-pc.local',
+      'host.example.com',
+      'fe80::1',
+    ]) {
+      vm.host = ok;
+      expect(vm.errorFor(MachineField.host), isNull, reason: ok);
+    }
+  });
+
   test('the hc session is validated like the helper validates it', () {
     final vm = viewModel();
     for (final bad in ['', 'a/b', '../x', 'a b', 'x' * 65, 'sess.ion']) {

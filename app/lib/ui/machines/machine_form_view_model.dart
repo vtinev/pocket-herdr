@@ -101,10 +101,7 @@ class MachineFormViewModel extends ChangeNotifier {
   String? errorFor(MachineField field) => switch (field) {
     MachineField.name =>
       _name.trim().isEmpty ? 'Give this machine a name.' : null,
-    MachineField.host =>
-      _host.trim().isEmpty || _host.contains(RegExp(r'\s'))
-          ? 'Enter the machine address.'
-          : null,
+    MachineField.host => _hostError(),
     MachineField.port =>
       _port == null ? 'The port is a number from 1 to 65535.' : null,
     MachineField.user => _user.trim().isEmpty ? 'Enter the user name.' : null,
@@ -128,6 +125,22 @@ class MachineFormViewModel extends ChangeNotifier {
             : 'That is not a private key the app can use.',
     },
   };
+
+  static final _hostChars = RegExp(r'^[A-Za-z0-9._:\-\[\]]+$');
+
+  String? _hostError() {
+    final h = _host.trim();
+    if (h.isEmpty) return 'Enter the machine address.';
+    if (h.contains('://') || h.contains('/')) {
+      return 'Enter the address without http:// or a path, like 192.168.1.5 or my-pc.local.';
+    }
+    // host:port belongs in the Port field; IPv6 literals have several colons.
+    final colons = ':'.allMatches(h).length;
+    if (!_hostChars.hasMatch(h) || (colons == 1)) {
+      return 'Enter just the address. The port goes in the Port field.';
+    }
+    return null;
+  }
 
   List<MachineField> get invalidFields => [
     for (final f in MachineField.values)

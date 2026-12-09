@@ -106,7 +106,7 @@ class _MachineFormState extends State<MachineForm> {
                   ),
                   ButtonSegment(
                     value: AuthMode.importKey,
-                    label: Text('Import key'),
+                    label: Text('Import'),
                   ),
                   ButtonSegment(
                     value: AuthMode.password,
