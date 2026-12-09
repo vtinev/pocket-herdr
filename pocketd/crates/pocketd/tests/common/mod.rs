@@ -304,6 +304,8 @@ impl Phone {
             .arg("serve")
             .env("POCKET_HC_SOCKET", socket)
             .env("HOME", home)
+            // No real processes: a test's fake pids never match one on this machine.
+            .env("POCKET_PROC_ROOT", home.join("no-proc"))
             .envs(env.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

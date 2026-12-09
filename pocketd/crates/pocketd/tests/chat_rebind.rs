@@ -129,12 +129,75 @@ fn taken_includes_unopened_chats() {
     assert_eq!(sub["result"]["events"], json!([]));
 }
 
+/// A fake `/proc` under `root`: each (pid, seconds after boot) started then.
+fn fake_proc(root: &Path, procs: &[(i32, u64)]) {
+    std::fs::create_dir_all(root).unwrap();
+    // Boot at T1 - 1 h.
+    std::fs::write(root.join("stat"), format!("btime {}\n", T1 / 1000 - 3600)).unwrap();
+    for (pid, secs) in procs {
+        let mut rest = vec!["0".to_string(); 30];
+        rest[0] = "S".into();
+        rest[19] = (secs * 100).to_string();
+        std::fs::create_dir_all(root.join(pid.to_string())).unwrap();
+        std::fs::write(
+            root.join(pid.to_string()).join("stat"),
+            format!("{pid} (codex) {}", rest.join(" ")),
+        )
+        .unwrap();
+    }
+}
+
+fn with_pid(mut t: serde_json::Value, pid: i32) -> serde_json::Value {
+    t["foreground"]["pid"] = json!(pid);
+    t
+}
+
 #[test]
-fn guessed_bind_is_replaced() {
+fn codex_shared_folder_orders_by_process_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/order";
+    let proc_root = dir.path().join("proc");
+    // t1's terminal is older, but codex started in it after t2's did.
+    // Seconds after boot (T1 - 1 h): t2's codex at T2 + 30 s, t1's at T2 + 4 min.
+    fake_proc(&proc_root, &[(11, 3600 + 300 + 240), (12, 3600 + 300 + 30)]);
+    rollout(
+        dir.path(),
+        "rollout-t2own.jsonl",
+        cwd,
+        "2026-12-09T11:39:20.000Z",
+    );
+    rollout(
+        dir.path(),
+        "rollout-t1own.jsonl",
+        cwd,
+        "2026-12-09T11:43:20.000Z",
+    );
+    let hc = FakeHc::start(
+        dir.path(),
+        vec![
+            with_pid(codex_terminal("t1", cwd, T1), 11),
+            with_pid(codex_terminal("t2", cwd, T2), 12),
+        ],
+    );
+    let root = proc_root.to_string_lossy().into_owned();
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("POCKET_PROC_ROOT", &root)]);
+    phone.hello();
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t2"}));
+    assert!(
+        sub["result"]["cursor"]["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("rollout-t2own.jsonl"),
+        "{sub}"
+    );
+}
+
+#[test]
+fn guess_never_moves_to_a_neighbours_session() {
     let dir = tempfile::tempdir().unwrap();
     let cwd = "/w/alone";
-    // Started before the terminal: only a guess (a resumed session, say).
-    rollout(
+    // Started before the terminal: a guess (a resumed session, say).
+    let old = rollout(
         dir.path(),
         "rollout-old.jsonl",
         cwd,
@@ -149,16 +212,26 @@ fn guessed_bind_is_replaced() {
         .unwrap()
         .ends_with("rollout-old.jsonl"));
 
-    // The terminal's own session appears.
+    // Another codex in the folder starts its own session.
+    hc.set_terminals(vec![
+        codex_terminal("t1", cwd, T1),
+        codex_terminal("t3", cwd, T2),
+    ]);
     rollout(
         dir.path(),
-        "rollout-own.jsonl",
+        "rollout-t3.jsonl",
         cwd,
-        "2026-12-09T11:33:25.000Z",
+        "2026-12-09T11:38:25.000Z",
     );
+    // t1 keeps its own conversation: the next thing it hears is from it.
+    append(&old, &json!({"type": "event_msg"}).to_string());
+    append(&old, &json!({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "still t1"}]}}).to_string());
     let pushed = phone.notification("chat.events");
-    assert!(pushed["params"]["cursor"]["file"]
-        .as_str()
-        .unwrap()
-        .ends_with("rollout-own.jsonl"));
+    assert!(
+        pushed["params"]["cursor"]["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("rollout-old.jsonl"),
+        "{pushed}"
+    );
 }

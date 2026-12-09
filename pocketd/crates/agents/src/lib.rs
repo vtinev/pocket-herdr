@@ -10,6 +10,7 @@ pub mod codex;
 pub mod commands;
 pub mod live;
 mod log;
+pub mod proc;
 mod text;
 mod toolcall;
 mod wire;

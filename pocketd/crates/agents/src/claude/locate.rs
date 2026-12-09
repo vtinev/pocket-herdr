@@ -1,3 +1,4 @@
+use crate::proc::Proc;
 use crate::{parse_iso_ms, Locator};
 use hc::types::Terminal;
 use std::collections::HashSet;
@@ -31,6 +32,16 @@ impl Locator for ClaudeLocator {
 }
 
 fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> Option<PathBuf> {
+    locate_with(t, taken, home, &Proc::system(), guess)
+}
+
+fn locate_with(
+    t: &Terminal,
+    taken: &HashSet<PathBuf>,
+    home: &Path,
+    proc: &Proc,
+    guess: bool,
+) -> Option<PathBuf> {
     {
         // The agent's own working directory, which can differ from where the terminal started.
         let cwd = t
@@ -41,11 +52,21 @@ fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> O
             .unwrap_or(&t.cwd);
         // Claude Code names each running process's session: the log is that session's,
         // or none yet. Never a guess, which would show another agent's history.
+        let mut taken = taken.clone();
+        let mut guess = guess;
         if let Some(fg) = t.foreground.as_ref() {
             if home.join(".claude").join("sessions").is_dir() {
-                return session_log(home, fg.pid, cwd).filter(|p| !taken.contains(p));
+                if live_session(home, proc, fg.pid).is_some() {
+                    return session_log_with(home, proc, fg.pid, cwd)
+                        .filter(|p| !taken.contains(p));
+                }
+                // No session file of its own (a wrapper process, say): only a log that
+                // began after the terminal and that no live session names.
+                taken.extend(live_session_logs(home, proc));
+                guess = false;
             }
         }
+        let taken = &taken;
         let dir = home.join(".claude").join("projects").join(slug(cwd));
         let mut candidates = Vec::new();
         for entry in std::fs::read_dir(dir).ok()?.flatten() {
@@ -76,25 +97,68 @@ fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> O
 /// The log of the session Claude Code runs as `pid` (its `~/.claude/sessions/<pid>.json`),
 /// if that file names a valid session id for `cwd` and the log exists.
 pub fn session_log(home: &Path, pid: i32, cwd: &str) -> Option<PathBuf> {
+    session_log_with(home, &Proc::system(), pid, cwd)
+}
+
+fn session_log_with(home: &Path, proc: &Proc, pid: i32, cwd: &str) -> Option<PathBuf> {
+    let (id, file_cwd) = live_session(home, proc, pid)?;
+    if file_cwd != cwd {
+        return None;
+    }
+    let log = log_path(home, &file_cwd, &id);
+    log.is_file().then_some(log)
+}
+
+fn log_path(home: &Path, cwd: &str, id: &str) -> PathBuf {
+    home.join(".claude")
+        .join("projects")
+        .join(slug(cwd))
+        .join(format!("{id}.jsonl"))
+}
+
+/// The session id and cwd in `~/.claude/sessions/<pid>.json`, if the file is the live
+/// process's: Claude Code leaves files of dead processes behind, and pids are reused, so
+/// its `procStart` must match the process's start (when `/proc` can tell).
+fn live_session(home: &Path, proc: &Proc, pid: i32) -> Option<(String, String)> {
     let file = home
         .join(".claude")
         .join("sessions")
         .join(format!("{pid}.json"));
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
-    if v["cwd"].as_str()? != cwd {
-        return None;
+    if let (Some(recorded), Some(now)) = (v["procStart"].as_str(), proc.start_ticks(pid)) {
+        if recorded != now.to_string() {
+            return None;
+        }
     }
     let id = v["sessionId"].as_str()?;
     if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
     {
         return None;
     }
-    let log = home
-        .join(".claude")
-        .join("projects")
-        .join(slug(cwd))
-        .join(format!("{id}.jsonl"));
-    log.is_file().then_some(log)
+    Some((id.to_string(), v["cwd"].as_str()?.to_string()))
+}
+
+/// The logs of every Claude process alive now (its session file proven by `procStart`).
+fn live_session_logs(home: &Path, proc: &Proc) -> HashSet<PathBuf> {
+    let dir = home.join(".claude").join("sessions");
+    let mut logs = HashSet::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(pid) = name
+            .strip_suffix(".json")
+            .and_then(|p| p.parse::<i32>().ok())
+        else {
+            continue;
+        };
+        // Only a provably live process counts: a pid nobody runs any more claims nothing.
+        if proc.start_ticks(pid).is_none() {
+            continue;
+        }
+        if let Some((id, cwd)) = live_session(home, proc, pid) {
+            logs.insert(log_path(home, &cwd, &id));
+        }
+    }
+    logs
 }
 
 /// The log of the subagent a `Task`/`Agent` tool call started: the session's
@@ -339,6 +403,7 @@ mod tests {
     #[test]
     fn new_agent_never_gets_neighbours_log() {
         let home = tempfile::tempdir().unwrap();
+        let proc_root = home.path().join("proc");
         // The neighbour's log, still being written after the new terminal started.
         session(
             home.path(),
@@ -346,12 +411,94 @@ mod tests {
             &format!("{OLD}.jsonl"),
             "2026-12-09T22:52:00.000Z",
         );
-        session_file(home.path(), 129584, OLD, "/w");
+        session_file_started(home.path(), 129584, OLD, "/w", "700");
+        fake_proc(&proc_root, 129584, 700);
         // Pid 200's own session file is not written yet.
         let t = running("/w", 1_796_856_472_726, 200);
-        assert_eq!(ClaudeLocator.locate(&t, &HashSet::new(), home.path()), None);
+        let p = Proc::at(&proc_root);
         assert_eq!(
-            ClaudeLocator.locate_started(&t, &HashSet::new(), home.path()),
+            locate_with(&t, &HashSet::new(), home.path(), &p, true),
+            None
+        );
+        assert_eq!(
+            locate_with(&t, &HashSet::new(), home.path(), &p, false),
+            None
+        );
+    }
+
+    /// A fake `/proc` where `pid` started `ticks` clock ticks after boot.
+    fn fake_proc(root: &Path, pid: i32, ticks: u64) {
+        fs::create_dir_all(root.join(pid.to_string())).unwrap();
+        fs::write(root.join("stat"), "cpu 0 0\nbtime 1796000000\n").unwrap();
+        let mut rest = vec!["0".to_string(); 30];
+        rest[0] = "S".into();
+        rest[19] = ticks.to_string();
+        fs::write(
+            root.join(pid.to_string()).join("stat"),
+            format!("{pid} (claude x) {}", rest.join(" ")),
+        )
+        .unwrap();
+    }
+
+    fn session_file_started(home: &Path, pid: i32, id: &str, cwd: &str, proc_start: &str) {
+        let dir = home.join(".claude/sessions");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join(format!("{pid}.json")),
+            json!({"pid": pid, "sessionId": id, "cwd": cwd, "procStart": proc_start}).to_string(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn session_log_ignores_a_reused_pid() {
+        let home = tempfile::tempdir().unwrap();
+        let proc_root = home.path().join("proc");
+        let old = session(
+            home.path(),
+            "/w",
+            &format!("{OLD}.jsonl"),
+            "2026-12-09T22:42:20.000Z",
+        );
+        // A dead claude's file; pid 482 now belongs to a process started later.
+        session_file_started(home.path(), 482, OLD, "/w", "111");
+        fake_proc(&proc_root, 482, 222);
+        let p = Proc::at(&proc_root);
+        assert_eq!(session_log_with(home.path(), &p, 482, "/w"), None);
+        fake_proc(&proc_root, 482, 111);
+        assert_eq!(session_log_with(home.path(), &p, 482, "/w"), Some(old));
+    }
+
+    #[test]
+    fn missing_pid_file_falls_back_strictly_without_live_sessions_logs() {
+        let home = tempfile::tempdir().unwrap();
+        let proc_root = home.path().join("proc");
+        // Both began after the terminal; the first is a live neighbour's (pid 400).
+        session(
+            home.path(),
+            "/w",
+            &format!("{OLD}.jsonl"),
+            "2026-12-09T22:50:00.000Z",
+        );
+        let mine = session(
+            home.path(),
+            "/w",
+            &format!("{NEW}.jsonl"),
+            "2026-12-09T22:51:00.000Z",
+        );
+        session_file_started(home.path(), 400, OLD, "/w", "500");
+        fake_proc(&proc_root, 400, 500);
+        // pid 300 (a wrapper, say) wrote no session file.
+        let t = running("/w", 1_796_856_000_000, 300);
+        let p = Proc::at(&proc_root);
+        assert_eq!(
+            locate_with(&t, &HashSet::new(), home.path(), &p, true),
+            Some(mine)
+        );
+        // Nothing that began after the terminal: wait, never guess.
+        let late = running("/w", 1_796_857_000_000, 300);
+        assert_eq!(
+            locate_with(&late, &HashSet::new(), home.path(), &p, true),
             None
         );
     }
