@@ -126,6 +126,8 @@ fn shell(lines: &[&str], footer: usize) -> Option<Parsed> {
         multi: None,
         tabs: vec![],
         tab: None,
+        opener: None,
+        follows: false,
     })
 }
 
@@ -175,6 +177,8 @@ fn trust(lines: &[&str], footer: usize) -> Option<Parsed> {
         multi: None,
         tabs: vec![],
         tab: None,
+        opener: None,
+        follows: false,
     })
 }
 
@@ -258,5 +262,7 @@ fn question(lines: &[&str], footer: usize, multi: bool) -> Option<Parsed> {
         multi: state,
         tabs: vec![],
         tab: None,
+        opener: None,
+        follows: false,
     })
 }

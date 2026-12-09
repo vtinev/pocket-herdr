@@ -561,6 +561,12 @@ impl Session {
         } else {
             prompt
         };
+        // A question only announced on screen (codex's strip): open its picker first.
+        let prompt = if prompt.opener.is_some() {
+            self.open_picker(kind, t, ask_id, prompt).await?
+        } else {
+            prompt
+        };
         if let Some(want) = wanted {
             return self
                 .answer_multi(kind, t, since, ask_id, &want, prompt)
@@ -630,7 +636,7 @@ impl Session {
             self.unsettled.insert(key);
             return Err(unsure_send());
         }
-        if !prompt.ask.tabs.is_empty() {
+        if !prompt.ask.tabs.is_empty() || prompt.follows {
             self.follow_tab(kind, t, since, ask_id).await;
         }
         Ok(json!({}))
@@ -668,6 +674,45 @@ impl Session {
         // Not seen: hc's status does not change between tabs, so forget the cached prompt and
         // the next refresh reads the screen again.
         self.asks.remove(t);
+    }
+
+    /// Press the keys that open a question's picker and read until the picker of the same
+    /// question shows. Bounded like the cursor wait; nothing more is pressed if it does not.
+    async fn open_picker(
+        &mut self,
+        kind: AgentKind,
+        t: &str,
+        ask_id: &str,
+        prompt: agents::ask::ParsedPrompt,
+    ) -> Result<agents::ask::ParsedPrompt, RpcError> {
+        let opener = prompt.opener.clone().unwrap_or_default();
+        self.send_keys(t, json!(opener)).await?;
+        for read in 0..CURSOR_READS {
+            if read > 0 {
+                tokio::time::sleep(CURSOR_WAIT).await;
+            }
+            let hc = self
+                .hc
+                .as_ref()
+                .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+            let again: hc::types::ReadResult = hc
+                .call("terminal.read", json!({"terminal": t, "lines": 0}))
+                .await
+                .map_err(|e| hc_error(&e))?;
+            match parse_prompt(kind, &again.text) {
+                Some(p) if p.ask.id == ask_id && p.opener.is_none() => return Ok(p),
+                Some(p) if p.ask.id == ask_id => {}
+                _ => {
+                    return Err(RpcError::new(
+                        PROMPT_CHANGED,
+                        "the prompt changed; look again",
+                    ))
+                }
+            }
+        }
+        // The key may still be queued: the next try settles first.
+        self.unsettled.insert((t.to_string(), ask_id.to_string()));
+        Err(self.look_again(t, unconfirmed_choice()).await)
     }
 
     /// Answer a multi-select question: tick or untick only the rows whose box differs from the

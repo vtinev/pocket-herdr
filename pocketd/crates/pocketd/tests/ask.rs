@@ -860,3 +860,84 @@ fn agy_multi_is_never_submitted_unless_the_set_matches() {
         [json!({"terminal": "t1", "keys": ["space"]})]
     );
 }
+
+fn codex_agent(dir: &std::path::Path, screens: &[String]) -> (FakeHc, Phone) {
+    let mut term = claude_terminal("t1", "/w/ask", "blocked");
+    term["status"]["app"] = json!("codex");
+    term["argv"] = json!(["/bin/codex"]);
+    let hc = FakeHc::start(dir, vec![term]);
+    let refs: Vec<&str> = screens.iter().map(String::as_str).collect();
+    hc.set_screens(&refs);
+    let mut phone = Phone::start(dir, &hc.path);
+    phone.hello();
+    (hc, phone)
+}
+
+#[test]
+fn a_codex_strip_question_opens_the_picker_before_answering() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = |n: &str| fixture_screen(&format!("codex/prompts/question-single/screens/{n}.txt"));
+    let (strip, first, moved) = (
+        f("01-queued-banner"),
+        f("02-first-option"),
+        f("03-moved-down"),
+    );
+    // hello and the answer's read show the strip; after shift+left the picker; after the
+    // arrow the cursor is on Green.
+    let (hc, mut phone) = codex_agent(dir.path(), &[strip.clone(), strip, first, moved]);
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["kind"], "question");
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    let keys = |k: &[&str]| json!({"terminal": "t1", "keys": k});
+    assert_eq!(
+        hc.keys_sent(),
+        [keys(&["shift+left"]), keys(&["down"]), keys(&["enter"])],
+        "open the picker, then move, then Enter"
+    );
+}
+
+#[test]
+fn nothing_but_the_opener_is_pressed_if_the_picker_never_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let strip = fixture_screen("codex/prompts/question-single/screens/01-queued-banner.txt");
+    let (hc, mut phone) = codex_agent(dir.path(), &[strip]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
+    );
+    assert_eq!(r["error"]["code"], -32022, "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["shift+left"]})]
+    );
+}
+
+#[test]
+fn codex_follows_a_call_with_several_questions() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = |n: &str| {
+        fixture_screen(&format!(
+            "codex/prompts/question-multi-as-three/screens/{n}.txt"
+        ))
+    };
+    let (first, second) = (f("02-first-question"), f("03-second-question"));
+    // The picker is open on question one (cursor on Yes). Answering Yes presses Enter; the
+    // screen then shows question two, which the phone is told about.
+    let (_hc, mut phone) = codex_agent(dir.path(), &[first.clone(), first.clone(), first, second]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    let changed = phone.notification("agents.changed");
+    assert_eq!(
+        changed["params"]["upsert"][0]["ask"]["subject"],
+        "Include ham?"
+    );
+}

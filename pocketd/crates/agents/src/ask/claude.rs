@@ -76,6 +76,8 @@ fn parse_trust(lines: &[&str]) -> Option<Parsed> {
         multi: None,
         tabs: vec![],
         tab: None,
+        opener: None,
+        follows: false,
     })
 }
 
@@ -285,6 +287,8 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
         multi: state,
         tabs,
         tab,
+        opener: None,
+        follows: false,
     })
 }
 
@@ -324,6 +328,8 @@ fn parse_approval(lines: &[&str]) -> Option<Parsed> {
         multi: None,
         tabs: vec![],
         tab: None,
+        opener: None,
+        follows: false,
     })
 }
 

@@ -21,6 +21,10 @@ pub struct ParsedPrompt {
     pub cursor_on: Option<String>,
     /// For a multi-select question: its boxes and the cursor, for the answer to walk.
     pub multi: Option<MultiState>,
+    /// Keys that open the picker for this question first: it is only announced on screen now.
+    pub opener: Option<Vec<String>>,
+    /// More questions of the same call follow this one.
+    pub follows: bool,
 }
 
 /// A multi-select screen as read: the state of each row's box (the "Type something else" row
@@ -44,7 +48,14 @@ impl MultiState {
 pub fn parse_prompt(kind: AgentKind, screen: &str) -> Option<ParsedPrompt> {
     let all: Vec<&str> = screen.lines().collect();
     let end = all.iter().rposition(|l| !l.trim().is_empty())? + 1;
-    let lines = &all[end.saturating_sub(WINDOW)..end];
+    // Codex pins its composer to the bottom and prints the transcript from the top, with the
+    // question it announces far above the strip that mentions it: it needs the whole screen.
+    let window = if kind == AgentKind::Codex {
+        200
+    } else {
+        WINDOW
+    };
+    let lines = &all[end.saturating_sub(window)..end];
     let parsed = match kind {
         AgentKind::Claude => claude::parse(lines)?,
         AgentKind::Codex => codex::parse(lines)?,
@@ -85,6 +96,8 @@ pub fn parse_prompt(kind: AgentKind, screen: &str) -> Option<ParsedPrompt> {
         keys_for,
         cursor_on: parsed.cursor_on,
         multi: parsed.multi,
+        opener: parsed.opener,
+        follows: parsed.follows,
     })
 }
 
@@ -106,6 +119,10 @@ pub(crate) struct Parsed {
     pub multi: Option<MultiState>,
     pub tabs: Vec<String>,
     pub tab: Option<String>,
+    /// Keys that open the picker when the question is only announced (codex's strip).
+    pub opener: Option<Vec<String>>,
+    /// More questions of the same call follow this one on the screen.
+    pub follows: bool,
 }
 
 /// One choice a per-agent parser found: its keys are the hc key names that pick it (none when
@@ -754,6 +771,105 @@ mod tests {
             "plan-text-only/screens/01-reply-to-approve",
         ] {
             assert_eq!(parse_prompt(AgentKind::Agy, &agy(name)), None, "{name}");
+        }
+    }
+
+    fn codex(name: &str) -> String {
+        screen(&format!("codex/prompts/{name}.txt"))
+    }
+
+    fn codex_prompt(name: &str) -> ParsedPrompt {
+        parse_prompt(AgentKind::Codex, &codex(name)).unwrap_or_else(|| panic!("{name} is a prompt"))
+    }
+
+    #[test]
+    fn codex_captured_approvals_parse() {
+        let exec = codex_prompt("exec-approval-shell/screens/01-first-option");
+        assert_eq!(exec.ask.kind, AskKind::Permission);
+        assert_eq!(exec.ask.command.as_deref(), Some("touch marker.txt && ls"));
+        assert_eq!(exec.ask.choices.len(), 3);
+        assert_eq!(exec.keys_for["1"], ["y"]);
+        assert_eq!(exec.keys_for["2"], ["p"]);
+        assert_eq!(exec.keys_for["3"], ["esc"]);
+        let moved = codex_prompt("exec-approval-shell/screens/02-moved-down");
+        assert_eq!(moved.ask.id, exec.ask.id);
+        let patch = codex_prompt("patch-approval/screens/01-first-option");
+        assert_eq!(patch.ask.command.as_deref(), Some("/work/demo/notes.txt"));
+        assert_eq!(patch.keys_for["2"], ["a"]);
+        for name in [
+            "exec-approval-shell/screens/03-after-yes",
+            "exec-approval-shell/screens/04-after-digit-3",
+            "patch-approval/screens/03-after-y-hotkey",
+        ] {
+            assert_eq!(parse_prompt(AgentKind::Codex, &codex(name)), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_codex_question_announced_in_the_strip_is_shown_and_opens_the_picker() {
+        let strip = codex_prompt("question-single/screens/01-queued-banner");
+        assert_eq!(strip.ask.kind, AskKind::Question);
+        assert_eq!(strip.ask.subject, "Which colour should the test banner be?");
+        let labels: Vec<_> = strip.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["Red", "Green", "Blue"]);
+        assert_eq!(strip.opener, Some(vec!["shift+left".to_string()]));
+        assert!(strip.ask.choices.iter().all(|c| !c.primary));
+        // The same question once the picker is open: the same id, no opener, no Other.
+        let picker = codex_prompt("question-single/screens/02-first-option");
+        assert_eq!(picker.opener, None);
+        assert_eq!(picker.ask.id, strip.ask.id);
+        let labels: Vec<_> = picker
+            .ask
+            .choices
+            .iter()
+            .map(|c| c.label.as_str())
+            .collect();
+        assert_eq!(labels, ["Red", "Green", "Blue"]);
+        assert_eq!(picker.cursor_on.as_deref(), Some("1"));
+        assert_eq!(picker.keys_for["3"], ["down", "down", "enter"]);
+        assert!(!picker.keys_for.contains_key("4"));
+        let moved = codex_prompt("question-single/screens/03-moved-down");
+        assert_eq!(moved.keys_for["1"], ["up", "enter"]);
+        assert_eq!(moved.ask.id, strip.ask.id);
+        assert_eq!(
+            parse_prompt(
+                AgentKind::Codex,
+                &codex("question-single/screens/04-after-answer")
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn codex_asks_several_questions_one_after_another() {
+        let strip = codex_prompt("question-multi-as-three/screens/01-queued-banner");
+        assert_eq!(strip.ask.subject, "Include cheese?");
+        assert!(strip.opener.is_some());
+        let first = codex_prompt("question-multi-as-three/screens/02-first-question");
+        assert_eq!(first.ask.subject, "Include cheese?");
+        assert_eq!(first.ask.id, strip.ask.id);
+        assert!(first.follows, "two more questions follow");
+        let second = codex_prompt("question-multi-as-three/screens/03-second-question");
+        assert_eq!(second.ask.subject, "Include ham?");
+        assert!(second.follows);
+        assert_ne!(second.ask.id, first.ask.id);
+        let third = codex_prompt("question-multi-as-three/screens/04-third-question");
+        assert!(!third.follows, "the last one");
+    }
+
+    #[test]
+    fn codex_prompts_inside_tool_output_are_not_prompts() {
+        for name in [
+            "question-single/screens/02-first-option",
+            "question-single/screens/01-queued-banner",
+            "exec-approval-shell/screens/01-first-option",
+        ] {
+            let indented: String = codex(name).lines().map(|l| format!("    {l}\n")).collect();
+            let quoted = format!(
+                "• Ran cat prompt.txt\n  └ {}\n\n› Ask Codex to do anything\n  ? for shortcuts\n",
+                indented.trim_start()
+            );
+            assert_eq!(parse_prompt(AgentKind::Codex, &quoted), None, "{name}");
         }
     }
 
