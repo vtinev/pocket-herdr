@@ -1,0 +1,302 @@
+//! Reading a permission prompt off an agent's screen, so the phone can answer it safely.
+
+mod claude;
+mod codex;
+mod risk;
+
+pub use risk::classify;
+
+use crate::{AgentKind, Ask, AskKind, Choice, Risk};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+
+/// A prompt found on screen, and the keys that pick each of its choices.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedPrompt {
+    pub ask: Ask,
+    /// choice id -> the key names for hc `terminal.keys`.
+    pub keys_for: HashMap<String, Vec<String>>,
+}
+
+/// The prompt an agent is waiting on, from its screen text. `None` when there is none.
+pub fn parse_prompt(kind: AgentKind, screen: &str) -> Option<ParsedPrompt> {
+    let all: Vec<&str> = screen.lines().collect();
+    let end = all.iter().rposition(|l| !l.trim().is_empty())? + 1;
+    let lines = &all[end.saturating_sub(WINDOW)..end];
+    let parsed = match kind {
+        AgentKind::Claude => claude::parse(lines)?,
+        AgentKind::Codex => codex::parse(lines)?,
+        _ => return None,
+    };
+    let risk = parsed.command.as_deref().map_or(Risk::Normal, classify);
+    let mut keys_for = HashMap::new();
+    let mut choices = Vec::new();
+    for (id, label, keys) in parsed.choices {
+        choices.push(Choice {
+            primary: is_first_yes(&choices, &label),
+            id: id.clone(),
+            label,
+        });
+        keys_for.insert(id, keys);
+    }
+    Some(ParsedPrompt {
+        ask: Ask {
+            id: ask_id(&parsed.box_lines),
+            kind: AskKind::Permission,
+            subject: parsed.subject,
+            command: parsed.command,
+            choices,
+            risk,
+        },
+        keys_for,
+    })
+}
+
+/// How much of the screen's bottom can hold the prompt.
+const WINDOW: usize = 40;
+
+/// What a per-agent parser found.
+pub(crate) struct Parsed {
+    pub subject: String,
+    pub command: Option<String>,
+    /// (choice id, label, key names)
+    pub choices: Vec<(String, String, Vec<String>)>,
+    /// The prompt's own lines, for its identity.
+    pub box_lines: Vec<String>,
+}
+
+pub(crate) struct Opt {
+    pub number: u32,
+    pub label: String,
+}
+
+/// The first "Yes" is the primary choice.
+fn is_first_yes(done: &[Choice], label: &str) -> bool {
+    label.starts_with("Yes") && !done.iter().any(|c| c.primary)
+}
+
+const CURSORS: [char; 3] = ['❯', '›', '>'];
+
+/// `❯ 1. Yes` -> (cursor is here, 1, "Yes").
+fn parse_option(line: &str) -> Option<(bool, u32, String)> {
+    let t = line.trim_start();
+    let (cursor, t) = match t.chars().next() {
+        Some(c) if CURSORS.contains(&c) => (true, t[c.len_utf8()..].trim_start()),
+        _ => (false, t),
+    };
+    let digits: String = t.chars().take_while(char::is_ascii_digit).collect();
+    let rest = t[digits.len()..].strip_prefix(". ")?;
+    Some((cursor, digits.parse().ok()?, rest.trim().to_string()))
+}
+
+/// The last run of numbered options (1, 2, ...) with the cursor on one of them: the
+/// cursor is what tells a live prompt from a numbered list the agent printed.
+/// Returns the first and last line index and the options.
+pub(crate) fn find_options(lines: &[&str]) -> Option<(usize, usize, Vec<Opt>)> {
+    let mut found = None;
+    let mut i = 0;
+    while i < lines.len() {
+        match parse_option(lines[i]) {
+            Some((_, 1, _)) => {
+                let (mut j, mut cursor, mut options) = (i, false, Vec::new());
+                while let Some((c, n, label)) = lines.get(j).and_then(|l| parse_option(l)) {
+                    if n as usize != options.len() + 1 {
+                        break;
+                    }
+                    cursor |= c;
+                    options.push(Opt { number: n, label });
+                    j += 1;
+                }
+                if cursor && options.len() >= 2 {
+                    found = Some((i, j - 1, options));
+                }
+                i = j.max(i + 1);
+            }
+            _ => i += 1,
+        }
+    }
+    found
+}
+
+/// The closest non-empty line above `index`.
+pub(crate) fn nearest_above(lines: &[&str], index: usize) -> Option<String> {
+    lines[..index]
+        .iter()
+        .rev()
+        .map(|l| l.trim())
+        .find(|l| !l.is_empty())
+        .map(str::to_string)
+}
+
+/// First 16 hex of the sha256 of the prompt's text with whitespace collapsed, the cursor
+/// marker removed and spinner or timer lines dropped: the same prompt redrawn is the same id.
+fn ask_id(box_lines: &[String]) -> String {
+    let text: Vec<String> = box_lines
+        .iter()
+        .map(|l| {
+            l.trim()
+                .trim_start_matches(CURSORS)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|l| !l.is_empty() && !is_activity(l))
+        .collect();
+    let digest = Sha256::digest(text.join("\n").as_bytes());
+    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+fn is_activity(line: &str) -> bool {
+    line.contains("esc to interrupt") || line.starts_with(['✻', '✶', '✳', '✢', '✽', '·'])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AskKind, Risk};
+
+    fn screen(rel: &str) -> String {
+        std::fs::read_to_string(format!(
+            "{}/../../../fixtures/{rel}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn claude_bash_permission_parses_command_and_choices() {
+        let p = parse_prompt(
+            AgentKind::Claude,
+            &screen("claude/bash-permission/screens/05-blocked.txt"),
+        )
+        .unwrap();
+        assert_eq!(p.ask.kind, AskKind::Permission);
+        assert_eq!(p.ask.subject, "Do you want to proceed?");
+        assert_eq!(p.ask.command.as_deref(), Some("touch marker.txt && ls -la"));
+        assert_eq!(p.ask.risk, Risk::Normal);
+        let choices: Vec<_> = p
+            .ask
+            .choices
+            .iter()
+            .map(|c| (c.id.as_str(), c.primary))
+            .collect();
+        assert_eq!(
+            choices,
+            [("1", true), ("2", false), ("3", false), ("4", false)]
+        );
+        assert_eq!(p.ask.choices[0].label, "Yes");
+        assert_eq!(p.ask.choices[3].label, "No");
+        assert_eq!(p.keys_for["1"], ["1"]);
+        assert_eq!(p.keys_for["4"], ["4"]);
+        assert_eq!(p.ask.id.len(), 16);
+    }
+
+    #[test]
+    fn claude_file_edit_prompt_names_the_file() {
+        let p = parse_prompt(
+            AgentKind::Claude,
+            &screen("claude/edit-and-todo/screens/05-blocked.txt"),
+        )
+        .unwrap();
+        assert_eq!(p.ask.command.as_deref(), Some("hello.txt"));
+        assert_eq!(p.ask.choices.len(), 3);
+        assert_eq!(p.ask.choices[2].label, "No");
+    }
+
+    #[test]
+    fn codex_exec_approval_parses_command_and_choices() {
+        let p = parse_prompt(
+            AgentKind::Codex,
+            &screen("codex/exec-approval/screens/04-blocked.txt"),
+        )
+        .unwrap();
+        assert_eq!(
+            p.ask.subject,
+            "Would you like to run the following command?"
+        );
+        assert_eq!(p.ask.command.as_deref(), Some("touch marker.txt && ls -la"));
+        let choices: Vec<_> = p
+            .ask
+            .choices
+            .iter()
+            .map(|c| (c.id.as_str(), c.primary))
+            .collect();
+        assert_eq!(choices, [("1", true), ("2", false), ("3", false)]);
+        assert_eq!(p.ask.choices[0].label, "Yes, proceed");
+        assert_eq!(p.keys_for["1"], ["y"]);
+        assert_eq!(p.keys_for["2"], ["p"]);
+        assert_eq!(p.keys_for["3"], ["esc"]);
+    }
+
+    #[test]
+    fn codex_patch_approval_names_the_destination() {
+        let p = parse_prompt(
+            AgentKind::Codex,
+            &screen("codex/apply-patch/screens/04-blocked.txt"),
+        )
+        .unwrap();
+        assert_eq!(p.ask.command.as_deref(), Some("/work/hello.txt"));
+        assert_eq!(p.keys_for["2"], ["a"]);
+    }
+
+    #[test]
+    fn same_prompt_same_id_across_redraws() {
+        let a = screen("claude/bash-permission/screens/05-blocked.txt");
+        // The cursor moves to another option and a timer ticks: the prompt is the same.
+        let b = a
+            .replace("❯ 1. Yes", "  1. Yes")
+            .replace("   4. No", " ❯ 4. No")
+            + "\n✻ Thinking… (12s · esc to interrupt)\n";
+        assert_eq!(
+            parse_prompt(AgentKind::Claude, &a).unwrap().ask.id,
+            parse_prompt(AgentKind::Claude, &b).unwrap().ask.id
+        );
+    }
+
+    #[test]
+    fn a_different_command_is_a_different_id() {
+        let a = screen("claude/bash-permission/screens/05-blocked.txt");
+        let b = a.replace("touch marker.txt && ls -la", "rm -rf /");
+        let (pa, pb) = (
+            parse_prompt(AgentKind::Claude, &a).unwrap(),
+            parse_prompt(AgentKind::Claude, &b).unwrap(),
+        );
+        assert_ne!(pa.ask.id, pb.ask.id);
+        assert_eq!(pb.ask.risk, Risk::High);
+    }
+
+    #[test]
+    fn screens_without_a_prompt_have_none() {
+        for rel in [
+            "claude/bash-permission/screens/04-working.txt",
+            "claude/bash-permission/screens/02-blocked.txt", // the folder-trust screen is not an approval
+            "claude/plain-turn/screens/05-done.txt",
+            "codex/exec-approval/screens/05-working.txt",
+            "codex/plain-turn/screens/04-done.txt",
+        ] {
+            let kind = if rel.starts_with("codex") {
+                AgentKind::Codex
+            } else {
+                AgentKind::Claude
+            };
+            assert_eq!(parse_prompt(kind, &screen(rel)), None, "{rel}");
+        }
+    }
+
+    #[test]
+    fn a_numbered_list_the_agent_printed_is_not_a_prompt() {
+        let text = "● Here are the options:\n\n  1. First\n  2. Second\n  3. Third\n\n❯ \n";
+        assert_eq!(parse_prompt(AgentKind::Claude, text), None);
+    }
+
+    #[test]
+    fn kinds_without_a_parser_have_none() {
+        assert_eq!(
+            parse_prompt(
+                AgentKind::Omp,
+                &screen("claude/bash-permission/screens/05-blocked.txt")
+            ),
+            None
+        );
+    }
+}

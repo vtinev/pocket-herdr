@@ -1,0 +1,112 @@
+//! Answering a permission prompt: only the prompt the person saw, only when it is still there.
+
+mod common;
+
+use common::*;
+use serde_json::{json, Value};
+
+const BASH_PROMPT: &str = "claude/bash-permission/screens/05-blocked.txt";
+const EDIT_PROMPT: &str = "claude/edit-and-todo/screens/05-blocked.txt";
+const WORKING: &str = "claude/bash-permission/screens/04-working.txt";
+
+/// A phone attached to one blocked Claude agent whose screen shows `screens` in turn.
+fn blocked_agent(dir: &std::path::Path, screens: &[&str]) -> (FakeHc, Phone) {
+    let hc = FakeHc::start(dir, vec![claude_terminal("t1", "/w/ask", "blocked")]);
+    let texts: Vec<String> = screens.iter().map(|s| fixture_screen(s)).collect();
+    let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+    hc.set_screens(&refs);
+    let mut phone = Phone::start(dir, &hc.path);
+    phone.hello();
+    (hc, phone)
+}
+
+fn ask_of(phone: &mut Phone) -> Value {
+    let snap = phone.call("agents.subscribe", json!({}));
+    snap["result"]["agents"][0]["ask"].clone()
+}
+
+#[test]
+fn a_blocked_agent_carries_its_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone) = blocked_agent(dir.path(), &[BASH_PROMPT]);
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["command"], "touch marker.txt && ls -la");
+    assert_eq!(ask["kind"], "permission");
+    assert_eq!(ask["risk"], "normal");
+    assert_eq!(ask["choices"].as_array().unwrap().len(), 4);
+}
+
+#[test]
+fn answer_sends_option_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = blocked_agent(dir.path(), &[BASH_PROMPT]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
+    );
+    assert_eq!(r["result"], json!({}));
+    assert_eq!(hc.keys_sent(), [json!({"terminal": "t1", "keys": ["1"]})]);
+}
+
+#[test]
+fn answer_refuses_when_prompt_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    // The first read (when the agent showed up) sees one prompt; the read at answer time another.
+    let (hc, mut phone) = blocked_agent(dir.path(), &[BASH_PROMPT, EDIT_PROMPT]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
+    );
+    assert_eq!(r["error"]["code"], -32020);
+    assert!(
+        hc.keys_sent().is_empty(),
+        "nothing may be pressed for a prompt the person did not see"
+    );
+}
+
+#[test]
+fn answer_with_no_prompt_is_no_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = blocked_agent(dir.path(), &[BASH_PROMPT, WORKING]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
+    );
+    assert_eq!(r["error"]["code"], -32021);
+    assert!(hc.keys_sent().is_empty());
+}
+
+#[test]
+fn an_unknown_choice_presses_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = blocked_agent(dir.path(), &[BASH_PROMPT]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "9"}),
+    );
+    assert_eq!(r["error"]["code"], -32602);
+    assert!(hc.keys_sent().is_empty());
+}
+
+#[test]
+fn the_prompt_follows_the_agent_when_it_becomes_blocked() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/ask", "working")]);
+    hc.set_screens(&[&fixture_screen(BASH_PROMPT)]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let snap = phone.call("agents.subscribe", json!({}));
+    assert!(snap["result"]["agents"][0]["ask"].is_null());
+
+    let mut blocked = claude_terminal("t1", "/w/ask", "blocked");
+    blocked["status_ms"] = json!(1_796_816_200_000u64);
+    hc.set_terminals(vec![blocked]);
+    let changed = phone.notification("agents.changed");
+    let agent = &changed["params"]["upsert"][0];
+    assert_eq!(agent["phase"], "needs_you");
+    assert_eq!(agent["ask"]["command"], "touch marker.txt && ls -la");
+}

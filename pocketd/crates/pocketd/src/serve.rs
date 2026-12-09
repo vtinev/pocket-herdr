@@ -2,10 +2,12 @@
 
 use crate::state::AgentTable;
 use crate::wire_io::*;
+use agents::ask::parse_prompt;
 use agents::chat::ChatSource;
 use agents::claude::{ClaudeLocator, ClaudeMapper};
 use agents::codex::{CodexLocator, CodexMapper};
-use agents::{AgentKind, Cursor, Locator, Mapper};
+use agents::{agent_from_terminal, AgentKind, Ask, AskKind, Cursor, Locator, Mapper, Phase};
+use hc::types::Terminal;
 use hc::{Env, EventStream, Hc, HcError};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -39,6 +41,8 @@ struct Session {
     hc: Option<Hc>,
     table: AgentTable,
     agents_subscribed: bool,
+    /// Blocked terminal -> (its status time, the prompt read then): read again only when it changes.
+    asks: HashMap<String, (u64, Option<Ask>)>,
     subs: HashMap<String, ChatSub>,
     /// terminal address -> the log it was matched to.
     logs: HashMap<String, PathBuf>,
@@ -70,6 +74,7 @@ pub async fn run() -> i32 {
         hc: None,
         table: AgentTable::default(),
         agents_subscribed: false,
+        asks: HashMap::new(),
         subs: HashMap::new(),
         logs: HashMap::new(),
         next_sub: 1,
@@ -200,6 +205,39 @@ impl Session {
                     .map_err(|e| hc_error(&e))?;
                 Ok(json!({}))
             }
+            "ask.answer" => {
+                let t = param_str(params, "terminal")?;
+                let (ask_id, choice_id) = (
+                    param_str(params, "ask_id")?,
+                    param_str(params, "choice_id")?,
+                );
+                let agent = self
+                    .table
+                    .agent(t)
+                    .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?;
+                // What is on screen now, not what the phone saw: the answer goes only to the
+                // prompt the person looked at, and is never retried.
+                let read: hc::types::ReadResult = hc
+                    .call("terminal.read", json!({"terminal": t, "lines": 0}))
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+                let prompt = parse_prompt(agent.kind, &read.text).ok_or_else(|| {
+                    RpcError::new(NO_PROMPT, "the agent is not asking anything now")
+                })?;
+                if prompt.ask.id != ask_id {
+                    return Err(RpcError::new(
+                        PROMPT_CHANGED,
+                        "the prompt changed; look again",
+                    ));
+                }
+                let keys = prompt.keys_for.get(choice_id).ok_or_else(|| {
+                    RpcError::new(INVALID_PARAMS, format!("no choice {choice_id}"))
+                })?;
+                hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+                Ok(json!({}))
+            }
             "screen.read" => {
                 let t = param_str(params, "terminal")?;
                 let lines = params["lines"].as_u64().unwrap_or(200);
@@ -230,9 +268,10 @@ impl Session {
             let (terminals, events) = Hc::subscribe(&self.socket, json!({}))
                 .await
                 .map_err(|e| hc_error(&e))?;
-            self.table.replace(terminals);
-            forward_events(events, self.input.clone());
             self.hc = Some(hc);
+            let asks = self.read_asks(&terminals).await;
+            self.table.replace(terminals, &asks);
+            forward_events(events, self.input.clone());
         }
         let hc = self.hc.as_ref().expect("connected above");
         let core: Value = hc
@@ -258,7 +297,8 @@ impl Session {
             .await
         {
             Ok(list) => {
-                let changes = self.table.replace(list.terminals);
+                let asks = self.read_asks(&list.terminals).await;
+                let changes = self.table.replace(list.terminals, &asks);
                 if self.agents_subscribed && !changes.is_empty() {
                     self.out.notify(
                         "agents.changed",
@@ -269,6 +309,50 @@ impl Session {
             Err(e) => eprintln!("pocketd: terminal.list failed: {e}"),
         }
         self.poll_chats();
+    }
+
+    /// The prompt each blocked agent is showing. A screen is read when the agent first blocks
+    /// and again whenever its status changes while it stays blocked, never on every event.
+    async fn read_asks(&mut self, terminals: &[Terminal]) -> HashMap<String, Ask> {
+        let Some(hc) = self.hc.as_ref() else {
+            return HashMap::new();
+        };
+        let mut cache = HashMap::new();
+        let mut asks = HashMap::new();
+        for t in terminals {
+            let Some(agent) = agent_from_terminal(t) else {
+                continue;
+            };
+            if agent.phase != Phase::NeedsYou {
+                continue;
+            }
+            let since = t.status_ms.unwrap_or(t.created_ms);
+            let ask = match self.asks.get(&t.address) {
+                Some((seen, ask)) if *seen == since => ask.clone(),
+                _ => {
+                    let screen: Result<hc::types::ReadResult, _> = hc
+                        .call("terminal.read", json!({"terminal": t.address, "lines": 0}))
+                        .await;
+                    match screen {
+                        Ok(read) => parse_prompt(agent.kind, &read.text).map(|p| {
+                            let mut ask = p.ask;
+                            ask.kind = ask_kind(t, ask.kind);
+                            ask
+                        }),
+                        Err(e) => {
+                            eprintln!("pocketd: reading {} failed: {e}", t.address);
+                            None
+                        }
+                    }
+                }
+            };
+            cache.insert(t.address.clone(), (since, ask.clone()));
+            if let Some(ask) = ask {
+                asks.insert(t.address.clone(), ask);
+            }
+        }
+        self.asks = cache;
+        asks
     }
 
     fn poll_chats(&mut self) {
@@ -369,6 +453,16 @@ impl Session {
             }
         };
         Ok(json!({"events": page.events, "start": page.start, "has_older": page.has_older}))
+    }
+}
+
+/// hc's own word for why the agent is blocked beats what the screen suggests.
+fn ask_kind(t: &Terminal, parsed: AskKind) -> AskKind {
+    match t.status.as_ref().and_then(|s| s.kind.as_deref()) {
+        Some("permission") => AskKind::Permission,
+        Some("question") => AskKind::Question,
+        Some("auth") => AskKind::Auth,
+        _ => parsed,
     }
 }
 

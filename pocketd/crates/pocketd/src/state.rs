@@ -1,6 +1,6 @@
 //! The agent table: what hc says, turned into agents, with only real changes reported.
 
-use agents::{agent_from_terminal, Agent};
+use agents::{agent_from_terminal, Agent, Ask};
 use hc::types::Terminal;
 use std::collections::HashMap;
 
@@ -28,15 +28,16 @@ impl AgentTable {
     /// Replace the table with hc's current terminals and report what differs from before.
     /// An agent is "changed" when its serialised form is: hc noise that does not alter
     /// what the phone shows produces nothing.
-    pub fn replace(&mut self, terminals: Vec<Terminal>) -> Changes {
+    pub fn replace(&mut self, terminals: Vec<Terminal>, asks: &HashMap<String, Ask>) -> Changes {
         let mut next_order = Vec::new();
         let mut next_agents = HashMap::new();
         let mut next_terminals = HashMap::new();
         let mut changes = Changes::default();
         for t in terminals {
-            let Some(agent) = agent_from_terminal(&t) else {
+            let Some(mut agent) = agent_from_terminal(&t) else {
                 continue;
             };
+            agent.ask = asks.get(&t.address).cloned();
             let json = serde_json::to_string(&agent).expect("an agent serialises");
             if self.agents.get(&t.address).map(|(_, old)| old) != Some(&json) {
                 changes.upsert.push(agent.clone());
@@ -88,18 +89,54 @@ mod tests {
 
     #[test]
     fn replace_reports_only_changed_and_removed() {
+        let none = HashMap::new();
         let mut table = AgentTable::default();
-        let first = table.replace(vec![terminal("t1", "working"), terminal("t2", "idle")]);
+        let first = table.replace(
+            vec![terminal("t1", "working"), terminal("t2", "idle")],
+            &none,
+        );
         assert_eq!(first.upsert.len(), 2, "the first fill reports everything");
 
-        let same = table.replace(vec![terminal("t1", "working"), terminal("t2", "idle")]);
+        let same = table.replace(
+            vec![terminal("t1", "working"), terminal("t2", "idle")],
+            &none,
+        );
         assert!(same.is_empty());
 
-        let changed = table.replace(vec![terminal("t1", "blocked")]);
+        let changed = table.replace(vec![terminal("t1", "blocked")], &none);
         assert_eq!(changed.upsert.len(), 1);
         assert_eq!(changed.upsert[0].terminal, "t1");
         assert_eq!(changed.removed, ["t2"]);
         assert!(table.agent("t2").is_none() && table.terminal("t2").is_none());
+    }
+
+    #[test]
+    fn an_ask_is_part_of_the_agent_and_a_new_one_is_a_change() {
+        let mut table = AgentTable::default();
+        let ask = |id: &str| Ask {
+            id: id.into(),
+            kind: agents::AskKind::Permission,
+            subject: "Proceed?".into(),
+            command: None,
+            choices: vec![],
+            risk: agents::Risk::Normal,
+        };
+        table.replace(vec![terminal("t1", "blocked")], &HashMap::new());
+        let with_ask = table.replace(
+            vec![terminal("t1", "blocked")],
+            &HashMap::from([("t1".to_string(), ask("a"))]),
+        );
+        assert_eq!(with_ask.upsert[0].ask.as_ref().unwrap().id, "a");
+        let same = table.replace(
+            vec![terminal("t1", "blocked")],
+            &HashMap::from([("t1".to_string(), ask("a"))]),
+        );
+        assert!(same.is_empty());
+        let other = table.replace(
+            vec![terminal("t1", "blocked")],
+            &HashMap::from([("t1".to_string(), ask("b"))]),
+        );
+        assert_eq!(other.upsert.len(), 1);
     }
 
     #[test]
@@ -109,8 +146,9 @@ mod tests {
             "foreground": {"pid": 1, "name": "zsh", "argv": ["/usr/bin/zsh"], "cwd": "/w"}
         }))
         .unwrap();
+        let none = HashMap::new();
         let mut table = AgentTable::default();
-        assert!(table.replace(vec![shell]).is_empty());
+        assert!(table.replace(vec![shell], &none).is_empty());
         assert!(table.agents().is_empty());
     }
 }
