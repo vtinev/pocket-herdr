@@ -45,6 +45,7 @@ class LinkSession {
     required Installer installer,
     required Future<Uint8List> Function(String assetName) loadAsset,
     required String version,
+    String session = 'default',
   }) async {
     final uname = (await host.run('uname -m')).stdout.trim();
     final installed = (await host.run(installer.shaCommand(version))).stdout
@@ -94,7 +95,9 @@ class LinkSession {
       );
     }
 
-    final channel = await host.exec(installer.serveCommand(version));
+    final channel = await host.exec(
+      installer.serveCommand(version, session: session),
+    );
     final peer = JsonRpcPeer(channel.lines, channel.write);
     try {
       final hello = await peer.call('hello', {'app_version': version});

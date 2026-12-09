@@ -81,6 +81,36 @@ void main() {
     expect(installer.shaCommand('0.1.0'), contains('"$d/pocketd-0.1.0"'));
   });
 
+  test(
+    'a non-default herdr-core session is passed to the helper, validated',
+    () {
+      const d = r'$HOME/.pocket-herdr/bin';
+      expect(
+        installer.serveCommand('0.1.0', session: 'dev-1'),
+        'exec "$d/pocketd-0.1.0" serve --session dev-1',
+      );
+      expect(
+        installer.serveCommand('0.1.0', session: 'default'),
+        'exec "$d/pocketd-0.1.0" serve',
+      );
+      for (final bad in [
+        '',
+        'a b',
+        r'$(id)',
+        'x;y',
+        '../x',
+        'a' * 65,
+        "it's",
+      ]) {
+        expect(
+          () => installer.serveCommand('0.1.0', session: bad),
+          throwsArgumentError,
+          reason: bad,
+        );
+      }
+    },
+  );
+
   test('parses a SHA256SUMS file', () {
     final sums = Installer.parseSums(
       'aaa  pocketd-x86_64-linux\nbbb *pocketd-aarch64-linux\n\n',

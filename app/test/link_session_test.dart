@@ -9,7 +9,11 @@ import 'support/fakes.dart';
 
 final asset = Uint8List.fromList([1, 2, 3, 4]);
 
-Future<LinkSession> establish(FakeHost host, {String version = '0.1.0'}) {
+Future<LinkSession> establish(
+  FakeHost host, {
+  String version = '0.1.0',
+  String session = 'default',
+}) {
   final installer = Installer(
     sums: {'pocketd-x86_64-linux': 'sha-of-4', 'pocketd-aarch64-linux': 'zzz'},
   );
@@ -18,6 +22,7 @@ Future<LinkSession> establish(FakeHost host, {String version = '0.1.0'}) {
     installer: installer,
     loadAsset: (name) async => asset,
     version: version,
+    session: session,
   );
 }
 
@@ -39,6 +44,12 @@ void main() {
     expect(host.commands.any((c) => c.contains('serve')), isTrue);
     expect(session.hello['hc_version'], '0.1.23');
     expect(host.channel.written.first['params'], {'app_version': '0.1.0'});
+  });
+
+  test('starts the helper on the machine\'s herdr-core session', () async {
+    final host = FakeHost();
+    await establish(host, session: 'dev');
+    expect(host.commands.last, endsWith('serve --session dev'));
   });
 
   test('does not upload when the installed pocketd is current', () async {

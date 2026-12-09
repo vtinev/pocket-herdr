@@ -1,0 +1,275 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import '../../data/repositories/machines_repository.dart';
+import 'machine_form_view_model.dart';
+
+/// Add or edit a machine: fields, a sign-in method, Test, Save.
+class MachineForm extends StatefulWidget {
+  const MachineForm({super.key, required this.viewModel});
+
+  final MachineFormViewModel viewModel;
+
+  @override
+  State<MachineForm> createState() => _MachineFormState();
+}
+
+class _MachineFormState extends State<MachineForm> {
+  late final _name = TextEditingController(text: vm.name);
+  late final _host = TextEditingController(text: vm.host);
+  late final _port = TextEditingController(text: vm.portText);
+  late final _user = TextEditingController(text: vm.user);
+  late final _jump = TextEditingController(text: vm.jumpHost);
+  late final _session = TextEditingController(text: vm.hcSession);
+  late final _password = TextEditingController(text: vm.password);
+  late final _key = TextEditingController(text: vm.privateKeyText);
+  bool _triedToSave = false;
+
+  MachineFormViewModel get vm => widget.viewModel;
+
+  @override
+  void dispose() {
+    for (final c in [
+      _name,
+      _host,
+      _port,
+      _user,
+      _jump,
+      _session,
+      _password,
+      _key,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String? _error(MachineField f) => _triedToSave ? vm.errorFor(f) : null;
+
+  Future<void> _save() async {
+    setState(() => _triedToSave = true);
+    final saved = await vm.save();
+    if (saved != null && mounted) {
+      Navigator.of(context).pop(saved);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: vm,
+      builder: (context, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(vm.editing == null ? 'Add a machine' : 'Edit machine'),
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _field(
+                const Key('field-name'),
+                _name,
+                'Name',
+                (v) => vm.name = v,
+                MachineField.name,
+              ),
+              _field(
+                const Key('field-host'),
+                _host,
+                'Address',
+                (v) => vm.host = v,
+                MachineField.host,
+                keyboard: TextInputType.url,
+              ),
+              _field(
+                const Key('field-port'),
+                _port,
+                'Port',
+                (v) => vm.portText = v,
+                MachineField.port,
+                keyboard: TextInputType.number,
+              ),
+              _field(
+                const Key('field-user'),
+                _user,
+                'User',
+                (v) => vm.user = v,
+                MachineField.user,
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<AuthMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: AuthMode.generate,
+                    label: Text('New key'),
+                  ),
+                  ButtonSegment(
+                    value: AuthMode.importKey,
+                    label: Text('Import key'),
+                  ),
+                  ButtonSegment(
+                    value: AuthMode.password,
+                    label: Text('Password'),
+                  ),
+                ],
+                selected: {vm.mode},
+                onSelectionChanged: (s) => vm.useAuth(s.first),
+              ),
+              const SizedBox(height: 8),
+              ..._auth(),
+              if (_error(MachineField.auth) case final e?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    e,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              _field(
+                const Key('field-jump'),
+                _jump,
+                'Jump host (optional)',
+                (v) => vm.jumpHost = v,
+                MachineField.jumpHost,
+              ),
+              _field(
+                const Key('field-session'),
+                _session,
+                'herdr-core session',
+                (v) => vm.hcSession = v,
+                MachineField.hcSession,
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton(
+                key: const Key('test-button'),
+                onPressed: vm.testing ? null : vm.runTest,
+                child: Text(vm.testing ? 'Testing…' : 'Test connection'),
+              ),
+              for (final s in vm.testSteps) _StepRow(s),
+              if (vm.testFailureText case final text?) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(text),
+                ),
+                if (vm.testFailureDetail case final d? when d.isNotEmpty)
+                  Text(d, style: Theme.of(context).textTheme.bodySmall),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                key: const Key('save-button'),
+                onPressed: _save,
+                child: const Text('Save'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _auth() => switch (vm.mode) {
+    AuthMode.password => [
+      _field(
+        const Key('field-password'),
+        _password,
+        'Password',
+        (v) => vm.password = v,
+        null,
+        obscure: true,
+      ),
+    ],
+    AuthMode.importKey => [
+      TextField(
+        key: const Key('field-key'),
+        controller: _key,
+        minLines: 3,
+        maxLines: 6,
+        onChanged: (v) => vm.privateKeyText = v,
+        decoration: const InputDecoration(
+          labelText: 'Private key (paste it here)',
+        ),
+      ),
+    ],
+    AuthMode.generate => [
+      FilledButton.tonal(
+        key: const Key('generate-button'),
+        onPressed: vm.generateKey,
+        child: Text(
+          vm.publicKeyLine == null ? 'Generate a key' : 'Generate another',
+        ),
+      ),
+      if (vm.publicKeyLine case final line?) ...[
+        const SizedBox(height: 8),
+        const Text('Add this line to ~/.ssh/authorized_keys on the machine:'),
+        SelectableText(line, key: const Key('public-key')),
+        TextButton.icon(
+          onPressed: () => Clipboard.setData(ClipboardData(text: line)),
+          icon: const Icon(Icons.copy, size: 18),
+          label: const Text('Copy'),
+        ),
+      ],
+    ],
+  };
+
+  Widget _field(
+    Key key,
+    TextEditingController c,
+    String label,
+    ValueChanged<String> onChanged,
+    MachineField? field, {
+    TextInputType? keyboard,
+    bool obscure = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: TextField(
+        key: key,
+        controller: c,
+        keyboardType: keyboard,
+        obscureText: obscure,
+        autocorrect: false,
+        enableSuggestions: false,
+        onChanged: onChanged,
+        decoration: InputDecoration(
+          labelText: label,
+          errorText: field == null ? null : _error(field),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepRow extends StatelessWidget {
+  const _StepRow(this.progress);
+
+  final TestProgress progress;
+
+  static const _labels = {
+    TestStep.connect: 'Connect',
+    TestStep.install: 'Install helper',
+    TestStep.hello: 'Say hello',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color) = switch (progress.status) {
+      TestStatus.ok => (Icons.check_circle, Colors.green),
+      TestStatus.failed => (Icons.error, Theme.of(context).colorScheme.error),
+      TestStatus.running => (Icons.more_horiz, Theme.of(context).disabledColor),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 8),
+          Text(_labels[progress.step]!),
+        ],
+      ),
+    );
+  }
+}

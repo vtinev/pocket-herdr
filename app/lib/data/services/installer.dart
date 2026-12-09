@@ -89,6 +89,19 @@ class Installer {
   String shaCommand(String version) =>
       'sha256sum "$_dir/pocketd-${_checked(version)}" 2>/dev/null | cut -d" " -f1';
 
-  String serveCommand(String version) =>
-      'exec "$_dir/pocketd-${_checked(version)}" serve';
+  static final _sessionName = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+
+  /// Starts the helper. A herdr-core session other than `default` is named with
+  /// `--session`; like the version, it is validated before it can reach the command.
+  String serveCommand(String version, {String session = 'default'}) {
+    if (!_sessionName.hasMatch(session)) {
+      throw ArgumentError.value(
+        session,
+        'session',
+        'letters, digits, - and _ only',
+      );
+    }
+    final flag = session == 'default' ? '' : ' --session $session';
+    return 'exec "$_dir/pocketd-${_checked(version)}" serve$flag';
+  }
 }

@@ -50,10 +50,10 @@ struct Session {
 }
 
 /// Run until the phone closes stdin (exit 0) or herdr-core goes away (exit 1).
-pub async fn run() -> i32 {
+pub async fn run(session: &str) -> i32 {
     let socket = match std::env::var_os("POCKET_HC_SOCKET") {
         Some(p) => PathBuf::from(p),
-        None => match hc::socket_path("default", &Env::from_process()) {
+        None => match hc::socket_path(session, &Env::from_process()) {
             Ok(p) => p,
             Err(e) => {
                 eprintln!("pocketd: {e}");
