@@ -616,12 +616,11 @@ void main() {
       expect(backend.ends, isEmpty, reason: 'a tap is not a hold');
     });
 
-    testWidgets('ending_a_gone_agent_says_so_and_leaves', (tester) async {
+    Future<(Toasts, bool)> endWith(WidgetTester tester, Object error) async {
       tester.view.physicalSize = const Size(411, 891);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final backend = FakeBackend()
-        ..endError = const RpcException(-32050, 'no such terminal', null);
+      final backend = FakeBackend()..endError = error;
       final item = onMachine('m1', agent);
       final toasts = Toasts();
       final vm = ChatViewModel(
@@ -657,9 +656,26 @@ void main() {
       await tester.pump(HoldButton.holdTime + const Duration(milliseconds: 50));
       await hold.up();
       await tester.pumpAndSettle();
+      return (toasts, find.byType(ChatScreen).evaluate().isNotEmpty);
+    }
+
+    testWidgets('ending_a_gone_agent_says_so_and_leaves', (tester) async {
+      final (toasts, stayed) = await endWith(
+        tester,
+        const RpcException(-32050, 'no such terminal', {'kind': 'not_found'}),
+      );
       expect(toasts.message, contains('already gone'));
-      expect(find.byType(ChatScreen), findsNothing);
+      expect(stayed, isFalse);
       expect(find.text('list'), findsOneWidget);
+    });
+
+    testWidgets('a_refused_end_stays_and_says_why', (tester) async {
+      final (toasts, stayed) = await endWith(
+        tester,
+        const RpcException(-32050, 'machine busy', {'kind': 'unavailable'}),
+      );
+      expect(toasts.message, startsWith("Couldn't end it"));
+      expect(stayed, isTrue);
     });
   });
 }

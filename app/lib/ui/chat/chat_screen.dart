@@ -176,7 +176,6 @@ class ChatScreen extends StatelessWidget {
   }
 }
 
-/// A round, quiet button for the header: 44 dp to see, 48 dp to hit.
 Future<void> _showMenu(BuildContext context, ChatViewModel vm) =>
     showModalBottomSheet<void>(
       context: context,
@@ -300,6 +299,7 @@ Future<void> _confirmEnd(BuildContext context, ChatViewModel vm) =>
       ),
     );
 
+/// A round, quiet button for the header: 44 dp to see, 48 dp to hit.
 class _RoundButton extends StatelessWidget {
   const _RoundButton({
     super.key,

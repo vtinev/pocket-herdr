@@ -319,7 +319,11 @@ class ChatViewModel extends ChangeNotifier {
       await backend.end(machineId, terminal);
       toasts.show('Ended');
       return true;
-    } on RpcException {
+    } on RpcException catch (e) {
+      if (e.data?['kind'] != 'not_found') {
+        toasts.show("Couldn't end it: ${e.message}");
+        return false;
+      }
       toasts.show('That agent is already gone');
       return true;
     } on Object catch (e) {

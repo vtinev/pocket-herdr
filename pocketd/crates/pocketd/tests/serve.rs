@@ -285,9 +285,21 @@ fn end_kills_the_terminal() {
 fn end_of_a_gone_terminal_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let hc = FakeHc::start(dir.path(), vec![]);
-    hc.fail_kill_with("no such terminal t1");
+    hc.fail_kill_with("not_found", "no such terminal t1");
     let mut phone = hello_phone(dir.path(), &hc);
     let r = phone.call("agent.end", json!({"terminal": "t1"}));
     assert_eq!(r["error"]["code"], -32050);
     assert_eq!(r["error"]["message"], "no such terminal t1");
+    assert_eq!(r["error"]["data"]["kind"], "not_found");
+}
+
+#[test]
+fn another_hc_refusal_is_not_classified_as_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![]);
+    hc.fail_kill_with("unavailable", "machine busy");
+    let mut phone = hello_phone(dir.path(), &hc);
+    let r = phone.call("agent.end", json!({"terminal": "t1"}));
+    assert_eq!(r["error"]["code"], -32050);
+    assert_eq!(r["error"]["data"]["kind"], "unavailable");
 }
