@@ -122,6 +122,7 @@ class _Session {
   ChatState _state = const ChatState(stale: true);
   StreamSubscription<Map<String, LinkState>>? _links;
   StreamSubscription<ChatDelta>? _deltas;
+  StreamSubscription<(String, String?)>? _live;
   PocketdClient? _client;
   String? _sub;
   bool _busy = false;
@@ -174,6 +175,16 @@ class _Session {
           );
         }
       });
+      final earlyLive = <(String, String?)>[];
+      await _live?.cancel();
+      _live = client.allChatLive.listen((l) {
+        final (sub, text) = l;
+        if (mine == null) {
+          earlyLive.add(l);
+        } else if (sub == mine) {
+          _emit(_state.withLive(text));
+        }
+      });
       final w = await client.subscribeChat(terminal, cursor: _state.cursor);
       if (_closed) {
         _quiet(client.unsubscribeChat(w.sub));
@@ -192,11 +203,14 @@ class _Session {
       for (final d in early.where((d) => d.sub == mine)) {
         next = next.apply(d.events, d.cursor, model: d.model);
       }
-      _emit(next);
+      final live = earlyLive.where((l) => l.$1 == mine).lastOrNull;
+      _emit(live == null ? next : next.withLive(live.$2));
       unawaited(_save());
     } on Object catch (e) {
       await _deltas?.cancel();
       _deltas = null;
+      await _live?.cancel();
+      _live = null;
       if (!_closed) out.addError(e);
     } finally {
       _busy = false;
@@ -206,6 +220,10 @@ class _Session {
   Future<void> _drop() async {
     await _deltas?.cancel();
     _deltas = null;
+    await _live?.cancel();
+    _live = null;
+    // Without the link nothing on screen is known any more.
+    if (_state.live != null) _state = _state.withLive(null);
     _sub = null;
     _client = null;
   }

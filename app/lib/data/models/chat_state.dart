@@ -11,6 +11,7 @@ class ChatState {
     this.hasOlder = false,
     this.stale = false,
     this.model,
+    this.live,
   });
 
   factory ChatState.fromJson(Map<String, Object?> json) => ChatState(
@@ -43,6 +44,20 @@ class ChatState {
   /// The model the agent answers with, as its log last said (`claude-opus-5-5`).
   final String? model;
 
+  /// What the agent's screen shows that its log has not caught up with yet (a step
+  /// still running). Never saved: a saved copy is never live.
+  final String? live;
+
+  ChatState withLive(String? live) => ChatState(
+    events: events,
+    cursor: cursor,
+    start: start,
+    hasOlder: hasOlder,
+    stale: stale,
+    model: model,
+    live: live,
+  );
+
   ChatState copyWith({
     List<ChatEvent>? events,
     Cursor? cursor,
@@ -57,6 +72,7 @@ class ChatState {
     hasOlder: hasOlder ?? this.hasOlder,
     stale: stale ?? this.stale,
     model: model ?? this.model,
+    live: live,
   );
 
   /// New events at the end of the chat. An event with the same type and id as one
@@ -82,6 +98,7 @@ class ChatState {
       hasOlder: hasOlder,
       stale: stale,
       model: model,
+      live: live,
     );
   }
 

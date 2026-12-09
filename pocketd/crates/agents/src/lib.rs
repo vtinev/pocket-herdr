@@ -8,6 +8,7 @@ pub mod chat;
 pub mod claude;
 pub mod codex;
 pub mod commands;
+pub mod live;
 mod log;
 mod text;
 mod toolcall;

@@ -198,3 +198,36 @@ fn exits_on_stdin_eof() {
     };
     assert!(status.success(), "{status:?}");
 }
+
+#[test]
+fn a_working_agy_chat_shows_what_its_screen_has_before_the_log_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/agy";
+    let user = json!({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT",
+        "status": "DONE", "created_at": "2026-12-09T11:34:00Z", "content": "count"})
+    .to_string();
+    agy_log(dir.path(), cwd, &[&user]);
+    let hc = FakeHc::start(dir.path(), vec![agy_terminal("t1", cwd, "working")]);
+    let sep = "────────────────────────────────────────";
+    let screen = |body: &str| format!("{sep}\n> count\n{body}\n{sep}\n>\n{sep}\nesc to cancel\n");
+    hc.set_screens(&[
+        &screen("⣷  Generating..."),
+        &screen("▸ Thought for 2s\n  one\n  two"),
+    ]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    phone.call("agents.subscribe", json!({}));
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    let sub_id = sub["result"]["sub"].clone();
+
+    let live = phone.notification("chat.live");
+    assert_eq!(live["params"]["sub"], sub_id);
+    assert_eq!(live["params"]["text"], "Generating…");
+    let live = phone.notification("chat.live");
+    assert_eq!(live["params"]["text"], "Thought for 2s\none\ntwo");
+
+    // The turn ends: the live part goes, once.
+    hc.set_terminals(vec![agy_terminal("t1", cwd, "idle")]);
+    let live = phone.notification("chat.live");
+    assert_eq!(live["params"]["text"], serde_json::Value::Null);
+}

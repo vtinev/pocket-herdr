@@ -20,6 +20,8 @@ use tokio::sync::mpsc;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// How often an open chat looks at its log when hc says nothing.
 const CHAT_POLL: Duration = Duration::from_secs(1);
+/// Screen lines read for the live part: enough to reach back to the prompt.
+const LIVE_READ_LINES: u64 = 120;
 const DEFAULT_WINDOW: usize = 300;
 
 enum Input {
@@ -32,6 +34,8 @@ enum Input {
 struct ChatSub {
     terminal: String,
     source: ChatSource,
+    /// The live part of the screen last sent (`chat.live`): sent again only when it changes.
+    live: Option<String>,
 }
 
 struct Session {
@@ -91,7 +95,7 @@ pub async fn run(session: &str) -> i32 {
             match tokio::time::timeout(CHAT_POLL, rx.recv()).await {
                 Ok(next) => next,
                 Err(_) => {
-                    session.poll_chats();
+                    session.poll_chats().await;
                     continue;
                 }
             }
@@ -527,7 +531,7 @@ impl Session {
             }
             Err(e) => eprintln!("pocketd: terminal.list failed: {e}"),
         }
-        self.poll_chats();
+        self.poll_chats().await;
     }
 
     /// The prompt each blocked agent is showing. A screen is read when the agent first blocks
@@ -574,7 +578,8 @@ impl Session {
         asks
     }
 
-    fn poll_chats(&mut self) {
+    async fn poll_chats(&mut self) {
+        self.poll_live().await;
         for (id, sub) in self.subs.iter_mut() {
             match sub.source.poll() {
                 Ok((events, cursor)) if !events.is_empty() => {
@@ -585,6 +590,46 @@ impl Session {
                 }
                 Ok(_) => {}
                 Err(e) => eprintln!("pocketd: reading the log of {} failed: {e}", sub.terminal),
+            }
+        }
+    }
+
+    /// While an open chat's agent works, what its screen shows that the log does not
+    /// have yet; `null` once it stops. Read on the chat timer, sent only on change.
+    async fn poll_live(&mut self) {
+        let ids: Vec<String> = self.subs.keys().cloned().collect();
+        for id in ids {
+            let (terminal, last) = {
+                let sub = &self.subs[&id];
+                (sub.terminal.clone(), sub.live.clone())
+            };
+            let live = match (self.table.agent(&terminal), self.hc.as_ref()) {
+                (Some(a), Some(hc))
+                    if a.phase == Phase::Working && agents::live::has_live(a.kind) =>
+                {
+                    let kind = a.kind;
+                    match hc
+                        .call::<hc::types::ReadResult>(
+                            "terminal.read",
+                            json!({"terminal": terminal, "lines": LIVE_READ_LINES}),
+                        )
+                        .await
+                    {
+                        Ok(r) => agents::live::live_text(kind, &r.text),
+                        Err(e) => {
+                            eprintln!("pocketd: reading the screen of {terminal} failed: {e}");
+                            last.clone()
+                        }
+                    }
+                }
+                _ => None,
+            };
+            if live != last {
+                if let Some(sub) = self.subs.get_mut(&id) {
+                    sub.live = live.clone();
+                }
+                self.out
+                    .notify("chat.live", json!({"sub": id, "text": live}));
             }
         }
     }
@@ -652,7 +697,14 @@ impl Session {
         let sub = format!("s{}", self.next_sub);
         self.next_sub += 1;
         let model = source.model().map(str::to_string);
-        self.subs.insert(sub.clone(), ChatSub { terminal, source });
+        self.subs.insert(
+            sub.clone(),
+            ChatSub {
+                terminal,
+                source,
+                live: None,
+            },
+        );
         Ok(
             json!({"sub": sub, "events": events, "cursor": cursor, "start": start, "has_older": has_older, "model": model}),
         )

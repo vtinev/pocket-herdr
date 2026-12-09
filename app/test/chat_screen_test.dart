@@ -276,6 +276,20 @@ void main() {
     expect(find.text('a.dart'), findsOneWidget);
   });
 
+  testWidgets('the_working_line_shows_what_the_screen_has_ahead_of_the_log', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      a: agent('t1', phase: Phase.working),
+      state: const ChatState()
+          .apply([userMsg('u1', 'count')], cur(1))
+          .withLive('Thought for 2s\none\ntwo'),
+    );
+    expect(find.text('Thought for 2s'), findsOneWidget);
+    expect(find.textContaining('two'), findsOneWidget);
+  });
+
   testWidgets('a_single_tool_is_not_folded', (tester) async {
     await open(
       tester,

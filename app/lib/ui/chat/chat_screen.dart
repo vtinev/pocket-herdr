@@ -315,7 +315,10 @@ class _Chat extends StatelessWidget {
             ),
           ),
         if (vm.agent.phase == Phase.working && !vm.item.stale)
-          _WorkingLine(activity: vm.agent.activity),
+          _WorkingLine(
+            activity: vm.agent.activity,
+            live: vm.state.stale ? null : vm.state.live,
+          ),
         if (vm.suggestions case final list when list.isNotEmpty)
           CommandSuggestions(commands: list, onPick: vm.pick),
         Composer(
@@ -355,31 +358,91 @@ class _Chat extends StatelessWidget {
   }
 }
 
-/// What the agent is doing now: its log only has a turn once the turn ends.
+/// What the agent is doing now, under the chat: hc's word for it, or the first line its
+/// screen shows ahead of the log, then the last few lines of that (a reply still being
+/// written, a step still running). Quiet: muted, the oldest line fading out.
 class _WorkingLine extends StatelessWidget {
-  const _WorkingLine({required this.activity});
+  const _WorkingLine({required this.activity, this.live});
 
   final String? activity;
+  final String? live;
+
+  static const _tailLines = 4;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Tk.s16 + Tk.s4, Tk.s4, Tk.s16, Tk.s4),
-    child: Row(
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(color: Tk.accent, shape: BoxShape.circle),
-          child: SizedBox.square(dimension: 7),
-        ),
-        const SizedBox(width: Tk.s8),
-        Expanded(
-          child: Text(
-            activity ?? 'Working…',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: Tk.muted, fontSize: 13),
+  Widget build(BuildContext context) {
+    final lines = [
+      for (final l in live?.split('\n') ?? const <String>[])
+        if (l.trim().isNotEmpty) l,
+    ];
+    final head = activity ?? (lines.isEmpty ? 'Working…' : lines.first);
+    final rest = activity != null ? lines : lines.skip(1).toList();
+    final tail = rest.length > _tailLines
+        ? rest.sublist(rest.length - _tailLines)
+        : rest;
+    final faded = rest.length > _tailLines;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Tk.s16 + Tk.s4, Tk.s4, Tk.s16, Tk.s4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Tk.accent,
+                  shape: BoxShape.circle,
+                ),
+                child: SizedBox.square(dimension: 7),
+              ),
+              const SizedBox(width: Tk.s8),
+              Expanded(
+                child: Text(
+                  head,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Tk.muted, fontSize: 13),
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
-    ),
-  );
+          if (tail.isNotEmpty)
+            Padding(
+              // Under the text, not the dot: it belongs to that line.
+              padding: const EdgeInsets.only(left: 7 + Tk.s8, top: Tk.s4),
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (r) => LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.white.withValues(alpha: faded ? 0.25 : 1),
+                    Colors.white,
+                  ],
+                  stops: const [0, 0.6],
+                ).createShader(r),
+                // A row per screen line, each cut to one: the newest stays at the
+                // bottom and the block never grows past its lines while text wraps.
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final l in tail)
+                      Text(
+                        l,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Tk.textSoft,
+                          fontSize: 13,
+                          height: 1.35,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

@@ -358,3 +358,35 @@ pub fn fixture_screen(rel: &str) -> String {
     ))
     .unwrap()
 }
+
+pub fn agy_terminal(address: &str, cwd: &str, state: &str) -> Value {
+    json!({
+        "address": address, "argv": ["agy"], "cwd": cwd, "created_ms": 1_796_816_000_000u64,
+        "state": "live", "status": {"state": state, "app": "antigravity"},
+        "status_ms": 1_796_816_100_000u64,
+        "foreground": {"pid": 1, "name": "agy", "argv": ["agy"], "cwd": cwd}
+    })
+}
+
+/// An Antigravity conversation for `cwd` under `home`, begun after the terminal was created.
+pub fn agy_log(home: &Path, cwd: &str, lines: &[&str]) -> PathBuf {
+    let id = "11111111-2222-3333-4444-555555555555";
+    let root = home.join(".gemini/antigravity-cli");
+    let dir = root.join("brain").join(id).join(".system_generated/logs");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        root.join("history.jsonl"),
+        format!(
+            "{}\n",
+            json!({"workspace": cwd, "conversationId": id, "timestamp": 1_796_816_050_000u64})
+        ),
+    )
+    .unwrap();
+    let path = dir.join("transcript.jsonl");
+    std::fs::write(
+        &path,
+        lines.iter().map(|l| format!("{l}\n")).collect::<String>(),
+    )
+    .unwrap();
+    path
+}

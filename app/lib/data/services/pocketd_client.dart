@@ -157,6 +157,12 @@ class PocketdClient {
 
   /// Every chat delta of every subscription on this link. Listen before subscribing, then
   /// keep the ones with your [ChatDelta.sub]: nothing between the reply and the listener is lost.
+  /// What each subscription's agent shows on screen ahead of its log: (sub, text), the
+  /// text null once nothing is.
+  Stream<(String, String?)> get allChatLive => _link.notifications
+      .where((n) => n.method == 'chat.live')
+      .map((n) => (n.params['sub']! as String, n.params['text'] as String?));
+
   Stream<ChatDelta> get allChatEvents => _link.notifications
       .where((n) => n.method == 'chat.events')
       .map(

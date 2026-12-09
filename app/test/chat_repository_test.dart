@@ -49,6 +49,38 @@ void main() {
     await sub.cancel();
   });
 
+  test(
+    'what_the_screen_shows_ahead_of_the_log_is_live_and_never_saved',
+    () async {
+      final feed = FakeFeed()..add('m1');
+      final link = feed.fakeLinks['m1']!;
+      link.handlers['chat.subscribe'] = (_) =>
+          window([agentMsg('m1', 'a')], 20);
+      final cache = MemoryChatCache();
+      final repo = ChatRepository(feed: feed, cache: cache);
+      final states = <ChatState>[];
+      final sub = repo.open('m1', 't1').listen(states.add);
+      await settle();
+      await settle();
+      link.notify('chat.live', {'sub': 'other', 'text': 'not ours'});
+      link.notify('chat.live', {'sub': 's1', 'text': 'Generating…'});
+      await settle();
+      expect(states.last.live, 'Generating…');
+      link.notify('chat.events', {
+        'sub': 's1',
+        'events': [agentMsg('m2', 'b').toJson()],
+        'cursor': cur(30).toJson(),
+      });
+      await settle();
+      expect(states.last.live, 'Generating…', reason: 'until pocketd says');
+      expect(ChatState.fromJson(states.last.toJson()).live, isNull);
+      link.notify('chat.live', {'sub': 's1', 'text': null});
+      await settle();
+      expect(states.last.live, isNull);
+      await sub.cancel();
+    },
+  );
+
   test('cached_state_shown_stale_first', () async {
     final feed = FakeFeed()..add('m1');
     feed.fakeLinks['m1']!.handlers['chat.subscribe'] = (_) =>
