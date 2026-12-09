@@ -208,10 +208,11 @@ class PocketdClient {
   Future<void> keys(String terminal, List<String> keys) =>
       _call('agent.keys', {'terminal': terminal, 'keys': keys});
 
-  Future<String> readScreen(String terminal) async =>
+  /// The screen plus [lines] of history above it.
+  Future<String> readScreen(String terminal, {int lines = 200}) async =>
       (await _call('screen.read', {
             'terminal': terminal,
-            'lines': 200,
+            'lines': lines,
           }))['text']!
           as String;
 }

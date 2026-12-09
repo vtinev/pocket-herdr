@@ -74,7 +74,16 @@ class FakeBackend implements ChatBackend {
     Cursor before,
   ) async => older!;
   @override
-  Future<String> readScreen(String machineId, String terminal) async => screen;
+  Future<String> readScreen(
+    String machineId,
+    String terminal, {
+    int lines = 200,
+  }) async {
+    screenReads++;
+    return screen;
+  }
+
+  int screenReads = 0;
 
   List<SlashCommand> commands = const [];
   int commandLoads = 0;

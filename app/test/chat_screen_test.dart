@@ -164,11 +164,17 @@ void main() {
     expect(backend.sent, ['/cost']);
     expect(find.byKey(const Key('command-panel')), findsOneWidget);
     expect(find.textContaining('Total cost'), findsOneWidget);
+    final reads = backend.screenReads;
     await tester.tap(find.byKey(const Key('key-esc')));
     await tester.pump();
     expect(backend.keys, [
       ['esc'],
     ]);
+    expect(
+      backend.screenReads,
+      greaterThan(reads),
+      reason: 'the screen is read again at once, not at the next poll',
+    );
   });
 
   testWidgets('a_skill_goes_to_the_chat_without_a_panel', (tester) async {

@@ -20,7 +20,7 @@ abstract interface class ChatBackend {
   Future<void> send(String machineId, String terminal, String text);
   Future<void> interrupt(String machineId, String terminal);
   Future<OlderPage> loadOlder(String machineId, String terminal, Cursor before);
-  Future<String> readScreen(String machineId, String terminal);
+  Future<String> readScreen(String machineId, String terminal, {int lines});
   Future<List<SlashCommand>> listCommands(String machineId, String terminal);
   Future<void> pressKeys(String machineId, String terminal, List<String> keys);
 }
@@ -71,8 +71,11 @@ class ChatRepository implements ChatBackend {
   ) => _client(machineId).older(terminal, before);
 
   @override
-  Future<String> readScreen(String machineId, String terminal) =>
-      _client(machineId).readScreen(terminal);
+  Future<String> readScreen(
+    String machineId,
+    String terminal, {
+    int lines = 200,
+  }) => _client(machineId).readScreen(terminal, lines: lines);
 
   @override
   Future<List<SlashCommand>> listCommands(String machineId, String terminal) =>

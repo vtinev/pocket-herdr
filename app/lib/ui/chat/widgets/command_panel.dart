@@ -4,33 +4,43 @@ import '../../../data/models/slash_command.dart';
 import '../../theme/tokens.dart';
 import 'screen_view.dart';
 
-/// A built-in command answers on the terminal (a cost table, a model picker): this shows
+/// A built-in command answers on the terminal (a server list, a model picker): this shows
 /// that screen live, with the keys to move through it. It reads only while it is open.
 Future<void> showCommandPanel(
   BuildContext context, {
   required SlashCommand command,
   required Future<String> Function() read,
   required Future<void> Function(List<String> keys) press,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  backgroundColor: Tk.sheet,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(Tk.radiusSheet)),
-  ),
-  builder: (context) => SizedBox(
-    key: const Key('command-panel'),
-    height: MediaQuery.sizeOf(context).height * 0.7,
-    child: SafeArea(
-      top: false,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s12, Tk.s8, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
+}) {
+  final refresh = ScreenRefresh();
+  Future<void> tap(String key) async {
+    await press([key]);
+    refresh.now();
+  }
+
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Tk.sheet,
+    showDragHandle: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(Tk.radiusSheet)),
+    ),
+    builder: (context) => ConstrainedBox(
+      key: const Key('command-panel'),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Tk.s16, 0, Tk.s8, Tk.s8),
+              child: Row(
+                children: [
+                  Text(
                     command.typed,
                     style: const TextStyle(
                       fontFamily: Tk.fontMono,
@@ -38,52 +48,100 @@ Future<void> showCommandPanel(
                       color: Tk.accent,
                     ),
                   ),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Done'),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ScreenView(
-              read: read,
-              every: const Duration(seconds: 1),
-              note: 'Live terminal screen',
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(Tk.s8),
-            child: Wrap(
-              spacing: Tk.s8,
-              runSpacing: Tk.s8,
-              alignment: WrapAlignment.center,
-              children: [
-                for (final (key, label) in const [
-                  ('up', '↑'),
-                  ('down', '↓'),
-                  ('left', '←'),
-                  ('right', '→'),
-                  ('tab', 'Tab'),
-                  ('enter', 'Enter'),
-                  ('esc', 'Esc'),
-                ])
-                  OutlinedButton(
-                    key: Key('key-$key'),
-                    onPressed: () => press([key]),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(Tk.minTouch, Tk.minTouch),
-                      side: const BorderSide(color: Tk.line),
-                      foregroundColor: Tk.text,
+                  const SizedBox(width: Tk.s8),
+                  const Expanded(
+                    child: Text(
+                      'live on the terminal',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Tk.muted, fontSize: 12),
                     ),
-                    child: Text(label),
                   ),
-              ],
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Done'),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            Flexible(
+              child: ScreenView(
+                read: read,
+                refresh: refresh,
+                every: const Duration(seconds: 1),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Tk.s12, Tk.s12, Tk.s12, Tk.s8),
+              child: Row(
+                children: [
+                  for (final (key, label, icon) in const [
+                    ('esc', 'Esc', null),
+                    ('tab', 'Tab', null),
+                    ('up', null, Icons.keyboard_arrow_up_rounded),
+                    ('down', null, Icons.keyboard_arrow_down_rounded),
+                    ('left', null, Icons.keyboard_arrow_left_rounded),
+                    ('right', null, Icons.keyboard_arrow_right_rounded),
+                    ('enter', null, Icons.keyboard_return_rounded),
+                  ])
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: _Key(
+                          key: Key('key-$key'),
+                          label: label,
+                          icon: icon,
+                          accent: key == 'enter',
+                          onTap: () => tap(key),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     ),
-  ),
-);
+  ).whenComplete(refresh.dispose);
+}
+
+class _Key extends StatelessWidget {
+  const _Key({
+    super.key,
+    required this.onTap,
+    this.label,
+    this.icon,
+    this.accent = false,
+  });
+
+  final VoidCallback onTap;
+  final String? label;
+  final IconData? icon;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: accent ? Tk.accent.withValues(alpha: 0.16) : Tk.raised,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(
+        color: accent ? Tk.accent.withValues(alpha: 0.4) : Tk.line,
+      ),
+    ),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: SizedBox(
+        height: 48,
+        child: Center(
+          child: icon != null
+              ? Icon(icon, size: 22, color: accent ? Tk.accent : Tk.text)
+              : Text(
+                  label!,
+                  style: const TextStyle(fontSize: 13, color: Tk.text),
+                ),
+        ),
+      ),
+    ),
+  );
+}
