@@ -167,6 +167,11 @@ impl Session {
         let (Some(method), id) = (req["method"].as_str(), &req["id"]) else {
             return;
         };
+        // A mod may take a minute: it runs on its own task so the link keeps flowing.
+        if method == "mods.run" && !id.is_null() {
+            self.spawn_mod_run(id, &req["params"]);
+            return;
+        }
         let result = self.dispatch(method, &req["params"]).await;
         if id.is_null() {
             return; // a notification: nothing to answer
@@ -175,6 +180,31 @@ impl Session {
             Ok(v) => self.out.response(id, v),
             Err(e) => self.out.error(id, &e),
         }
+    }
+
+    fn spawn_mod_run(&self, id: &Value, params: &Value) {
+        let args = (|| {
+            if self.hc.is_none() {
+                return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
+            }
+            Ok((
+                param_str(params, "name")?.to_string(),
+                params["arg"].as_str().map(str::to_string),
+            ))
+        })();
+        let (out, id, home) = (self.out.clone(), id.clone(), self.home.clone());
+        tokio::spawn(async move {
+            let result = match args {
+                Ok((name, arg)) => crate::mods::run(&home, &name, arg.as_deref())
+                    .await
+                    .map(|blocks| json!({"blocks": blocks})),
+                Err(e) => Err(e),
+            };
+            match result {
+                Ok(v) => out.response(&id, v),
+                Err(e) => out.error(&id, &e),
+            }
+        });
     }
 
     async fn dispatch(&mut self, method: &str, params: &Value) -> Result<Value, RpcError> {
@@ -304,6 +334,7 @@ impl Session {
             "fs.read" => {
                 crate::fs::read(&crate::fs::resolve(param_str(params, "path")?, &self.home)?)
             }
+            "mods.list" => Ok(crate::mods::list(&self.home)),
             "commands.list" => {
                 let t = param_str(params, "terminal")?;
                 let a = self

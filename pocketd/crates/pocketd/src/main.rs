@@ -1,4 +1,5 @@
 mod fs;
+mod mods;
 mod serve;
 mod start;
 mod state;
@@ -21,13 +22,30 @@ enum Command {
         #[arg(long, default_value = "default")]
         session: String,
     },
+    /// Work with mods.
+    Mod {
+        #[command(subcommand)]
+        command: ModCommand,
+    },
     /// Print the version.
     Version,
+}
+
+#[derive(Subcommand)]
+enum ModCommand {
+    /// Run a mod's collect once and check what it prints.
+    Check {
+        /// The mod folder, with its mod.json.
+        dir: std::path::PathBuf,
+    },
 }
 
 fn main() {
     match Cli::parse().command {
         Command::Version => println!("pocketd {}", env!("CARGO_PKG_VERSION")),
+        Command::Mod {
+            command: ModCommand::Check { dir },
+        } => std::process::exit(mods::check(&dir)),
         Command::Serve { session } => {
             // One thread is plenty for one phone, and keeps an idle process cheap.
             let runtime = tokio::runtime::Builder::new_current_thread()
