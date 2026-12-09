@@ -5,6 +5,7 @@ import '../../data/repositories/project_info_repository.dart';
 import '../projects/project_logo.dart';
 import '../theme/tokens.dart';
 import 'agent_card.dart';
+import 'bulk_sheet.dart';
 import 'home_view_model.dart';
 
 /// Every agent on every machine, in one list.
@@ -32,13 +33,27 @@ class HomeScreen extends StatelessWidget {
   final ProjectInfoBackend? info;
   final DateTime Function() clock;
 
-  Widget _header(HomeSection s) {
+  Widget _header(BuildContext context, HomeSection s) {
     final title = Text(
       '${s.title} · ${s.count}',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(color: Tk.muted, fontWeight: FontWeight.w600),
     );
+    final bulk = viewModel.bulkAllowable.length;
+    if (viewModel.sortMode == SortMode.needsYou &&
+        s.title == 'Needs you' &&
+        bulk >= 2) {
+      return Row(
+        children: [
+          Expanded(child: title),
+          TextButton(
+            onPressed: () => showBulkSheet(context, viewModel),
+            child: Text('Allow all ($bulk)'),
+          ),
+        ],
+      );
+    }
     if (viewModel.sortMode != SortMode.projects || s.items.isEmpty) {
       return title;
     }
@@ -138,7 +153,7 @@ class HomeScreen extends StatelessWidget {
                                   Tk.s16,
                                   Tk.s8,
                                 ),
-                                child: _header(s),
+                                child: _header(context, s),
                               ),
                             ),
                             SliverList.separated(

@@ -32,7 +32,7 @@ class AskCard extends StatelessWidget {
   /// What needs a hold: any approval of a risky command, and any choice that grants standing
   /// permission (auto mode, always allow) whatever the command: one stray tap must never
   /// approve or switch off the questions.
-  static bool _needsHold(Choice c, bool high) =>
+  static bool needsHold(Choice c, bool high) =>
       _standing.hasMatch(c.label) || (high && _approves.hasMatch(c.label));
 
   @override
@@ -76,7 +76,7 @@ class AskCard extends StatelessWidget {
               runSpacing: Tk.s8,
               children: [
                 for (final c in ask.choices)
-                  if (_needsHold(c, high))
+                  if (needsHold(c, high))
                     HoldButton(
                       label: c.label,
                       enabled: enabled,

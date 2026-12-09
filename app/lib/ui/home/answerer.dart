@@ -5,6 +5,9 @@ import '../../data/services/pocketd_client.dart';
 import '../../data/wire/ask.dart';
 import '../shell/toast.dart';
 
+/// How an answer ended, for callers that count (the bulk sheet).
+enum AnswerOutcome { ok, changed, failed }
+
 /// One per app, shared by the home list and every chat, so an answer given anywhere is
 /// known everywhere. Answers an agent's ask, once, with the same words everywhere (home card and chat).
 /// One answer at a time per prompt; an answered or vanished prompt stays hidden until
@@ -26,31 +29,39 @@ class Answerer extends ChangeNotifier {
 
   bool isAnswering(MachineAgent a) => _answering.contains(_key(a));
 
-  Future<void> answer(MachineAgent a, String choiceId) async {
+  Future<AnswerOutcome> answer(
+    MachineAgent a,
+    String choiceId, {
+    bool quiet = false,
+  }) async {
     final key = _key(a);
     if (a.stale) {
-      toasts.show(
-        '${a.machineName} is not reachable, so it cannot be answered.',
-      );
-      return;
+      if (!quiet) {
+        toasts.show(
+          '${a.machineName} is not reachable, so it cannot be answered.',
+        );
+      }
+      return AnswerOutcome.failed;
     }
     // Already answered, here or in another screen.
-    if (_resolved.contains(key)) {
-      return;
-    }
-    if (!_answering.add(key)) return;
+    if (_resolved.contains(key)) return AnswerOutcome.changed;
+    if (!_answering.add(key)) return AnswerOutcome.failed;
     notifyListeners();
     try {
       await source.answer(a, choiceId);
       _resolved.add(key);
+      return AnswerOutcome.ok;
     } on PromptChanged {
       _resolved.add(key);
-      toasts.show('Already answered at the desk');
+      if (!quiet) toasts.show('Already answered at the desk');
+      return AnswerOutcome.changed;
     } on NoPrompt {
       _resolved.add(key);
-      toasts.show('That prompt is gone');
+      if (!quiet) toasts.show('That prompt is gone');
+      return AnswerOutcome.changed;
     } on Object {
-      toasts.show("Couldn't send the answer. Try again.");
+      if (!quiet) toasts.show("Couldn't send the answer. Try again.");
+      return AnswerOutcome.failed;
     } finally {
       _answering.remove(key);
       notifyListeners();

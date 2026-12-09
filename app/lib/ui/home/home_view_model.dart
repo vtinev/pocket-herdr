@@ -8,6 +8,7 @@ import '../../data/wire/agent.dart';
 import '../../data/wire/ask.dart';
 import '../shell/toast.dart';
 import 'answerer.dart';
+import 'ask_card.dart' show AskCard;
 
 enum SortMode {
   needsYou('Needs you'),
@@ -16,6 +17,20 @@ enum SortMode {
 
   const SortMode(this.label);
   final String label;
+}
+
+/// What a bulk answer did: how many went through, how many had changed at the desk, how many failed.
+class BulkResult {
+  const BulkResult({this.allowed = 0, this.changed = 0, this.failed = 0});
+  final int allowed;
+  final int changed;
+  final int failed;
+
+  String get summary => [
+    'Allowed $allowed',
+    if (changed > 0) '$changed had changed',
+    if (failed > 0) "$failed couldn't be sent",
+  ].join(' · ');
 }
 
 class HomeSection {
@@ -88,6 +103,60 @@ class HomeViewModel extends ChangeNotifier {
 
   Future<void> answer(MachineAgent a, String choiceId) =>
       _answerer.answer(a, choiceId);
+
+  bool _permission(MachineAgent a) {
+    final ask = askFor(a);
+    return a.agent.phase == Phase.needsYou &&
+        ask != null &&
+        ask.kind == AskKind.permission;
+  }
+
+  /// Normal-risk permission asks that one tap may allow: live, idle of any answer in flight,
+  /// with a plain primary choice (never a standing permission).
+  List<MachineAgent> get bulkAllowable => [
+    for (final a in _agents)
+      if (_permission(a) &&
+          askFor(a)!.risk == Risk.normal &&
+          !a.stale &&
+          !isAnswering(a) &&
+          _primary(askFor(a)!) != null)
+        a,
+  ]..sort(_compare);
+
+  /// Risky permission asks: listed in the sheet, never allowed in bulk.
+  List<MachineAgent> get bulkHeld => [
+    for (final a in _agents)
+      if (_permission(a) && askFor(a)!.risk == Risk.high) a,
+  ]..sort(_compare);
+
+  static Choice? _primary(Ask ask) {
+    for (final c in ask.choices) {
+      if (c.primary && !AskCard.needsHold(c, false)) return c;
+    }
+    return null;
+  }
+
+  /// Answers [items] one by one with their primary choice. A prompt that changed meanwhile
+  /// is refused by pocketd, skipped and counted.
+  Future<BulkResult> allowAll(List<MachineAgent> items) async {
+    var allowed = 0, changed = 0, failed = 0;
+    for (final a in items) {
+      final c = askFor(a) == null ? null : _primary(askFor(a)!);
+      if (c == null) {
+        changed++;
+        continue;
+      }
+      switch (await _answerer.answer(a, c.id, quiet: true)) {
+        case AnswerOutcome.ok:
+          allowed++;
+        case AnswerOutcome.changed:
+          changed++;
+        case AnswerOutcome.failed:
+          failed++;
+      }
+    }
+    return BulkResult(allowed: allowed, changed: changed, failed: failed);
+  }
 
   void _rebuild() {
     _sections = switch (_mode) {
