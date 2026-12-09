@@ -1,0 +1,142 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pocket_herdr/data/wire/fs.dart';
+import 'package:pocket_herdr/ui/files/file_viewer.dart';
+import 'package:pocket_herdr/ui/files/files_screen.dart';
+import 'package:pocket_herdr/ui/theme/tokens.dart';
+
+import 'support/files_fakes.dart';
+
+FsEntry dir(String n) =>
+    FsEntry(name: n, kind: FsKind.dir, size: null, hidden: n.startsWith('.'));
+FsEntry file(String n, int size) =>
+    FsEntry(name: n, kind: FsKind.file, size: size, hidden: n.startsWith('.'));
+
+Future<void> show(WidgetTester tester, Widget w) async {
+  await tester.pumpWidget(MaterialApp(theme: PocketTheme.dark(), home: w));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  late FakeFiles files;
+  setUp(() => files = FakeFiles());
+
+  testWidgets('a_folder_lists_and_opens_what_is_in_it', (tester) async {
+    files.dirs['/w'] = [dir('src'), file('notes.md', 2048)];
+    files.dirs['/w/src'] = [file('main.rs', 10)];
+    files.files['/w/notes.md'] = textFile('/w/notes.md', '# Title\n\nbody');
+    await show(
+      tester,
+      FilesScreen(files: files, machineId: 'm', machineName: 'WSL', path: '/w'),
+    );
+    expect(find.text('src'), findsOneWidget);
+    expect(find.text('2.0 KB'), findsOneWidget);
+    await tester.tap(find.text('src'));
+    await tester.pumpAndSettle();
+    expect(find.text('main.rs'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('notes.md'));
+    await tester.pumpAndSettle();
+    expect(find.text('Title'), findsOneWidget, reason: 'Markdown is rendered');
+  });
+
+  testWidgets('code_shows_with_line_numbers', (tester) async {
+    files.files['/w/a.rs'] = textFile('/w/a.rs', 'fn main() {}\n// two');
+    await show(
+      tester,
+      FileViewer(
+        files: files,
+        machineId: 'm',
+        machineName: 'WSL',
+        path: '/w/a.rs',
+      ),
+    );
+    expect(find.textContaining('fn main() {}'), findsOneWidget);
+    expect(find.text('1\n2'), findsOneWidget);
+  });
+
+  testWidgets('a_missing_path_says_so', (tester) async {
+    await show(
+      tester,
+      FileViewer(
+        files: files,
+        machineId: 'm',
+        machineName: 'WSL',
+        path: '/w/x',
+      ),
+    );
+    expect(find.textContaining('Not found on WSL'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('binary_files_are_not_shown_as_text', (tester) async {
+    files.files['/w/a.out'] = const FsFile(
+      path: '/w/a.out',
+      size: 3200000,
+      binary: true,
+      image: false,
+      truncated: true,
+    );
+    await show(
+      tester,
+      FileViewer(
+        files: files,
+        machineId: 'm',
+        machineName: 'WSL',
+        path: '/w/a.out',
+      ),
+    );
+    expect(find.textContaining('Binary file, 3.2 MB'), findsOneWidget);
+  });
+
+  testWidgets('big_files_are_cut_with_a_note', (tester) async {
+    files.files['/w/big.log'] = textFile('/w/big.log', 'x', truncated: true);
+    await show(
+      tester,
+      FileViewer(
+        files: files,
+        machineId: 'm',
+        machineName: 'WSL',
+        path: '/w/big.log',
+      ),
+    );
+    expect(find.textContaining('first 2 MB'), findsOneWidget);
+  });
+
+  testWidgets('a_folder_path_opens_the_folder', (tester) async {
+    files.dirs['/w'] = [file('a', 1)];
+    await show(
+      tester,
+      FileViewer(files: files, machineId: 'm', machineName: 'WSL', path: '/w'),
+    );
+    expect(find.byType(FilesScreen), findsOneWidget);
+    expect(find.text('a'), findsOneWidget);
+  });
+
+  testWidgets('pictures_show_as_pictures', (tester) async {
+    // A 1x1 transparent PNG.
+    const png =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    files.files['/w/a.png'] = FsFile(
+      path: '/w/a.png',
+      size: 68,
+      binary: true,
+      image: true,
+      truncated: false,
+      bytes: base64Decode(png),
+    );
+    await show(
+      tester,
+      FileViewer(
+        files: files,
+        machineId: 'm',
+        machineName: 'WSL',
+        path: '/w/a.png',
+      ),
+    );
+    expect(find.byType(Image), findsOneWidget);
+  });
+}

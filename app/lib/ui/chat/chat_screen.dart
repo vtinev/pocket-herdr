@@ -7,9 +7,13 @@ import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 import 'chat_view_model.dart';
 import 'model_label.dart';
+import '../files/file_viewer.dart';
+import '../files/files_screen.dart';
+import '../files/path_link.dart';
 import 'widgets/command_panel.dart';
 import 'widgets/command_suggestions.dart';
 import 'widgets/composer.dart';
+import 'widgets/markdown_style.dart';
 import 'widgets/notice_view.dart';
 import 'widgets/message_view.dart';
 import 'widgets/plan_view.dart';
@@ -46,88 +50,119 @@ class ChatScreen extends StatelessWidget {
           _project(a),
           vm.item.machineName,
         ].join(' · ');
+        final files = vm.files;
         return Scaffold(
           backgroundColor: Tk.background,
-          body: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    Tk.s8,
-                    Tk.s4,
-                    Tk.s8,
-                    Tk.s8,
+          body: PathLinks(
+            open: (p) {
+              if (files == null) return;
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => FileViewer(
+                    files: files,
+                    machineId: vm.machineId,
+                    machineName: vm.item.machineName,
+                    path: resolvePath(p, a.cwd),
                   ),
-                  child: Row(
-                    children: [
-                      _RoundButton(
-                        tooltip: 'Back',
-                        icon: Icons.arrow_back,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                      ),
-                      const SizedBox(width: Tk.s12),
-                      ProviderLogo(a.kind, size: 16),
-                      const SizedBox(width: Tk.s8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              a.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Tk.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (a.hasChat)
+                ),
+              );
+            },
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Tk.s8,
+                      Tk.s4,
+                      Tk.s8,
+                      Tk.s8,
+                    ),
+                    child: Row(
+                      children: [
                         _RoundButton(
-                          tooltip: 'Terminal',
-                          icon: Icons.terminal,
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => _TerminalPage(viewModel: vm),
-                            ),
+                          tooltip: 'Back',
+                          icon: Icons.arrow_back,
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                        const SizedBox(width: Tk.s12),
+                        ProviderLogo(a.kind, size: 16),
+                        const SizedBox(width: Tk.s8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                a.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Tk.muted,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(Tk.radiusSheet),
-                    ),
-                    child: ColoredBox(
-                      color: Tk.sheet,
-                      child: a.hasChat
-                          ? _Chat(viewModel: vm)
-                          : ScreenView(
-                              read: () => vm.backend.readScreen(
-                                vm.machineId,
-                                vm.terminal,
+                        if (vm.files case final files?)
+                          _RoundButton(
+                            tooltip: 'Files',
+                            icon: Icons.folder_outlined,
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => FilesScreen(
+                                  files: files,
+                                  machineId: vm.machineId,
+                                  machineName: vm.item.machineName,
+                                  path: a.cwd,
+                                ),
                               ),
-                              note: 'No chat view for this agent yet',
                             ),
+                          ),
+                        if (a.hasChat)
+                          _RoundButton(
+                            tooltip: 'Terminal',
+                            icon: Icons.terminal,
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => _TerminalPage(viewModel: vm),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(Tk.radiusSheet),
+                      ),
+                      child: ColoredBox(
+                        color: Tk.sheet,
+                        child: a.hasChat
+                            ? _Chat(viewModel: vm)
+                            : ScreenView(
+                                read: () => vm.backend.readScreen(
+                                  vm.machineId,
+                                  vm.terminal,
+                                ),
+                                note: 'No chat view for this agent yet',
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );

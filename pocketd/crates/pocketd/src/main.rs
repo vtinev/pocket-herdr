@@ -1,3 +1,4 @@
+mod fs;
 mod serve;
 mod state;
 mod wire_io;

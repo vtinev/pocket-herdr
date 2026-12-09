@@ -2,6 +2,7 @@ import 'package:markdown_widget/markdown_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../files/path_link.dart';
 import '../../theme/tokens.dart';
 
 /// Opens a tapped link in the browser. Only web and mail links: a message is
@@ -22,6 +23,19 @@ const chatTextStyle = TextStyle(fontSize: 15, height: 1.45, color: Tk.text);
 /// markdown_widget puts list items and blocks in WidgetSpans, and Flutter scales a
 /// WidgetSpan's child by the text scale again: on a phone set to large text, lists came
 /// out 1.3x the paragraphs. So the block renders unscaled and the sizes carry the scale.
+/// Opens a path tapped in a chat; given by the chat screen, absent elsewhere.
+class PathLinks extends InheritedWidget {
+  const PathLinks({super.key, required this.open, required super.child});
+
+  final void Function(String path) open;
+
+  static PathLinks? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PathLinks>();
+
+  @override
+  bool updateShouldNotify(PathLinks old) => old.open != open;
+}
+
 class ChatMarkdown extends StatelessWidget {
   const ChatMarkdown(this.data, {super.key, this.onLink = openLink});
 
@@ -31,6 +45,7 @@ class ChatMarkdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(100) / 100;
+    final paths = PathLinks.maybeOf(context);
     return MediaQuery.withNoTextScaling(
       child: DefaultTextStyle.merge(
         style: chatTextStyle.copyWith(fontSize: 15 * scale),
@@ -41,7 +56,13 @@ class ChatMarkdown extends StatelessWidget {
             generators: [
               SpanNodeGeneratorWithTag(
                 tag: MarkdownTag.code.name,
-                generator: (e, _, _) => _InlineCode(e.textContent, scale),
+                generator: (e, _, _) => _InlineCode(
+                  e.textContent,
+                  scale,
+                  onTap: paths != null && looksLikePath(e.textContent)
+                      ? () => paths.open(e.textContent)
+                      : null,
+                ),
               ),
               SpanNodeGeneratorWithTag(
                 tag: MarkdownTag.a.name,
@@ -141,30 +162,41 @@ Widget _codeBlock(String code, double scale) => Container(
 /// File names and commands in a sentence: a rounded accent chip, a size down from the
 /// prose. The package's own node let the paragraph size win and had square corners.
 class _InlineCode extends SpanNode {
-  _InlineCode(this.text, this.scale);
+  _InlineCode(this.text, this.scale, {this.onTap});
 
   final String text;
   final double scale;
 
+  /// Set for a path: the chip opens the file.
+  final VoidCallback? onTap;
+
   @override
   InlineSpan build() => WidgetSpan(
     alignment: PlaceholderAlignment.middle,
-    child: Container(
-      margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
-      padding: EdgeInsets.symmetric(horizontal: 5 * scale, vertical: 1),
-      decoration: BoxDecoration(
-        color: Tk.accent.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Tk.accent.withValues(alpha: 0.22)),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontFamily: Tk.fontMono,
-          fontSize: 13 * scale,
-          height: 1.35,
-          color: Tk.accentSoft,
-        ),
+    child: onTap == null
+        ? _chip()
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: _chip(),
+          ),
+  );
+
+  Widget _chip() => Container(
+    margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
+    padding: EdgeInsets.symmetric(horizontal: 5 * scale, vertical: 1),
+    decoration: BoxDecoration(
+      color: Tk.accent.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(6),
+      border: Border.all(color: Tk.accent.withValues(alpha: 0.22)),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontFamily: Tk.fontMono,
+        fontSize: 13 * scale,
+        height: 1.35,
+        color: Tk.accentSoft,
       ),
     ),
   );

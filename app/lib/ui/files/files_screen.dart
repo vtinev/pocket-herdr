@@ -1,0 +1,232 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/repositories/files_repository.dart';
+import '../../data/wire/fs.dart';
+import '../theme/tokens.dart';
+import 'file_viewer.dart';
+
+/// One folder on a machine: folders first, then files; tap to go in or open.
+class FilesScreen extends StatefulWidget {
+  const FilesScreen({
+    super.key,
+    required this.files,
+    required this.machineId,
+    required this.machineName,
+    required this.path,
+  });
+
+  final FilesBackend files;
+  final String machineId;
+  final String machineName;
+  final String path;
+
+  @override
+  State<FilesScreen> createState() => _FilesScreenState();
+}
+
+class _FilesScreenState extends State<FilesScreen> {
+  FsListing? _listing;
+  FsException? _error;
+  bool _showHidden = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final l = await widget.files.list(widget.machineId, widget.path);
+      if (mounted) setState(() => _listing = l);
+    } on FsException catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  void _open(FsEntry e) {
+    final path = widget.path.endsWith('/')
+        ? '${widget.path}${e.name}'
+        : '${widget.path}/${e.name}';
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => e.kind == FsKind.dir
+            ? FilesScreen(
+                files: widget.files,
+                machineId: widget.machineId,
+                machineName: widget.machineName,
+                path: path,
+              )
+            : FileViewer(
+                files: widget.files,
+                machineId: widget.machineId,
+                machineName: widget.machineName,
+                path: path,
+              ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final listing = _listing;
+    final entries = listing?.entries
+        .where((e) => _showHidden || !e.hidden)
+        .toList();
+    final hiddenCount = listing?.entries.where((e) => e.hidden).length ?? 0;
+    return Scaffold(
+      appBar: AppBar(
+        title: PathTitle(path: widget.path, machineName: widget.machineName),
+        actions: [
+          if (hiddenCount > 0)
+            IconButton(
+              tooltip: _showHidden ? 'Hide dotfiles' : 'Show dotfiles',
+              onPressed: () => setState(() => _showHidden = !_showHidden),
+              icon: Icon(
+                _showHidden
+                    ? Icons.visibility_rounded
+                    : Icons.visibility_off_outlined,
+              ),
+            ),
+        ],
+      ),
+      body: switch ((_error, entries)) {
+        (final FsException e, _) => FsErrorView(
+          error: e,
+          machineName: widget.machineName,
+          onRetry: _load,
+        ),
+        (_, null) => const Center(child: CircularProgressIndicator()),
+        (_, final List<FsEntry> list) when list.isEmpty => Center(
+          child: Text(
+            hiddenCount > 0 ? 'Only dotfiles here' : 'Empty folder',
+            style: const TextStyle(color: Tk.muted),
+          ),
+        ),
+        (_, final List<FsEntry> list) => ListView.builder(
+          itemCount: list.length + (listing!.truncated ? 1 : 0),
+          itemBuilder: (context, i) {
+            if (i == list.length) {
+              return const Padding(
+                padding: EdgeInsets.all(Tk.s16),
+                child: Text(
+                  'Showing the first 2000 entries',
+                  style: TextStyle(color: Tk.muted),
+                ),
+              );
+            }
+            final e = list[i];
+            final dir = e.kind == FsKind.dir;
+            return ListTile(
+              minTileHeight: Tk.minTouch + 8,
+              leading: Icon(
+                dir ? Icons.folder_rounded : Icons.description_outlined,
+                color: dir ? Tk.accent : Tk.muted,
+                size: 22,
+              ),
+              title: Text(
+                e.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15,
+                  color: e.hidden ? Tk.muted : Tk.text,
+                ),
+              ),
+              trailing: e.size == null
+                  ? (dir
+                        ? const Icon(
+                            Icons.chevron_right_rounded,
+                            color: Tk.muted,
+                          )
+                        : null)
+                  : Text(
+                      formatSize(e.size!),
+                      style: const TextStyle(color: Tk.muted, fontSize: 12),
+                    ),
+              onTap: () => _open(e),
+            );
+          },
+        ),
+      },
+    );
+  }
+}
+
+/// The last part of a path, with the machine and the folder above it underneath.
+class PathTitle extends StatelessWidget {
+  const PathTitle({super.key, required this.path, required this.machineName});
+
+  final String path;
+  final String machineName;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = path.length > 1 && path.endsWith('/')
+        ? path.substring(0, path.length - 1)
+        : path;
+    final cut = trimmed.lastIndexOf('/');
+    final name = cut < 0 || trimmed == '/'
+        ? trimmed
+        : trimmed.substring(cut + 1);
+    final parent = cut <= 0 ? '/' : trimmed.substring(0, cut);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+        Text(
+          '$machineName · $parent',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, color: Tk.muted),
+        ),
+      ],
+    );
+  }
+}
+
+/// What went wrong reading a file or folder, and what to do.
+class FsErrorView extends StatelessWidget {
+  const FsErrorView({
+    super.key,
+    required this.error,
+    required this.machineName,
+    required this.onRetry,
+  });
+
+  final FsException error;
+  final String machineName;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = switch (error.kind) {
+      FsErrorKind.notFound => 'Not found on $machineName.',
+      FsErrorKind.denied => "$machineName doesn't let you read this.",
+      FsErrorKind.offline => '$machineName is not reachable right now.',
+      _ => "Couldn't read it: ${error.message}",
+    };
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(Tk.s24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(text, textAlign: TextAlign.center),
+            if (error.kind == FsErrorKind.offline ||
+                error.kind == FsErrorKind.other) ...[
+              const SizedBox(height: Tk.s12),
+              TextButton(onPressed: onRetry, child: const Text('Try again')),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

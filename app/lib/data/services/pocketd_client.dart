@@ -1,3 +1,4 @@
+import '../wire/fs.dart';
 import '../models/slash_command.dart';
 
 import 'dart:async';
@@ -207,6 +208,12 @@ class PocketdClient {
   /// Navigation keys for a command's panel; pocketd refuses them while a prompt waits.
   Future<void> keys(String terminal, List<String> keys) =>
       _call('agent.keys', {'terminal': terminal, 'keys': keys});
+
+  Future<FsListing> listFolder(String path) async =>
+      FsListing.fromJson(await _call('fs.list', {'path': path}));
+
+  Future<FsFile> readFile(String path) async =>
+      FsFile.fromJson(await _call('fs.read', {'path': path}));
 
   /// The screen plus [lines] of history above it.
   Future<String> readScreen(String terminal, {int lines = 200}) async =>

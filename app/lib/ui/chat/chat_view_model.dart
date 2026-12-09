@@ -6,6 +6,7 @@ import '../../data/models/chat_state.dart';
 import '../../data/models/slash_command.dart';
 import '../../data/repositories/agents_repository.dart';
 import '../../data/repositories/chat_repository.dart';
+import '../../data/repositories/files_repository.dart';
 import '../../data/services/pocketd_client.dart';
 import '../../data/wire/agent.dart';
 import '../../data/wire/ask.dart';
@@ -18,6 +19,7 @@ import '../shell/toast.dart';
 class ChatViewModel extends ChangeNotifier {
   ChatViewModel({
     required this.backend,
+    this.files,
     required this.source,
     required MachineAgent initial,
     required this.toasts,
@@ -28,6 +30,9 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   final ChatBackend backend;
+
+  /// Files on the agent's machine, for its folder and the paths in its chat.
+  final FilesBackend? files;
   final AgentsSource source;
   final Toasts toasts;
 

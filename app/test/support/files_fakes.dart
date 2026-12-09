@@ -1,0 +1,36 @@
+import 'package:pocket_herdr/data/repositories/files_repository.dart';
+import 'package:pocket_herdr/data/wire/fs.dart';
+
+/// Folders and files by absolute path; anything else is not found.
+class FakeFiles implements FilesBackend {
+  final dirs = <String, List<FsEntry>>{};
+  final files = <String, FsFile>{};
+  final reads = <String>[];
+
+  @override
+  Future<FsListing> list(String machineId, String path) async {
+    final d = dirs[path];
+    if (d == null) throw const FsException(FsErrorKind.notFound, 'nope');
+    return FsListing(path: path, entries: d, truncated: false);
+  }
+
+  @override
+  Future<FsFile> read(String machineId, String path) async {
+    reads.add(path);
+    if (dirs.containsKey(path)) {
+      throw const FsException(FsErrorKind.isDir, 'folder');
+    }
+    final f = files[path];
+    if (f == null) throw const FsException(FsErrorKind.notFound, 'nope');
+    return f;
+  }
+}
+
+FsFile textFile(String path, String text, {bool truncated = false}) => FsFile(
+  path: path,
+  size: text.length,
+  text: text,
+  binary: false,
+  image: false,
+  truncated: truncated,
+);

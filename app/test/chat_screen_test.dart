@@ -13,6 +13,7 @@ import 'package:pocket_herdr/ui/shell/toast.dart';
 import 'package:pocket_herdr/ui/theme/tokens.dart';
 
 import 'support/chat_fakes.dart';
+import 'support/files_fakes.dart';
 import 'support/home_fakes.dart';
 
 ChatEvent fixture(String name) => ChatEvent.fromJson(
@@ -25,6 +26,7 @@ Future<(ChatViewModel, FakeBackend)> open(
   required Agent a,
   ChatState? state,
   bool stale = false,
+  FakeFiles? files,
 }) async {
   tester.view.physicalSize = const Size(411, 891);
   tester.view.devicePixelRatio = 1;
@@ -38,6 +40,7 @@ Future<(ChatViewModel, FakeBackend)> open(
   );
   final vm = ChatViewModel(
     backend: backend,
+    files: files,
     source: FakeSource([item]),
     initial: item,
     toasts: Toasts(),
@@ -70,6 +73,42 @@ const cost = SlashCommand(
 );
 
 void main() {
+  testWidgets('a_path_in_the_chat_opens_the_file', (tester) async {
+    final files = FakeFiles()
+      ..files['/home/me/proj/lib/main.dart'] = textFile(
+        '/home/me/proj/lib/main.dart',
+        'void main() {}',
+      );
+    await open(
+      tester,
+      a: agent('t1'),
+      files: files,
+      state: const ChatState().apply([
+        agentMsg('a', 'I changed `lib/main.dart` and ran `cargo build`.'),
+      ], cur(1)),
+    );
+    await tester.tap(find.text('cargo build'));
+    await tester.pumpAndSettle();
+    expect(files.reads, isEmpty, reason: 'a command is not a path');
+    await tester.tap(find.text('lib/main.dart'));
+    await tester.pumpAndSettle();
+    expect(files.reads, ['/home/me/proj/lib/main.dart']);
+    expect(find.textContaining('void main() {}'), findsOneWidget);
+  });
+
+  testWidgets('the_header_opens_the_agents_folder', (tester) async {
+    final files = FakeFiles()..dirs['/home/me/proj'] = const [];
+    await open(
+      tester,
+      a: agent('t1'),
+      files: files,
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+    );
+    await tester.tap(find.byTooltip('Files'));
+    await tester.pumpAndSettle();
+    expect(find.text('Empty folder'), findsOneWidget);
+  });
+
   testWidgets('a_compaction_is_a_quiet_notice', (tester) async {
     await open(
       tester,

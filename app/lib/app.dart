@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/repositories/agents_repository.dart';
 import 'data/repositories/chat_repository.dart';
+import 'data/repositories/files_repository.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
 import 'ui/chat/chat_screen.dart';
@@ -27,6 +28,7 @@ class AppServices {
     required this.prefs,
   }) {
     chats = ChatRepository(feed: machines, cache: chatCache);
+    files = FilesRepository(feed: machines);
     agents = AgentsRepository(feed: machines, cache: cache);
     toasts = Toasts();
     answerer = Answerer(source: agents, toasts: toasts);
@@ -43,6 +45,7 @@ class AppServices {
   final ChatCache chatCache;
   final PrefStore prefs;
   late final ChatRepository chats;
+  late final FilesRepository files;
   late final AgentsRepository agents;
   late final Toasts toasts;
   late final HomeViewModel home;
@@ -135,6 +138,7 @@ class _ChatRoute extends StatefulWidget {
 class _ChatRouteState extends State<_ChatRoute> {
   late final ChatViewModel _vm = ChatViewModel(
     backend: widget.services.chats,
+    files: widget.services.files,
     source: widget.services.agents,
     initial: widget.item,
     toasts: widget.services.toasts,

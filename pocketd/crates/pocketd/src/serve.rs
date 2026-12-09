@@ -211,6 +211,12 @@ impl Session {
                     .map_err(|e| hc_error(&e))?;
                 Ok(json!({}))
             }
+            "fs.list" => {
+                crate::fs::list(&crate::fs::resolve(param_str(params, "path")?, &self.home)?)
+            }
+            "fs.read" => {
+                crate::fs::read(&crate::fs::resolve(param_str(params, "path")?, &self.home)?)
+            }
             "commands.list" => {
                 let t = param_str(params, "terminal")?;
                 let a = self
@@ -218,10 +224,7 @@ impl Session {
                     .agent(t)
                     .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?;
                 let project = std::path::PathBuf::from(a.project_root.as_deref().unwrap_or(&a.cwd));
-                let home = std::env::var_os("HOME")
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_default();
-                let commands = agents::commands::commands_for(a.kind, &home, &project);
+                let commands = agents::commands::commands_for(a.kind, &self.home, &project);
                 Ok(json!({"commands": commands}))
             }
             "agent.keys" => {
