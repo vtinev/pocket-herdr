@@ -1,0 +1,120 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ✨ Update available! 0.174.0 -> 0.175.0                                                                          │
+│ Run sh -c 's=$(curl -fsSL https://chatgpt.com/codex/install.sh) && CODEX_NON_INTERACTIVE=1 eval "$s"' to update. │
+│                                                                                                                  │
+│ See full release notes:                                                                                          │
+│ https://github.com/openai/codex/releases/latest                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+  >_ OpenAI Codex (v0.174.0)
+     /work/demo
+
+  To get started, describe a task or try one of these commands:
+
+  /init - create an AGENTS.md file with instructions for Codex
+  /status - show current session configuration
+  /permissions - choose what Codex is allowed to do
+  /model - choose what model and reasoning effort to use
+  /review - review any changes and find issues
+
+
+› Read home_fakes.dart and ask_fake.dart, run ls, then run a shell loop: for i in 1 2 3 4 5; do echo tick $i; sleep 3; done, then summarise the files in two sentences.
+
+
+• I’ll read both files, run ls, then wait for the five ticks before summarizing.
+    ▸ 4 tool calls · Running for i in 1 2 3 4 5; do echo tick $i; sleep 3; done
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+• Working (13s • esc to interrupt) · 1 background terminal running · /ps to view · /stop to close
+
+
+› Ask Codex to do anything
+
+  GPT-6.2-Astra medium · /work/demo · Review fake screens
+  ← for agents · ? for shortcuts                                                                                                                                              ⚠ 2 warnings · f2 to view
