@@ -7,6 +7,7 @@ import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/wire/project_info.dart';
 import 'package:pocket_herdr/ui/projects/projects_screen.dart';
 import 'package:pocket_herdr/ui/projects/projects_view_model.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pocket_herdr/ui/projects/project_logo.dart';
 import 'package:pocket_herdr/ui/theme/tokens.dart';
 
@@ -177,6 +178,47 @@ void main() {
         theme: PocketTheme.current(),
         home: ProjectLogo(
           info: ProjectInfo(logo: base64Decode('AAAA')),
+          name: 'zed',
+          size: 24,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Z'), findsOneWidget);
+  });
+
+  testWidgets('an_svg_logo_is_drawn_as_svg', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: ProjectLogo(
+          info: ProjectInfo(
+            logo: utf8.encode(
+              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">'
+              '<rect width="8" height="8" fill="#f00"/></svg>',
+            ),
+            logoName: 'public/favicon.svg',
+          ),
+          name: 'zed',
+          size: 24,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SvgPicture), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+    expect(find.text('Z'), findsNothing);
+  });
+
+  testWidgets('a_broken_svg_logo_shows_the_initial', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: ProjectLogo(
+          info: ProjectInfo(
+            logo: utf8.encode('this is not svg'),
+            logoName: 'favicon.svg',
+          ),
           name: 'zed',
           size: 24,
         ),

@@ -106,10 +106,40 @@ fn the_first_logo_found_is_sent() {
 }
 
 #[test]
-fn a_logo_over_64_kib_is_skipped() {
+fn the_logo_search_prefers_svg_and_finds_monorepo_layouts() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("p");
+    fs::create_dir_all(p.join("apps/web/public")).unwrap();
+    fs::create_dir_all(p.join("public")).unwrap();
+    fs::write(p.join("apps/web/public/favicon.svg"), b"<svg/>").unwrap();
+    fs::write(p.join("public/favicon.ico"), b"ico").unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("project.info", json!({"path": p}));
+    assert_eq!(
+        r["result"]["logo_name"], "apps/web/public/favicon.svg",
+        "{r}"
+    );
+    assert_eq!(unbase64(r["result"]["logo"].as_str().unwrap()), b"<svg/>");
+}
+
+#[test]
+fn android_launcher_icons_are_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("p");
+    let rel = "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png";
+    fs::create_dir_all(p.join(rel).parent().unwrap()).unwrap();
+    fs::write(p.join(rel), b"\x89PNGlauncher").unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("project.info", json!({"path": p}));
+    assert_eq!(r["result"]["logo_name"], rel, "{r}");
+}
+
+#[test]
+fn a_too_big_logo_is_skipped_for_the_next() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("p");
     fs::create_dir_all(&p).unwrap();
+    fs::write(p.join("favicon.svg"), vec![b' '; 64 * 1024 + 1]).unwrap();
     fs::write(p.join("favicon.png"), vec![0u8; 64 * 1024 + 1]).unwrap();
     fs::write(p.join("logo.png"), b"small").unwrap();
     let (_hc, mut phone) = phone(dir.path());

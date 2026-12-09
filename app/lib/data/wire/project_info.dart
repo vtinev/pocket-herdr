@@ -4,7 +4,13 @@ import 'dart:typed_data';
 /// What pocketd knows about a folder under git: its branch, how far it is from
 /// upstream, and its logo file. Every field may be missing.
 class ProjectInfo {
-  const ProjectInfo({this.branch, this.ahead, this.behind, this.logo});
+  const ProjectInfo({
+    this.branch,
+    this.ahead,
+    this.behind,
+    this.logo,
+    this.logoName,
+  });
 
   factory ProjectInfo.fromJson(Map<String, Object?> j) {
     Uint8List? logo;
@@ -20,6 +26,7 @@ class ProjectInfo {
       ahead: j['ahead'] as int?,
       behind: j['behind'] as int?,
       logo: logo,
+      logoName: j['logo_name'] as String?,
     );
   }
 
@@ -27,6 +34,11 @@ class ProjectInfo {
   final int? ahead;
   final int? behind;
   final Uint8List? logo;
+
+  /// The logo's path in the project; its extension says the format.
+  final String? logoName;
+
+  bool get logoIsSvg => logoName?.toLowerCase().endsWith('.svg') ?? false;
 
   /// `main ↑2 ↓3`: zero counts are left out; null without a branch.
   String? get branchLabel {

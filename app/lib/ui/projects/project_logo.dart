@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/project_info_repository.dart';
@@ -47,6 +48,15 @@ class ProjectLogo extends StatelessWidget {
         height: size,
         child: logo == null
             ? _initial()
+            : info!.logoIsSvg
+            ? SvgPicture.memory(
+                logo,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                placeholderBuilder: (_) => _initial(),
+                errorBuilder: (_, _, _) => _initial(),
+              )
             : Image.memory(
                 logo,
                 width: size,
