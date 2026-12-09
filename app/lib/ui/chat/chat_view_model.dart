@@ -288,7 +288,8 @@ class ChatViewModel extends ChangeNotifier {
       attachments.clear();
       return _panelFor(text);
     } on Object catch (e) {
-      toasts.show('Not sent: ${reasonOf(e)}');
+      // pocketd's words stand alone when it could not tell: it may have been sent.
+      toasts.show(e is Unconfirmed ? e.message : 'Not sent: ${reasonOf(e)}');
       return null;
     } finally {
       sending = false;

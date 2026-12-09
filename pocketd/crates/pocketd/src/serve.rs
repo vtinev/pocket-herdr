@@ -526,21 +526,28 @@ impl Session {
         hc::type_bytes(&self.socket, t, paste.as_bytes())
             .await
             .map_err(|e| hc_error(&e))?;
-        // The same words as the paste's last line tell where it sits on the screen.
-        let tail: String = clean
+        // The end of the paste's last line tells where it sits on the screen. Too short
+        // to tell from other rows: not watched, and Enter is trusted.
+        let last = clean
             .lines()
             .rfind(|l| !l.trim().is_empty())
             .unwrap_or("")
-            .trim()
-            .chars()
-            .take(20)
-            .collect();
-        match self.submit(hc, t, params, &tail).await {
+            .trim();
+        let skip = last.chars().count().saturating_sub(20);
+        let tail: String = if last.chars().count() < 4 {
+            String::new()
+        } else {
+            last.chars().skip(skip).collect()
+        };
+        let mut entered = false;
+        match self.submit(hc, t, params, &tail, &mut entered).await {
             Ok(()) => Ok(()),
             Err(e) => {
                 // Ctrl-U clears one line of the box: one press per pasted line, and two
                 // more for luck (on an empty box they do nothing).
-                if e.code != UNCONFIRMED {
+                // After an Enter the line may be gone and the agent showing something else:
+                // nothing is cleared into it.
+                if !entered {
                     let presses = clean.lines().count().max(1) + 2;
                     let _ = hc::type_bytes(&self.socket, t, &vec![0x15u8; presses]).await;
                 }
@@ -549,7 +556,14 @@ impl Session {
         }
     }
 
-    async fn submit(&self, hc: &Hc, t: &str, params: &Value, tail: &str) -> Result<(), RpcError> {
+    async fn submit(
+        &self,
+        hc: &Hc,
+        t: &str,
+        params: &Value,
+        tail: &str,
+        entered: &mut bool,
+    ) -> Result<(), RpcError> {
         let cant_check = || RpcError::new(HC_ERROR, "Couldn't check the screen — not sent");
         // Wait (a few reads at most) until the paste shows in the input: an Enter right
         // behind it is read as a newline inside it.
@@ -564,6 +578,10 @@ impl Session {
         }
         for attempt in 0..2 {
             if let Err(e) = self.guard(hc, t, params, Stage::Enter).await {
+                if *entered {
+                    // An Enter has gone: whether it landed is not known any more.
+                    return Err(unsure_sent());
+                }
                 return Err(if e.code == PROMPT_SHOWING || e.code == SCREEN_CHANGED {
                     RpcError::new(e.code, "Not sent — the prompt changed")
                         .with_data(e.data.unwrap_or(Value::Null))
@@ -571,9 +589,11 @@ impl Session {
                     cant_check()
                 });
             }
-            hc::type_bytes(&self.socket, t, b"\r")
-                .await
-                .map_err(|e| hc_error(&e))?;
+            *entered = true;
+            if hc::type_bytes(&self.socket, t, b"\r").await.is_err() {
+                // It may have been half written: not known whether it landed.
+                return Err(unsure_sent());
+            }
             let Some(row) = boxed else {
                 // Collapsed or never seen: nothing to watch for.
                 return Ok(());

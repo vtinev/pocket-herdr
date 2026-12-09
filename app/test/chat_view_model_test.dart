@@ -52,6 +52,16 @@ void main() {
     await vm.send();
     expect(toasts.message, 'Not sent: the screen changed, look again');
     expect(vm.draft, 'ok, run it');
+    backend.sendError = const Unconfirmed(
+      "Couldn't tell if it was sent — check the screen",
+    );
+    await vm.send();
+    expect(
+      toasts.message,
+      "Couldn't tell if it was sent — check the screen",
+      reason: 'pocketd\'s words alone: it does not say "Not sent"',
+    );
+    expect(vm.draft, 'ok, run it');
   });
 
   test('rename_failure_says_why', () async {

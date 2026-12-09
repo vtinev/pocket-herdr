@@ -158,7 +158,9 @@ class _TerminalPaneState extends State<TerminalPane>
       if (mounted) _promptShowing(e);
     } on Object catch (e) {
       // The line stays in the box.
-      widget.toasts.show('Not sent: ${ChatViewModel.reasonOf(e)}');
+      widget.toasts.show(
+        e is Unconfirmed ? e.message : 'Not sent: ${ChatViewModel.reasonOf(e)}',
+      );
     } finally {
       _draft.sending = false;
       _draft.changed();

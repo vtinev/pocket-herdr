@@ -469,3 +469,41 @@ fn a_guard_that_cannot_read_is_not_the_prompt_changed() {
     assert!(hc.raw_sent().iter().all(|(_, b)| b != b"\r"));
     assert_eq!(hc.raw_sent().last().unwrap().1, vec![0x15u8; 3]);
 }
+
+#[test]
+fn after_an_enter_a_failure_is_unsure_and_never_clears() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    // guard, paste seen, guard before Enter, 5 confirm reads still showing it, then the
+    // guard before the retry cannot read.
+    let mut v = screens_then(IDLE_INPUT, 7, READ_FAILS);
+    v.retain(|s| !s.is_empty());
+    hc.set_screens(&v.iter().map(String::as_str).collect::<Vec<_>>());
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": "zq-ping-7"}));
+    assert_eq!(r["error"]["code"], -32022, "{r}");
+    assert!(
+        r["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("check the screen"),
+        "{r}"
+    );
+    let sent = hc.raw_sent();
+    assert_eq!(
+        sent.len(),
+        2,
+        "paste and the one Enter: no Ctrl-U, no second Enter"
+    );
+    assert_eq!(sent[1].1, b"\r");
+}
+
+#[test]
+fn a_short_tail_is_not_watched() {
+    // Too short to tell from other rows: Enter is trusted, never "unconfirmed".
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    hc.set_screens(&["Done.\n\n❯ ok\n"]);
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": "ok"}));
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(hc.raw_sent().len(), 2);
+}
