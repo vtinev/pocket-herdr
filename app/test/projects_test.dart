@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pocket_herdr/data/repositories/agents_repository.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
+import 'package:pocket_herdr/ui/files/files_screen.dart';
 import 'package:pocket_herdr/ui/projects/projects_screen.dart';
 import 'package:pocket_herdr/ui/projects/projects_view_model.dart';
 import 'package:pocket_herdr/ui/theme/tokens.dart';
 
+import 'support/files_fakes.dart';
 import 'support/home_fakes.dart';
 
 final list = [
@@ -54,6 +57,120 @@ void main() {
     expect(filesAt, 'm1:/w/site');
     await tester.tap(find.text('New agent here'));
     expect(newAt, 'm1:/w/site');
+    vm.dispose();
+  });
+
+  ProjectsViewModel make(
+    MemoryPrefs prefs, [
+    List<MachineAgent> agents = const [],
+  ]) => ProjectsViewModel(
+    source: FakeSource([...agents]),
+    prefs: prefs,
+    machines: () => [('m1', 'Desk'), ('m2', 'Laptop')],
+  );
+
+  test('an_opened_folder_stays_a_project_without_agents', () async {
+    final vm = make(MemoryPrefs())..start();
+    await vm.remember('m1', '/w/app');
+    final p = vm.projects.single;
+    expect(p.agents, isEmpty);
+    expect(p.remembered, isTrue);
+    expect(p.machineName, 'Desk');
+    vm.dispose();
+  });
+
+  test('a_folder_with_agents_is_one_project_not_two', () async {
+    final vm = make(MemoryPrefs(), list)..start();
+    await pumpEventQueue();
+    await vm.remember('m1', '/w/app/');
+    await vm.remember('m1', '/w/site');
+    expect(
+      [for (final x in vm.projects) '${x.machineId}:${x.path}:${x.remembered}'],
+      ['m1:/w/app:true', 'm1:/w/site:true', 'm2:/w/app:false'],
+    );
+    vm.dispose();
+  });
+
+  test('forgetting_removes_only_a_folder_without_agents', () async {
+    final vm = make(MemoryPrefs(), list)..start();
+    await pumpEventQueue();
+    await vm.remember('m1', '/w/app');
+    await vm.remember('m1', '/w/empty');
+    expect(vm.projects.length, 4);
+    await vm.forget('m1', '/w/empty');
+    await vm.forget('m1', '/w/app');
+    expect(
+      [for (final x in vm.projects) '${x.path}:${x.remembered}'],
+      ['/w/app:false', '/w/site:false', '/w/app:false'],
+    );
+    expect(vm.projects.first.agents.length, 2);
+    vm.dispose();
+  });
+
+  test('empty_remembered_folders_sort_after_those_with_agents', () async {
+    final vm = make(MemoryPrefs(), list)..start();
+    await pumpEventQueue();
+    await vm.remember('m1', '/a/first');
+    final m1 = [
+      for (final x in vm.projects)
+        if (x.machineId == 'm1') x.path,
+    ];
+    expect(m1.last, '/a/first');
+    vm.dispose();
+  });
+
+  test('remembered_folders_survive_a_restart', () async {
+    final prefs = MemoryPrefs();
+    final a = make(prefs)..start();
+    await a.remember('m1', '/w/app');
+    a.dispose();
+    final b = make(prefs)..start();
+    await b.load();
+    expect([for (final x in b.projects) x.path], ['/w/app']);
+    b.dispose();
+  });
+
+  test('at_most_thirty_are_kept', () async {
+    final prefs = MemoryPrefs();
+    final vm = make(prefs)..start();
+    for (var i = 0; i < 35; i++) {
+      await vm.remember('m1', '/w/p$i');
+    }
+    expect(vm.projects.length, 30);
+    final paths = [for (final x in vm.projects) x.path];
+    expect(paths, contains('/w/p34'));
+    expect(paths, isNot(contains('/w/p0')));
+    vm.dispose();
+  });
+
+  testWidgets('open_folder_adds_the_picked_folder', (tester) async {
+    final files = FakeFiles()..dirs['~'] = [];
+    final vm = make(MemoryPrefs())..start();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: ProjectsScreen(
+          viewModel: vm,
+          files: files,
+          machines: () => [('m1', 'Desk'), ('m2', 'Laptop')],
+          onOpenAgent: (_) {},
+          onFiles: (_) {},
+          onNewAgent: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open folder'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Laptop'));
+    await tester.pumpAndSettle();
+    final screen = tester.widget<FilesScreen>(find.byType(FilesScreen));
+    expect(screen.machineId, 'm2');
+    screen.onPick!('/w/new');
+    await tester.pumpAndSettle();
+    expect(find.byType(FilesScreen), findsNothing);
+    expect(find.text('new'), findsOneWidget);
+    expect(vm.projects.single.machineId, 'm2');
     vm.dispose();
   });
 }

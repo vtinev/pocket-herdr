@@ -50,7 +50,11 @@ class AppServices {
     files = FilesRepository(feed: machines);
     launch = LaunchRepository(feed: machines);
     agents = AgentsRepository(feed: machines, cache: cache);
-    projects = ProjectsViewModel(source: agents)..start();
+    projects = ProjectsViewModel(
+      source: agents,
+      prefs: prefs,
+      machines: () => [for (final m in machines.machines) (m.id, m.name)],
+    )..start();
     if (notifier case final n?) {
       notify = NotifyController(
         notifier: n,
@@ -122,6 +126,7 @@ class AppServices {
     await machines.load();
     await home.load();
     await mods.load();
+    await projects.load();
     if (notify case final n?) {
       await n.load();
       n.start();
@@ -252,6 +257,9 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
           viewModel: vm,
           files: services.files,
           onStarted: (s) async {
+            if (vm.folder case final f? when f.startsWith('/')) {
+              unawaited(services.projects.remember(s.machineId, f));
+            }
             // The agent shows up once hc reports it; open its chat then.
             final item = await services.agents.agents
                 .map(
@@ -329,6 +337,10 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
                   ),
                 ),
               ),
+              files: services.files,
+              machines: () => [
+                for (final m in services.machines.machines) (m.id, m.name),
+              ],
               onNewAgent: (p) =>
                   _newAgent(context, machineId: p.machineId, folder: p.path),
             ),

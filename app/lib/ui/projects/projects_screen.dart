@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/agents_repository.dart';
+import '../../data/repositories/files_repository.dart';
+import '../files/files_screen.dart';
 import '../../data/wire/agent.dart';
 import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
@@ -15,6 +19,8 @@ class ProjectsScreen extends StatelessWidget {
     required this.onOpenAgent,
     required this.onFiles,
     required this.onNewAgent,
+    this.files,
+    this.machines,
   });
 
   final ProjectsViewModel viewModel;
@@ -22,25 +28,90 @@ class ProjectsScreen extends StatelessWidget {
   final void Function(Project) onFiles;
   final void Function(Project) onNewAgent;
 
+  /// Where "Open folder" browses; without it the button is not shown.
+  final FilesBackend? files;
+  final List<(String, String)> Function()? machines;
+
+  Future<void> _openFolder(BuildContext context) async {
+    final files = this.files;
+    if (files == null) return;
+    final all = machines?.call() ?? const [];
+    if (all.isEmpty) return;
+    final nav = Navigator.of(context);
+    var (id, name) = all.first;
+    if (all.length > 1) {
+      final picked = await showModalBottomSheet<(String, String)>(
+        context: context,
+        builder: (_) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final m in all)
+                ListTile(
+                  leading: const Icon(Icons.computer_outlined),
+                  title: Text(m.$2),
+                  onTap: () => Navigator.of(context).pop(m),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (picked == null) return;
+      (id, name) = picked;
+    }
+    await nav.push<void>(
+      MaterialPageRoute(
+        builder: (_) => FilesScreen(
+          files: files,
+          machineId: id,
+          machineName: name,
+          path: '~',
+          onPick: (p) {
+            unawaited(viewModel.remember(id, p));
+            nav.popUntil((r) => r.isFirst);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _openButton(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(Tk.s16),
+    child: FilledButton.tonalIcon(
+      onPressed: () => _openFolder(context),
+      icon: const Icon(Icons.folder_open_outlined),
+      label: const Text('Open folder'),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
         final projects = viewModel.projects;
+        final canOpen = files != null;
         final machines = projects.map((p) => p.machineId).toSet().length;
         return Scaffold(
           appBar: AppBar(title: const Text('Projects')),
           body: projects.isEmpty
               ? Center(
-                  child: Text(
-                    'Projects show up here once an agent works in one.',
-                    style: TextStyle(color: Tk.muted),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Projects show up here once an agent works in one.',
+                        style: TextStyle(color: Tk.muted),
+                      ),
+                      if (canOpen) _openButton(context),
+                    ],
                   ),
                 )
               : ListView.builder(
-                  itemCount: projects.length,
-                  itemBuilder: (context, i) {
+                  itemCount: projects.length + (canOpen ? 1 : 0),
+                  itemBuilder: (context, k) {
+                    if (canOpen && k == 0) return _openButton(context);
+                    final i = k - (canOpen ? 1 : 0);
                     final p = projects[i];
                     final header =
                         machines > 1 &&
@@ -67,6 +138,9 @@ class ProjectsScreen extends StatelessWidget {
                           ),
                         _ProjectTile(
                           project: p,
+                          onForget: p.remembered && p.agents.isEmpty
+                              ? () => viewModel.forget(p.machineId, p.path)
+                              : null,
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => ProjectPage(
@@ -91,10 +165,15 @@ class ProjectsScreen extends StatelessWidget {
 }
 
 class _ProjectTile extends StatelessWidget {
-  const _ProjectTile({required this.project, required this.onTap});
+  const _ProjectTile({
+    required this.project,
+    required this.onTap,
+    this.onForget,
+  });
 
   final Project project;
   final VoidCallback onTap;
+  final VoidCallback? onForget;
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +189,7 @@ class _ProjectTile extends StatelessWidget {
         ),
       ),
       subtitle: Text(
-        '${project.path} · $n agent${n == 1 ? '' : 's'}',
+        '${project.path} · ${n == 0 ? 'No agents' : '$n agent${n == 1 ? '' : 's'}'}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: Tk.muted, fontSize: 12),
@@ -133,7 +212,22 @@ class _ProjectTile extends StatelessWidget {
             )
           : null,
       onTap: onTap,
+      onLongPress: onForget == null ? null : () => _forget(context),
     );
+  }
+
+  Future<void> _forget(BuildContext context) async {
+    final yes = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.delete_outline),
+          title: const Text('Forget'),
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+      ),
+    );
+    if (yes ?? false) onForget!();
   }
 }
 
