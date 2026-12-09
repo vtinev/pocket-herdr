@@ -652,6 +652,10 @@ impl Session {
         for id in ids {
             let (terminal, last) = {
                 let sub = &self.subs[&id];
+                // The screen is the agent's own, not a subagent thread's.
+                if sub.subagent.is_some() {
+                    continue;
+                }
                 (sub.terminal.clone(), sub.live.clone())
             };
             let live = match (self.table.agent(&terminal), self.hc.as_ref()) {

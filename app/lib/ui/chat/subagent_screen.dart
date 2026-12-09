@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models/chat_state.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/wire/chat_event.dart';
+import '../../data/services/link.dart' show RpcException;
 import '../theme/tokens.dart';
 import 'widgets/chat_item.dart';
 import 'widgets/tool_group.dart';
@@ -116,7 +117,9 @@ class _SubagentScreenState extends State<SubagentScreen> {
         children: [
           if (_error != null)
             _Banner(
-              "Couldn't open this thread: $_error",
+              _error is RpcException && (_error! as RpcException).code == -32042
+                  ? _reason(_error!)
+                  : "Couldn't open this thread: ${_reason(_error!)}",
               color: Tk.danger,
               action: TextButton(
                 onPressed: () {
@@ -156,6 +159,14 @@ class _SubagentScreenState extends State<SubagentScreen> {
     );
   }
 }
+
+/// Plain words for why a thread did not open; never an exception's own text.
+String _reason(Object e) => switch (e) {
+  RpcException(code: -32042) => 'This subagent has no log yet.',
+  RpcException(:final message) => message,
+  StateError(:final message) => message,
+  _ => 'the connection failed',
+};
 
 class _Banner extends StatelessWidget {
   const _Banner(this.text, {required this.color, this.action});

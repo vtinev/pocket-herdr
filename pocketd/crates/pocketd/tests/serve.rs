@@ -206,6 +206,40 @@ fn a_subagent_thread_streams_its_own_log() {
 }
 
 #[test]
+fn a_subagent_thread_gets_no_live_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/sublive";
+    let main = claude_log(dir.path(), cwd, &[&user_line("u1", "main")]);
+    let subs = main.with_extension("").join("subagents");
+    std::fs::create_dir_all(&subs).unwrap();
+    let sublog = subs.join("agent-a1.jsonl");
+    std::fs::write(&sublog, "").unwrap();
+    std::fs::write(
+        subs.join("agent-a1.meta.json"),
+        json!({"toolUseId": "toolu_1"}).to_string(),
+    )
+    .unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", cwd, "working")]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    phone.call(
+        "chat.subscribe",
+        json!({"terminal": "t1", "subagent": "toolu_1"}),
+    );
+    // Each tick reads live text before it polls logs: once the event of a later tick has
+    // arrived, every earlier tick's live text would be in the backlog already.
+    for i in 0..2 {
+        append(&sublog, &user_line(&format!("s{i}"), "tick"));
+        phone.notification("chat.events");
+    }
+    assert!(
+        phone.backlog.iter().all(|v| v["method"] != "chat.live"),
+        "{:?}",
+        phone.backlog
+    );
+}
+
+#[test]
 fn chat_subscribe_for_unknown_terminal_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let hc = FakeHc::start(dir.path(), vec![]);

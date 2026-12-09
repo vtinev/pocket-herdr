@@ -61,6 +61,7 @@ class FakeBackend implements ChatBackend {
   /// Subagent threads by the tool call that started them, and which were opened.
   final threads = <String, ChatState>{};
   final openedThreads = <String>[];
+  Object? threadError;
 
   @override
   Stream<ChatState> open(
@@ -70,6 +71,7 @@ class FakeBackend implements ChatBackend {
   }) {
     if (subagent != null) {
       openedThreads.add(subagent);
+      if (threadError != null) return Stream.error(threadError!);
       return Stream.value(threads[subagent] ?? const ChatState());
     }
     opens++;

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/models/chat_state.dart';
 import 'package:pocket_herdr/data/repositories/chat_repository.dart';
+import 'package:pocket_herdr/data/services/link.dart' show RpcException;
 import 'package:pocket_herdr/data/wire/chat_event.dart';
 import 'package:pocket_herdr/ui/chat/chat_screen.dart';
 import 'package:pocket_herdr/ui/chat/subagent_screen.dart';
@@ -12,6 +13,25 @@ import 'support/chat_fakes.dart';
 import 'support/home_fakes.dart';
 
 void main() {
+  testWidgets('a_subagent_without_a_log_says_so', (tester) async {
+    const sub = ChatSubagent(
+      id: 'toolu_1',
+      parentToolId: 'toolu_1',
+      title: 'Look around',
+    );
+    final (_, backend) = await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([sub], cur(10)),
+    );
+    backend.threadError = const RpcException(-32042, 'no log found');
+    await tester.tap(find.textContaining('Subagent: Look around'));
+    await tester.pumpAndSettle();
+    expect(find.text('This subagent has no log yet.'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.textContaining('RpcException'), findsNothing);
+  });
+
   testWidgets('tapping_a_subagent_opens_its_thread', (tester) async {
     const sub = ChatSubagent(
       id: 'toolu_1',

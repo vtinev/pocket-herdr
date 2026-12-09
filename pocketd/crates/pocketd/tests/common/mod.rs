@@ -241,7 +241,7 @@ pub struct Phone {
     pub child: Child,
     pub stdin: Option<ChildStdin>,
     lines: Receiver<Value>,
-    backlog: VecDeque<Value>,
+    pub backlog: VecDeque<Value>,
     next_id: u64,
 }
 
