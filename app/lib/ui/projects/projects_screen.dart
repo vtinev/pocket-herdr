@@ -4,9 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/agents_repository.dart';
 import '../../data/repositories/files_repository.dart';
+import '../../data/repositories/project_info_repository.dart';
 import '../files/files_screen.dart';
+import 'project_logo.dart';
 import '../shell/toast.dart';
 import '../../data/wire/agent.dart';
+import '../../data/wire/project_info.dart';
 import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 import 'projects_view_model.dart';
@@ -23,12 +26,16 @@ class ProjectsScreen extends StatelessWidget {
     this.files,
     this.machines,
     this.toasts,
+    this.info,
   });
 
   final ProjectsViewModel viewModel;
   final void Function(MachineAgent) onOpenAgent;
   final void Function(Project) onFiles;
   final void Function(Project) onNewAgent;
+
+  /// Logos and branches; plain initials without it.
+  final ProjectInfoBackend? info;
 
   /// Where "Open folder" browses; without it the button is not shown.
   final FilesBackend? files;
@@ -144,6 +151,7 @@ class ProjectsScreen extends StatelessWidget {
                           ),
                         _ProjectTile(
                           project: p,
+                          info: info,
                           onForget: p.remembered && p.agents.isEmpty
                               ? () => viewModel.forget(p.machineId, p.path)
                               : null,
@@ -151,6 +159,7 @@ class ProjectsScreen extends StatelessWidget {
                             MaterialPageRoute<void>(
                               builder: (_) => ProjectPage(
                                 viewModel: viewModel,
+                                info: info,
                                 machineId: p.machineId,
                                 path: p.path,
                                 onOpenAgent: onOpenAgent,
@@ -174,19 +183,31 @@ class _ProjectTile extends StatelessWidget {
   const _ProjectTile({
     required this.project,
     required this.onTap,
+    this.info,
     this.onForget,
   });
 
   final Project project;
+  final ProjectInfoBackend? info;
   final VoidCallback onTap;
   final VoidCallback? onForget;
 
   @override
   Widget build(BuildContext context) {
     final n = project.agents.length;
+    return ProjectInfoBuilder(
+      backend: info,
+      machineId: project.machineId,
+      path: project.path,
+      builder: (context, info) => _tile(context, n, info),
+    );
+  }
+
+  Widget _tile(BuildContext context, int n, ProjectInfo? info) {
+    final branch = info?.branchLabel;
     return ListTile(
       minTileHeight: 60,
-      leading: Icon(Icons.folder_rounded, color: Tk.accent),
+      leading: ProjectLogo(info: info, name: project.name, size: 24),
       title: Text(
         project.name,
         style: TextStyle(
@@ -194,11 +215,23 @@ class _ProjectTile extends StatelessWidget {
           color: project.stale ? Tk.muted : Tk.text,
         ),
       ),
-      subtitle: Text(
-        '${project.path} · ${n == 0 ? 'No agents' : '$n agent${n == 1 ? '' : 's'}'}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: Tk.muted, fontSize: 12),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${project.path} · ${n == 0 ? 'No agents' : '$n agent${n == 1 ? '' : 's'}'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: Tk.muted, fontSize: 12),
+          ),
+          if (branch != null)
+            Text(
+              branch,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Tk.muted, fontSize: 12),
+            ),
+        ],
       ),
       trailing: project.needsYou > 0
           ? Container(
@@ -242,6 +275,7 @@ class ProjectPage extends StatelessWidget {
   const ProjectPage({
     super.key,
     required this.viewModel,
+    this.info,
     required this.machineId,
     required this.path,
     required this.onOpenAgent,
@@ -250,6 +284,7 @@ class ProjectPage extends StatelessWidget {
   });
 
   final ProjectsViewModel viewModel;
+  final ProjectInfoBackend? info;
   final String machineId;
   final String path;
   final void Function(MachineAgent) onOpenAgent;
@@ -271,86 +306,115 @@ class ProjectPage extends StatelessWidget {
               path: path,
               agents: const [],
             );
-        return Scaffold(
-          appBar: AppBar(
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        return ProjectInfoBuilder(
+          backend: info,
+          machineId: machineId,
+          path: path,
+          builder: (context, info) => _page(context, p, info),
+        );
+      },
+    );
+  }
+
+  Widget _page(BuildContext context, Project p, ProjectInfo? info) {
+    final branch = info?.branchLabel;
+    final small = TextStyle(fontSize: 12, color: Tk.muted);
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            ProjectLogo(info: info, name: p.name, size: 40),
+            const SizedBox(width: Tk.s12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    p.name,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      if (p.machineName.isNotEmpty)
+                        Text(p.machineName, style: small),
+                      if (branch != null)
+                        Text(
+                          p.machineName.isEmpty ? branch : ' · $branch',
+                          style: small,
+                        ),
+                      Flexible(
+                        child: Text(
+                          ' · ${p.path}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: small,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: ListView(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(Tk.s16),
+            child: Row(
               children: [
-                Text(
-                  p.name,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => onFiles(p),
+                    icon: const Icon(Icons.folder_outlined),
+                    label: const Text('Files'),
                   ),
                 ),
-                Text(
-                  [
-                    p.machineName,
-                    p.path,
-                  ].where((s) => s.isNotEmpty).join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: Tk.muted),
+                const SizedBox(width: Tk.s12),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => onNewAgent(p),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('New agent here'),
+                  ),
                 ),
               ],
             ),
           ),
-          body: ListView(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(Tk.s16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => onFiles(p),
-                        icon: const Icon(Icons.folder_outlined),
-                        label: const Text('Files'),
-                      ),
-                    ),
-                    const SizedBox(width: Tk.s12),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () => onNewAgent(p),
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('New agent here'),
-                      ),
-                    ),
-                  ],
+          if (p.agents.isEmpty)
+            Padding(
+              padding: EdgeInsets.all(Tk.s16),
+              child: Text(
+                'No agents here right now.',
+                style: TextStyle(color: Tk.muted),
+              ),
+            ),
+          for (final a in p.agents)
+            ListTile(
+              minTileHeight: 56,
+              leading: ProviderLogo(a.agent.kind, size: 18),
+              title: Text(
+                a.agent.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                _phase(a.agent.phase),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: a.agent.phase == Phase.needsYou
+                      ? Tk.attention
+                      : Tk.muted,
                 ),
               ),
-              if (p.agents.isEmpty)
-                Padding(
-                  padding: EdgeInsets.all(Tk.s16),
-                  child: Text(
-                    'No agents here right now.',
-                    style: TextStyle(color: Tk.muted),
-                  ),
-                ),
-              for (final a in p.agents)
-                ListTile(
-                  minTileHeight: 56,
-                  leading: ProviderLogo(a.agent.kind, size: 18),
-                  title: Text(
-                    a.agent.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    _phase(a.agent.phase),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: a.agent.phase == Phase.needsYou
-                          ? Tk.attention
-                          : Tk.muted,
-                    ),
-                  ),
-                  onTap: () => onOpenAgent(a),
-                ),
-            ],
-          ),
-        );
-      },
+              onTap: () => onOpenAgent(a),
+            ),
+        ],
+      ),
     );
   }
 

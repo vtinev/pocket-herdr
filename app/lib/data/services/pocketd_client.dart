@@ -1,4 +1,5 @@
 import '../wire/mods.dart';
+import '../wire/project_info.dart';
 import '../wire/launch.dart';
 import '../wire/fs.dart';
 import '../models/slash_command.dart';
@@ -257,6 +258,10 @@ class PocketdClient {
       ModOutput.fromJson(
         (await _call('mods.run', {'name': name, 'arg': ?arg}))['blocks'],
       );
+
+  /// A folder's git branch and logo.
+  Future<ProjectInfo> projectInfo(String path) async =>
+      ProjectInfo.fromJson(await _call('project.info', {'path': path}));
 
   /// One piece of any file, for saving it on the phone.
   Future<FsChunk> fileChunk(String path, int offset) async => FsChunk.fromJson(

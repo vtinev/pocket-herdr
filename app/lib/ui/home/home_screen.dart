@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/agents_repository.dart';
+import '../../data/repositories/project_info_repository.dart';
+import '../projects/project_logo.dart';
 import '../theme/tokens.dart';
 import 'agent_card.dart';
 import 'home_view_model.dart';
@@ -13,6 +15,7 @@ class HomeScreen extends StatelessWidget {
     required this.onOpen,
     this.onNew,
     this.top,
+    this.info,
     this.clock = DateTime.now,
   });
 
@@ -24,7 +27,47 @@ class HomeScreen extends StatelessWidget {
 
   /// Under the sort switch: the mods' home strips.
   final Widget? top;
+
+  /// Logos and branches in the project headers.
+  final ProjectInfoBackend? info;
   final DateTime Function() clock;
+
+  Widget _header(HomeSection s) {
+    final title = Text(
+      '${s.title} · ${s.count}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: Tk.muted, fontWeight: FontWeight.w600),
+    );
+    if (viewModel.sortMode != SortMode.projects || s.items.isEmpty) {
+      return title;
+    }
+    final first = s.items.first;
+    final root = (first.agent.projectRoot ?? first.agent.cwd).replaceAll(
+      RegExp(r'/+$'),
+      '',
+    );
+    if (root.isEmpty) return title;
+    return ProjectInfoBuilder(
+      backend: info,
+      machineId: first.machineId,
+      path: root,
+      builder: (context, info) {
+        final branch = info?.branchLabel;
+        return Row(
+          children: [
+            ProjectLogo(info: info, name: s.title, size: 24),
+            const SizedBox(width: Tk.s8),
+            Flexible(child: title),
+            if (branch != null) ...[
+              const SizedBox(width: Tk.s8),
+              Text(branch, style: TextStyle(color: Tk.muted, fontSize: 12)),
+            ],
+          ],
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,15 +138,7 @@ class HomeScreen extends StatelessWidget {
                                   Tk.s16,
                                   Tk.s8,
                                 ),
-                                child: Text(
-                                  '${s.title} · ${s.count}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Tk.muted,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
+                                child: _header(s),
                               ),
                             ),
                             SliverList.separated(

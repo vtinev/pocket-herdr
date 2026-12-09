@@ -27,6 +27,7 @@ import 'ui/notify/notify_policy.dart';
 import 'ui/files/files_screen.dart';
 import 'ui/new_agent/new_agent_screen.dart';
 import 'ui/projects/projects_screen.dart';
+import 'data/repositories/project_info_repository.dart';
 import 'ui/projects/projects_view_model.dart';
 import 'ui/theme/theme_controller.dart';
 import 'ui/new_agent/new_agent_view_model.dart';
@@ -49,6 +50,7 @@ class AppServices {
     chats = ChatRepository(feed: machines, cache: chatCache);
     files = FilesRepository(feed: machines);
     launch = LaunchRepository(feed: machines);
+    projectInfo = ProjectInfoRepository(feed: machines);
     agents = AgentsRepository(feed: machines, cache: cache);
     projects = ProjectsViewModel(
       source: agents,
@@ -93,6 +95,7 @@ class AppServices {
   late final ChatRepository chats;
   late final FilesRepository files;
   late final LaunchRepository launch;
+  late final ProjectInfoRepository projectInfo;
   late final ProjectsViewModel projects;
   late final ThemeController theme = ThemeController(prefs: prefs);
   late final ModsController mods;
@@ -321,11 +324,13 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
               onOpen: (item) => _openChat(context, item),
               onNew: () => _newAgent(context),
               top: HomeStrips(controller: services.mods),
+              info: services.projectInfo,
             ),
           ),
           projects: Builder(
             builder: (context) => ProjectsScreen(
               viewModel: services.projects,
+              info: services.projectInfo,
               onOpenAgent: (item) => _openChat(context, item),
               onFiles: (p) => Navigator.of(context).push(
                 MaterialPageRoute<void>(
