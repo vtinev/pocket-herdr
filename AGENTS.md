@@ -72,4 +72,7 @@ repository owner only: no `Co-Authored-By` or other trailer.
 tool/check.sh [--quick]   # fmt, clippy, cargo test, flutter analyze, flutter test
 ```
 
-Design: `docs/design.md`. Plans: `docs/superpowers/plans/`.
+Design: `docs/design.md`. Answering prompts and typing safely (read before
+touching `ask/` or the answer, keys and send paths): `docs/answering.md`.
+What is left: `docs/TODO.md`. Plans: `docs/superpowers/plans/`. Captured
+prompt screens and their keys: `fixtures/<agent>/prompts/NOTES.md`.

@@ -1,0 +1,101 @@
+# Answering prompts and typing from the phone
+
+How pocketd answers an agent's prompt and types into its terminal without ever
+approving something the person did not see. Read this before changing
+`pocketd/crates/agents/src/ask/` or the answer, keys and send paths in
+`pocketd/crates/pocketd/src/serve.rs`.
+
+## The prompt
+
+- **The screen decides the kind.** pocketd parses the prompt from `terminal.read`
+  (`ask/claude.rs`, `ask/codex.rs`, `ask/agy.rs`). hc's `status.kind` may raise
+  it to permission or auth, never lower it. Why: hc once reported a Claude
+  permission as `question`, which removed its hold.
+- **Strict match.** A prompt parses only with its footer as the last line, its
+  rows consecutive and its header in place, so prompt-looking text inside tool
+  output is never a prompt. Every parser has a negative test made from a quoted
+  prompt.
+- **The ask id** is a 16-char hash of the prompt box, ignoring the cursor, ticks
+  and footer. An answer carries the id; pocketd re-reads and refuses when the
+  prompt on screen has another id.
+- **Holds.** Risk comes from the command (`ask/risk.rs`). A risky command, a
+  folder-trust Yes and any "always…" choice need a hold on every card. Bulk
+  "Allow all" takes only normal-risk permission asks whose primary choice needs
+  no hold, never questions.
+- **Not offered:** "Type something else", "Write-in…" and "Other" rows, and any
+  screen the phone cannot read safely. They show "Answer it at the desk". A
+  needs-you agent with no readable prompt says "Needs you — open it to answer".
+
+## Answering
+
+- Keys go one step at a time: each arrow or Space is confirmed by a re-read
+  (`wait_for_cursor`, at most 5 reads 400 ms apart), and Enter is pressed only
+  with the cursor on the chosen row. Digit hotkeys that select at once are not
+  used.
+- **Multi-select:** pocketd toggles only the rows that differ from the screen
+  and presses Enter (on Submit, or on a ticked row for agy) only when a read
+  shows exactly the requested set. A ticked row the phone did not offer refuses
+  the answer before any key.
+- **Tabs** (Claude, several questions in one call): each tab is answered on its
+  own; after an answer pocketd re-reads until the next tab shows and pushes it.
+- **Once only.** A prompt is marked answered before its Enter. A failed Enter
+  send keeps the mark and the earlier arrow presses are settled (two equal
+  reads) before any retry, so a second Enter can never land on the next prompt.
+
+## Typing (composer, screen keyboard)
+
+Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
+
+1. Reads hc status and the screen fresh, never from the cache; an hc error
+   refuses ("Couldn't check the screen — not sent").
+2. A readable prompt refuses ("Answer it from its card"), so typing can never
+   skip a card's hold.
+3. A needs-you agent with an unreadable prompt takes keys only with the
+   `screen_hash` of the screen the phone showed (16 hex of the last 12 non-blank
+   lines), and refuses lines ("Use the keys for this prompt").
+4. A line is pasted raw (control characters except tab and newline removed),
+   the paste is awaited on screen (at most 5 reads), steps 1–3 run again, then a
+   separate Enter. Never `terminal.send`: it can wait up to 60 s for a desk draft
+   before its Enter.
+5. After Enter pocketd checks the text left the box; if not, a fresh check and
+   one more Enter; still there gives "Couldn't tell if it was sent — check the
+   screen". A refusal before any Enter clears the paste with Ctrl-U once per
+   line plus two; after an Enter nothing is ever cleared.
+
+## Error codes (pocketd → phone)
+
+| Code | Name | Phone shows |
+| --- | --- | --- |
+| -32020 | PROMPT_CHANGED | the card is replaced by what is on screen |
+| -32021 | NO_PROMPT | the prompt is gone (answered at the desk) |
+| -32022 | UNCONFIRMED | "look again" / "check the screen"; the card and text stay |
+| -32023 | SCREEN_CHANGED | "The screen changed — look again" |
+| -32024 | PROMPT_SHOWING | "Answer it from its card" |
+
+## Facts from real agents
+
+Captured screens and their keys are in `fixtures/<agent>/` (each prompt folder
+has a `NOTES.md`). Measured on scratch terminals, 2026-12-09:
+
+- Claude 2.1.341 lower-cased its footers mid-week; footer matching is
+  case-insensitive. The ticked box is `[✔]`.
+- agy: Enter on any option row submits the ticked set unchanged; an empty submit
+  is accepted; Enter on the Write-in row opens a text field. agy never shortens a
+  command (3,400 chars wrapped whole); a command taller than the read window is
+  not parsed, so it gets no card.
+- Codex parks a question as a strip ("shift+← to answer"); hc's `terminal.keys`
+  accepts `shift+left`. Codex has no multi-select tool. Its approvals need its
+  footer as the last line.
+- Sends: one-line, three-line and 1,470-char messages arrived as one message
+  with nothing left behind on Claude, Codex and agy; a message sent while an
+  agent works is queued by the agent. Codex once lost the Enter of a send a few
+  seconds after its splash (1 of 6); it did not happen again. Ctrl-U clears one
+  line per press on all three.
+
+## Not verified
+
+- On a real phone: everything above.
+- The second Enter and the "Couldn't tell" path on a real agent.
+- agy file-write approvals and multi-question calls; Codex folder trust.
+- A paste an agent collapses to "[Pasted text…]", and pastes under 4 chars:
+  their Enter is trusted, not confirmed.

@@ -187,8 +187,11 @@ Phone (Flutter)                          Machine
      report it (`status.app` = `claude-code`, `codex`, `antigravity`; seen
      2026-12-09). The log adds detail (the ask's command and choices, the
      current action). An agent whose terminal never reports status shows
-     "status unknown", with its chat still readable; v1 does no screen
-     scraping to guess. (Unverified: omp, OpenCode, pi, Gemini reporting.)
+     "status unknown", with its chat still readable. The screen is read for
+     two things only, never to guess the phase: the prompt on a blocked agent
+     (its exact text, choices and keys, `docs/answering.md`), and the live
+     status line of a working Claude or Codex agent (step and token count).
+     (Unverified: omp, OpenCode, pi, Gemini reporting.)
   4. Run mod collectors on demand and on schedule (§7.6).
   5. Send phase changes cheaply for background watching (§7.7).
   6. Serve directory listings, file bytes, image bytes, link resolution.
@@ -213,16 +216,24 @@ remembered.
 - Machines: grouped by machine with link state.
 - Card: agent-kind badge, title, project · machine · time in phase, a line of
   what it is doing now. Needs-you cards show the exact command or question and
-  the answers (Allow/Deny/Always for permission; choices for questions). Allow
-  is a tap; a command the risk rules mark risky needs a hold; bulk answers get
-  a confirm sheet with live data.
+  the answers (Allow/Deny/Always for permission; choices for questions,
+  checkboxes and Submit for multi-select). Allow is a tap; a command the risk
+  rules mark risky, and any "always…" choice, needs a hold; bulk answers get a
+  confirm sheet with live data and take only normal-risk permission asks,
+  never questions. A needs-you agent whose prompt the phone cannot read says
+  "Needs you — open it to answer" and opens its screen.
+- Plain terminals (a shell, not an agent) sit in a quiet "Terminals · N"
+  section at the bottom, collapsed by default. They never need the person,
+  never notify, never count as watched, and stay off the Projects tab. Tapping
+  one opens its live screen with the keyboard.
 - Subagents (Claude `Task`/`Agent`, agy `invoke_subagent`) show under their
   parent, collapsed to a count when idle.
 - A Plan Quotas strip (mod) may sit at the top (§7.6).
 - Stale or offline agents stay, dimmed, with the reason.
 - **+** opens New agent: machine → folder (browse or recent) → agent kind
-  (from `templates.list` and known agents) → optional first message. Started
-  via `terminal.run` with labels, so the desktop herdr-app sees it too.
+  (from `templates.list`, known agents, and Terminal for the machine's own
+  shell) → optional first message. Started via `terminal.run` with labels, so
+  the desktop herdr-app sees it too.
 
 **Agent screen.** Native chat (default):
 - User messages as bubbles, agent text as Markdown, thinking collapsed.
@@ -231,10 +242,13 @@ remembered.
 - Plans/todos as a checklist; subagents as nested, tappable threads.
 - Approvals and questions inline, same component as the home card.
 - Composer: pill, attach (photo → `terminal.put`), mic (system dictation),
-  send (`terminal.send`), Stop (`terminal.interrupt`). Typed text survives
-  failures.
-- ⋮ menu: Terminal (live `terminal.attach` view with a key row: Esc, Tab,
-  arrows, Enter, ^C), Files (at the agent's cwd), Rename, End agent (hold).
+  send, Stop (`terminal.interrupt`). Typed text survives failures. Send does
+  not use `terminal.send` for agents: it can wait up to 60 s before its Enter.
+  pocketd pastes, checks the screen fresh, presses Enter and confirms the text
+  left the box (`docs/answering.md`).
+- ⋮ menu: Terminal (live screen with a text line and a key row: Esc, Tab,
+  arrows, Enter; every key is checked against a fresh screen), Files (at the
+  agent's cwd), Rename, End agent (hold).
 - Paths and URLs in the chat are links: paths open the file viewer, images the
   photo viewer, URLs the browser.
 
@@ -272,15 +286,20 @@ One normalised stream per agent; the only thing the chat renders:
 - **Replay:** the phone asks "since cursor N" and gets only what it missed.
   The cursor is `(log file identity, byte offset)`, so pocketd re-parses from
   it after any restart and persists nothing.
-- **Answering:** the `ask` text comes from the log (the tool call's input) and
-  hc `status.msg`. Before applying an answer, pocketd re-reads the screen with
-  `terminal.read` and refuses if the prompt no longer matches; then it sends
-  the keys the prompt expects. Testable with captured screens.
+- **Answering:** the `ask` comes from the prompt on screen, which decides its
+  kind (hc may only raise it to permission or auth, never lower it). Before
+  applying an answer, pocketd re-reads the screen and refuses if the prompt no
+  longer matches; it moves the cursor one confirmed step at a time and presses
+  Enter only on the chosen row. The rules, error codes and per-agent facts are
+  in `docs/answering.md`. Testable with captured screens.
 - **Fixtures:** each agent's mapper is tested against session logs and
   prompt screens captured from the real agent by a capture script in the repo.
-- **Coverage:** Claude Code and Codex in milestone 1; omp and agy in
-  milestone 2; OpenCode, pi, Gemini after. Until mapped, an agent shows the
-  terminal view in the chat slot with a "no chat view yet" note.
+- **Coverage:** native chat for Claude Code, Codex and agy; omp, OpenCode, pi
+  and Gemini not yet (`docs/TODO.md`). Prompts answered from the phone:
+  Claude (permissions, folder trust, questions incl. multi-select and tabs),
+  Codex (approvals, questions), agy (permissions, folder trust, questions incl.
+  multi-select). Until mapped, an agent shows the terminal view in the chat
+  slot with a "no chat view yet" note and the same keyboard.
 
 ### 7.4 Themes
 
@@ -290,7 +309,9 @@ One normalised stream per agent; the only thing the chat renders:
   terminal`).
 - Built in: the app's own dark default (palette chosen with a prototype of
   2-4 options), a light variant, and **Terminal** (mono font, glyphs
-  `● ⎿ ›`, square-ish corners, amber-phosphor palette).
+  `● ⎿ ›`, square-ish corners, neutral grey text and surfaces with amber
+  only as the accent and orange for attention; the first all-amber palette
+  read as too yellow).
 - *(builder's call)* Import a herdr-app theme JSON (`colors.*`, `ansi[]`);
   themes can ship inside mods.
 
