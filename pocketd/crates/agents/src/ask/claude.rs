@@ -110,21 +110,11 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
     if !head.checked_sub(1).is_some_and(|i| is_rule(lines[i], '─')) {
         return None;
     }
-    let mut at = head + 1;
-    while lines[at].trim().is_empty() {
-        at += 1;
-        if at >= footer {
-            return None;
-        }
-    }
-    let question = lines[at].trim().to_string();
-    if parse_option(lines[at]).is_some() {
-        return None;
-    }
+    let mut question: Vec<&str> = Vec::new();
     let mut options: Vec<(u32, String, Vec<String>)> = Vec::new();
     let mut cursor = None;
     let mut ended = false;
-    for line in &lines[at + 1..footer] {
+    for line in &lines[head + 1..footer] {
         let t = line.trim();
         if t.is_empty() {
             ended |= !options.is_empty();
@@ -144,10 +134,17 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
             options.push((number, label, Vec::new()));
         } else if t == "Submit" {
             ended = true;
+        } else if let Some(last) = options.last_mut() {
+            last.2.push(t.to_string());
         } else {
-            options.last_mut()?.2.push(t.to_string());
+            // A long question wraps over several lines before the first option.
+            question.push(t);
         }
     }
+    if question.is_empty() {
+        return None;
+    }
+    let question = question.join(" ");
     let cursor = cursor?;
     let mut choices = Vec::new();
     for (number, label, detail) in options {
@@ -197,6 +194,11 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
 }
 
 fn parse_approval(lines: &[&str]) -> Option<Parsed> {
+    // A question's footer means the question parser had its say; it is never an approval.
+    let last = lines.iter().rev().find(|l| !l.trim().is_empty())?.trim();
+    if last == QUESTION_FOOTER || QUESTION_FOOTERS_AT_DESK.contains(&last) {
+        return None;
+    }
     let (first, last, options) = find_options(lines)?;
     let start = lines[..first]
         .iter()

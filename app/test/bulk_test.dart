@@ -441,7 +441,7 @@ void main() {
         primary: false,
         detail: 'Bold and attention-grabbing.',
       ),
-      Choice(id: '2', label: 'Always green', primary: false),
+      Choice(id: '2', label: 'Green', primary: false),
     ],
   );
 
@@ -460,7 +460,6 @@ void main() {
     await tester.pump();
     expect(m.bulkAllowable.map((a) => a.agent.terminal), ['t1', 't2']);
     expect(m.bulkHeld.map((a) => a.agent.terminal), isNot(contains('t3')));
-    // Even a question whose option sounds like standing permission is one tap.
     await tester.pumpWidget(
       MaterialApp(
         theme: PocketTheme.current(),
@@ -519,4 +518,63 @@ void main() {
     expect(c.unavailable, isNull);
     expect(c.toJson().containsKey('detail'), isFalse);
   });
+
+  testWidgets('a_risky_choice_is_held_even_on_a_question_card', (tester) async {
+    const mislabelled = Ask(
+      id: 'q',
+      kind: AskKind.question,
+      subject: 'Run rm -rf build?',
+      risk: Risk.high,
+      choices: [
+        Choice(id: '1', label: "Yes, and don't ask again", primary: false),
+        Choice(id: '2', label: 'No', primary: false),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          body: AskCard(ask: mislabelled, enabled: true, onChoose: (_) {}),
+        ),
+      ),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is HoldButton && w.label == "Yes, and don't ask again",
+      ),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(OutlinedButton, 'No'), findsOneWidget);
+  });
+
+  testWidgets(
+    'an_unavailable_choice_keeps_its_description_and_adds_the_reason',
+    (tester) async {
+      const ask = Ask(
+        id: 'q',
+        kind: AskKind.question,
+        subject: 'Which?',
+        risk: Risk.normal,
+        choices: [
+          Choice(
+            id: '1',
+            label: 'Cheese',
+            primary: false,
+            detail: 'Melted mozzarella.',
+            unavailable: 'Answer it at the desk',
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PocketTheme.current(),
+          home: Scaffold(
+            body: AskCard(ask: ask, enabled: true, onChoose: (_) {}),
+          ),
+        ),
+      );
+      expect(find.text('Melted mozzarella.'), findsOneWidget);
+      expect(find.text('Answer it at the desk'), findsOneWidget);
+    },
+  );
 }

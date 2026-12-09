@@ -341,3 +341,71 @@ fn a_multi_select_choice_cannot_be_answered_from_the_phone() {
     assert!(r["error"].is_object(), "{r}");
     assert!(hc.keys_sent().is_empty());
 }
+
+#[test]
+fn a_permission_screen_stays_a_permission_when_hc_says_question() {
+    let dir = tempfile::tempdir().unwrap();
+    // hc's status kind may be stale (the question just answered): the screen decides.
+    let mut term = claude_terminal("t1", "/w/ask", "blocked");
+    term["status"]["kind"] = json!("question");
+    let hc = FakeHc::start(dir.path(), vec![term]);
+    hc.set_screens(&[&fixture_screen(BASH_PROMPT)]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["kind"], "permission");
+    assert_eq!(ask["risk"], "normal");
+    assert_eq!(ask["choices"][0]["primary"], true);
+}
+
+#[test]
+fn an_unavailable_choice_says_to_answer_it_at_the_desk() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/ask", "blocked")]);
+    hc.set_screens(&[&fixture_screen(
+        "claude/ask-question/screens/03-ask-multi-select.txt",
+    )]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
+    );
+    assert!(
+        r["error"]["message"]
+            .as_str()
+            .unwrap()
+            .to_lowercase()
+            .contains("answer it at the desk"),
+        "{r}"
+    );
+}
+
+#[test]
+fn a_retry_waits_for_earlier_arrows_to_land() {
+    let dir = tempfile::tempdir().unwrap();
+    let (on_1, on_3) = (question_on(1), question_on(3));
+    // hello, the answer read and the five waits show the old cursor: the arrows are still
+    // queued in hc. The retry's first read is old too, then the cursor lands on 3 and holds.
+    let (hc, mut phone) = trust_agent(
+        dir.path(),
+        &[
+            &on_1, &on_1, &on_1, &on_1, &on_1, &on_1, &on_1, &on_1, &on_3,
+        ],
+    );
+    let ask = ask_of(&mut phone);
+    let params = json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "3"});
+    let first = phone.call("ask.answer", params.clone());
+    assert_eq!(first["error"]["code"], -32020);
+    let retry = phone.call("ask.answer", params);
+    assert_eq!(retry["result"], json!({}), "{retry}");
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            json!({"terminal": "t1", "keys": ["down", "down"]}),
+            json!({"terminal": "t1", "keys": ["enter"]}),
+        ],
+        "the arrows are never sent twice"
+    );
+}

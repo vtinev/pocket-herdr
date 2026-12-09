@@ -36,10 +36,20 @@ class AskCard extends StatelessWidget {
       _standing.hasMatch(c.label) || (high && _approves.hasMatch(c.label));
 
   /// One option of a question: its label, the description under it, and when the phone
-  /// cannot answer it, dimmed with why. Never a hold: nothing in a question is approved.
-  Widget _option(Choice c) {
+  /// cannot answer it, dimmed with why. A plain question is one tap.
+  Widget _option(Choice c, bool high) {
     final reason = c.unavailable;
-    final detail = reason ?? c.detail;
+    // A second guard: whatever the ask's kind, a risky or standing choice is held.
+    if (needsHold(c, high)) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: Tk.s8),
+        child: HoldButton(
+          label: c.label,
+          enabled: enabled && reason == null,
+          onFire: () => onChoose(c.id),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: Tk.s8),
       child: OutlinedButton(
@@ -52,9 +62,9 @@ class AskCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(c.label, overflow: TextOverflow.ellipsis),
-            if (detail != null)
+            for (final line in [?c.detail, ?reason])
               Text(
-                detail,
+                line,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: Tk.muted, fontSize: 12),
@@ -103,7 +113,7 @@ class AskCard extends StatelessWidget {
             ],
             const SizedBox(height: Tk.s12),
             if (question)
-              for (final c in ask.choices) _option(c)
+              for (final c in ask.choices) _option(c, high)
             else
               Wrap(
                 spacing: Tk.s8,

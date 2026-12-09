@@ -516,6 +516,33 @@ mod tests {
     }
 
     #[test]
+    fn a_wrapped_question_is_still_a_question() {
+        let split = screen(ASK).replace(
+            "  Which colour should the test banner be?",
+            "  Which colour should the test\n  banner be?",
+        );
+        let bare: String = split
+            .lines()
+            .filter(|l| !l.starts_with("       "))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        for text in [split.as_str(), bare.as_str()] {
+            let p = parse_prompt(AgentKind::Claude, text).unwrap();
+            assert_eq!(p.ask.kind, AskKind::Question);
+            assert_eq!(p.ask.subject, "Which colour should the test banner be?");
+            let labels: Vec<_> = p.ask.choices.iter().map(|c| c.label.as_str()).collect();
+            assert_eq!(labels, ["Red", "Green", "Blue"]);
+        }
+    }
+
+    #[test]
+    fn a_question_footer_never_makes_an_approval() {
+        // Whatever stops the question parser, its footer must not fall to the approval parser.
+        let broken = screen(ASK).replace("    2. Green", "    7. Green");
+        assert_eq!(parse_prompt(AgentKind::Claude, &broken), None);
+    }
+
+    #[test]
     fn a_numbered_list_the_agent_printed_is_not_a_prompt() {
         let text = "● Here are the options:\n\n  1. First\n  2. Second\n  3. Third\n\n❯ \n";
         assert_eq!(parse_prompt(AgentKind::Claude, text), None);

@@ -57,6 +57,9 @@ struct Session {
     asks: HashMap<String, (u64, Option<Ask>)>,
     /// (terminal, status time) of prompts already answered: one answer per prompt.
     answered: std::collections::HashSet<(String, u64)>,
+    /// (terminal, ask id) whose arrows were sent but never seen to land: a retry first waits
+    /// for the cursor to settle, or it would send the arrows again.
+    unsettled: std::collections::HashSet<(String, String)>,
     subs: HashMap<String, ChatSub>,
     /// terminal address -> the log it was matched to.
     logs: HashMap<String, PathBuf>,
@@ -90,6 +93,7 @@ pub async fn run(session: &str) -> i32 {
         agents_subscribed: false,
         asks: HashMap::new(),
         answered: std::collections::HashSet::new(),
+        unsettled: std::collections::HashSet::new(),
         subs: HashMap::new(),
         logs: HashMap::new(),
         next_sub: 1,
@@ -504,6 +508,7 @@ impl Session {
                     ask
                 });
                 let none = ask.is_none();
+                self.unsettled.retain(|(term, _)| term != t);
                 self.asks.insert(t.to_string(), (since, ask));
                 self.refresh().await;
                 return Err(if none {
@@ -513,6 +518,28 @@ impl Session {
                 });
             }
         };
+        let key = (t.to_string(), ask_id.to_string());
+        let prompt = if self.unsettled.contains(&key) {
+            // Arrows from the last try may still be queued in hc: work from where the cursor
+            // comes to rest, not from this read.
+            let settled = self.settle(kind, t, ask_id, prompt).await?;
+            self.unsettled.remove(&key);
+            settled
+        } else {
+            prompt
+        };
+        if let Some(why) = prompt
+            .ask
+            .choices
+            .iter()
+            .find(|c| c.id == choice_id)
+            .and_then(|c| c.unavailable.as_ref())
+        {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                format!("{why}: the phone cannot answer this one"),
+            ));
+        }
         let keys = prompt
             .keys_for
             .get(choice_id)
@@ -535,6 +562,9 @@ impl Session {
             // Whatever stops here, nothing was confirmed: the person may try again.
             if let Err(e) = self.wait_for_cursor(kind, t, ask_id, choice_id).await {
                 self.answered.remove(&(t.to_string(), since));
+                if !keys.is_empty() {
+                    self.unsettled.insert(key);
+                }
                 return Err(e);
             }
             keys = vec!["enter".to_string()];
@@ -548,6 +578,42 @@ impl Session {
             .map_err(|e| hc_error(&e))?;
         self.answered.insert((t.to_string(), since));
         Ok(json!({}))
+    }
+
+    /// Read until two reads in a row show the cursor on the same row of the same prompt, from
+    /// `first` (already read). Bounded like `wait_for_cursor`; otherwise the answer is refused.
+    async fn settle(
+        &self,
+        kind: AgentKind,
+        t: &str,
+        ask_id: &str,
+        first: agents::ask::ParsedPrompt,
+    ) -> Result<agents::ask::ParsedPrompt, RpcError> {
+        let mut last = first;
+        for _ in 1..CURSOR_READS {
+            tokio::time::sleep(CURSOR_WAIT).await;
+            let hc = self
+                .hc
+                .as_ref()
+                .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+            let again: hc::types::ReadResult = hc
+                .call("terminal.read", json!({"terminal": t, "lines": 0}))
+                .await
+                .map_err(|e| hc_error(&e))?;
+            match parse_prompt(kind, &again.text) {
+                Some(p) if p.ask.id == ask_id => {
+                    if p.cursor_on == last.cursor_on {
+                        return Ok(p);
+                    }
+                    last = p;
+                }
+                _ => break,
+            }
+        }
+        Err(RpcError::new(
+            PROMPT_CHANGED,
+            "the prompt changed; look again",
+        ))
     }
 
     /// After the arrow: read the screen until the cursor is on `choice_id` of the same prompt.
@@ -936,7 +1002,9 @@ fn ask_kind(t: &Terminal, parsed: AskKind) -> AskKind {
     }
     match t.status.as_ref().and_then(|s| s.kind.as_deref()) {
         Some("permission") => AskKind::Permission,
-        Some("question") => AskKind::Question,
+        // hc may raise a prompt to permission or auth, never lower what the screen shows to a
+        // question: its kind can be stale, and a question card never holds.
+        Some("question") => parsed,
         Some("auth") => AskKind::Auth,
         _ => parsed,
     }
