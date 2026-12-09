@@ -1,17 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_info.dart';
+import '../../data/services/update_check.dart';
 import '../mods/mods_controller.dart';
 import '../mods/mods_settings.dart';
 import '../theme/theme_controller.dart';
 import '../theme/themes.dart';
 import '../theme/tokens.dart';
+import '../update/update_tile.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.theme, required this.mods});
+  const SettingsScreen({
+    super.key,
+    required this.theme,
+    required this.mods,
+    this.updates,
+  });
 
   final ThemeController theme;
   final ModsController mods;
+  final UpdateChecker? updates;
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +64,7 @@ class SettingsScreen extends StatelessWidget {
                 .then((_) => mods.refreshStrips(force: true)),
           ),
           const _Section('About'),
+          if (updates case final u?) UpdateTile(checker: u),
           const ListTile(title: Text('Version'), trailing: Text(appVersion)),
           ListTile(
             title: const Text('Licences'),

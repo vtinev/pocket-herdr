@@ -8,6 +8,7 @@ import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
 import 'data/services/machine_store.dart';
 import 'data/services/ssh_link.dart';
+import 'data/services/update_check.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,6 +28,7 @@ Future<void> main() async {
     cache: FileCacheStore(dir),
     chatCache: FileChatCache(dir),
     prefs: FilePrefStore(dir),
+    releases: const GithubReleases(),
   );
   // Before the first frame, so the app never flashes the default theme.
   await services.theme.load();

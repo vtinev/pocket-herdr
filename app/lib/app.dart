@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/repositories/agents_repository.dart';
 import 'data/repositories/chat_repository.dart';
+import 'data/app_info.dart';
 import 'data/repositories/files_repository.dart';
 import 'data/repositories/launch_repository.dart';
 import 'data/repositories/mods_repository.dart';
 import 'data/services/link.dart';
+import 'data/services/update_check.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
 import 'ui/chat/chat_screen.dart';
@@ -36,6 +38,7 @@ class AppServices {
     required this.cache,
     required this.chatCache,
     required this.prefs,
+    this.releases,
   }) {
     chats = ChatRepository(feed: machines, cache: chatCache);
     files = FilesRepository(feed: machines);
@@ -70,6 +73,15 @@ class AppServices {
   late final ProjectsViewModel projects;
   late final ThemeController theme = ThemeController(prefs: prefs);
   late final ModsController mods;
+
+  /// Where newer releases are looked up; none in tests, so they never touch the network.
+  final ReleaseSource? releases;
+  late final UpdateChecker? updates = releases == null
+      ? null
+      : UpdateChecker(source: releases!, prefs: prefs, current: appVersion);
+
+  /// On while a newer release is out.
+  final updateDot = ValueNotifier(false);
   late final AgentsRepository agents;
   late final Toasts toasts;
   late final HomeViewModel home;
@@ -82,6 +94,11 @@ class AppServices {
     await machines.load();
     await home.load();
     await mods.load();
+    if (updates case final u?) {
+      u.addListener(() => updateDot.value = u.available != null);
+      // At most once a day; a failure stays quiet until the person looks in Settings.
+      unawaited(u.check());
+    }
     // Strips when a machine comes up, throttled inside; never for a mod that is off.
     machines.links.listen((states) {
       if (states.values.contains(LinkState.ready)) mods.refreshStrips();
@@ -231,7 +248,12 @@ class PocketHerdrApp extends StatelessWidget {
             ),
           ),
           machines: MachinesScreen(repository: services.machines),
-          settings: SettingsScreen(theme: services.theme, mods: services.mods),
+          settings: SettingsScreen(
+            theme: services.theme,
+            mods: services.mods,
+            updates: services.updates,
+          ),
+          settingsDot: services.updateDot,
         ),
       ),
     );
