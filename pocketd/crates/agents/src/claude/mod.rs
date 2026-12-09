@@ -3,5 +3,5 @@
 mod locate;
 mod map;
 
-pub use locate::{slug, subagent_log, ClaudeLocator};
+pub use locate::{session_log, slug, subagent_log, ClaudeLocator};
 pub use map::ClaudeMapper;

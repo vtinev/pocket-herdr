@@ -5,7 +5,7 @@ use crate::wire_io::*;
 use agents::agy::{AgyLocator, AgyMapper};
 use agents::ask::parse_prompt;
 use agents::chat::{ChatSource, Page};
-use agents::claude::{subagent_log, ClaudeLocator, ClaudeMapper};
+use agents::claude::{session_log, subagent_log, ClaudeLocator, ClaudeMapper};
 use agents::codex::{CodexLocator, CodexMapper};
 use agents::{agent_from_terminal, AgentKind, Ask, AskKind, Cursor, Locator, Mapper, Phase};
 use hc::types::Terminal;
@@ -1334,6 +1334,7 @@ impl Session {
     async fn poll_chats(&mut self) {
         self.poll_live().await;
         self.find_waiting_logs();
+        self.follow_sessions();
         for (id, sub) in self.subs.iter_mut() {
             let Some(source) = sub.source.as_mut() else {
                 continue;
@@ -1366,6 +1367,68 @@ impl Session {
                 if let Some(sub) = self.subs.get_mut(&id) {
                     sub.source = Some(source);
                 }
+            }
+        }
+    }
+
+    /// Move every open Claude chat whose terminal now runs another session (`/clear`, or a
+    /// new `claude` in the same terminal) to that session's log, starting from its last
+    /// page. The phone sees a `chat.events` whose cursor names the new file.
+    fn follow_sessions(&mut self) {
+        let mut moved: Vec<String> = Vec::new();
+        let terminals: HashSet<String> = self.subs.values().map(|s| s.terminal.clone()).collect();
+        for terminal in terminals {
+            let Some(agent) = self.table.agent(&terminal) else {
+                continue;
+            };
+            if agent.kind != AgentKind::Claude {
+                continue;
+            }
+            let Some(fg) = self
+                .table
+                .terminal(&terminal)
+                .and_then(|t| t.foreground.clone())
+            else {
+                continue;
+            };
+            let Some(now) = session_log(&self.home, fg.pid, &fg.cwd) else {
+                continue;
+            };
+            if self.logs.get(&terminal) != Some(&now) {
+                self.logs.insert(terminal.clone(), now);
+                moved.push(terminal);
+            }
+        }
+        if moved.is_empty() {
+            return;
+        }
+        let ids: Vec<String> = self
+            .subs
+            .iter()
+            .filter(|(_, s)| moved.contains(&s.terminal))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in ids {
+            let (terminal, subagent) = {
+                let s = &self.subs[&id];
+                (s.terminal.clone(), s.subagent.clone())
+            };
+            // A subagent thread not found in the new session stays on the one it showed.
+            let Ok(mut source) = self.open_source(&terminal, subagent.as_deref(), None, true)
+            else {
+                continue;
+            };
+            match source.window(DEFAULT_WINDOW) {
+                Ok(page) => {
+                    self.out.notify(
+                        "chat.events",
+                        json!({"sub": id, "events": page.events, "cursor": page.cursor, "model": source.model()}),
+                    );
+                    if let Some(sub) = self.subs.get_mut(&id) {
+                        sub.source = Some(source);
+                    }
+                }
+                Err(e) => eprintln!("pocketd: reading the new log of {terminal} failed: {e}"),
             }
         }
     }
