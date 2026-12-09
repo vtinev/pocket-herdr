@@ -24,6 +24,8 @@ struct Shared {
     screens: Mutex<VecDeque<String>>,
     /// The params of every `terminal.keys` call.
     keys: Mutex<Vec<Value>>,
+    /// Bytes typed through framed `terminal.attach`, per terminal.
+    raw: Mutex<Vec<(String, Vec<u8>)>>,
 }
 
 pub struct FakeHc {
@@ -67,12 +69,65 @@ impl FakeHc {
     pub fn keys_sent(&self) -> Vec<Value> {
         self.shared.keys.lock().unwrap().clone()
     }
+
+    /// Bytes typed straight into terminals, in order.
+    pub fn raw_sent(&self) -> Vec<(String, Vec<u8>)> {
+        self.shared.raw.lock().unwrap().clone()
+    }
+}
+
+/// After `hello {framed: true}`: frames of `channel u32 LE, kind u8, len u32 LE, payload`.
+/// Channel 0 carries JSON-RPC; `terminal.attach` opens channel 7, whose DATA is typed.
+fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Shared>) {
+    use std::io::Read;
+    let mut terminal = String::new();
+    loop {
+        let mut hdr = [0u8; 9];
+        if r.read_exact(&mut hdr).is_err() {
+            return;
+        }
+        let ch = u32::from_le_bytes(hdr[0..4].try_into().unwrap());
+        let kind = hdr[4];
+        let len = u32::from_le_bytes(hdr[5..9].try_into().unwrap()) as usize;
+        let mut payload = vec![0u8; len];
+        r.read_exact(&mut payload).unwrap();
+        match (ch, kind) {
+            (0, 0) => {
+                let req: Value = serde_json::from_slice(&payload).unwrap();
+                terminal = req["params"]["terminal"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .into();
+                let reply = json!({"jsonrpc": "2.0", "id": req["id"], "result": {"channel": 7}});
+                let body = serde_json::to_vec(&reply).unwrap();
+                let mut f = Vec::new();
+                f.extend_from_slice(&0u32.to_le_bytes());
+                f.push(0);
+                f.extend_from_slice(&(body.len() as u32).to_le_bytes());
+                f.extend_from_slice(&body);
+                w.write_all(&f).unwrap();
+            }
+            (7, 0) => shared.raw.lock().unwrap().push((terminal.clone(), payload)),
+            (7, 2) => return,
+            _ => {}
+        }
+    }
 }
 
 fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
     let mut writer = conn.try_clone().unwrap();
-    for line in BufReader::new(conn).lines().map_while(Result::ok) {
+    let mut reader = BufReader::new(conn);
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+            return;
+        }
         let req: Value = serde_json::from_str(&line).unwrap();
+        if req["method"] == "hello" && req["params"]["framed"] == true {
+            let reply = json!({"jsonrpc": "2.0", "id": req["id"], "result": {"framed": true}});
+            writer.write_all(format!("{reply}\n").as_bytes()).unwrap();
+            return serve_framed(reader, writer, shared);
+        }
         let result = match req["method"].as_str().unwrap() {
             "hello" => {
                 json!({"core": {"id": "x", "name": "host"}, "version": "0.1.23", "generation": 1})

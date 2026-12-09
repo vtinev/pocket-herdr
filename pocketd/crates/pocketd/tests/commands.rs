@@ -47,11 +47,10 @@ fn keys_drive_a_panel_when_nothing_is_asked() {
         "agent.keys",
         json!({"terminal": "t1", "keys": ["down", "enter"]}),
     );
+    // Typed straight in: terminal.keys waits for ~3 s of quiet before every press.
     assert_eq!(r["result"], json!({}));
-    assert_eq!(
-        hc.keys_sent(),
-        [json!({"terminal": "t1", "keys": ["down", "enter"]})]
-    );
+    assert_eq!(hc.raw_sent(), [("t1".to_string(), b"\x1b[B\r".to_vec())]);
+    assert!(hc.keys_sent().is_empty());
 }
 
 #[test]
@@ -62,6 +61,7 @@ fn keys_are_refused_while_a_prompt_waits_for_its_card() {
     let r = phone.call("agent.keys", json!({"terminal": "t1", "keys": ["enter"]}));
     assert!(r["error"].is_object(), "{r}");
     assert!(hc.keys_sent().is_empty());
+    assert!(hc.raw_sent().is_empty());
 }
 
 #[test]
@@ -73,4 +73,5 @@ fn only_navigation_keys_are_pressed() {
         assert!(r["error"].is_object(), "{keys}: {r}");
     }
     assert!(hc.keys_sent().is_empty());
+    assert!(hc.raw_sent().is_empty());
 }

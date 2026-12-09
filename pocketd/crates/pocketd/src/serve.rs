@@ -238,9 +238,18 @@ impl Session {
                         "the agent is asking something; answer it from its card",
                     ));
                 }
-                hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
-                    .await
-                    .map_err(|e| hc_error(&e))?;
+                let bytes: Vec<u8> = keys
+                    .iter()
+                    .filter_map(|k| hc::key_bytes(k))
+                    .flatten()
+                    .copied()
+                    .collect();
+                // Typed at once; terminal.keys is the fallback, slow but always there.
+                if hc::type_bytes(&self.socket, t, &bytes).await.is_err() {
+                    hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
+                        .await
+                        .map_err(|e| hc_error(&e))?;
+                }
                 Ok(json!({}))
             }
             "screen.read" => {

@@ -3,9 +3,11 @@
 
 mod error;
 mod path;
+mod raw;
 mod rpc;
 pub mod types;
 
 pub use error::HcError;
 pub use path::{socket_path, Env};
+pub use raw::{key_bytes, type_bytes};
 pub use rpc::{EventStream, Hc, HcEvent};
