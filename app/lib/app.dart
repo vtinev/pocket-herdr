@@ -92,6 +92,17 @@ class PocketHerdrApp extends StatelessWidget {
     return MaterialApp(
       title: 'pocket-herdr',
       theme: PocketTheme.dark(),
+      // Honour the phone's text size, up to a point: past 1.15x a phone-sized layout
+      // turns into a few words per line (seen on a phone set to large text).
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(
+            textScaler: mq.textScaler.clamp(maxScaleFactor: 1.15),
+          ),
+          child: child!,
+        );
+      },
       home: ToastHost(
         toasts: services.toasts,
         child: Tabs(

@@ -41,6 +41,7 @@ class ChatWindow {
     required this.cursor,
     required this.start,
     required this.hasOlder,
+    this.model,
   });
   final String sub;
   final List<ChatEvent> events;
@@ -51,10 +52,18 @@ class ChatWindow {
   /// Where the first event here begins: hand it to [PocketdClient.older].
   final Cursor start;
   final bool hasOlder;
+  final String? model;
 }
 
 class ChatDelta {
-  const ChatDelta({required this.events, required this.cursor, this.sub = ''});
+  const ChatDelta({
+    required this.events,
+    required this.cursor,
+    this.sub = '',
+    this.model,
+  });
+
+  final String? model;
 
   /// The subscription this belongs to.
   final String sub;
@@ -137,6 +146,7 @@ class PocketdClient {
       cursor: Cursor.fromJson(r['cursor']! as Map<String, Object?>),
       start: Cursor.fromJson(r['start']! as Map<String, Object?>),
       hasOlder: r['has_older']! as bool,
+      model: r['model'] as String?,
     );
   }
 
@@ -149,6 +159,7 @@ class PocketdClient {
           sub: n.params['sub']! as String,
           events: _events(n.params['events']),
           cursor: Cursor.fromJson(n.params['cursor']! as Map<String, Object?>),
+          model: n.params['model'] as String?,
         ),
       );
 

@@ -65,6 +65,11 @@ impl ChatSource {
         Ok(source)
     }
 
+    /// The model the conversation runs on, when its log says.
+    pub fn model(&self) -> Option<&str> {
+        self.mapper.model()
+    }
+
     fn file(&self) -> String {
         self.path.to_string_lossy().into_owned()
     }

@@ -32,6 +32,7 @@ pub fn js_string_after(source: &str, marker: &str) -> Option<String> {
 #[derive(Default)]
 pub struct CodexMapper {
     calls: HashMap<String, ToolCall>,
+    model: Option<String>,
 }
 
 impl CodexMapper {
@@ -192,6 +193,14 @@ impl Mapper for CodexMapper {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
             return Vec::new();
         };
+        let model = match v["type"].as_str() {
+            Some("turn_context") => v["payload"]["model"].as_str(),
+            Some("world_state") => v["payload"]["state"]["collaboration_mode"]["model"].as_str(),
+            _ => None,
+        };
+        if let Some(m) = model {
+            self.model = Some(m.to_string());
+        }
         if v["type"].as_str() != Some("response_item") {
             return Vec::new();
         }
@@ -206,6 +215,10 @@ impl Mapper for CodexMapper {
             Some("reasoning") => self.reasoning(p),
             _ => Vec::new(),
         }
+    }
+
+    fn model(&self) -> Option<&str> {
+        self.model.as_deref()
     }
 }
 
@@ -403,5 +416,15 @@ mod tests {
         ] {
             assert!(m.map_line(bad).is_empty(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn codex_model_comes_from_turn_context_or_world_state() {
+        let mut m = CodexMapper::new();
+        assert_eq!(m.model(), None);
+        m.map_line(r#"{"type":"turn_context","payload":{"model":"gpt-5-codex"}}"#);
+        assert_eq!(m.model(), Some("gpt-5-codex"));
+        m.map_line(r#"{"type":"world_state","payload":{"state":{"collaboration_mode":{"model":"gpt-5.6-sol"}}}}"#);
+        assert_eq!(m.model(), Some("gpt-5.6-sol"));
     }
 }

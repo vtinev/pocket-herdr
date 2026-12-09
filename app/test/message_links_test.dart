@@ -54,4 +54,22 @@ void main() {
       await openLink(bad);
     }
   });
+
+  testWidgets('list_items_are_as_big_as_paragraphs_at_large_text', (
+    tester,
+  ) async {
+    // Large system text once doubled the size of list items (WidgetSpan scaling).
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
+          child: Scaffold(body: ChatMarkdown('para\n\n- item')),
+        ),
+      ),
+    );
+    // On screen, after any scaling transform (getSize would miss it).
+    double rendered(String text) =>
+        tester.getRect(find.text(text, findRichText: true)).height;
+    expect(rendered('item'), closeTo(rendered('para'), 1));
+  });
 }

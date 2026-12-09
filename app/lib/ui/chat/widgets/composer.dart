@@ -58,53 +58,67 @@ class _ComposerState extends State<Composer> {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(Tk.s12, Tk.s8, Tk.s12, Tk.s8),
+        padding: const EdgeInsets.fromLTRB(Tk.s12, Tk.s4, Tk.s12, Tk.s12),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: Tk.surface,
-            borderRadius: BorderRadius.circular(Tk.radiusCard),
+            color: Tk.raised,
+            borderRadius: BorderRadius.circular(Tk.radiusSheet),
+            border: Border.all(color: Tk.line),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('composer'),
-                  controller: _controller,
-                  minLines: 1,
-                  maxLines: 6,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (v) {
-                    widget.onChanged(v);
-                    setState(() {});
-                  },
-                  decoration: const InputDecoration(
-                    hintText: 'Message the agent',
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: Tk.s16,
-                      vertical: Tk.s12,
+          child: Padding(
+            padding: const EdgeInsets.all(Tk.s4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('composer'),
+                    controller: _controller,
+                    minLines: 1,
+                    maxLines: 6,
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: (v) {
+                      widget.onChanged(v);
+                      setState(() {});
+                    },
+                    style: const TextStyle(fontSize: 15),
+                    decoration: const InputDecoration(
+                      hintText: 'Message the agent',
+                      hintStyle: TextStyle(color: Tk.muted),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: Tk.s12,
+                        vertical: Tk.s12,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (widget.canStop)
-                IconButton(
-                  key: const Key('stop'),
-                  tooltip: 'Stop',
-                  onPressed: widget.onStop,
-                  icon: const Icon(
-                    Icons.stop_circle_outlined,
-                    color: Tk.danger,
+                if (widget.canStop)
+                  IconButton(
+                    key: const Key('stop'),
+                    tooltip: 'Stop',
+                    onPressed: widget.onStop,
+                    icon: const Icon(
+                      Icons.stop_circle_outlined,
+                      color: Tk.danger,
+                    ),
                   ),
+                IconButton.filled(
+                  key: const Key('send'),
+                  tooltip: 'Send',
+                  onPressed: empty || widget.sending ? null : widget.onSend,
+                  style: IconButton.styleFrom(
+                    backgroundColor: Tk.text,
+                    foregroundColor: Tk.background,
+                    disabledBackgroundColor: Tk.codeBg,
+                    disabledForegroundColor: Tk.muted,
+                    fixedSize: const Size.square(40),
+                  ),
+                  icon: const Icon(Icons.arrow_upward, size: 20),
                 ),
-              IconButton(
-                key: const Key('send'),
-                tooltip: 'Send',
-                onPressed: empty || widget.sending ? null : widget.onSend,
-                icon: const Icon(Icons.arrow_upward),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

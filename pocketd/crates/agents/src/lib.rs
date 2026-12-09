@@ -24,6 +24,10 @@ use std::path::{Path, PathBuf};
 /// result needs the tool call it answers.
 pub trait Mapper: Send {
     fn map_line(&mut self, line: &str) -> Vec<ChatEvent>;
+    /// The model the conversation runs on, as of the lines read so far.
+    fn model(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// Finds the session log of the agent running in a terminal.

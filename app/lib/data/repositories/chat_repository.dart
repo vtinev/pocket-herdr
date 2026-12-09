@@ -131,7 +131,11 @@ class _Session {
         if (mine == null) {
           early.add(d);
         } else if (d.sub == mine) {
-          _emit(_state.apply(d.events, d.cursor).copyWith(stale: false));
+          _emit(
+            _state
+                .apply(d.events, d.cursor, model: d.model)
+                .copyWith(stale: false),
+          );
         }
       });
       final w = await client.subscribeChat(terminal, cursor: _state.cursor);
@@ -147,9 +151,10 @@ class _Session {
         cursor: w.cursor,
         start: w.start,
         hasOlder: w.hasOlder,
+        model: w.model,
       );
       for (final d in early.where((d) => d.sub == mine)) {
-        next = next.apply(d.events, d.cursor);
+        next = next.apply(d.events, d.cursor, model: d.model);
       }
       _emit(next);
       unawaited(_save());

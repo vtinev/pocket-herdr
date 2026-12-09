@@ -6,11 +6,13 @@ import '../home/ask_card.dart';
 import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 import 'chat_view_model.dart';
+import 'model_label.dart';
 import 'widgets/composer.dart';
 import 'widgets/message_view.dart';
 import 'widgets/plan_view.dart';
 import 'widgets/screen_view.dart';
 import 'widgets/subagent_row.dart';
+import 'widgets/tool_group.dart';
 import 'widgets/tool_row.dart';
 
 String _project(Agent a) {
@@ -22,6 +24,7 @@ String _project(Agent a) {
 }
 
 /// One agent's native chat, or its terminal screen when there is no chat view for it.
+/// The conversation sits in a sheet with a rounded top, under a slim header.
 class ChatScreen extends StatelessWidget {
   const ChatScreen({super.key, required this.viewModel});
 
@@ -34,56 +37,124 @@ class ChatScreen extends StatelessWidget {
       builder: (context, _) {
         final vm = viewModel;
         final a = vm.agent;
+        final model = vm.state.model;
+        final subtitle = [
+          if (model != null) modelLabel(model),
+          _project(a),
+          vm.item.machineName,
+        ].join(' · ');
         return Scaffold(
-          appBar: AppBar(
-            title: Row(
+          backgroundColor: Tk.background,
+          body: SafeArea(
+            bottom: false,
+            child: Column(
               children: [
-                ProviderLogo(a.kind, size: 16, color: Tk.muted),
-                const SizedBox(width: Tk.s8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Tk.s8,
+                    Tk.s4,
+                    Tk.s8,
+                    Tk.s8,
+                  ),
+                  child: Row(
                     children: [
-                      Text(
-                        a.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      _RoundButton(
+                        tooltip: 'Back',
+                        icon: Icons.arrow_back,
+                        onPressed: () => Navigator.of(context).maybePop(),
                       ),
-                      Text(
-                        '${_project(a)} · ${vm.item.machineName}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: Tk.muted),
+                      const SizedBox(width: Tk.s12),
+                      ProviderLogo(a.kind, size: 16),
+                      const SizedBox(width: Tk.s8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              a.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Tk.muted,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      if (a.hasChat)
+                        _RoundButton(
+                          tooltip: 'Terminal',
+                          icon: Icons.terminal,
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => _TerminalPage(viewModel: vm),
+                            ),
+                          ),
+                        ),
                     ],
+                  ),
+                ),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(Tk.radiusSheet),
+                    ),
+                    child: ColoredBox(
+                      color: Tk.sheet,
+                      child: a.hasChat
+                          ? _Chat(viewModel: vm)
+                          : ScreenView(
+                              read: () => vm.backend.readScreen(
+                                vm.machineId,
+                                vm.terminal,
+                              ),
+                              note: 'No chat view for this agent yet',
+                            ),
+                    ),
                   ),
                 ),
               ],
             ),
-            actions: [
-              if (a.hasChat)
-                PopupMenuButton<String>(
-                  onSelected: (_) => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => _TerminalPage(viewModel: vm),
-                    ),
-                  ),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'terminal', child: Text('Terminal')),
-                  ],
-                ),
-            ],
           ),
-          body: a.hasChat
-              ? _Chat(viewModel: vm)
-              : ScreenView(
-                  read: () => vm.backend.readScreen(vm.machineId, vm.terminal),
-                  note: 'No chat view for this agent yet',
-                ),
         );
       },
     );
   }
+}
+
+/// A round, quiet button for the header: 44 dp to see, 48 dp to hit.
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    style: IconButton.styleFrom(
+      backgroundColor: Tk.raised,
+      fixedSize: const Size.square(44),
+    ),
+    icon: Icon(icon, size: 20, color: Tk.textSoft),
+  );
 }
 
 class _TerminalPage extends StatelessWidget {
@@ -114,17 +185,24 @@ class _Chat extends StatelessWidget {
     ChatSubagent() => SubagentRow(subagent: e),
   };
 
+  Widget _item(List<ChatEvent> run) => run.length == 1
+      ? _event(run.single)
+      : ToolGroup(
+          key: ValueKey('group/${run.first.id}'),
+          tools: run.cast<ChatTool>(),
+        );
+
   @override
   Widget build(BuildContext context) {
     final vm = viewModel;
-    final events = vm.state.events.reversed.toList();
+    final items = foldTools(vm.state.events).reversed.toList();
     final ask = vm.pinnedAsk;
     return Column(
       children: [
         if (vm.error != null)
           Container(
             width: double.infinity,
-            color: Tk.surface,
+            color: Tk.raised,
             padding: const EdgeInsets.symmetric(
               horizontal: Tk.s16,
               vertical: Tk.s4,
@@ -147,7 +225,7 @@ class _Chat extends StatelessWidget {
         else if (vm.state.stale)
           Container(
             width: double.infinity,
-            color: Tk.surface,
+            color: Tk.raised,
             padding: const EdgeInsets.symmetric(
               horizontal: Tk.s16,
               vertical: Tk.s8,
@@ -167,13 +245,10 @@ class _Chat extends StatelessWidget {
             },
             child: ListView.builder(
               reverse: true,
-              padding: const EdgeInsets.symmetric(
-                horizontal: Tk.s16,
-                vertical: Tk.s8,
-              ),
-              itemCount: events.length + (vm.loadingOlder ? 1 : 0),
+              padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, Tk.s16),
+              itemCount: items.length + (vm.loadingOlder ? 1 : 0),
               itemBuilder: (context, i) {
-                if (i == events.length) {
+                if (i == items.length) {
                   return const Padding(
                     padding: EdgeInsets.all(Tk.s12),
                     child: Center(
@@ -186,7 +261,7 @@ class _Chat extends StatelessWidget {
                 }
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: Tk.s4),
-                  child: _event(events[i]),
+                  child: _item(items[i]),
                 );
               },
             ),

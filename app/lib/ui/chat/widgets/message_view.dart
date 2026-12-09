@@ -1,4 +1,3 @@
-import 'package:markdown_widget/markdown_widget.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/wire/chat_event.dart';
@@ -30,17 +29,13 @@ class MessageView extends StatelessWidget {
                 horizontal: Tk.s16,
                 vertical: Tk.s12,
               ),
-              child: SelectableText(message.text),
+              child: SelectableText(message.text, style: chatTextStyle),
             ),
           ),
         ),
       );
     }
-    return MarkdownBlock(
-      data: message.text,
-      config: chatMarkdownConfig(onLink: openLink),
-      selectable: false,
-    );
+    return ChatMarkdown(message.text);
   }
 }
 

@@ -7,7 +7,13 @@ abstract final class Tk {
   static const surface = Color(0xFF1B1E23);
   static const raised = Color(0xFF242830);
   static const text = Color(0xFFECEEF1);
+  static const textSoft = Color(0xFFC6CAD1);
   static const muted = Color(0xFF9097A3);
+
+  /// The chat sheet, one step up from the background it sits in.
+  static const sheet = Color(0xFF1A1D22);
+  static const line = Color(0x1FFFFFFF);
+  static const codeBg = Color(0x1AFFFFFF);
   static const accent = Color(0xFF6FA8FF);
   static const attention = Color(0xFFF2B544);
   static const ok = Color(0xFF6CC08B);
@@ -18,6 +24,7 @@ abstract final class Tk {
   static const fontMono = 'JetBrains Mono';
 
   static const radiusCard = 18.0;
+  static const radiusSheet = 28.0;
   static const radiusPill = 999.0;
   static const radiusChip = 12.0;
 
@@ -53,13 +60,22 @@ abstract final class PocketTheme {
         toolbarHeight: 52,
         titleTextStyle: TextStyle(
           fontFamily: Tk.fontSans,
-          fontSize: 18,
+          fontSize: 20,
           fontWeight: FontWeight.w600,
           color: Tk.text,
         ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
+          side: const WidgetStatePropertyAll(BorderSide(color: Tk.line)),
+          visualDensity: VisualDensity.compact,
+          textStyle: const WidgetStatePropertyAll(
+            TextStyle(
+              fontFamily: Tk.fontSans,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           backgroundColor: WidgetStateProperty.resolveWith(
             (st) => st.contains(WidgetState.selected)
                 ? Tk.raised

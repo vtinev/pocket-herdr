@@ -44,12 +44,12 @@ class AgentCard extends StatelessWidget {
   final bool answering;
   final ValueChanged<String> onAnswer;
 
-  static Color _phaseColor(Phase p) => switch (p) {
+  /// Only states worth a glance get a dot; done and idle stay quiet.
+  static Color? _phaseDot(Phase p) => switch (p) {
     Phase.needsYou => Tk.attention,
     Phase.working => Tk.accent,
     Phase.error => Tk.danger,
-    Phase.done => Tk.ok,
-    _ => Tk.muted,
+    _ => null,
   };
 
   @override
@@ -70,14 +70,17 @@ class AgentCard extends StatelessWidget {
       child: InkWell(
         onTap: onOpen,
         child: Padding(
-          padding: const EdgeInsets.all(Tk.s16),
+          padding: const EdgeInsets.symmetric(
+            horizontal: Tk.s16,
+            vertical: Tk.s12,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  ProviderLogo(a.kind, color: _phaseColor(a.phase)),
-                  const SizedBox(width: Tk.s8),
+                  ProviderLogo(a.kind),
+                  const SizedBox(width: Tk.s12),
                   Expanded(
                     child: Text(
                       a.title,
@@ -85,18 +88,33 @@ class AgentCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
-                        fontSize: 16,
+                        fontSize: 15,
                       ),
                     ),
                   ),
+                  if (_phaseDot(a.phase) case final dot?) ...[
+                    const SizedBox(width: Tk.s8),
+                    DecoratedBox(
+                      key: const Key('phase-dot'),
+                      decoration: BoxDecoration(
+                        color: dot,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const SizedBox.square(dimension: 8),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: Tk.s4),
-              Text(
-                '${_projectName(a)} · ${item.machineName} · $age',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Tk.muted, fontSize: 13),
+              Padding(
+                // Under the title, past the logo.
+                padding: const EdgeInsets.only(left: 30),
+                child: Text(
+                  '${_projectName(a)} · ${item.machineName} · $age',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Tk.muted, fontSize: 13),
+                ),
               ),
               if (item.stale && item.offlineReason != null) ...[
                 const SizedBox(height: Tk.s4),

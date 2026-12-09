@@ -56,6 +56,49 @@ Future<(ChatViewModel, FakeBackend)> open(
 }
 
 void main() {
+  testWidgets('consecutive_tools_fold_into_one_row_until_tapped', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        agentMsg('m1', 'Checking'),
+        tool('x', title: 'ls'),
+        tool('y', title: 'pwd', status: ToolStatus.error),
+        tool('r', title: 'a.dart', kind: ToolKind.read),
+        agentMsg('m2', 'Done'),
+      ], cur(1)),
+    );
+    expect(find.byKey(const Key('tool-group')), findsOneWidget);
+    expect(find.text('ls'), findsNothing);
+    await tester.tap(find.byKey(const Key('tool-group')));
+    await tester.pump();
+    expect(find.text('ls'), findsOneWidget);
+    expect(find.text('pwd'), findsOneWidget);
+    expect(find.text('a.dart'), findsOneWidget);
+  });
+
+  testWidgets('a_single_tool_is_not_folded', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([tool('x', title: 'ls')], cur(1)),
+    );
+    expect(find.byKey(const Key('tool-group')), findsNothing);
+    expect(find.text('ls'), findsOneWidget);
+  });
+
+  testWidgets('the_header_names_the_model', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState(model: 'claude-opus-5-5')
+          .apply([agentMsg('m1', 'hi')], cur(1)),
+    );
+    expect(find.textContaining('Opus 5.5'), findsOneWidget);
+  });
+
   testWidgets('renders_markdown_tool_rows_and_pinned_ask', (tester) async {
     final events = [
       userMsg('u1', 'List the files'),
@@ -116,6 +159,8 @@ void main() {
         tool('y', title: 'pwd', out: 'ok'),
       ], cur(1)),
     );
+    await tester.tap(find.byKey(const Key('tool-group')));
+    await tester.pump();
     await tester.tap(find.text('ls'));
     await tester.pump();
     expect(find.text('last lines'), findsOneWidget);

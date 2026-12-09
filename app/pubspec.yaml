@@ -16,6 +16,7 @@ dependencies:
   path_provider: ^2.1.6
   markdown_widget: ^2.3.2+8
   url_launcher: ^6.3.3
+  flutter_svg: ^2.5.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -24,6 +25,7 @@ flutter:
   assets:
     - assets/pocketd/
     - assets/fonts/
+    - assets/logos/
   uses-material-design: true
   fonts:
     - family: Inter

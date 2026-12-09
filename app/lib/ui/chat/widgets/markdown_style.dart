@@ -14,48 +14,153 @@ Future<void> openLink(String url) async {
   await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
+/// The body text of a chat (also the person's own bubbles).
+const chatTextStyle = TextStyle(fontSize: 15, height: 1.45, color: Tk.text);
+
+/// Agent markdown at the phone's text size, scaled exactly once.
+///
+/// markdown_widget puts list items and blocks in WidgetSpans, and Flutter scales a
+/// WidgetSpan's child by the text scale again: on a phone set to large text, lists came
+/// out 1.3x the paragraphs. So the block renders unscaled and the sizes carry the scale.
+class ChatMarkdown extends StatelessWidget {
+  const ChatMarkdown(this.data, {super.key, this.onLink = openLink});
+
+  final String data;
+  final void Function(String url) onLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(100) / 100;
+    return MediaQuery.withNoTextScaling(
+      child: DefaultTextStyle.merge(
+        style: chatTextStyle.copyWith(fontSize: 15 * scale),
+        child: MarkdownBlock(
+          data: data,
+          config: chatMarkdownConfig(onLink: onLink, scale: scale),
+          generator: MarkdownGenerator(
+            generators: [
+              SpanNodeGeneratorWithTag(
+                tag: MarkdownTag.code.name,
+                generator: (e, _, _) => _InlineCode(e.textContent, scale),
+              ),
+            ],
+          ),
+          selectable: false,
+        ),
+      ),
+    );
+  }
+}
+
 /// The one markdown look for agent text: phone-sized, not document-sized.
-MarkdownConfig chatMarkdownConfig({void Function(String url) onLink = _noop}) {
+MarkdownConfig chatMarkdownConfig({
+  void Function(String url) onLink = _noop,
+  double scale = 1,
+}) {
   TextStyle h(double size) => TextStyle(
-    fontSize: size,
+    fontSize: size * scale,
     height: 1.3,
     fontWeight: FontWeight.w600,
     color: Tk.text,
   );
   return MarkdownConfig.darkConfig.copy(
     configs: [
-      const PConfig(textStyle: TextStyle(fontSize: 15, height: 1.45)),
-      H1Config(style: h(20)),
-      H2Config(style: h(18)),
-      H3Config(style: h(16)),
-      H4Config(style: h(15)),
-      H5Config(style: h(15)),
-      H6Config(style: h(15)),
+      PConfig(textStyle: chatTextStyle.copyWith(fontSize: 15 * scale)),
+      _Heading('h1', h(20)),
+      _Heading('h2', h(18)),
+      _Heading('h3', h(16)),
+      _Heading('h4', h(15)),
+      _Heading('h5', h(15)),
+      _Heading('h6', h(15)),
+      // Links read as text with a quiet underline, like the rest of the message.
       LinkConfig(
         style: const TextStyle(
-          color: Tk.accent,
+          color: Tk.text,
           decoration: TextDecoration.underline,
-          decorationColor: Tk.accent,
+          decorationColor: Tk.muted,
         ),
         onTap: onLink,
       ),
-      const CodeConfig(
-        style: TextStyle(
-          fontFamily: Tk.fontMono,
-          fontSize: 13,
-          backgroundColor: Tk.raised,
-        ),
+      ListConfig(
+        marginLeft: 22 * scale,
+        marker: (ordered, depth, index) => _bullet(ordered, index, scale),
       ),
-      PreConfig(
-        padding: const EdgeInsets.all(Tk.s12),
-        decoration: BoxDecoration(
-          color: Tk.raised,
-          borderRadius: BorderRadius.circular(Tk.radiusChip),
-        ),
-        textStyle: const TextStyle(fontFamily: Tk.fontMono, fontSize: 12.5),
-      ),
+      // A calm block, no syntax colours: the command matters, not the rainbow.
+      PreConfig(builder: (code, _) => _codeBlock(code, scale)),
     ],
   );
 }
 
 void _noop(String _) {}
+
+/// List markers in the muted text colour; the package default is nearly invisible on dark.
+Widget _bullet(bool ordered, int index, double scale) => ordered
+    ? Text(
+        '${index + 1}.',
+        style: TextStyle(color: Tk.muted, fontSize: 15 * scale, height: 1.45),
+      )
+    : Padding(
+        padding: EdgeInsets.only(top: 9 * scale),
+        child: SizedBox.square(
+          dimension: 5 * scale,
+          child: const DecoratedBox(
+            decoration: BoxDecoration(color: Tk.muted, shape: BoxShape.circle),
+          ),
+        ),
+      );
+
+/// Headings without the package's rule underneath (it read as a page break).
+class _Heading extends HeadingConfig {
+  _Heading(this.tag, this.style);
+
+  @override
+  final String tag;
+
+  @override
+  final TextStyle style;
+}
+
+Widget _codeBlock(String code, double scale) => Container(
+  width: double.infinity,
+  margin: const EdgeInsets.symmetric(vertical: Tk.s8),
+  padding: const EdgeInsets.all(Tk.s12),
+  decoration: BoxDecoration(
+    color: Tk.background,
+    borderRadius: BorderRadius.circular(Tk.radiusChip),
+    border: Border.all(color: Tk.line),
+  ),
+  child: SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Text(
+      code.trimRight(),
+      style: TextStyle(
+        fontFamily: Tk.fontMono,
+        fontSize: 12.5 * scale,
+        height: 1.5,
+        color: Tk.textSoft,
+      ),
+    ),
+  ),
+);
+
+/// File names and commands in a sentence: monospace a size down on a faint wash. The
+/// package's own node lets the paragraph size win, which made code louder than prose.
+class _InlineCode extends ElementNode {
+  _InlineCode(this.text, this.scale);
+
+  final String text;
+  final double scale;
+
+  @override
+  TextStyle get style => (parentStyle ?? const TextStyle()).merge(
+    TextStyle(
+      fontFamily: Tk.fontMono,
+      fontSize: 13.5 * scale,
+      color: Tk.textSoft,
+      backgroundColor: Tk.codeBg,
+    ),
+  );
+
+  @override
+  InlineSpan build() => TextSpan(text: text, style: style);
+}

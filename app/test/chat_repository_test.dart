@@ -22,6 +22,33 @@ Map<String, Object?> window(
 };
 
 void main() {
+  test('the_chat_knows_its_model_and_follows_a_switch', () async {
+    final feed = FakeFeed()..add('m1');
+    final link = feed.fakeLinks['m1']!;
+    link.handlers['chat.subscribe'] = (_) => {
+      ...window([agentMsg('m1', 'a')], 20),
+      'model': 'claude-opus-5-5',
+    };
+    final cache = MemoryChatCache();
+    final repo = ChatRepository(feed: feed, cache: cache);
+    final states = <ChatState>[];
+    final sub = repo.open('m1', 't1').listen(states.add);
+    await settle();
+    await settle();
+    expect(states.last.model, 'claude-opus-5-5');
+    link.notify('chat.events', {
+      'sub': 's1',
+      'events': [agentMsg('m2', 'b').toJson()],
+      'cursor': cur(30).toJson(),
+      'model': 'claude-sonnet-5-5',
+    });
+    await settle();
+    expect(states.last.model, 'claude-sonnet-5-5');
+    // The saved copy keeps it, so the header is right before the link is back.
+    expect(ChatState.fromJson(states.last.toJson()).model, 'claude-sonnet-5-5');
+    await sub.cancel();
+  });
+
   test('cached_state_shown_stale_first', () async {
     final feed = FakeFeed()..add('m1');
     feed.fakeLinks['m1']!.handlers['chat.subscribe'] = (_) =>

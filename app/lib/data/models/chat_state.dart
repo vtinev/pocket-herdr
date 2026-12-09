@@ -10,6 +10,7 @@ class ChatState {
     this.start,
     this.hasOlder = false,
     this.stale = false,
+    this.model,
   });
 
   factory ChatState.fromJson(Map<String, Object?> json) => ChatState(
@@ -25,6 +26,7 @@ class ChatState {
         : Cursor.fromJson(json['start']! as Map<String, Object?>),
     hasOlder: json['has_older'] as bool? ?? false,
     stale: true, // a saved copy is never live
+    model: json['model'] as String?,
   );
 
   /// Oldest first.
@@ -38,27 +40,32 @@ class ChatState {
   final bool hasOlder;
   final bool stale;
 
+  /// The model the agent answers with, as its log last said (`claude-opus-5-5`).
+  final String? model;
+
   ChatState copyWith({
     List<ChatEvent>? events,
     Cursor? cursor,
     Cursor? start,
     bool? hasOlder,
     bool? stale,
+    String? model,
   }) => ChatState(
     events: events ?? this.events,
     cursor: cursor ?? this.cursor,
     start: start ?? this.start,
     hasOlder: hasOlder ?? this.hasOlder,
     stale: stale ?? this.stale,
+    model: model ?? this.model,
   );
 
   /// New events at the end of the chat. An event with the same type and id as one
   /// already here replaces it in place. A delta that ends at or before the cursor (same
   /// file) was already seen and changes nothing.
-  ChatState apply(List<ChatEvent> incoming, Cursor to) {
+  ChatState apply(List<ChatEvent> incoming, Cursor to, {String? model}) {
     final at = cursor;
     if (at != null && at.file == to.file && to.offset <= at.offset) return this;
-    return copyWith(events: _merge(events, incoming), cursor: to);
+    return copyWith(events: _merge(events, incoming), cursor: to, model: model);
   }
 
   /// Older events at the top. Events already here are kept as they are (they are newer).
@@ -74,6 +81,7 @@ class ChatState {
       start: start ?? this.start,
       hasOlder: hasOlder,
       stale: stale,
+      model: model,
     );
   }
 
@@ -83,6 +91,7 @@ class ChatState {
     required Cursor cursor,
     required Cursor start,
     required bool hasOlder,
+    String? model,
   }) {
     // Another log file is another conversation (a new session): never merge the two.
     final sameLog = this.cursor == null || this.cursor!.file == cursor.file;
@@ -92,6 +101,7 @@ class ChatState {
       cursor: cursor,
       start: keepOlder ? this.start : start,
       hasOlder: keepOlder ? this.hasOlder : hasOlder,
+      model: model ?? (sameLog ? this.model : null),
     );
   }
 
@@ -104,6 +114,7 @@ class ChatState {
       events: events.sublist(events.length - max),
       hasOlder: false,
       stale: stale,
+      model: model,
     );
   }
 
@@ -112,6 +123,7 @@ class ChatState {
     if (cursor != null) 'cursor': cursor!.toJson(),
     if (start != null) 'start': start!.toJson(),
     'has_older': hasOlder,
+    if (model != null) 'model': model,
   };
 
   static List<ChatEvent> _merge(

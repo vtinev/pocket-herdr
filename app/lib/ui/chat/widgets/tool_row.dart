@@ -47,20 +47,21 @@ class _ToolRowState extends State<ToolRow> {
       ToolStatus.running => Tk.accent,
       ToolStatus.ok => Tk.muted,
     };
+    // A row inside a run is a detail: 40 dp, still easy to hit in a list.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         InkWell(
           onTap: detail == null ? null : () => setState(() => _open = !_open),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: Tk.minTouch),
+            constraints: const BoxConstraints(minHeight: 40),
             child: Row(
               children: [
-                Icon(_icon(t.kind), size: 18, color: color),
+                Icon(_icon(t.kind), size: 16, color: color),
                 const SizedBox(width: Tk.s8),
                 Text(
                   _verb(t.kind),
-                  style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                  style: TextStyle(color: color, fontSize: 14),
                 ),
                 const SizedBox(width: Tk.s8),
                 Expanded(
@@ -70,7 +71,8 @@ class _ToolRowState extends State<ToolRow> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontFamily: Tk.fontMono,
-                      fontSize: 13,
+                      fontSize: 12.5,
+                      color: Tk.textSoft,
                     ),
                   ),
                 ),
@@ -95,7 +97,7 @@ class _ToolRowState extends State<ToolRow> {
             margin: const EdgeInsets.only(bottom: Tk.s8),
             padding: const EdgeInsets.all(Tk.s12),
             decoration: BoxDecoration(
-              color: Tk.surface,
+              color: Tk.background,
               borderRadius: BorderRadius.circular(Tk.radiusChip),
             ),
             child: Column(

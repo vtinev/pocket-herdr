@@ -408,7 +408,7 @@ impl Session {
                 Ok((events, cursor)) if !events.is_empty() => {
                     self.out.notify(
                         "chat.events",
-                        json!({"sub": id, "events": events, "cursor": cursor}),
+                        json!({"sub": id, "events": events, "cursor": cursor, "model": sub.source.model()}),
                     );
                 }
                 Ok(_) => {}
@@ -478,9 +478,10 @@ impl Session {
         };
         let sub = format!("s{}", self.next_sub);
         self.next_sub += 1;
+        let model = source.model().map(str::to_string);
         self.subs.insert(sub.clone(), ChatSub { terminal, source });
         Ok(
-            json!({"sub": sub, "events": events, "cursor": cursor, "start": start, "has_older": has_older}),
+            json!({"sub": sub, "events": events, "cursor": cursor, "start": start, "has_older": has_older, "model": model}),
         )
     }
 

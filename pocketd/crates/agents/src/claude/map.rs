@@ -6,6 +6,7 @@ use std::collections::HashMap;
 #[derive(Default)]
 pub struct ClaudeMapper {
     calls: HashMap<String, ToolCall>,
+    model: Option<String>,
 }
 
 impl ClaudeMapper {
@@ -141,9 +142,22 @@ impl Mapper for ClaudeMapper {
         }
         match v["type"].as_str() {
             Some("user") => self.user(&v),
-            Some("assistant") => self.assistant(&v),
+            Some("assistant") => {
+                // `<synthetic>` marks harness notices, not a model that answered.
+                if let Some(m) = v["message"]["model"]
+                    .as_str()
+                    .filter(|m| *m != "<synthetic>")
+                {
+                    self.model = Some(m.to_string());
+                }
+                self.assistant(&v)
+            }
             _ => Vec::new(),
         }
+    }
+
+    fn model(&self) -> Option<&str> {
+        self.model.as_deref()
     }
 }
 
@@ -503,5 +517,23 @@ mod tests {
         ] {
             assert!(m.map_line(bad).is_empty(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn claude_model_is_the_latest_real_reply() {
+        let mut m = ClaudeMapper::new();
+        assert_eq!(m.model(), None);
+        m.map_line(
+            r#"{"type":"assistant","uuid":"a","message":{"model":"claude-opus-5-5","content":[]}}"#,
+        );
+        assert_eq!(m.model(), Some("claude-opus-5-5"));
+        // A subagent's reply and a synthetic notice are not the conversation's model.
+        m.map_line(r#"{"type":"assistant","isSidechain":true,"uuid":"b","message":{"model":"claude-haiku-5-5","content":[]}}"#);
+        m.map_line(
+            r#"{"type":"assistant","uuid":"c","message":{"model":"<synthetic>","content":[]}}"#,
+        );
+        assert_eq!(m.model(), Some("claude-opus-5-5"));
+        m.map_line(r#"{"type":"assistant","uuid":"d","message":{"model":"claude-sonnet-5-5","content":[]}}"#);
+        assert_eq!(m.model(), Some("claude-sonnet-5-5"));
     }
 }
