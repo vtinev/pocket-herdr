@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +42,33 @@ void main() {
     await tester.tap(find.text('notes.md'));
     await tester.pumpAndSettle();
     expect(find.text('Title'), findsOneWidget, reason: 'Markdown is rendered');
+  });
+
+  testWidgets('use_this_folder_waits_for_the_real_path', (tester) async {
+    files
+      ..resolved['~/x'] = '/home/me/x'
+      ..dirs['/home/me/x'] = [dir('src')]
+      ..listGate = Completer<void>();
+    String? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: FilesScreen(
+          files: files,
+          machineId: 'm',
+          machineName: 'WSL',
+          path: '~/x',
+          onPick: (p) => picked = p,
+        ),
+      ),
+    );
+    await tester.pump();
+    final button = find.byKey(const Key('use-folder'));
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    files.listGate!.complete();
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    expect(picked, '/home/me/x');
   });
 
   testWidgets('code_shows_with_line_numbers', (tester) async {

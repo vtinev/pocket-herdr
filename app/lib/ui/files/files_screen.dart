@@ -90,7 +90,9 @@ class _FilesScreenState extends State<FilesScreen> {
                 padding: const EdgeInsets.all(Tk.s12),
                 child: FilledButton(
                   key: const Key('use-folder'),
-                  onPressed: () => pick(listing?.path ?? widget.path),
+                  // Not before the listing says where the folder really is: `~/x`
+                  // is not a path an agent's cwd would ever match.
+                  onPressed: listing == null ? null : () => pick(listing.path),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(Tk.minTouch + 4),
                   ),

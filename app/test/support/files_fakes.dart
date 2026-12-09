@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:pocket_herdr/data/repositories/files_repository.dart';
@@ -8,6 +9,12 @@ class FakeFiles implements FilesBackend {
   final dirs = <String, List<FsEntry>>{};
   final files = <String, FsFile>{};
   final reads = <String>[];
+
+  /// Where a path really leads (`~` and such), as pocketd resolves it.
+  final resolved = <String, String>{};
+
+  /// When set, `list` waits for it, so a test can act before a listing arrives.
+  Completer<void>? listGate;
 
   /// Whole files for download, served [piece] bytes at a time.
   final blobs = <String, Uint8List>{};
@@ -29,9 +36,11 @@ class FakeFiles implements FilesBackend {
 
   @override
   Future<FsListing> list(String machineId, String path) async {
-    final d = dirs[path];
+    await listGate?.future;
+    final real = resolved[path] ?? path;
+    final d = dirs[real];
     if (d == null) throw const FsException(FsErrorKind.notFound, 'nope');
-    return FsListing(path: path, entries: d, truncated: false);
+    return FsListing(path: real, entries: d, truncated: false);
   }
 
   @override
