@@ -1,0 +1,119 @@
+
+ ▐▛███▛█   Claude Code v0.0.0
+▝▜██████▀  Model · Plan
+ ▝▝   ▝▝   /work/demo
+
+
+❯ Use the AskUserQuestion tool to ask me one multiple-choice question: 'Which colour should the test banner be?' with options Red, Green, Blue (each with a one-line description). Then tell me which
+  one I picked and stop.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  Which colour should the test banner be?
+    1. Red
+       Bold and attention-grabbing, good for warnings.
+  ❯ 2. Green
+       Calm and positive, signals success.
+    3. Blue
+       Neutral and trustworthy, fits most themes.
+    4. Type something else
+
+  ↑/↓ to navigate · Enter to select · Esc to cancel

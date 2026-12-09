@@ -1,0 +1,118 @@
+
+ ▐▛███▛█   Claude Code v0.0.0
+▝▜██████▀  Model · Plan
+ ▝▝   ▝▝   /work/demo
+
+
+❯ Use the AskUserQuestion tool to ask me one multiple-choice question: 'Which colour should the test banner be?' with options Red, Green, Blue (each with a one-line description). Then tell me which
+  one I picked and stop.
+
+● Answered Claude's questions:
+  ⎿  · Which colour should the test banner be? → Green
+  ⎿  21 skills available
+
+● You picked Green.
+
+✻ Churned for 5s · done 10:26 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
