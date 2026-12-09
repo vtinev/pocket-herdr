@@ -576,7 +576,32 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(find.text('No chat view for this agent yet'), findsOneWidget);
     expect(find.textContaining('PROMPT>'), findsOneWidget);
-    expect(find.byKey(const Key('composer')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an_agent_without_a_chat_has_a_keyboard', (tester) async {
+    final a = Agent(
+      terminal: 't1',
+      kind: AgentKind.gemini,
+      title: 'g',
+      cwd: '/w',
+      phase: Phase.idle,
+      phaseSinceMs: 1,
+      hasChat: false,
+    );
+    final (_, backend) = await open(tester, a: a);
+    backend.screen = 'PROMPT> ';
+    await tester.pump(const Duration(seconds: 3));
+    await tester.enterText(find.byKey(const Key('composer')), 'help');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('send')));
+    await tester.pump();
+    expect(backend.sent, ['help']);
+    expect(backend.sentHashes, ['h1'], reason: 'guarded like any agent screen');
+    await tester.tap(find.byKey(const Key('key-esc')));
+    await tester.pump();
+    expect(backend.keys.last, ['esc']);
+    expect(backend.keyHashes.last, 'h1');
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -137,9 +137,9 @@ fn a_key_for_the_same_screen_is_sent() {
 
 #[test]
 fn a_key_for_a_changed_screen_is_not_sent() {
+    // The agent needs the person: a stray key could approve something else.
     let dir = tempfile::tempdir().unwrap();
-    let (hc, mut phone) = phone_with(dir.path(), "done");
-    // The first read is what the phone showed; the screen has moved on by the next.
+    let (hc, mut phone) = phone_with(dir.path(), "blocked");
     hc.set_screens(&["Edit file?\n 1. Yes\n", "Run rm -rf build?\n 1. Yes\n"]);
     let hash = shown_screen(&mut phone);
     let r = phone.call(
@@ -154,4 +154,18 @@ fn a_key_for_a_changed_screen_is_not_sent() {
         json!({"terminal": "t1", "text": "hi", "screen_hash": hash}),
     );
     assert_eq!(r["error"]["code"], -32023, "{r}");
+}
+
+#[test]
+fn a_working_agent_takes_keys_even_as_its_timer_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "working");
+    hc.set_screens(&["Working 3s\n> ", "Working 4s\n> "]);
+    let hash = shown_screen(&mut phone);
+    let r = phone.call(
+        "agent.keys",
+        json!({"terminal": "t1", "keys": ["down"], "screen_hash": hash}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(hc.raw_sent().len(), 1);
 }

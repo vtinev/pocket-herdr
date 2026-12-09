@@ -494,12 +494,21 @@ impl Session {
         }
     }
 
-    /// When the phone says which screen it showed, send nothing unless the terminal still
-    /// shows it: a key meant for one prompt must never land on another.
+    /// When the phone says which screen it showed, and the agent needs the person, send
+    /// nothing unless the terminal still shows it: a key meant for one prompt must never land on another.
     async fn check_screen(&self, hc: &Hc, t: &str, params: &Value) -> Result<(), RpcError> {
         let Some(shown) = params["screen_hash"].as_str() else {
             return Ok(());
         };
+        // Only an agent that needs the person can be made to approve by a stray key; a
+        // working agent's status row moves every second and would refuse every key.
+        if !self
+            .table
+            .agent(t)
+            .is_some_and(|a| a.phase == Phase::NeedsYou)
+        {
+            return Ok(());
+        }
         let now: hc::types::ReadResult = hc
             .call(
                 "terminal.read",

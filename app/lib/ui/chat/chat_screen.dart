@@ -19,7 +19,6 @@ import 'widgets/composer.dart';
 import 'widgets/terminal_pane.dart';
 import 'widgets/markdown_style.dart';
 import 'widgets/saved_copy_banner.dart';
-import 'widgets/screen_view.dart';
 import 'subagent_screen.dart';
 import 'widgets/chat_item.dart';
 import 'widgets/tool_group.dart';
@@ -163,13 +162,29 @@ class ChatScreen extends StatelessWidget {
                             ? _Shell(viewModel: vm)
                             : a.hasChat
                             ? _Chat(viewModel: vm)
-                            : ScreenView(
-                                read: () => vm.backend.readScreen(
+                            : TerminalPane(
+                                read: () => vm.backend.readShown(
                                   vm.machineId,
                                   vm.terminal,
                                 ),
+                                send: (text, hash) => vm.backend.send(
+                                  vm.machineId,
+                                  vm.terminal,
+                                  text,
+                                  screenHash: hash,
+                                ),
+                                press: (key, hash) => vm.backend.pressKeys(
+                                  vm.machineId,
+                                  vm.terminal,
+                                  [key],
+                                  screenHash: hash,
+                                ),
+                                stop: vm.stop,
+                                canStop: vm.canStop,
+                                toasts: vm.toasts,
+                                stale: vm.item.stale,
+                                offlineReason: vm.item.offlineReason,
                                 note: 'No chat view for this agent yet',
-                                paused: vm.item.stale,
                               ),
                       ),
                     ),
