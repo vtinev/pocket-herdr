@@ -11,8 +11,10 @@ const TRUST_NAV: &str = "↑/↓ Navigate · enter Confirm";
 const SHELL_NAV: &str = "↑/↓ Navigate · tab Amend · ctrl+g edit/expand command";
 const SINGLE_NAV: &str = "↑/↓ Navigate · enter Select · esc Skip";
 const MULTI_NAV: &str = "↑/↓ Navigate · space Toggle · enter Submit · esc Skip";
+// With the cursor on the last row (Write-in) Enter opens a text field, and the footer says so.
+const SINGLE_NAV_WRITE_IN: &str = "↑/↓ Navigate · enter Write-in · esc Skip";
+const MULTI_NAV_WRITE_IN: &str = "↑/↓ Navigate · space Toggle · enter Write-in · esc Skip";
 const AT_DESK: &str = "Answer it at the desk";
-const WRITE_IN: &str = "Write-in...";
 
 fn norm(line: &str) -> String {
     line.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -33,8 +35,8 @@ pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
     match nav.as_str() {
         TRUST_NAV if !esc_row => trust(lines, footer),
         SHELL_NAV if esc_row => shell(lines, footer),
-        SINGLE_NAV if esc_row => question(lines, footer, false),
-        MULTI_NAV if esc_row => question(lines, footer, true),
+        SINGLE_NAV | SINGLE_NAV_WRITE_IN if esc_row => question(lines, footer, false),
+        MULTI_NAV | MULTI_NAV_WRITE_IN if esc_row => question(lines, footer, true),
         _ => None,
     }
 }
@@ -214,15 +216,16 @@ fn question(lines: &[&str], footer: usize, multi: bool) -> Option<Parsed> {
         boxes.push(state);
         labels.push(label.trim().to_string());
     }
-    let write_in = labels.last().is_some_and(|l| l == WRITE_IN);
-    let offered = labels.len() - usize::from(write_in);
-    // Multi has a box on every offered row and none on Write-in; single has none anywhere.
+    // The last row is always the write-in one, whatever it reads (typed text replaces its
+    // label): never offered, never ticked by the phone.
+    let offered = labels.len() - 1;
+    // Multi has a box on every offered row; single has none on any row.
     let ok = if multi {
         boxes[..offered].iter().all(Option::is_some)
     } else {
         boxes.iter().all(Option::is_none)
     };
-    if !ok || offered == 0 || boxes[offered..].iter().any(Option::is_some) {
+    if !ok || offered == 0 {
         return None;
     }
     let choices = (0..offered)

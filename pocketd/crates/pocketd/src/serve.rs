@@ -703,10 +703,9 @@ impl Session {
                 Some(p) if p.ask.id == ask_id && p.opener.is_none() => return Ok(p),
                 Some(p) if p.ask.id == ask_id => {}
                 _ => {
-                    return Err(RpcError::new(
-                        PROMPT_CHANGED,
-                        "the prompt changed; look again",
-                    ))
+                    // Another prompt is showing: the phone gets it, and this one is not answered.
+                    self.show_screen(t).await;
+                    return Err(unconfirmed_choice());
                 }
             }
         }
@@ -780,7 +779,16 @@ impl Session {
                 .find(|&n| state.rows[n - 1] != wanted.contains(&n));
             // Where the cursor must be next: the row to toggle, else Submit (agy has no Submit
             // row: Enter submits from wherever the cursor is).
-            let goal = differs.or_else(|| state.has_submit.then(|| state.submit_row()));
+            let goal = differs.or_else(|| {
+                if state.has_submit {
+                    Some(state.submit_row())
+                } else if !offered.contains(&state.cursor) {
+                    // Enter on the Write-in row opens a text field: step off it first.
+                    offered.last().copied()
+                } else {
+                    None
+                }
+            });
             let step: Result<agents::ask::ParsedPrompt, RpcError> = async {
                 if let Some(goal) = goal.filter(|&g| g != state.cursor) {
                     let dir = if goal > state.cursor { "down" } else { "up" };
@@ -816,7 +824,14 @@ impl Session {
             let matches = offered
                 .iter()
                 .all(|&n| m.rows[n - 1] == wanted.contains(&n));
-            if differs.is_none() && matches && (!m.has_submit || m.cursor == m.submit_row()) {
+            if differs.is_none()
+                && matches
+                && if m.has_submit {
+                    m.cursor == m.submit_row()
+                } else {
+                    offered.contains(&m.cursor)
+                }
+            {
                 // The Enter may have been queued even if hc says it failed: never press it a
                 // second time. The answer stays answered and a retry settles first.
                 if self.send_keys(t, json!(["enter"])).await.is_err() {
@@ -831,12 +846,45 @@ impl Session {
         Err(self.look_again(t, unconfirmed()).await)
     }
 
+    /// Remember what the screen shows now and tell the phone, so a prompt that appeared while
+    /// we waited (or no prompt) is never left unseen behind a stale card.
+    async fn show_screen(&mut self, t: &str) {
+        let Some(kind) = self.table.agent(t).map(|a| a.kind) else {
+            return;
+        };
+        let Some(hc) = self.hc.as_ref() else {
+            return;
+        };
+        let Ok(read) = hc
+            .call::<hc::types::ReadResult>("terminal.read", json!({"terminal": t, "lines": 0}))
+            .await
+        else {
+            return;
+        };
+        let terminal = self.table.terminal(t).cloned();
+        let since = terminal
+            .as_ref()
+            .map_or(0, |x| x.status_ms.unwrap_or(x.created_ms));
+        let ask = parse_prompt(kind, &read.text).map(|p| {
+            let mut ask = p.ask;
+            if let Some(term) = &terminal {
+                ask.kind = ask_kind(term, ask.kind);
+            }
+            ask
+        });
+        self.unsettled.retain(|(term, _)| term != t);
+        self.asks.insert(t.to_string(), (since, ask));
+        self.refresh().await;
+    }
+
     /// A walk that could not be confirmed leaves the prompt on screen with ticks nobody has
     /// seen: forget the cached prompt and push what is there now, so the card is not stale.
     async fn look_again(&mut self, t: &str, e: RpcError) -> RpcError {
         if e.code == UNCONFIRMED {
             self.asks.remove(t);
             self.refresh().await;
+        } else if e.code == PROMPT_CHANGED {
+            self.show_screen(t).await;
         }
         e
     }

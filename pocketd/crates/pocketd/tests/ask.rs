@@ -805,12 +805,17 @@ fn agy_multi(ticked: [bool; 3], cursor: usize) -> String {
     }
     let marker = format!("  {cursor}. ");
     let at = text.find(&marker).unwrap();
-    format!(
+    let text = format!(
         "{}> {}{}",
         &text[..at],
         &text[at + 2..at + marker.len()],
         &text[at + marker.len()..]
-    )
+    );
+    if cursor == 4 {
+        // On the Write-in row Enter opens a text field: agy says so in the footer.
+        return text.replace("enter Submit", "enter Write-in");
+    }
+    text
 }
 
 #[test]
@@ -939,5 +944,68 @@ fn codex_follows_a_call_with_several_questions() {
     assert_eq!(
         changed["params"]["upsert"][0]["ask"]["subject"],
         "Include ham?"
+    );
+}
+
+#[test]
+fn agy_multi_enter_is_pressed_on_a_ticked_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = agy_multi([false; 3], 1);
+    let (hc, mut phone) = agy_agent(
+        dir.path(),
+        &[none.clone(), none, agy_multi([true, false, false], 1)],
+    );
+    let ask = ask_of(&mut phone);
+    let r = phone.call("ask.answer", submit_params(&ask, &["1"]));
+    assert_eq!(r["result"], json!({}), "{r}");
+    let keys = |k: &[&str]| json!({"terminal": "t1", "keys": k});
+    assert_eq!(hc.keys_sent(), [keys(&["space"]), keys(&["enter"])]);
+}
+
+#[test]
+fn agy_multi_never_submits_from_write_in() {
+    let dir = tempfile::tempdir().unwrap();
+    // The set already matches but the cursor sits on Write-in, where Enter opens a text field.
+    let on_write_in = agy_multi([true, false, false], 4);
+    let (hc, mut phone) = agy_agent(
+        dir.path(),
+        &[
+            on_write_in.clone(),
+            on_write_in,
+            agy_multi([true, false, false], 3),
+        ],
+    );
+    let ask = ask_of(&mut phone);
+    let r = phone.call("ask.answer", submit_params(&ask, &["1"]));
+    assert_eq!(r["result"], json!({}), "{r}");
+    let keys = |k: &[&str]| json!({"terminal": "t1", "keys": k});
+    assert_eq!(
+        hc.keys_sent(),
+        [keys(&["up"]), keys(&["enter"])],
+        "off the Write-in row first, confirmed, then Enter"
+    );
+}
+
+#[test]
+fn a_picker_showing_another_question_is_pushed_not_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let strip = fixture_screen("codex/prompts/question-single/screens/01-queued-banner.txt");
+    let other =
+        fixture_screen("codex/prompts/question-multi-as-three/screens/02-first-question.txt");
+    let (hc, mut phone) = codex_agent(dir.path(), &[strip.clone(), strip, other]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
+    );
+    assert_eq!(r["error"]["code"], -32022, "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["shift+left"]})]
+    );
+    let changed = phone.notification("agents.changed");
+    assert_eq!(
+        changed["params"]["upsert"][0]["ask"]["subject"],
+        "Include cheese?"
     );
 }

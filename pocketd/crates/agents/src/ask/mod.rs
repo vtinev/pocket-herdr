@@ -874,6 +874,89 @@ mod tests {
     }
 
     #[test]
+    fn agy_multi_with_the_cursor_on_write_in_is_still_the_same_prompt() {
+        let on_write_in = agy_prompt("question-multi-enter/screens/05-cursor-on-writein");
+        assert!(on_write_in.ask.multi);
+        let m = on_write_in.multi.clone().unwrap();
+        assert_eq!(m.cursor, 4);
+        assert_eq!(m.rows, [true, false, false, false]);
+        let open = agy_prompt("question-multi-enter/screens/01-open");
+        assert_eq!(open.ask.id, on_write_in.ask.id);
+        // The single-choice screen with the cursor there says "enter Write-in" too.
+        let single = agy_prompt("question-single-writein/screens/01-cursor-on-writein");
+        assert_eq!(single.cursor_on.as_deref(), Some("4"));
+        assert_eq!(single.keys_for["1"], ["up", "up", "up", "enter"]);
+        assert!(!single.keys_for.contains_key("4"));
+    }
+
+    #[test]
+    fn agy_typed_write_in_text_is_never_an_option() {
+        let single = agy("question-single/screens/01-first-option")
+            .replace("4. Write-in...", "4. my own colour");
+        let p = parse_prompt(AgentKind::Agy, &single).unwrap();
+        let labels: Vec<_> = p.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["Red", "Green", "Blue"]);
+        let multi = agy("question-multi/screens/01-first-option")
+            .replace("4. Write-in...", "4. [x] my own topping");
+        let p = parse_prompt(AgentKind::Agy, &multi).unwrap();
+        assert_eq!(p.ask.choices.len(), 3);
+        assert_eq!(p.multi.unwrap().rows, [false, false, false, true]);
+    }
+
+    #[test]
+    fn agy_shows_a_long_command_whole_or_not_at_all() {
+        let p = agy_prompt("shell-command-long/screens/02-very-long-command");
+        let cmd = p.ask.command.unwrap();
+        assert!(cmd.starts_with("echo seg00_"));
+        assert!(
+            cmd.ends_with("&& touch zzz-end2.txt"),
+            "nothing is cut off the end"
+        );
+        // A command taller than what is read is not shown at all, never a clipped one.
+        let tall = agy("shell-command/screens/01-first-option").replace(
+            "Requesting permission for:\n",
+            &format!(
+                "Requesting permission for:\n{}",
+                "   echo filler\n".repeat(60)
+            ),
+        );
+        assert_eq!(parse_prompt(AgentKind::Agy, &tall), None);
+    }
+
+    #[test]
+    fn a_quoted_codex_strip_is_not_a_prompt() {
+        let strip = codex("question-single/screens/01-queued-banner");
+        // Only the transcript's last lines, quoted as tool output, then the real composer.
+        let tail: Vec<&str> = strip.lines().filter(|l| !l.trim().is_empty()).collect();
+        let from = tail.iter().position(|l| l.starts_with("? Which")).unwrap();
+        let end = tail.iter().position(|l| l.contains("shift+←")).unwrap();
+        let quoted: String = tail[from..=end]
+            .iter()
+            .map(|l| format!("      {l}\n"))
+            .collect();
+        let text = format!(
+            "• Ran cat strip.txt\n  └\n{quoted}\n› Ask Codex to do anything\n\n  GPT-6.2-Astra medium · /work/demo\n"
+        );
+        assert_eq!(parse_prompt(AgentKind::Codex, &text), None);
+    }
+
+    #[test]
+    fn an_agent_bullet_is_not_a_codex_option() {
+        let strip = codex("question-single/screens/01-queued-banner");
+        // The agent says something between the options and "Working".
+        let with = strip.replace(
+            "• Working (37s",
+            "• I will wait for your pick\n\n• Working (37s",
+        );
+        assert_eq!(parse_prompt(AgentKind::Codex, &with), None);
+        // Above the question it is just transcript.
+        let above = strip.replace("? Which colour", "• Note to self\n\n? Which colour");
+        let p = parse_prompt(AgentKind::Codex, &above).unwrap();
+        let labels: Vec<_> = p.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["Red", "Green", "Blue"]);
+    }
+
+    #[test]
     fn a_numbered_list_the_agent_printed_is_not_a_prompt() {
         let text = "● Here are the options:\n\n  1. First\n  2. Second\n  3. Third\n\n❯ \n";
         assert_eq!(parse_prompt(AgentKind::Claude, text), None);

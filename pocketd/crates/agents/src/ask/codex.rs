@@ -177,42 +177,51 @@ fn question_strip(lines: &[&str]) -> Option<Parsed> {
         .find(|&&i| norm(lines[i]) == STRIP_HINT)?;
     let at = nonblank.iter().position(|&i| i == hint)?;
     let (count, queued) = (
-        nonblank.get(at.checked_sub(1)?)?,
-        nonblank.get(at.checked_sub(2)?)?,
+        *nonblank.get(at.checked_sub(1)?)?,
+        *nonblank.get(at.checked_sub(2)?)?,
     );
-    let n = norm(lines[*count]);
-    if !(n.starts_with("? ") && (n.ends_with(" question") || n.ends_with(" questions")))
-        || norm(lines[*queued]) != "• Queued follow-up inputs"
+    // The strip is drawn with exact indents; the same words quoted in tool output sit deeper.
+    let n = norm(lines[count]);
+    let exact = lines[hint].starts_with("    shift+")
+        && !lines[hint].starts_with("     ")
+        && lines[count].starts_with("  ? ")
+        && !lines[count].starts_with("   ")
+        && lines[queued].starts_with("• Queued");
+    if !exact
+        || !(n.ends_with(" question") || n.ends_with(" questions"))
+        || norm(lines[queued]) != "• Queued follow-up inputs"
     {
         return None;
     }
-    // Only the composer may follow the hint.
-    if !nonblank[at + 1..]
-        .first()
-        .is_some_and(|&i| lines[i].trim_start().starts_with('›'))
+    // Only the composer follows the hint, and it is the last `›` line on the screen.
+    let composer = *nonblank.get(at + 1)?;
+    if !lines[composer].starts_with('›') || lines[composer + 1..].iter().any(|l| l.starts_with('›'))
     {
         return None;
     }
-    let working = nonblank
+    let working = *nonblank
         .get(at.checked_sub(3)?)
-        .filter(|&&i| lines[i].trim_start().starts_with("• Working"))?;
-    // Blocks of `? title` followed by `• answer` bullets, walking up from "Working".
+        .filter(|&&i| lines[i].starts_with("• Working"))?;
+    // Blocks of `? title` (flush left) followed by `  • answer` bullets (two spaces), walking
+    // up from "Working". Anything else, an agent's own bullet included, ends the walk.
     let mut blocks: Vec<(String, Vec<String>)> = Vec::new();
-    let mut i = *working;
     let mut answers: Vec<String> = Vec::new();
-    while let Some(prev) = i.checked_sub(1) {
-        i = prev;
-        let t = lines[i].trim();
-        if t.is_empty() {
+    for i in (0..working).rev() {
+        let line = lines[i];
+        if line.trim().is_empty() {
             continue;
         }
-        if let Some(a) = t.strip_prefix("• ") {
-            answers.insert(0, a.to_string());
-        } else if let Some(q) = t.strip_prefix("? ") {
-            blocks.insert(0, (q.to_string(), std::mem::take(&mut answers)));
+        if let Some(a) = line.strip_prefix("  • ").filter(|a| !a.starts_with(' ')) {
+            answers.insert(0, a.trim_end().to_string());
+        } else if let Some(q) = line.strip_prefix("? ").filter(|q| !q.starts_with(' ')) {
+            blocks.insert(0, (q.trim_end().to_string(), std::mem::take(&mut answers)));
         } else {
             break;
         }
+    }
+    // Options with no question above them are not ours.
+    if !answers.is_empty() {
+        return None;
     }
     let (question, labels) = blocks.into_iter().find(|(_, a)| !a.is_empty())?;
     build_question(
