@@ -7,6 +7,7 @@ import 'data/repositories/agents_repository.dart';
 import 'data/repositories/chat_repository.dart';
 import 'data/repositories/files_repository.dart';
 import 'data/repositories/launch_repository.dart';
+import 'data/repositories/mods_repository.dart';
 import 'data/services/link.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
@@ -16,6 +17,8 @@ import 'ui/home/answerer.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
 import 'ui/machines/machines_screen.dart';
+import 'ui/mods/home_strips.dart';
+import 'ui/mods/mods_controller.dart';
 import 'ui/files/files_screen.dart';
 import 'ui/new_agent/new_agent_screen.dart';
 import 'ui/projects/projects_screen.dart';
@@ -39,6 +42,14 @@ class AppServices {
     launch = LaunchRepository(feed: machines);
     agents = AgentsRepository(feed: machines, cache: cache);
     projects = ProjectsViewModel(source: agents)..start();
+    mods = ModsController(
+      backend: ModsRepository(feed: machines),
+      prefs: prefs,
+      machines: () => [
+        for (final m in machines.machines)
+          if (machines.linkStates[m.id] == LinkState.ready) (m.id, m.name),
+      ],
+    );
     toasts = Toasts();
     answerer = Answerer(source: agents, toasts: toasts);
     home = HomeViewModel(
@@ -58,6 +69,7 @@ class AppServices {
   late final LaunchRepository launch;
   late final ProjectsViewModel projects;
   late final ThemeController theme = ThemeController(prefs: prefs);
+  late final ModsController mods;
   late final AgentsRepository agents;
   late final Toasts toasts;
   late final HomeViewModel home;
@@ -69,6 +81,11 @@ class AppServices {
   Future<void> start() async {
     await machines.load();
     await home.load();
+    await mods.load();
+    // Strips when a machine comes up, throttled inside; never for a mod that is off.
+    machines.links.listen((states) {
+      if (states.values.contains(LinkState.ready)) mods.refreshStrips();
+    });
     machines.changes.listen((_) => _connectChanged());
     _connectChanged();
     WidgetsBinding.instance.addObserver(machines);
@@ -192,6 +209,7 @@ class PocketHerdrApp extends StatelessWidget {
               viewModel: services.home,
               onOpen: (item) => _openChat(context, item),
               onNew: () => _newAgent(context),
+              top: HomeStrips(controller: services.mods),
             ),
           ),
           projects: Builder(
@@ -213,7 +231,7 @@ class PocketHerdrApp extends StatelessWidget {
             ),
           ),
           machines: MachinesScreen(repository: services.machines),
-          settings: SettingsScreen(theme: services.theme),
+          settings: SettingsScreen(theme: services.theme, mods: services.mods),
         ),
       ),
     );

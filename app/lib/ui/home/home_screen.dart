@@ -12,6 +12,7 @@ class HomeScreen extends StatelessWidget {
     required this.viewModel,
     required this.onOpen,
     this.onNew,
+    this.top,
     this.clock = DateTime.now,
   });
 
@@ -20,6 +21,9 @@ class HomeScreen extends StatelessWidget {
 
   /// Opens New agent; no + without it.
   final VoidCallback? onNew;
+
+  /// Under the sort switch: the mods' home strips.
+  final Widget? top;
   final DateTime Function() clock;
 
   @override
@@ -67,6 +71,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
+              ?top,
               Expanded(
                 child: sections.isEmpty
                     ? Center(

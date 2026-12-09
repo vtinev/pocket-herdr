@@ -1,3 +1,4 @@
+import '../wire/mods.dart';
 import '../wire/launch.dart';
 import '../wire/fs.dart';
 import '../models/slash_command.dart';
@@ -232,6 +233,18 @@ class PocketdClient {
 
   Future<FsFile> readFile(String path) async =>
       FsFile.fromJson(await _call('fs.read', {'path': path}));
+
+  /// The mods in the machine's mods folder.
+  Future<List<ModInfo>> mods() async => [
+    for (final m in (await _call('mods.list', {}))['mods']! as List)
+      ModInfo.fromJson(m as Map<String, Object?>),
+  ];
+
+  /// Runs a mod's collect; what it printed.
+  Future<ModOutput> runMod(String name, {String? arg}) async =>
+      ModOutput.fromJson(
+        (await _call('mods.run', {'name': name, 'arg': ?arg}))['blocks'],
+      );
 
   /// One piece of any file, for saving it on the phone.
   Future<FsChunk> fileChunk(String path, int offset) async => FsChunk.fromJson(

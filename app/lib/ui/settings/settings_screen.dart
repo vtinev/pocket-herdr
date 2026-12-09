@@ -1,14 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_info.dart';
+import '../mods/mods_controller.dart';
+import '../mods/mods_settings.dart';
 import '../theme/theme_controller.dart';
 import '../theme/themes.dart';
 import '../theme/tokens.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.theme});
+  const SettingsScreen({super.key, required this.theme, required this.mods});
 
   final ThemeController theme;
+  final ModsController mods;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +37,23 @@ class SettingsScreen extends StatelessWidget {
                 onSelectionChanged: (s) => theme.select(s.single),
               ),
             ),
+          ),
+          const _Section('Machines'),
+          ListTile(
+            leading: const Icon(Icons.extension_outlined),
+            title: const Text('Mods'),
+            subtitle: const Text(
+              'Extra pages and home lines, such as Plan Quotas',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context)
+                .push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ModsSettings(controller: mods),
+                  ),
+                  // A mod just turned on gets its home line now, not at the next reconnect.
+                )
+                .then((_) => mods.refreshStrips(force: true)),
           ),
           const _Section('About'),
           const ListTile(title: Text('Version'), trailing: Text(appVersion)),
