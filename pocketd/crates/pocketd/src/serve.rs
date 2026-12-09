@@ -611,11 +611,17 @@ impl Session {
             .hc
             .as_ref()
             .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
-        hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
-            .await
-            .map_err(|e| hc_error(&e))?;
+        // Marked answered before the send: if hc errors after queueing the key, a second press
+        // could land on whatever comes next.
         self.answered
             .insert((t.to_string(), since), ask_id.to_string());
+        if let Err(e) = hc
+            .call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
+            .await
+        {
+            self.unsettled.insert(key);
+            return Err(hc_error(&e));
+        }
         if !prompt.ask.tabs.is_empty() {
             self.follow_tab(kind, t, since, ask_id).await;
         }
@@ -624,37 +630,36 @@ impl Session {
 
     /// After a tab's answer the screen moves to the next tab while hc's status does not change,
     /// so nothing else would tell the phone: look until the screen shows another prompt (or
-    /// none), remember it and push it. Bounded; if it never changes the phone keeps what it has.
+    /// none), remember it and push it. Bounded; if it is not seen the cache is dropped.
     async fn follow_tab(&mut self, kind: AgentKind, t: &str, since: u64, ask_id: &str) {
         for read in 0..CURSOR_READS {
             if read > 0 {
                 tokio::time::sleep(CURSOR_WAIT).await;
             }
             let Some(hc) = self.hc.as_ref() else {
-                return;
+                break;
             };
             let Ok(again) = hc
                 .call::<hc::types::ReadResult>("terminal.read", json!({"terminal": t, "lines": 0}))
                 .await
             else {
-                return;
+                break;
             };
-            let next = parse_prompt(kind, &again.text);
-            if next.as_ref().is_some_and(|p| p.ask.id == ask_id) {
+            // Still this tab, or a frame half drawn: look again.
+            let Some(next) = parse_prompt(kind, &again.text).filter(|p| p.ask.id != ask_id) else {
                 continue;
+            };
+            let mut ask = next.ask;
+            if let Some(term) = self.table.terminal(t) {
+                ask.kind = ask_kind(term, ask.kind);
             }
-            let terminal = self.table.terminal(t).cloned();
-            let ask = next.map(|p| {
-                let mut ask = p.ask;
-                if let Some(term) = &terminal {
-                    ask.kind = ask_kind(term, ask.kind);
-                }
-                ask
-            });
-            self.asks.insert(t.to_string(), (since, ask));
+            self.asks.insert(t.to_string(), (since, Some(ask)));
             self.refresh().await;
             return;
         }
+        // Not seen: hc's status does not change between tabs, so forget the cached prompt and
+        // the next refresh reads the screen again.
+        self.asks.remove(t);
     }
 
     /// Answer a multi-select question: tick or untick only the rows whose box differs from the
@@ -699,6 +704,23 @@ impl Session {
         // Each step: one row to fix, else Submit. Bounded: a toggle per row, a move for each.
         for _ in 0..first.rows.len() * 2 + 3 {
             let state = prompt.multi.clone().expect("every read here is multi");
+            // A box the phone does not offer (the type-it-yourself row) must not be submitted
+            // ticked, and the phone does not press it either.
+            if state
+                .rows
+                .iter()
+                .enumerate()
+                .any(|(i, &on)| on && !offered.contains(&(i + 1)))
+            {
+                self.answered.remove(&(t.to_string(), since));
+                if sent {
+                    self.unsettled.insert(key);
+                }
+                return Err(RpcError::new(
+                    INVALID_PARAMS,
+                    "A box is ticked that the phone cannot untick: answer it at the desk",
+                ));
+            }
             let differs = offered
                 .iter()
                 .copied()
@@ -732,7 +754,7 @@ impl Session {
                     if sent {
                         self.unsettled.insert(key);
                     }
-                    return Err(e);
+                    return Err(self.look_again(t, e).await);
                 }
             }
             let m = prompt.multi.as_ref().expect("multi");
@@ -740,18 +762,28 @@ impl Session {
                 .iter()
                 .all(|&n| m.rows[n - 1] == wanted.contains(&n));
             if differs.is_none() && matches && m.cursor == m.submit_row() {
-                self.send_keys(t, json!(["enter"])).await.inspect_err(|_| {
-                    self.answered.remove(&(t.to_string(), since));
-                })?;
+                // The Enter may have been queued even if hc says it failed: never press it a
+                // second time. The answer stays answered and a retry settles first.
+                if let Err(e) = self.send_keys(t, json!(["enter"])).await {
+                    self.unsettled.insert(key);
+                    return Err(e);
+                }
                 return Ok(json!({}));
             }
         }
         self.answered.remove(&(t.to_string(), since));
         self.unsettled.insert(key);
-        Err(RpcError::new(
-            PROMPT_CHANGED,
-            "the prompt changed; look again",
-        ))
+        Err(self.look_again(t, unconfirmed()).await)
+    }
+
+    /// A walk that could not be confirmed leaves the prompt on screen with ticks nobody has
+    /// seen: forget the cached prompt and push what is there now, so the card is not stale.
+    async fn look_again(&mut self, t: &str, e: RpcError) -> RpcError {
+        if e.code == UNCONFIRMED {
+            self.asks.remove(t);
+            self.refresh().await;
+        }
+        e
     }
 
     async fn send_keys(&self, t: &str, keys: Value) -> Result<(), RpcError> {
@@ -792,13 +824,15 @@ impl Session {
                     return Ok(p);
                 }
                 Some(p) if p.ask.id == ask_id => {}
-                _ => break,
+                _ => {
+                    return Err(RpcError::new(
+                        PROMPT_CHANGED,
+                        "the prompt changed; look again",
+                    ))
+                }
             }
         }
-        Err(RpcError::new(
-            PROMPT_CHANGED,
-            "the prompt changed; look again",
-        ))
+        Err(unconfirmed())
     }
 
     /// Read until two reads in a row show the cursor on the same row of the same prompt, from
@@ -1220,6 +1254,10 @@ fn opt_subagent(params: &Value) -> Result<Option<String>, RpcError> {
 }
 
 /// hc's own word for why the agent is blocked beats what the screen suggests.
+fn unconfirmed() -> RpcError {
+    RpcError::new(UNCONFIRMED, "Couldn't confirm the boxes; look again")
+}
+
 fn ask_kind(t: &Terminal, parsed: AskKind) -> AskKind {
     // A question read off the screen stays one: it is never an approval to allow.
     if parsed == AskKind::Question {

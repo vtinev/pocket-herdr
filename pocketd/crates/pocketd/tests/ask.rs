@@ -415,7 +415,10 @@ fn submit_is_never_pressed_unless_the_ticked_set_matches() {
     );
     let ask = ask_of(&mut phone);
     let r = phone.call("ask.answer", submit_params(&ask, &["1"]));
-    assert_eq!(r["error"]["code"], -32020, "{r}");
+    assert_eq!(
+        r["error"]["code"], -32022,
+        "a walk that cannot be confirmed: {r}"
+    );
     assert_eq!(
         hc.keys_sent(),
         [json!({"terminal": "t1", "keys": ["space"]})]
@@ -596,4 +599,112 @@ fn pending_arrows_are_forgotten_when_the_prompt_goes() {
         ],
         "a prompt that came back is read fresh: no waiting on arrows that are gone"
     );
+}
+
+#[test]
+fn a_failed_enter_send_never_leads_to_a_second_enter() {
+    let dir = tempfile::tempdir().unwrap();
+    let on_1 = question_on(1);
+    let next = fixture_screen(BASH_PROMPT);
+    // hello, the answer's read, the cursor check; then what comes next is another prompt.
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_1, &on_1, &on_1, &next]);
+    hc.fail_enter();
+    let ask = ask_of(&mut phone);
+    let params = json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"});
+    let first = phone.call("ask.answer", params.clone());
+    assert!(first["error"].is_object(), "{first}");
+    // The Enter may have been queued: whatever the screen shows now, nothing more is pressed.
+    let retry = phone.call("ask.answer", params);
+    assert!(retry["error"].is_object(), "{retry}");
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["enter"]})],
+        "one Enter, ever"
+    );
+}
+
+#[test]
+fn a_failed_enter_on_submit_never_leads_to_a_second_enter() {
+    let dir = tempfile::tempdir().unwrap();
+    let on_submit = multi_screen([false; 3], 5);
+    let (hc, mut phone) = multi_agent(dir.path(), &[on_submit]);
+    hc.fail_enter();
+    let ask = ask_of(&mut phone);
+    let params = submit_params(&ask, &[]);
+    assert!(phone.call("ask.answer", params.clone())["error"].is_object());
+    assert!(phone.call("ask.answer", params)["error"].is_object());
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["enter"]})]
+    );
+}
+
+#[test]
+fn a_walk_timeout_is_unconfirmed_and_reread() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = multi_screen([false; 3], 1);
+    // hello, the answer's read, five waits that never show the box ticked; then the screen
+    // as it really is: the Space did land late.
+    let late = multi_screen([true, false, false], 1);
+    let (_hc, mut phone) = multi_agent(
+        dir.path(),
+        &[
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+            none,
+            late,
+        ],
+    );
+    let ask = ask_of(&mut phone);
+    let r = phone.call("ask.answer", submit_params(&ask, &["1"]));
+    assert_eq!(r["error"]["code"], -32022, "{r}");
+    // The cached ask was dropped and the current screen pushed, with the ticks on it now.
+    let changed = phone.notification("agents.changed");
+    let now = &changed["params"]["upsert"][0]["ask"];
+    assert_eq!(now["choices"][0]["checked"], true, "{changed}");
+}
+
+#[test]
+fn a_slow_next_tab_is_read_again_on_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let t1 = |n: usize| {
+        let t = fixture_screen("claude/ask-question/screens/04-ask-two-questions.txt");
+        if n == 2 {
+            t.replace("❯ 1. Red", "  1. Red")
+                .replace("    2. Green", "  ❯ 2. Green")
+        } else {
+            t
+        }
+    };
+    let tab2 = fixture_screen("claude/ask-question/screens/11-tabs-second-question.txt");
+    // hello, answer, cursor check, then five reads that still show tab one; later tab two.
+    let mut screens = vec![t1(1), t1(1)];
+    screens.extend(vec![t1(2); 6]);
+    screens.push(tab2);
+    let (hc, mut phone) = multi_agent(dir.path(), &screens);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    // Any later refresh must read the screen again, not trust the old prompt.
+    hc.set_terminals(vec![claude_terminal("t1", "/w/ask", "blocked")]);
+    let changed = phone.notification("agents.changed");
+    assert_eq!(changed["params"]["upsert"][0]["ask"]["tab"], "Size");
+}
+
+#[test]
+fn a_ticked_unoffered_row_is_never_submitted() {
+    let dir = tempfile::tempdir().unwrap();
+    let screen = multi_screen([true, false, false], 5).replace("4. [ ] Type", "4. [✔] Type");
+    let (hc, mut phone) = multi_agent(dir.path(), &[screen]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call("ask.answer", submit_params(&ask, &["1"]));
+    assert!(r["error"].is_object(), "{r}");
+    assert!(hc.keys_sent().is_empty(), "{:?}", hc.keys_sent());
 }

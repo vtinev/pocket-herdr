@@ -40,6 +40,8 @@ struct Shared {
     kills: Mutex<Vec<Value>>,
     /// The hc error kind and message `terminal.kill` answers with, when set.
     kill_error: Mutex<Option<(String, String)>>,
+    /// Whether a `terminal.keys` that presses Enter answers with an error (after recording it).
+    enter_fails: std::sync::atomic::AtomicBool,
     /// Whether `terminal.read` answers with an error.
     read_fails: std::sync::atomic::AtomicBool,
 }
@@ -80,6 +82,13 @@ impl FakeHc {
     /// The screens `terminal.read` returns, one per call; the last repeats.
     pub fn set_screens(&self, screens: &[&str]) {
         *self.shared.screens.lock().unwrap() = screens.iter().map(|s| s.to_string()).collect();
+    }
+
+    /// From now on a `terminal.keys` with Enter in it fails: the key may or may not have landed.
+    pub fn fail_enter(&self) {
+        self.shared
+            .enter_fails
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     pub fn keys_sent(&self) -> Vec<Value> {
@@ -226,6 +235,14 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
             }
             "terminal.keys" => {
                 shared.keys.lock().unwrap().push(req["params"].clone());
+                let enter = req["params"]["keys"]
+                    .as_array()
+                    .is_some_and(|k| k.iter().any(|k| k == "enter"));
+                if enter && shared.enter_fails.load(std::sync::atomic::Ordering::SeqCst) {
+                    let err = json!({"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32000, "message": "keys failed", "data": {"kind": "io"}}});
+                    writer.write_all(format!("{err}\n").as_bytes()).unwrap();
+                    continue;
+                }
                 json!({})
             }
             "terminal.read" => {

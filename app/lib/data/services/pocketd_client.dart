@@ -24,6 +24,12 @@ class PromptChanged implements Exception {
   const PromptChanged();
 }
 
+/// The keys went but the screen never showed them landing: the prompt is still there, in a
+/// state the person has not seen.
+class Unconfirmed implements Exception {
+  const Unconfirmed();
+}
+
 /// The agent is not asking anything now. Nothing was pressed.
 class NoPrompt implements Exception {
   const NoPrompt();
@@ -109,6 +115,7 @@ class PocketdClient {
         ),
         -32020 => const PromptChanged(),
         -32021 => const NoPrompt(),
+        -32022 => const Unconfirmed(),
         -32030 => HcNotRunning(e.data?['socket'] as String?),
         _ => e,
       };

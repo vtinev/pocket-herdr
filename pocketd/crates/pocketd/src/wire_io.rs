@@ -10,6 +10,8 @@ pub const INVALID_PARAMS: i64 = -32602;
 pub const VERSION_MISMATCH: i64 = -32010;
 pub const PROMPT_CHANGED: i64 = -32020;
 pub const NO_PROMPT: i64 = -32021;
+/// A walk of keys that could not be confirmed by reading the screen: the prompt is still there.
+pub const UNCONFIRMED: i64 = -32022;
 pub const HC_NOT_RUNNING: i64 = -32030;
 pub const HC_ERROR: i64 = -32050;
 pub const NO_SUCH_TERMINAL: i64 = -32040;

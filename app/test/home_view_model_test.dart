@@ -129,6 +129,17 @@ void main() {
     expect(second.sortMode, SortMode.machines);
   });
 
+  test('an_unconfirmed_answer_keeps_the_card', () async {
+    final a = onMachine('a', agent('t', phase: Phase.needsYou, ask: ask()));
+    final source = FakeSource([a])..answerError = const Unconfirmed();
+    final toasts = Toasts();
+    final model = await vm([a], source: source, toasts: toasts);
+    await model.answer(a, '1');
+    expect(toasts.message, "Couldn't confirm the boxes; look again");
+    expect(model.askFor(a), isNotNull, reason: 'the prompt is still there');
+    expect(model.isAnswering(a), isFalse);
+  });
+
   test('answer_prompt_changed_shows_toast_and_clears_card', () async {
     final a = onMachine('a', agent('t', phase: Phase.needsYou, ask: ask()));
     final source = FakeSource([a])..answerError = PromptChanged();
