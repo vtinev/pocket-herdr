@@ -124,6 +124,8 @@ class ProjectsViewModel extends ChangeNotifier {
   void _rebuild() {
     final byKey = <(String, String), List<MachineAgent>>{};
     for (final a in _agents) {
+      // Plain terminals have their own section on the board.
+      if (a.agent.kind == AgentKind.shell) continue;
       final path = _norm(a.agent.projectRoot ?? a.agent.cwd);
       (byKey[(a.machineId, path)] ??= []).add(a);
     }

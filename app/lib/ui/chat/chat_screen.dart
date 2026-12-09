@@ -163,6 +163,7 @@ class ChatScreen extends StatelessWidget {
                                   vm.terminal,
                                 ),
                                 note: 'No chat view for this agent yet',
+                                paused: vm.item.stale,
                               ),
                       ),
                     ),
@@ -391,12 +392,13 @@ class _ShellState extends State<_Shell> {
           child: ScreenView(
             read: () => vm.backend.readScreen(vm.machineId, vm.terminal),
             refresh: _refresh,
+            paused: vm.item.stale,
           ),
         ),
         KeyRow(
           onPress: (k) async {
             await vm.press([k]);
-            _refresh.now();
+            if (mounted) _refresh.now();
           },
         ),
         Composer(
@@ -408,7 +410,7 @@ class _ShellState extends State<_Shell> {
           capitalize: false,
           onSend: () async {
             await vm.send();
-            _refresh.now();
+            if (mounted) _refresh.now();
           },
           onStop: vm.stop,
           canStop: vm.canStop,

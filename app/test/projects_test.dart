@@ -232,4 +232,31 @@ void main() {
     expect(byMachine, {'m1': true, 'm2': false});
     vm.dispose();
   });
+
+  test('shells_are_not_projects', () async {
+    final vm = ProjectsViewModel(
+      source: FakeSource([
+        onMachine('m1', agent('t1', cwd: '/w/app')),
+        onMachine(
+          'm1',
+          agent('t2', cwd: '/w/app', kind: AgentKind.shell, hasChat: false),
+        ),
+        onMachine(
+          'm1',
+          agent(
+            't3',
+            cwd: '/w/only-shell',
+            kind: AgentKind.shell,
+            hasChat: false,
+          ),
+        ),
+      ]),
+    )..start();
+    await pumpEventQueue();
+    expect(
+      [for (final x in vm.projects) '${x.path}:${x.agents.length}'],
+      ['/w/app:1'],
+    );
+    vm.dispose();
+  });
 }

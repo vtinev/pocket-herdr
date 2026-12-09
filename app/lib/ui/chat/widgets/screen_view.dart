@@ -19,12 +19,16 @@ class ScreenView extends StatefulWidget {
     this.note,
     this.refresh,
     this.every = const Duration(seconds: 2),
+    this.paused = false,
   });
 
   final Future<String> Function() read;
   final String? note;
   final ScreenRefresh? refresh;
   final Duration every;
+
+  /// No polling while true (the link is down): a read could only fail or show old text.
+  final bool paused;
 
   @override
   State<ScreenView> createState() => _ScreenViewState();
@@ -46,9 +50,17 @@ class _ScreenViewState extends State<ScreenView> with WidgetsBindingObserver {
   }
 
   void _start() {
-    unawaited(_refresh());
     _timer?.cancel();
+    _timer = null;
+    if (widget.paused) return;
+    unawaited(_refresh());
     _timer = Timer.periodic(widget.every, (_) => _refresh());
+  }
+
+  @override
+  void didUpdateWidget(ScreenView old) {
+    super.didUpdateWidget(old);
+    if (old.paused != widget.paused) _start();
   }
 
   /// Read now, and once more shortly after: the program redraws a moment after a key.

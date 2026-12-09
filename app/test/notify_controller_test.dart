@@ -123,4 +123,19 @@ void main() {
     await pumpEventQueue();
     expect(n.log, containsAll(['stop', 'cancel m1/t1']));
   });
+
+  test('a_busy_shell_is_not_watched', () async {
+    await c.setEnabled(true);
+    c.didChangeAppLifecycleState(AppLifecycleState.paused);
+    final shell = onMachine(
+      'm1',
+      agent('t5', kind: AgentKind.shell, phase: Phase.working, hasChat: false),
+    );
+    await feed([shell]);
+    expect(c.shouldWatch, isFalse);
+    expect(n.log.where((l) => l.startsWith('watch')), isEmpty);
+    await feed([shell, busy('t1')]);
+    expect(n.log.last, 'watch Watching 1 agent', reason: 'only the agent');
+    expect(c.shouldWatch, isTrue);
+  });
 }

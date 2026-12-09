@@ -47,6 +47,7 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
   /// Busy: an agent is working or needs the person, on a reachable machine.
   bool get _busy => _last.any(
     (a) =>
+        a.agent.kind != AgentKind.shell &&
         !a.stale &&
         (a.agent.phase == Phase.working || a.agent.phase == Phase.needsYou),
   );
@@ -118,7 +119,12 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (!_foreground && _busy) {
       final n = _last
-          .where((a) => !a.stale && a.agent.phase != Phase.idle)
+          .where(
+            (a) =>
+                a.agent.kind != AgentKind.shell &&
+                !a.stale &&
+                a.agent.phase != Phase.idle,
+          )
           .length;
       final text = 'Watching $n agent${n == 1 ? '' : 's'}';
       if (!_watching || text != _watchText) {
