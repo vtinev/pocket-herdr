@@ -27,7 +27,9 @@ pub fn key_bytes(key: &str) -> Option<&'static [u8]> {
 }
 
 /// Types `bytes` into `terminal` through a short-lived framed attach on its own connection.
-/// `resumed` keeps the attach from resizing the terminal to this viewer's size.
+/// The attach takes the terminal's own size: any other size, once typing makes this viewer
+/// active, resized the terminal while it was attached, and the agent redrew its menu at that
+/// width and left old lines on screen.
 pub async fn type_bytes(socket: &Path, terminal: &str, bytes: &[u8]) -> Result<(), HcError> {
     let io = |e: std::io::Error| HcError::Io(e.to_string());
     let stream = UnixStream::connect(socket)
@@ -49,17 +51,40 @@ pub async fn type_bytes(socket: &Path, terminal: &str, bytes: &[u8]) -> Result<(
         return Err(HcError::Protocol("framed mode refused".into()));
     }
 
-    let attach = json!({"jsonrpc": "2.0", "id": 2, "method": "terminal.attach",
-        "params": {"terminal": terminal, "cols": 80, "rows": 24, "resumed": true}});
-    write_frame(&mut write, 0, DATA, attach.to_string().as_bytes()).await?;
-    let channel = loop {
-        let (ch, kind, payload) = read_frame(&mut read).await?;
+    let get = json!({"jsonrpc": "2.0", "id": 2, "method": "terminal.get",
+        "params": {"terminal": terminal}});
+    let facts = call(&mut read, &mut write, 2, &get).await?;
+    let size = |k: &str| facts[k].as_u64().and_then(|n| u16::try_from(n).ok());
+    let (Some(cols), Some(rows)) = (size("cols"), size("rows")) else {
+        return Err(HcError::Protocol("terminal.get gave no size".into()));
+    };
+
+    let attach = json!({"jsonrpc": "2.0", "id": 3, "method": "terminal.attach",
+        "params": {"terminal": terminal, "cols": cols, "rows": rows, "resumed": true}});
+    let channel = call(&mut read, &mut write, 3, &attach).await?["channel"]
+        .as_u64()
+        .and_then(|c| u32::try_from(c).ok())
+        .ok_or_else(|| HcError::Protocol("attach gave no channel".into()))?;
+    write_frame(&mut write, channel, DATA, bytes).await?;
+    write_frame(&mut write, channel, CLOSE, &[]).await?;
+    write.flush().await.map_err(io)
+}
+
+/// One JSON-RPC call on framed channel 0; its `result`.
+async fn call<R, W>(read: &mut R, write: &mut W, id: u64, req: &Value) -> Result<Value, HcError>
+where
+    R: AsyncReadExt + Unpin,
+    W: AsyncWriteExt + Unpin,
+{
+    write_frame(write, 0, DATA, req.to_string().as_bytes()).await?;
+    loop {
+        let (ch, kind, payload) = read_frame(read).await?;
         if ch != 0 || kind != DATA {
             continue;
         }
         let v: Value =
             serde_json::from_slice(&payload).map_err(|e| HcError::Protocol(e.to_string()))?;
-        if v["id"] != 2 {
+        if v["id"] != id {
             continue;
         }
         if let Some(e) = v.get("error") {
@@ -69,14 +94,8 @@ pub async fn type_bytes(socket: &Path, terminal: &str, bytes: &[u8]) -> Result<(
                 kind: e["data"]["kind"].as_str().map(Into::into),
             });
         }
-        break v["result"]["channel"]
-            .as_u64()
-            .and_then(|c| u32::try_from(c).ok())
-            .ok_or_else(|| HcError::Protocol("attach gave no channel".into()))?;
-    };
-    write_frame(&mut write, channel, DATA, bytes).await?;
-    write_frame(&mut write, channel, CLOSE, &[]).await?;
-    write.flush().await.map_err(io)
+        return Ok(v["result"].clone());
+    }
 }
 
 async fn write_frame<W: AsyncWriteExt + Unpin>(

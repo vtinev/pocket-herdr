@@ -35,4 +35,11 @@ void main() {
     expect(fitFontSize(width: 360, columns: 60), closeTo(10, 0.01));
     expect(fitFontSize(width: 360, columns: 200), 9);
   });
+
+  test('blank_rows_inside_a_screen_collapse_to_one', () {
+    // A 120-row terminal with a menu at the top and the input at the bottom: the
+    // empty rows between were a phone-high gap in the panel.
+    final screen = ['menu', ...List.filled(90, ''), 'input', '', '', 'hint'];
+    expect(tidyScreen(screen.join('\n')), ['menu', '', 'input', '', 'hint']);
+  });
 }

@@ -26,6 +26,8 @@ struct Shared {
     keys: Mutex<Vec<Value>>,
     /// Bytes typed through framed `terminal.attach`, per terminal.
     raw: Mutex<Vec<(String, Vec<u8>)>>,
+    /// The params of every framed `terminal.attach`.
+    attaches: Mutex<Vec<Value>>,
     /// The params of every `terminal.put` call.
     puts: Mutex<Vec<Value>>,
     /// The params of every `terminal.run` call.
@@ -82,6 +84,11 @@ impl FakeHc {
         self.shared.puts.lock().unwrap().clone()
     }
 
+    /// The params of every framed `terminal.attach`, in order.
+    pub fn attaches(&self) -> Vec<Value> {
+        self.shared.attaches.lock().unwrap().clone()
+    }
+
     /// Bytes typed straight into terminals, in order.
     pub fn raw_sent(&self) -> Vec<(String, Vec<u8>)> {
         self.shared.raw.lock().unwrap().clone()
@@ -106,11 +113,18 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
         match (ch, kind) {
             (0, 0) => {
                 let req: Value = serde_json::from_slice(&payload).unwrap();
-                terminal = req["params"]["terminal"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .into();
-                let reply = json!({"jsonrpc": "2.0", "id": req["id"], "result": {"channel": 7}});
+                let reply = if req["method"] == "terminal.get" {
+                    // Every fake terminal is 132 x 40, as if a desktop viewer sized it.
+                    json!({"jsonrpc": "2.0", "id": req["id"],
+                        "result": {"address": req["params"]["terminal"], "cols": 132, "rows": 40}})
+                } else {
+                    terminal = req["params"]["terminal"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .into();
+                    shared.attaches.lock().unwrap().push(req["params"].clone());
+                    json!({"jsonrpc": "2.0", "id": req["id"], "result": {"channel": 7}})
+                };
                 let body = serde_json::to_vec(&reply).unwrap();
                 let mut f = Vec::new();
                 f.extend_from_slice(&0u32.to_le_bytes());

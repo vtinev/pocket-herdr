@@ -1,8 +1,13 @@
 /// A terminal screen made readable on a phone: no blank edges, no trailing padding,
+/// one blank line at most between text (a 120-row terminal is mostly empty rows),
 /// and full-width rules cut to the text they frame, so a 200-column screen does not
 /// shrink to nothing because of one line of `─`.
 List<String> tidyScreen(String text) {
-  final lines = text.split('\n').map((l) => l.trimRight()).toList();
+  final lines = <String>[];
+  for (final l in text.split('\n').map((l) => l.trimRight())) {
+    if (l.isEmpty && lines.isNotEmpty && lines.last.isEmpty) continue;
+    lines.add(l);
+  }
   while (lines.isNotEmpty && lines.first.isEmpty) {
     lines.removeAt(0);
   }

@@ -51,6 +51,13 @@ fn keys_drive_a_panel_when_nothing_is_asked() {
     assert_eq!(r["result"], json!({}));
     assert_eq!(hc.raw_sent(), [("t1".to_string(), b"\x1b[B\r".to_vec())]);
     assert!(hc.keys_sent().is_empty());
+    // At the terminal's own size: a different one made the agent redraw its menu at
+    // that width and left old lines on screen.
+    let a = &hc.attaches()[0];
+    assert_eq!(
+        (a["cols"].as_u64(), a["rows"].as_u64()),
+        (Some(132), Some(40))
+    );
 }
 
 #[test]
