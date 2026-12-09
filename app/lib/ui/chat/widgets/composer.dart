@@ -18,6 +18,7 @@ class Composer extends StatefulWidget {
     this.onAttach,
     this.hint = 'Message the agent',
     this.capitalize = true,
+    this.enabled = true,
     this.attachments = const [],
     this.onRemoveAttachment,
   });
@@ -36,6 +37,9 @@ class Composer extends StatefulWidget {
 
   /// Sentence case for prose; off for a command line.
   final bool capitalize;
+
+  /// Off: the box and Send are dimmed (the screen it types to is not live).
+  final bool enabled;
 
   /// Opens the attach sheet; no button without it.
   final VoidCallback? onAttach;
@@ -139,6 +143,7 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
                     Expanded(
                       child: TextField(
                         key: const Key('composer'),
+                        enabled: widget.enabled,
                         controller: _controller,
                         focusNode: _focus,
                         minLines: 1,
@@ -176,7 +181,9 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
                     IconButton.filled(
                       key: const Key('send'),
                       tooltip: 'Send',
-                      onPressed: canSend ? widget.onSend : null,
+                      onPressed: canSend && widget.enabled
+                          ? widget.onSend
+                          : null,
                       style: IconButton.styleFrom(
                         backgroundColor: Tk.text,
                         foregroundColor: Tk.background,

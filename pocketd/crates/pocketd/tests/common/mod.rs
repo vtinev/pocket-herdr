@@ -32,6 +32,8 @@ struct Shared {
     attaches: Mutex<Vec<Value>>,
     /// The params of every `terminal.put` call.
     puts: Mutex<Vec<Value>>,
+    /// The params of every `terminal.send` call (which can wait for a desk draft).
+    sends: Mutex<Vec<Value>>,
     /// The params of every `terminal.run` call.
     runs: Mutex<Vec<Value>>,
     /// The params of every `terminal.label` call.
@@ -93,6 +95,10 @@ impl FakeHc {
 
     pub fn keys_sent(&self) -> Vec<Value> {
         self.shared.keys.lock().unwrap().clone()
+    }
+
+    pub fn sends(&self) -> Vec<Value> {
+        self.shared.sends.lock().unwrap().clone()
     }
 
     pub fn runs(&self) -> Vec<Value> {
@@ -219,7 +225,11 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
                 let name = req["params"]["name"].as_str().unwrap_or_default();
                 json!({"path": format!("/files/t1/{name}"), "bytes": 3})
             }
-            "terminal.send" | "terminal.interrupt" => json!({}),
+            "terminal.send" => {
+                shared.sends.lock().unwrap().push(req["params"].clone());
+                json!({})
+            }
+            "terminal.interrupt" => json!({}),
             "terminal.label" => {
                 shared.labels.lock().unwrap().push(req["params"].clone());
                 json!({})

@@ -135,6 +135,7 @@ class ChatScreen extends StatelessWidget {
                               MaterialPageRoute<void>(
                                 builder: (_) => AgentScreenPage(
                                   backend: vm.backend,
+                                  source: vm.source,
                                   item: vm.item,
                                   toasts: vm.toasts,
                                   title: 'Terminal',

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/data/repositories/agents_repository.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/ui/chat/agent_screen_page.dart';
@@ -7,6 +10,17 @@ import 'package:pocket_herdr/ui/theme/tokens.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/home_fakes.dart';
+
+class _Live extends FakeSource {
+  _Live(super.list);
+  final ctrl = StreamController<List<MachineAgent>>.broadcast();
+
+  @override
+  Stream<List<MachineAgent>> get agents => ctrl.stream;
+}
+
+// ignore: library_private_types_in_public_api
+late _Live live;
 
 Future<Toasts> open(
   WidgetTester tester,
@@ -23,12 +37,18 @@ Future<Toasts> open(
     stale: stale,
     reason: stale ? 'Offline' : null,
   );
+  live = _Live([item]);
   await tester.pumpWidget(
     MaterialApp(
       theme: PocketTheme.current(),
       home: ToastHost(
         toasts: toasts,
-        child: AgentScreenPage(backend: backend, item: item, toasts: toasts),
+        child: AgentScreenPage(
+          backend: backend,
+          source: live,
+          item: item,
+          toasts: toasts,
+        ),
       ),
     ),
   );
@@ -89,7 +109,116 @@ void main() {
       ),
     );
     expect(enter.onTap, isNull);
+    expect(
+      find.text('Offline. Typing is off until the screen is live.'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  bool tappable(WidgetTester tester, String key) =>
+      tester
+          .widget<InkWell>(
+            find.descendant(
+              of: find.byKey(Key(key)),
+              matching: find.byType(InkWell),
+            ),
+          )
+          .onTap !=
+      null;
+
+  bool composerOn(WidgetTester tester) =>
+      tester.widget<TextField>(find.byKey(const Key('composer'))).enabled ??
+      true;
+
+  testWidgets('the_composer_waits_for_the_first_read', (tester) async {
+    final backend = FakeBackend()..readGate = Completer<void>();
+    await open(tester, backend);
+    expect(composerOn(tester), isFalse);
+    for (final k in ['key-esc', 'key-tab', 'key-down', 'key-enter']) {
+      expect(tappable(tester, k), isFalse, reason: k);
+    }
+    backend.readGate!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(composerOn(tester), isTrue);
+    for (final k in ['key-esc', 'key-tab', 'key-down', 'key-enter']) {
+      expect(tappable(tester, k), isTrue, reason: k);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the_screen_page_notices_going_offline', (tester) async {
+    final backend = FakeBackend();
+    await open(tester, backend);
+    expect(tappable(tester, 'key-enter'), isTrue);
+    live.ctrl.add([
+      onMachine(
+        'm1',
+        agent('t1', title: 'Fix login'),
+        stale: true,
+        reason: 'Offline',
+      ),
+    ]);
+    await tester.pump();
+    await tester.pump();
+    final reads = backend.screenReads;
+    await tester.pump(const Duration(seconds: 10));
+    expect(composerOn(tester), isFalse);
+    expect(tappable(tester, 'key-down'), isFalse);
+    expect(tappable(tester, 'key-enter'), isFalse);
     expect(find.textContaining('Offline'), findsOneWidget);
+    expect(backend.screenReads, reads, reason: 'no reads while offline');
+    // Back: nothing is allowed until a fresh read has painted.
+    backend.readGate = Completer<void>();
+    live.ctrl.add([onMachine('m1', agent('t1', title: 'Fix login'))]);
+    await tester.pump();
+    await tester.pump();
+    expect(tappable(tester, 'key-enter'), isFalse);
+    backend.readGate!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(tappable(tester, 'key-enter'), isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('resume_needs_a_fresh_read_before_enter', (tester) async {
+    final backend = FakeBackend();
+    await open(tester, backend);
+    expect(tappable(tester, 'key-enter'), isTrue);
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    backend.readGate = Completer<void>();
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await tester.pump();
+    expect(tappable(tester, 'key-enter'), isFalse, reason: 'not yet read');
+    expect(tappable(tester, 'key-down'), isFalse);
+    backend.readGate!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(tappable(tester, 'key-enter'), isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a_prompt_showing_says_so', (tester) async {
+    final backend = FakeBackend()
+      ..pressError = const PromptShowing('Answer it from its card');
+    final toasts = await open(tester, backend);
+    await tester.tap(find.byKey(const Key('key-enter')));
+    await tester.pump();
+    await tester.pump();
+    expect(toasts.message, 'Answer it from its card');
     await tester.pumpWidget(const SizedBox());
   });
 }

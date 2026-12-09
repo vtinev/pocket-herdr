@@ -12,6 +12,8 @@ pub const PROMPT_CHANGED: i64 = -32020;
 pub const NO_PROMPT: i64 = -32021;
 /// A key or line was meant for a screen that is no longer what the terminal shows.
 pub const SCREEN_CHANGED: i64 = -32023;
+/// Something is waiting to be answered (or typed at the desk): keys and lines are refused.
+pub const PROMPT_SHOWING: i64 = -32024;
 /// A walk of keys that could not be confirmed by reading the screen: the prompt is still there.
 pub const UNCONFIRMED: i64 = -32022;
 pub const HC_NOT_RUNNING: i64 = -32030;

@@ -5,9 +5,17 @@ import '../../theme/tokens.dart';
 /// The keys to move through a terminal screen: Esc, Tab, the arrows and Enter. One row,
 /// shared by a command's panel and a plain terminal.
 class KeyRow extends StatelessWidget {
-  const KeyRow({super.key, required this.onPress, this.enterEnabled = true});
+  const KeyRow({
+    super.key,
+    required this.onPress,
+    this.enabled = true,
+    this.enterEnabled = true,
+  });
 
   final void Function(String key) onPress;
+
+  /// Off: every key is dimmed.
+  final bool enabled;
 
   /// Enter can approve what the screen asks: off until the screen shown is live.
   final bool enterEnabled;
@@ -34,7 +42,7 @@ class KeyRow extends StatelessWidget {
                 label: label,
                 icon: icon,
                 accent: key == 'enter',
-                onTap: key == 'enter' && !enterEnabled
+                onTap: !enabled || (key == 'enter' && !enterEnabled)
                     ? null
                     : () => onPress(key),
               ),

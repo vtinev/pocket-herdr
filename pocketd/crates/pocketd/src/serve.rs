@@ -164,6 +164,41 @@ fn hc_error(e: &HcError) -> RpcError {
     }
 }
 
+/// Where in a send a guard runs: before a key, before the line, before its Enter.
+#[derive(Clone, Copy, PartialEq)]
+enum Stage {
+    Keys,
+    Line,
+    Enter,
+}
+
+/// Placeholders agents show in an empty input box.
+const PLACEHOLDERS: &[&str] = &["Try \"", "Ask Codex to do anything"];
+
+/// Whether the input box at the bottom of the screen holds text someone typed: a line in
+/// the last few that starts with the agent's prompt glyph and has text after it. A
+/// placeholder or a menu row does not count. An unknown placeholder counts as a draft,
+/// which only ever refuses a line.
+fn desk_draft(screen: &str) -> bool {
+    let lines: Vec<&str> = screen.lines().filter(|l| !l.trim().is_empty()).collect();
+    lines[lines.len().saturating_sub(12)..].iter().any(|l| {
+        let l = l.trim_start_matches(|c: char| c.is_whitespace() || c == '│' || c == '|');
+        let Some(rest) = l
+            .strip_prefix('❯')
+            .or_else(|| l.strip_prefix('›'))
+            .or_else(|| l.strip_prefix('>'))
+        else {
+            return false;
+        };
+        let rest = rest.trim();
+        let menu = rest
+            .split(['.', ')'])
+            .next()
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+        !rest.is_empty() && !menu && !PLACEHOLDERS.iter().any(|p| rest.starts_with(p))
+    })
+}
+
 /// What `screen.read` reads, and so what a screen hash is over.
 const SCREEN_READ_LINES: u64 = 200;
 
@@ -286,10 +321,27 @@ impl Session {
             }
             "agent.send" => {
                 let (t, text) = (param_str(params, "terminal")?, param_str(params, "text")?);
-                self.check_screen(hc, t, params).await?;
-                hc.call::<Value>("terminal.send", json!({"terminal": t, "text": text}))
-                    .await
-                    .map_err(|e| hc_error(&e))?;
+                if self.guard(hc, t, params, Stage::Line).await? {
+                    // Typed raw, as a paste, then Enter after one more look at the screen:
+                    // hc's terminal.send may wait up to 60 s before it presses Enter, and
+                    // a prompt can appear meanwhile.
+                    let clean: String = text
+                        .chars()
+                        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+                        .collect();
+                    let paste = format!("\x1b[200~{clean}\x1b[201~");
+                    hc::type_bytes(&self.socket, t, paste.as_bytes())
+                        .await
+                        .map_err(|e| hc_error(&e))?;
+                    self.guard(hc, t, params, Stage::Enter).await?;
+                    hc::type_bytes(&self.socket, t, b"\r")
+                        .await
+                        .map_err(|e| hc_error(&e))?;
+                } else {
+                    hc.call::<Value>("terminal.send", json!({"terminal": t, "text": text}))
+                        .await
+                        .map_err(|e| hc_error(&e))?;
+                }
                 Ok(json!({}))
             }
             "agent.interrupt" => {
@@ -452,18 +504,7 @@ impl Session {
             "agent.keys" => {
                 let t = param_str(params, "terminal")?;
                 let keys = nav_keys(&params["keys"])?;
-                self.check_screen(hc, t, params).await?;
-                let a = self
-                    .table
-                    .agent(t)
-                    .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?;
-                // A prompt is answered from its card, which checks it is still the same one.
-                if a.ask.is_some() || self.asks.get(t).is_some_and(|(_, ask)| ask.is_some()) {
-                    return Err(RpcError::new(
-                        PROMPT_CHANGED,
-                        "the agent is asking something; answer it from its card",
-                    ));
-                }
+                self.guard(hc, t, params, Stage::Keys).await?;
                 let bytes: Vec<u8> = keys
                     .iter()
                     .filter_map(|k| hc::key_bytes(k))
@@ -472,6 +513,10 @@ impl Session {
                     .collect();
                 // Typed at once; terminal.keys is the fallback, slow but always there.
                 if hc::type_bytes(&self.socket, t, &bytes).await.is_err() {
+                    // terminal.keys presses after ~3 s of quiet: no gap before an Enter.
+                    if keys.iter().any(|k| k == "enter") {
+                        return Err(RpcError::new(HC_ERROR, "Couldn't type into the terminal"));
+                    }
                     hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
                         .await
                         .map_err(|e| hc_error(&e))?;
@@ -494,20 +539,33 @@ impl Session {
         }
     }
 
-    /// When the phone says which screen it showed, and the agent needs the person, send
-    /// nothing unless the terminal still shows it: a key meant for one prompt must never land on another.
-    async fn check_screen(&self, hc: &Hc, t: &str, params: &Value) -> Result<(), RpcError> {
-        let Some(shown) = params["screen_hash"].as_str() else {
-            return Ok(());
-        };
-        // Only an agent that needs the person can be made to approve by a stray key; a
-        // working agent's status row moves every second and would refuse every key.
-        if !self
-            .table
-            .agent(t)
-            .is_some_and(|a| a.phase == Phase::NeedsYou)
-        {
-            return Ok(());
+    /// The check before anything the person types into an agent's own terminal: the
+    /// screen and the agent's status are read now (never the cache), because what was on
+    /// screen a moment ago is not what a key lands on. `Ok(false)` for a plain shell:
+    /// nothing to guard. Refused, nothing sent, when
+    /// - a prompt the cards can answer is showing: it is answered from its card;
+    /// - the agent needs the person on a dialog the phone cannot read: keys need the hash
+    ///   of the screen the person looked at, and a line cannot answer a dialog;
+    /// - a line would land on a draft someone is typing at the desk.
+    async fn guard(
+        &self,
+        hc: &Hc,
+        t: &str,
+        params: &Value,
+        stage: Stage,
+    ) -> Result<bool, RpcError> {
+        let list: hc::types::ListResult = hc
+            .call("terminal.list", json!({}))
+            .await
+            .map_err(|e| hc_error(&e))?;
+        let agent = list
+            .terminals
+            .iter()
+            .find(|x| x.address == t)
+            .and_then(agent_from_terminal)
+            .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?;
+        if agent.kind == AgentKind::Shell {
+            return Ok(false);
         }
         let now: hc::types::ReadResult = hc
             .call(
@@ -516,13 +574,29 @@ impl Session {
             )
             .await
             .map_err(|e| hc_error(&e))?;
-        if screen_hash(&now.text) == shown {
-            return Ok(());
+        let showing = |message: &str| {
+            RpcError::new(PROMPT_SHOWING, message).with_data(json!({"kind": "prompt_showing"}))
+        };
+        if parse_prompt(agent.kind, &now.text).is_some() {
+            return Err(showing("Answer it from its card"));
         }
-        Err(
-            RpcError::new(SCREEN_CHANGED, "the screen changed; look again")
-                .with_data(json!({"kind": "screen_changed"})),
-        )
+        if agent.phase == Phase::NeedsYou {
+            if stage != Stage::Keys {
+                return Err(showing("Use the keys for this prompt"));
+            }
+            let changed = |message: &str| {
+                RpcError::new(SCREEN_CHANGED, message).with_data(json!({"kind": "screen_changed"}))
+            };
+            return match params["screen_hash"].as_str() {
+                None => Err(changed("Look at the screen first")),
+                Some(h) if h == screen_hash(&now.text) => Ok(true),
+                Some(_) => Err(changed("The screen changed; look again")),
+            };
+        }
+        if stage == Stage::Line && desk_draft(&now.text) {
+            return Err(showing("Someone is typing at the desk"));
+        }
+        Ok(true)
     }
 
     /// Press the keys for one choice, but only on the prompt the person saw, only if it is

@@ -232,6 +232,7 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
       MaterialPageRoute<void>(
         builder: (_) => AgentScreenPage(
           backend: services.chats,
+          source: services.agents,
           item: item,
           toasts: services.toasts,
         ),

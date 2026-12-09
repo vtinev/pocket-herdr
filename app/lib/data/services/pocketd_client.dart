@@ -29,6 +29,13 @@ class ScreenChanged implements Exception {
   const ScreenChanged();
 }
 
+/// A prompt is showing that its card answers (or someone types at the desk): the line or
+/// key was not sent. [message] says what to do.
+class PromptShowing implements Exception {
+  const PromptShowing(this.message);
+  final String message;
+}
+
 /// A terminal screen as read, with the hash pocketd gives it: sent back with a key or a
 /// line so pocketd can refuse them if the screen has moved on.
 class Screen {
@@ -133,6 +140,7 @@ class PocketdClient {
         -32021 => const NoPrompt(),
         -32022 => Unconfirmed(e.message),
         -32023 => const ScreenChanged(),
+        -32024 => PromptShowing(e.message),
         -32030 => HcNotRunning(e.data?['socket'] as String?),
         _ => e,
       };

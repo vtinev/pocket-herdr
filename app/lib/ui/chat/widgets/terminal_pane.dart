@@ -28,6 +28,7 @@ class TerminalPane extends StatefulWidget {
     this.guarded = true,
     this.hint = 'Type to the terminal',
     this.note,
+    this.onPromptShowing,
   });
 
   final Future<Screen> Function() read;
@@ -44,6 +45,9 @@ class TerminalPane extends StatefulWidget {
   final String hint;
   final String? note;
 
+  /// A card answers what the terminal shows: where to go to find it (leave this view).
+  final VoidCallback? onPromptShowing;
+
   @override
   State<TerminalPane> createState() => _TerminalPaneState();
 }
@@ -55,14 +59,42 @@ class _Draft extends ChangeNotifier {
   void changed() => notifyListeners();
 }
 
-class _TerminalPaneState extends State<TerminalPane> {
+class _TerminalPaneState extends State<TerminalPane>
+    with WidgetsBindingObserver {
   final _refresh = ScreenRefresh();
   final _draft = _Draft();
   String? _hash;
   bool _fresh = false;
 
+  /// Bumped whenever what was painted stops counting (resume, offline, a changed
+  /// screen): a read that began before it cannot make the view fresh again.
+  int _epoch = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _forget() {
+    _epoch++;
+    _fresh = false;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) setState(_forget);
+  }
+
+  @override
+  void didUpdateWidget(TerminalPane old) {
+    super.didUpdateWidget(old);
+    if (old.stale != widget.stale) _forget();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _refresh.dispose();
     _draft.dispose();
     super.dispose();
@@ -71,20 +103,29 @@ class _TerminalPaneState extends State<TerminalPane> {
   String? get _guard => widget.guarded ? _hash : null;
 
   Future<String> _read() async {
+    final epoch = _epoch;
     try {
       final s = await widget.read();
-      _hash = s.hash;
-      if (mounted && !_fresh) setState(() => _fresh = true);
+      if (epoch == _epoch) {
+        _hash = s.hash;
+        if (mounted && !_fresh) setState(() => _fresh = true);
+      }
       return s.text;
     } on Object {
-      if (mounted && _fresh) setState(() => _fresh = false);
+      if (mounted && _fresh) setState(_forget);
       rethrow;
     }
   }
 
   void _lookAgain() {
     widget.toasts.show('The screen changed — look again');
+    setState(_forget);
     _refresh.now();
+  }
+
+  void _promptShowing(PromptShowing e) {
+    widget.toasts.show(e.message);
+    widget.onPromptShowing?.call();
   }
 
   Future<void> _press(String key) async {
@@ -92,6 +133,9 @@ class _TerminalPaneState extends State<TerminalPane> {
       await widget.press(key, _guard);
     } on ScreenChanged {
       if (mounted) _lookAgain();
+      return;
+    } on PromptShowing catch (e) {
+      if (mounted) _promptShowing(e);
       return;
     } on Object catch (e) {
       widget.toasts.show('Not pressed: ${ChatViewModel.reasonOf(e)}');
@@ -110,6 +154,8 @@ class _TerminalPaneState extends State<TerminalPane> {
       _draft.text = '';
     } on ScreenChanged {
       if (mounted) _lookAgain();
+    } on PromptShowing catch (e) {
+      if (mounted) _promptShowing(e);
     } on Object catch (e) {
       // The line stays in the box.
       widget.toasts.show('Not sent: ${ChatViewModel.reasonOf(e)}');
@@ -123,11 +169,14 @@ class _TerminalPaneState extends State<TerminalPane> {
   @override
   Widget build(BuildContext context) {
     final live = !widget.stale && _fresh;
+    // A guarded view types only against a screen it has seen; a plain terminal needs
+    // only the link (Enter still waits for a fresh read).
+    final canType = widget.guarded ? live : !widget.stale;
     final why = widget.stale
-        ? '${widget.offlineReason ?? 'Offline'}. Enter is off until the screen is live.'
+        ? '${widget.offlineReason ?? 'Offline'}. Typing is off until the screen is live.'
         : (_fresh
               ? null
-              : 'Waiting for the screen. Enter is off until it shows.');
+              : 'Waiting for the screen. Typing is off until it shows.');
     return Column(
       children: [
         Expanded(
@@ -143,14 +192,15 @@ class _TerminalPaneState extends State<TerminalPane> {
             padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, 0),
             child: Text(why, style: TextStyle(color: Tk.muted, fontSize: 12)),
           ),
-        KeyRow(onPress: _press, enterEnabled: live),
+        KeyRow(onPress: _press, enabled: canType, enterEnabled: live),
         Composer(
           draft: () => _draft.text,
           listenable: _draft,
           onChanged: (t) => _draft.text = t,
-          canSend: !_draft.sending && _draft.text.trim().isNotEmpty,
+          canSend: canType && !_draft.sending && _draft.text.trim().isNotEmpty,
           hint: widget.hint,
           capitalize: false,
+          enabled: canType,
           onSend: _send,
           onStop: widget.stop ?? () async {},
           canStop: widget.canStop && widget.stop != null,

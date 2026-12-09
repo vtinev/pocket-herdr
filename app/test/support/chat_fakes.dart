@@ -99,12 +99,16 @@ class FakeBackend implements ChatBackend {
   /// What pocketd says of the screen: its hash. Change it to move the screen on.
   String screenHash = 'h1';
 
+  /// Holds screen reads until completed, to see what the view allows meanwhile.
+  Completer<void>? readGate;
+
   /// Thrown by the next key or line, as pocketd does for a screen that moved on.
   Object? pressError;
 
   @override
   Future<Screen> readShown(String machineId, String terminal) async {
     screenReads++;
+    await readGate?.future;
     return Screen(screen, screenHash);
   }
 
