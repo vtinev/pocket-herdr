@@ -1,0 +1,205 @@
+use crate::{Agent, AgentKind, Phase};
+use hc::types::Terminal;
+
+/// The agent running in an hc terminal, or `None` when the terminal runs no agent.
+pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
+    if t.state == "finished" {
+        return None;
+    }
+    let status_app = t.status.as_ref().and_then(|s| s.app.as_deref());
+    let kind = match status_app {
+        Some(app) => kind_from_app(app),
+        None => kind_from_foreground(t)?,
+    };
+    let phase = match t.status.as_ref().map(|s| s.state.as_str()) {
+        Some("blocked") => Phase::NeedsYou,
+        Some("working") => Phase::Working,
+        Some("idle") => Phase::Idle,
+        Some("done") => Phase::Done,
+        Some("error") => Phase::Error,
+        _ => Phase::Unknown,
+    };
+    Some(Agent {
+        terminal: t.address.clone(),
+        kind,
+        title: title(t),
+        cwd: t.cwd.clone(),
+        project_root: None,
+        phase,
+        phase_since_ms: t.status_ms.unwrap_or(t.created_ms),
+        activity: t
+            .status
+            .as_ref()
+            .and_then(|s| s.msg.clone())
+            .filter(|m| !m.is_empty()),
+        ask: None,
+        has_chat: matches!(kind, AgentKind::Claude | AgentKind::Codex),
+    })
+}
+
+fn kind_from_app(app: &str) -> AgentKind {
+    match app {
+        "claude-code" | "claude" => AgentKind::Claude,
+        "codex" => AgentKind::Codex,
+        "antigravity" | "agy" => AgentKind::Agy,
+        "omp" => AgentKind::Omp,
+        "opencode" => AgentKind::Opencode,
+        "pi" => AgentKind::Pi,
+        "gemini" => AgentKind::Gemini,
+        _ => AgentKind::Other,
+    }
+}
+
+/// An agent that reports no status is still recognised by what runs in the terminal.
+fn kind_from_foreground(t: &Terminal) -> Option<AgentKind> {
+    let fg = t.foreground.as_ref()?;
+    let base = |s: &str| s.rsplit('/').next().unwrap_or(s).to_string();
+    let candidates = [
+        Some(base(&fg.name)),
+        fg.argv.first().map(|a| base(a)),
+        fg.argv.get(1).map(|a| base(a)),
+    ];
+    candidates
+        .into_iter()
+        .flatten()
+        .find_map(|n| match n.as_str() {
+            "claude" => Some(AgentKind::Claude),
+            "codex" => Some(AgentKind::Codex),
+            "agy" | "antigravity" => Some(AgentKind::Agy),
+            "omp" => Some(AgentKind::Omp),
+            "opencode" => Some(AgentKind::Opencode),
+            "pi" => Some(AgentKind::Pi),
+            "gemini" => Some(AgentKind::Gemini),
+            _ => None,
+        })
+}
+
+fn title(t: &Terminal) -> String {
+    let non_empty = |s: &Option<String>| s.clone().filter(|v| !v.is_empty());
+    non_empty(&t.name)
+        .or_else(|| non_empty(&t.title))
+        .or_else(|| t.status.as_ref().and_then(|s| non_empty(&s.title)))
+        .unwrap_or_else(|| {
+            t.cwd
+                .rsplit('/')
+                .find(|p| !p.is_empty())
+                .unwrap_or("agent")
+                .to_string()
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    fn term(v: Value) -> Terminal {
+        let mut base =
+            json!({"address": "t1", "cwd": "/w/app", "created_ms": 1000, "state": "live"});
+        base.as_object_mut()
+            .unwrap()
+            .extend(v.as_object().unwrap().clone());
+        serde_json::from_value(base).unwrap()
+    }
+
+    fn fixture_terminals() -> Vec<Terminal> {
+        let raw = include_str!("../../../../fixtures/hc/terminal-list.json");
+        let v: Value = serde_json::from_str(raw).unwrap();
+        serde_json::from_value(v["result"]["terminals"].clone()).unwrap()
+    }
+
+    #[test]
+    fn blocked_claude_is_needs_you() {
+        let t = term(
+            json!({"status": {"state": "blocked", "kind": "permission", "app": "claude-code", "msg": "Run ls?"}, "status_ms": 5000}),
+        );
+        let a = agent_from_terminal(&t).unwrap();
+        assert_eq!(a.kind, AgentKind::Claude);
+        assert_eq!(a.phase, Phase::NeedsYou);
+        assert_eq!(a.phase_since_ms, 5000);
+        assert_eq!(a.activity.as_deref(), Some("Run ls?"));
+        assert!(a.ask.is_none());
+    }
+
+    #[test]
+    fn no_status_is_unknown_not_idle() {
+        let t = term(
+            json!({"foreground": {"pid": 9, "name": "claude", "argv": ["claude"], "cwd": "/w/app"}}),
+        );
+        let a = agent_from_terminal(&t).unwrap();
+        assert_eq!(a.phase, Phase::Unknown);
+        assert_eq!(a.phase_since_ms, 1000, "falls back to created_ms");
+    }
+
+    #[test]
+    fn plain_shell_is_not_an_agent() {
+        let shells: Vec<_> = fixture_terminals()
+            .into_iter()
+            .filter(|t| {
+                t.status.is_none() && t.foreground.as_ref().is_some_and(|f| f.name == "zsh")
+            })
+            .collect();
+        assert!(!shells.is_empty(), "fixture must hold a plain shell");
+        for t in shells {
+            assert!(agent_from_terminal(&t).is_none());
+        }
+    }
+
+    #[test]
+    fn kind_falls_back_to_foreground_argv() {
+        let t = term(
+            json!({"foreground": {"pid": 9, "name": "node", "argv": ["node", "/usr/lib/codex"], "cwd": "/w"}}),
+        );
+        assert_eq!(agent_from_terminal(&t).unwrap().kind, AgentKind::Codex);
+    }
+
+    #[test]
+    fn status_app_names_map_to_kinds() {
+        for (app, kind) in [
+            ("claude-code", AgentKind::Claude),
+            ("codex", AgentKind::Codex),
+            ("antigravity", AgentKind::Agy),
+            ("omp", AgentKind::Omp),
+            ("something-new", AgentKind::Other),
+        ] {
+            let t = term(json!({"status": {"state": "idle", "app": app}}));
+            assert_eq!(agent_from_terminal(&t).unwrap().kind, kind, "{app}");
+        }
+    }
+
+    #[test]
+    fn title_prefers_name_then_title_then_cwd_basename() {
+        let s = json!({"state": "idle", "app": "codex", "title": "status title"});
+        let a = agent_from_terminal(&term(
+            json!({"name": "my-name", "title": "term title", "status": s}),
+        ))
+        .unwrap();
+        assert_eq!(a.title, "my-name");
+        let a = agent_from_terminal(&term(json!({"title": "term title", "status": s}))).unwrap();
+        assert_eq!(a.title, "term title");
+        let a = agent_from_terminal(&term(json!({"title": "", "status": s}))).unwrap();
+        assert_eq!(a.title, "status title");
+        let a = agent_from_terminal(&term(json!({"status": {"state": "idle", "app": "codex"}})))
+            .unwrap();
+        assert_eq!(a.title, "app");
+    }
+
+    #[test]
+    fn only_claude_and_codex_have_chat() {
+        for (app, chat) in [
+            ("claude-code", true),
+            ("codex", true),
+            ("antigravity", false),
+            ("omp", false),
+        ] {
+            let t = term(json!({"status": {"state": "idle", "app": app}}));
+            assert_eq!(agent_from_terminal(&t).unwrap().has_chat, chat, "{app}");
+        }
+    }
+
+    #[test]
+    fn finished_terminal_is_not_an_agent() {
+        let t = term(json!({"state": "finished", "status": {"state": "done", "app": "codex"}}));
+        assert!(agent_from_terminal(&t).is_none());
+    }
+}

@@ -1,0 +1,1 @@
+{"type":"tool","id":"tu1","name":"Bash","kind":"bash","title":"flutter test","status":"ok","summary":"3 failed","output_tail":"+0 -3: Some tests failed.","truncated":false}
