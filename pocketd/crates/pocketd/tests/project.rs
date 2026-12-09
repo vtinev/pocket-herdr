@@ -167,3 +167,25 @@ fn a_slow_git_does_not_hold_up_other_requests() {
     assert_eq!(second["result"]["branch"], Value::Null);
     assert_eq!(second["result"]["ahead"], Value::Null);
 }
+
+#[test]
+fn a_detached_head_has_no_branch() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path().join("work");
+    fs::create_dir_all(&work).unwrap();
+    git(&work, &["init", "-b", "main"]);
+    git(&work, &["commit", "--allow-empty", "-m", "one"]);
+    git(&work, &["checkout", "--detach", "HEAD"]);
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("project.info", json!({"path": work}));
+    assert_eq!(r["result"]["branch"], Value::Null, "{r}");
+    assert_eq!(r["result"]["ahead"], Value::Null);
+}
+
+#[test]
+fn a_path_with_a_nul_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("project.info", json!({"path": "/tmp/a\u{0}b"}));
+    assert_eq!(r["error"]["code"], -32602, "{r}");
+}

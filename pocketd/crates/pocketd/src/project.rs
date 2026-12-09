@@ -3,7 +3,7 @@
 //! slow or confused `git` leaves those fields null instead of holding anything up.
 
 use crate::fs::{base64, fs_error, resolve};
-use crate::wire_io::RpcError;
+use crate::wire_io::{RpcError, INVALID_PARAMS};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Stdio;
@@ -31,9 +31,18 @@ pub const MAX_LOGO: u64 = 64 * 1024;
 const GIT_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub async fn info(path: &str, home: &Path) -> Result<Value, RpcError> {
+    if path.contains('\0') {
+        return Err(RpcError::new(
+            INVALID_PARAMS,
+            "path: must not contain a NUL",
+        ));
+    }
     let dir = resolve(path, home)?;
     let root = std::fs::canonicalize(&dir).map_err(|e| fs_error(&e, &dir))?;
-    let branch = git(&root, &["rev-parse", "--abbrev-ref", "HEAD"]).await;
+    // A detached checkout prints the literal "HEAD": it has no branch.
+    let branch = git(&root, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .await
+        .filter(|b| b != "HEAD");
     let counts = match branch {
         Some(_) => {
             git(
