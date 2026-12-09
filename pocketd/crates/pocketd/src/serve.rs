@@ -164,6 +164,26 @@ fn hc_error(e: &HcError) -> RpcError {
     }
 }
 
+/// What `screen.read` reads, and so what a screen hash is over.
+const SCREEN_READ_LINES: u64 = 200;
+
+/// A 16-character hash of the last lines that show something, trailing space ignored:
+/// the same for the same screen, whatever blank rows surround it. FNV-1a, so it is
+/// the same on every build.
+pub fn screen_hash(text: &str) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim_end)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in lines[lines.len().saturating_sub(12)..].join("\n").bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
 fn param_str<'a>(params: &'a Value, key: &str) -> Result<&'a str, RpcError> {
     params[key]
         .as_str()
@@ -266,6 +286,7 @@ impl Session {
             }
             "agent.send" => {
                 let (t, text) = (param_str(params, "terminal")?, param_str(params, "text")?);
+                self.check_screen(hc, t, params).await?;
                 hc.call::<Value>("terminal.send", json!({"terminal": t, "text": text}))
                     .await
                     .map_err(|e| hc_error(&e))?;
@@ -431,6 +452,7 @@ impl Session {
             "agent.keys" => {
                 let t = param_str(params, "terminal")?;
                 let keys = nav_keys(&params["keys"])?;
+                self.check_screen(hc, t, params).await?;
                 let a = self
                     .table
                     .agent(t)
@@ -458,18 +480,40 @@ impl Session {
             }
             "screen.read" => {
                 let t = param_str(params, "terminal")?;
-                let lines = params["lines"].as_u64().unwrap_or(200);
+                let lines = params["lines"].as_u64().unwrap_or(SCREEN_READ_LINES);
                 let read: hc::types::ReadResult = hc
                     .call("terminal.read", json!({"terminal": t, "lines": lines}))
                     .await
                     .map_err(|e| hc_error(&e))?;
-                Ok(json!({"text": read.text}))
+                Ok(json!({"text": read.text, "screen_hash": screen_hash(&read.text)}))
             }
             other => Err(RpcError::new(
                 METHOD_NOT_FOUND,
                 format!("unknown method {other}"),
             )),
         }
+    }
+
+    /// When the phone says which screen it showed, send nothing unless the terminal still
+    /// shows it: a key meant for one prompt must never land on another.
+    async fn check_screen(&self, hc: &Hc, t: &str, params: &Value) -> Result<(), RpcError> {
+        let Some(shown) = params["screen_hash"].as_str() else {
+            return Ok(());
+        };
+        let now: hc::types::ReadResult = hc
+            .call(
+                "terminal.read",
+                json!({"terminal": t, "lines": SCREEN_READ_LINES}),
+            )
+            .await
+            .map_err(|e| hc_error(&e))?;
+        if screen_hash(&now.text) == shown {
+            return Ok(());
+        }
+        Err(
+            RpcError::new(SCREEN_CHANGED, "the screen changed; look again")
+                .with_data(json!({"kind": "screen_changed"})),
+        )
     }
 
     /// Press the keys for one choice, but only on the prompt the person saw, only if it is

@@ -5,9 +5,12 @@ import '../../theme/tokens.dart';
 /// The keys to move through a terminal screen: Esc, Tab, the arrows and Enter. One row,
 /// shared by a command's panel and a plain terminal.
 class KeyRow extends StatelessWidget {
-  const KeyRow({super.key, required this.onPress});
+  const KeyRow({super.key, required this.onPress, this.enterEnabled = true});
 
   final void Function(String key) onPress;
+
+  /// Enter can approve what the screen asks: off until the screen shown is live.
+  final bool enterEnabled;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -31,7 +34,9 @@ class KeyRow extends StatelessWidget {
                 label: label,
                 icon: icon,
                 accent: key == 'enter',
-                onTap: () => onPress(key),
+                onTap: key == 'enter' && !enterEnabled
+                    ? null
+                    : () => onPress(key),
               ),
             ),
           ),
@@ -49,29 +54,33 @@ class _Key extends StatelessWidget {
     this.accent = false,
   });
 
-  final VoidCallback onTap;
+  /// Null: dimmed and not pressable.
+  final VoidCallback? onTap;
   final String? label;
   final IconData? icon;
   final bool accent;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: accent ? Tk.accent.withValues(alpha: 0.16) : Tk.raised,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
-      side: BorderSide(
-        color: accent ? Tk.accent.withValues(alpha: 0.4) : Tk.line,
+  Widget build(BuildContext context) => Opacity(
+    opacity: onTap == null ? 0.4 : 1,
+    child: Material(
+      color: accent ? Tk.accent.withValues(alpha: 0.16) : Tk.raised,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: accent ? Tk.accent.withValues(alpha: 0.4) : Tk.line,
+        ),
       ),
-    ),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: SizedBox(
-        height: 48,
-        child: Center(
-          child: icon != null
-              ? Icon(icon, size: 22, color: accent ? Tk.accent : Tk.text)
-              : Text(label!, style: TextStyle(fontSize: 13, color: Tk.text)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: SizedBox(
+          height: 48,
+          child: Center(
+            child: icon != null
+                ? Icon(icon, size: 22, color: accent ? Tk.accent : Tk.text)
+                : Text(label!, style: TextStyle(fontSize: 13, color: Tk.text)),
+          ),
         ),
       ),
     ),

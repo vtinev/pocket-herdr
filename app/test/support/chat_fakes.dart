@@ -82,9 +82,30 @@ class FakeBackend implements ChatBackend {
   }
 
   @override
-  Future<void> send(String machineId, String terminal, String text) async {
+  Future<void> send(
+    String machineId,
+    String terminal,
+    String text, {
+    String? screenHash,
+  }) async {
     if (sendError != null) throw sendError!;
     sent.add(text);
+    sentHashes.add(screenHash);
+  }
+
+  final sentHashes = <String?>[];
+  final keyHashes = <String?>[];
+
+  /// What pocketd says of the screen: its hash. Change it to move the screen on.
+  String screenHash = 'h1';
+
+  /// Thrown by the next key or line, as pocketd does for a screen that moved on.
+  Object? pressError;
+
+  @override
+  Future<Screen> readShown(String machineId, String terminal) async {
+    screenReads++;
+    return Screen(screen, screenHash);
   }
 
   @override
@@ -158,6 +179,11 @@ class FakeBackend implements ChatBackend {
   Future<void> pressKeys(
     String machineId,
     String terminal,
-    List<String> keys,
-  ) async => this.keys.add(keys);
+    List<String> keys, {
+    String? screenHash,
+  }) async {
+    if (pressError != null) throw pressError!;
+    this.keys.add(keys);
+    keyHashes.add(screenHash);
+  }
 }

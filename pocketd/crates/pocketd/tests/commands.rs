@@ -108,3 +108,50 @@ fn a_photo_name_is_only_a_name() {
     }
     assert!(hc.puts().is_empty());
 }
+
+fn shown_screen(phone: &mut Phone) -> Value {
+    let r = phone.call("screen.read", json!({"terminal": "t1"}));
+    assert!(r["result"]["screen_hash"].is_string(), "{r}");
+    r["result"]["screen_hash"].clone()
+}
+
+#[test]
+fn a_key_for_the_same_screen_is_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    hc.set_screens(&["Edit file?\n 1. Yes\n 2. No\n"]);
+    let hash = shown_screen(&mut phone);
+    assert_eq!(hash.as_str().unwrap().len(), 16);
+    let r = phone.call(
+        "agent.keys",
+        json!({"terminal": "t1", "keys": ["down"], "screen_hash": hash}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(hc.raw_sent(), [("t1".to_string(), b"\x1b[B".to_vec())]);
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "t1", "text": "hi", "screen_hash": hash}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+}
+
+#[test]
+fn a_key_for_a_changed_screen_is_not_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    // The first read is what the phone showed; the screen has moved on by the next.
+    hc.set_screens(&["Edit file?\n 1. Yes\n", "Run rm -rf build?\n 1. Yes\n"]);
+    let hash = shown_screen(&mut phone);
+    let r = phone.call(
+        "agent.keys",
+        json!({"terminal": "t1", "keys": ["enter"], "screen_hash": hash}),
+    );
+    assert_eq!(r["error"]["code"], -32023, "{r}");
+    assert_eq!(r["error"]["data"]["kind"], "screen_changed");
+    assert!(hc.raw_sent().is_empty() && hc.keys_sent().is_empty());
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "t1", "text": "hi", "screen_hash": hash}),
+    );
+    assert_eq!(r["error"]["code"], -32023, "{r}");
+}

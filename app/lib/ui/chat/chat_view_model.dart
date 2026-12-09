@@ -138,7 +138,7 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   /// Why the chat could not open, in words for the person.
-  String? get errorText => error == null ? null : _reason(error!);
+  String? get errorText => error == null ? null : reasonOf(error!);
 
   @override
   void dispose() {
@@ -149,7 +149,8 @@ class ChatViewModel extends ChangeNotifier {
     super.dispose();
   }
 
-  static String _reason(Object e) => switch (e) {
+  /// What went wrong, in words for a toast.
+  static String reasonOf(Object e) => switch (e) {
     RpcException(:final message) => message,
     HcNotRunning() => 'herdr-core is not running there',
     StateError(:final message) => message,
@@ -242,7 +243,7 @@ class ChatViewModel extends ChangeNotifier {
       a.path = await backend.put(machineId, terminal, name, bytes);
     } on Object catch (e) {
       attachments.remove(a);
-      toasts.show('Not attached: ${_reason(e)}');
+      toasts.show('Not attached: ${reasonOf(e)}');
     } finally {
       notifyListeners();
     }
@@ -258,7 +259,7 @@ class ChatViewModel extends ChangeNotifier {
     try {
       await backend.pressKeys(machineId, terminal, keys);
     } on Object catch (e) {
-      toasts.show('Not pressed: ${_reason(e)}');
+      toasts.show('Not pressed: ${reasonOf(e)}');
     }
   }
 
@@ -285,7 +286,7 @@ class ChatViewModel extends ChangeNotifier {
       attachments.clear();
       return _panelFor(text);
     } on Object catch (e) {
-      toasts.show('Not sent: ${_reason(e)}');
+      toasts.show('Not sent: ${reasonOf(e)}');
       return null;
     } finally {
       sending = false;
@@ -297,7 +298,7 @@ class ChatViewModel extends ChangeNotifier {
     try {
       await backend.interrupt(machineId, terminal);
     } on Object catch (e) {
-      toasts.show("Couldn't stop it: ${_reason(e)}");
+      toasts.show("Couldn't stop it: ${reasonOf(e)}");
     }
   }
 
@@ -307,7 +308,7 @@ class ChatViewModel extends ChangeNotifier {
       await backend.rename(machineId, terminal, title);
       return true;
     } on Object catch (e) {
-      toasts.show("Couldn't rename: ${_reason(e)}");
+      toasts.show("Couldn't rename: ${reasonOf(e)}");
       return false;
     }
   }
@@ -327,7 +328,7 @@ class ChatViewModel extends ChangeNotifier {
       toasts.show('That agent is already gone');
       return true;
     } on Object catch (e) {
-      toasts.show("Couldn't end it: ${_reason(e)}");
+      toasts.show("Couldn't end it: ${reasonOf(e)}");
       return false;
     }
   }
@@ -359,7 +360,7 @@ class ChatViewModel extends ChangeNotifier {
       _olderHasOlder = page.hasOlder;
       state = state.prepend(page.events, page.hasOlder, start: page.start);
     } on Object catch (e) {
-      toasts.show("Couldn't load older messages: ${_reason(e)}");
+      toasts.show("Couldn't load older messages: ${reasonOf(e)}");
     } finally {
       loadingOlder = false;
       notifyListeners();

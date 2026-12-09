@@ -24,6 +24,19 @@ class PromptChanged implements Exception {
   const PromptChanged();
 }
 
+/// The terminal no longer shows what the phone showed. Nothing was sent.
+class ScreenChanged implements Exception {
+  const ScreenChanged();
+}
+
+/// A terminal screen as read, with the hash pocketd gives it: sent back with a key or a
+/// line so pocketd can refuse them if the screen has moved on.
+class Screen {
+  const Screen(this.text, this.hash);
+  final String text;
+  final String? hash;
+}
+
 /// The keys went but the screen never showed them landing: the prompt is still there, in a
 /// state the person has not seen.
 class Unconfirmed implements Exception {
@@ -119,6 +132,7 @@ class PocketdClient {
         -32020 => const PromptChanged(),
         -32021 => const NoPrompt(),
         -32022 => Unconfirmed(e.message),
+        -32023 => const ScreenChanged(),
         -32030 => HcNotRunning(e.data?['socket'] as String?),
         _ => e,
       };
@@ -215,8 +229,12 @@ class PocketdClient {
   Future<void> unsubscribeChat(String sub) =>
       _call('chat.unsubscribe', {'sub': sub});
 
-  Future<void> send(String terminal, String text) =>
-      _call('agent.send', {'terminal': terminal, 'text': text});
+  Future<void> send(String terminal, String text, {String? screenHash}) =>
+      _call('agent.send', {
+        'terminal': terminal,
+        'text': text,
+        'screen_hash': ?screenHash,
+      });
 
   Future<void> interrupt(String terminal) =>
       _call('agent.interrupt', {'terminal': terminal});
@@ -258,8 +276,12 @@ class PocketdClient {
   }
 
   /// Navigation keys for a command's panel; pocketd refuses them while a prompt waits.
-  Future<void> keys(String terminal, List<String> keys) =>
-      _call('agent.keys', {'terminal': terminal, 'keys': keys});
+  Future<void> keys(String terminal, List<String> keys, {String? screenHash}) =>
+      _call('agent.keys', {
+        'terminal': terminal,
+        'keys': keys,
+        'screen_hash': ?screenHash,
+      });
 
   /// A file beside the agent (a photo), as base64; returns its path there.
   Future<String> put(String terminal, String name, String base64) async =>
@@ -312,4 +334,10 @@ class PocketdClient {
             'lines': lines,
           }))['text']!
           as String;
+
+  /// The screen with its hash, for a view that sends keys or lines back.
+  Future<Screen> readShown(String terminal) async {
+    final r = await _call('screen.read', {'terminal': terminal, 'lines': 200});
+    return Screen(r['text']! as String, r['screen_hash'] as String?);
+  }
 }

@@ -14,9 +14,9 @@ import 'data/services/notifier.dart';
 import 'data/services/update_check.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
+import 'ui/chat/agent_screen_page.dart';
 import 'ui/chat/chat_screen.dart';
 import 'ui/chat/chat_view_model.dart';
-import 'ui/chat/widgets/screen_view.dart';
 import 'ui/home/answerer.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
@@ -230,13 +230,10 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
   void _openScreen(BuildContext context, MachineAgent item) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(item.agent.title)),
-          body: ScreenView(
-            read: () =>
-                services.chats.readScreen(item.machineId, item.agent.terminal),
-            paused: item.stale,
-          ),
+        builder: (_) => AgentScreenPage(
+          backend: services.chats,
+          item: item,
+          toasts: services.toasts,
         ),
       ),
     );

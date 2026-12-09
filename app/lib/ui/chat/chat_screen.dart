@@ -6,6 +6,7 @@ import '../home/ask_card.dart';
 import '../shell/hold_button.dart';
 import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
+import 'agent_screen_page.dart';
 import 'chat_view_model.dart';
 import 'model_label.dart';
 import '../files/file_viewer.dart';
@@ -15,7 +16,7 @@ import 'widgets/attach_sheet.dart';
 import 'widgets/command_panel.dart';
 import 'widgets/command_suggestions.dart';
 import 'widgets/composer.dart';
-import 'widgets/key_row.dart';
+import 'widgets/terminal_pane.dart';
 import 'widgets/markdown_style.dart';
 import 'widgets/saved_copy_banner.dart';
 import 'widgets/screen_view.dart';
@@ -133,7 +134,12 @@ class ChatScreen extends StatelessWidget {
                             icon: Icons.terminal,
                             onPressed: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => _TerminalPage(viewModel: vm),
+                                builder: (_) => AgentScreenPage(
+                                  backend: vm.backend,
+                                  item: vm.item,
+                                  toasts: vm.toasts,
+                                  title: 'Terminal',
+                                ),
                               ),
                             ),
                           ),
@@ -349,74 +355,26 @@ class _RoundButton extends StatelessWidget {
   );
 }
 
-class _TerminalPage extends StatelessWidget {
-  const _TerminalPage({required this.viewModel});
-
-  final ChatViewModel viewModel;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Terminal')),
-    body: ScreenView(
-      read: () =>
-          viewModel.backend.readScreen(viewModel.machineId, viewModel.terminal),
-    ),
-  );
-}
-
 /// A plain terminal: its screen live, a line to type, and the keys to move through it.
-class _Shell extends StatefulWidget {
+class _Shell extends StatelessWidget {
   const _Shell({required this.viewModel});
 
   final ChatViewModel viewModel;
 
   @override
-  State<_Shell> createState() => _ShellState();
-}
-
-class _ShellState extends State<_Shell> {
-  final _refresh = ScreenRefresh();
-
-  @override
-  void dispose() {
-    _refresh.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final vm = widget.viewModel;
-    return Column(
-      children: [
-        Expanded(
-          child: ScreenView(
-            read: () => vm.backend.readScreen(vm.machineId, vm.terminal),
-            refresh: _refresh,
-            paused: vm.item.stale,
-          ),
-        ),
-        KeyRow(
-          onPress: (k) async {
-            await vm.press([k]);
-            if (mounted) _refresh.now();
-          },
-        ),
-        Composer(
-          draft: () => vm.draft,
-          listenable: vm,
-          onChanged: vm.edit,
-          canSend: vm.canSend,
-          hint: 'Type a command',
-          capitalize: false,
-          onSend: () async {
-            await vm.send();
-            if (mounted) _refresh.now();
-          },
-          onStop: vm.stop,
-          canStop: vm.canStop,
-          sending: vm.sending,
-        ),
-      ],
+    final vm = viewModel;
+    return TerminalPane(
+      read: () => vm.backend.readShown(vm.machineId, vm.terminal),
+      send: (text, _) => vm.backend.send(vm.machineId, vm.terminal, text),
+      press: (key, _) => vm.backend.pressKeys(vm.machineId, vm.terminal, [key]),
+      stop: vm.stop,
+      canStop: vm.canStop,
+      toasts: vm.toasts,
+      stale: vm.item.stale,
+      offlineReason: vm.item.offlineReason,
+      guarded: false,
+      hint: 'Type a command',
     );
   }
 }

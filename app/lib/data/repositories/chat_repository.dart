@@ -20,7 +20,12 @@ abstract interface class ChatCache {
 abstract interface class ChatBackend {
   /// [subagent] opens that subagent's own thread (the tool call that started it).
   Stream<ChatState> open(String machineId, String terminal, {String? subagent});
-  Future<void> send(String machineId, String terminal, String text);
+  Future<void> send(
+    String machineId,
+    String terminal,
+    String text, {
+    String? screenHash,
+  });
   Future<void> interrupt(String machineId, String terminal);
   Future<void> rename(String machineId, String terminal, String title);
   Future<void> end(String machineId, String terminal);
@@ -32,7 +37,15 @@ abstract interface class ChatBackend {
   });
   Future<String> readScreen(String machineId, String terminal, {int lines});
   Future<List<SlashCommand>> listCommands(String machineId, String terminal);
-  Future<void> pressKeys(String machineId, String terminal, List<String> keys);
+  Future<void> pressKeys(
+    String machineId,
+    String terminal,
+    List<String> keys, {
+    String? screenHash,
+  });
+
+  /// The screen and its hash, to send keys or a line back against.
+  Future<Screen> readShown(String machineId, String terminal);
 
   /// Puts a file beside the agent and returns where it landed.
   Future<String> put(
@@ -78,8 +91,16 @@ class ChatRepository implements ChatBackend {
   }
 
   @override
-  Future<void> send(String machineId, String terminal, String text) =>
-      _client(machineId).send(terminal, text);
+  Future<void> send(
+    String machineId,
+    String terminal,
+    String text, {
+    String? screenHash,
+  }) => _client(machineId).send(terminal, text, screenHash: screenHash);
+
+  @override
+  Future<Screen> readShown(String machineId, String terminal) =>
+      _client(machineId).readShown(terminal);
 
   @override
   Future<void> interrupt(String machineId, String terminal) =>
@@ -124,8 +145,9 @@ class ChatRepository implements ChatBackend {
   Future<void> pressKeys(
     String machineId,
     String terminal,
-    List<String> keys,
-  ) => _client(machineId).keys(terminal, keys);
+    List<String> keys, {
+    String? screenHash,
+  }) => _client(machineId).keys(terminal, keys, screenHash: screenHash);
 }
 
 /// One open chat: cached copy first, then live, stale again if the link drops, resumed
