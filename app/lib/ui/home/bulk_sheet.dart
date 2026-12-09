@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/agents_repository.dart';
@@ -10,95 +12,150 @@ Future<void> showBulkSheet(BuildContext context, HomeViewModel viewModel) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (sheet) => _BulkSheet(
-      viewModel: viewModel,
-      close: () => Navigator.of(sheet).pop(),
-    ),
+    // A drag would dismiss it while answers are in flight; back and the scrim respect PopScope.
+    enableDrag: false,
+    builder: (sheet) =>
+        BulkSheet(viewModel: viewModel, close: () => Navigator.of(sheet).pop()),
   );
 }
 
-class _BulkSheet extends StatefulWidget {
-  const _BulkSheet({required this.viewModel, required this.close});
+class BulkSheet extends StatefulWidget {
+  /// Confirm stays disabled this long after the sheet opens and after the set of allowable
+  /// agents changes: a thumb already moving must not approve a row it has not read.
+  static const settle = Duration(milliseconds: 400);
+
+  const BulkSheet({super.key, required this.viewModel, required this.close});
   final HomeViewModel viewModel;
   final VoidCallback close;
 
   @override
-  State<_BulkSheet> createState() => _BulkSheetState();
+  State<BulkSheet> createState() => BulkSheetState();
 }
 
-class _BulkSheetState extends State<_BulkSheet> {
+class BulkSheetState extends State<BulkSheet> {
   bool _sending = false;
+  bool _armed = false;
+  Timer? _timer;
+  late Set<String> _keys;
+
+  /// What was confirmed: shown unchanged while the answers go, though each leaves the live list.
+  List<MachineAgent> _frozen = const [];
+
+  Set<String> _allowableKeys() => {
+    for (final a in widget.viewModel.bulkAllowable)
+      '${a.machineId}/${a.agent.terminal}/${a.agent.ask?.id}',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _keys = _allowableKeys();
+    _rearm();
+    widget.viewModel.addListener(_changed);
+  }
+
+  void _rearm() {
+    _armed = false;
+    _timer?.cancel();
+    _timer = Timer(BulkSheet.settle, () {
+      if (mounted) setState(() => _armed = true);
+    });
+  }
+
+  void _changed() {
+    final now = _allowableKeys();
+    if (now.length == _keys.length && now.containsAll(_keys)) return;
+    _keys = now;
+    if (!_sending) setState(_rearm);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    widget.viewModel.removeListener(_changed);
+    super.dispose();
+  }
 
   Future<void> _confirm(List<MachineAgent> items) async {
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _frozen = items;
+    });
     final vm = widget.viewModel;
+    final route = ModalRoute.of(context);
     final result = await vm.allowAll(items);
-    widget.close();
+    // Only this sheet's own route: never whatever is on top by now.
+    if (mounted && (route?.isCurrent ?? false)) widget.close();
     vm.toasts.show(result.summary);
   }
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: ListenableBuilder(
-        listenable: widget.viewModel,
-        builder: (context, _) {
-          final allowable = widget.viewModel.bulkAllowable;
-          final held = widget.viewModel.bulkHeld;
-          final n = allowable.length;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  Tk.s16,
-                  Tk.s16,
-                  Tk.s16,
-                  Tk.s8,
-                ),
-                child: Text(
-                  'Allow these commands',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 16,
+    return PopScope(
+      canPop: !_sending,
+      child: SafeArea(
+        child: ListenableBuilder(
+          listenable: widget.viewModel,
+          builder: (context, _) {
+            final allowable = _sending
+                ? _frozen
+                : widget.viewModel.bulkAllowable;
+            final held = widget.viewModel.bulkHeld;
+            final n = allowable.length;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Tk.s16,
+                    Tk.s16,
+                    Tk.s16,
+                    Tk.s8,
+                  ),
+                  child: Text(
+                    'Allow these commands',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
-              ),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
-                  children: [
-                    for (final a in allowable)
-                      _Row(
-                        item: a,
-                        key: ValueKey('${a.machineId}/${a.agent.terminal}'),
-                      ),
-                    for (final a in held)
-                      Opacity(
-                        opacity: 0.5,
-                        child: _Row(
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
+                    children: [
+                      for (final a in allowable)
+                        _Row(
                           item: a,
-                          note: 'Needs a hold, answer it on its own',
                           key: ValueKey('${a.machineId}/${a.agent.terminal}'),
                         ),
-                      ),
-                  ],
+                      for (final a in held)
+                        Opacity(
+                          opacity: 0.5,
+                          child: _Row(
+                            item: a,
+                            note: widget.viewModel.bulkNote(a),
+                            key: ValueKey('${a.machineId}/${a.agent.terminal}'),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(Tk.s16),
-                child: FilledButton(
-                  onPressed: n == 0 || _sending
-                      ? null
-                      : () => _confirm(allowable),
-                  child: Text('Allow $n'),
+                Padding(
+                  padding: const EdgeInsets.all(Tk.s16),
+                  child: FilledButton(
+                    onPressed: n == 0 || _sending || !_armed
+                        ? null
+                        : () => _confirm(allowable),
+                    child: Text('Allow $n'),
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -129,20 +186,21 @@ class _Row extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: Tk.muted, fontSize: 12),
           ),
-          if (ask?.command case final command?)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 96),
-              child: SingleChildScrollView(
-                child: Text(
-                  command,
-                  style: TextStyle(
-                    fontFamily: Tk.fontMono,
-                    fontSize: 13,
-                    color: Tk.text,
+          if (ask != null)
+            if (HomeViewModel.shown(ask) case final shown?)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 96),
+                child: SingleChildScrollView(
+                  child: Text(
+                    shown,
+                    style: TextStyle(
+                      fontFamily: Tk.fontMono,
+                      fontSize: 13,
+                      color: Tk.text,
+                    ),
                   ),
                 ),
               ),
-            ),
           if (note != null)
             Text(note!, style: TextStyle(color: Tk.muted, fontSize: 12)),
         ],

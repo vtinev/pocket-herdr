@@ -29,7 +29,8 @@ class BulkResult {
   String get summary => [
     'Allowed $allowed',
     if (changed > 0) '$changed had changed',
-    if (failed > 0) "$failed couldn't be sent",
+    if (failed > 0)
+      "$failed couldn't be sent. Check the machine and try again.",
   ].join(' · ');
 }
 
@@ -111,23 +112,44 @@ class HomeViewModel extends ChangeNotifier {
         ask.kind == AskKind.permission;
   }
 
-  /// Normal-risk permission asks that one tap may allow: live, idle of any answer in flight,
-  /// with a plain primary choice (never a standing permission).
+  /// What the person would approve, shown in full: the command, else the subject.
+  static String? shown(Ask ask) {
+    final c = ask.command?.trim();
+    if (c != null && c.isNotEmpty) return ask.command;
+    final t = ask.subject.trim();
+    return t.isEmpty ? null : ask.subject;
+  }
+
+  /// Normal-risk permission asks that one tap may allow: live, not being answered, showing
+  /// what they approve, with a plain primary choice (never a standing permission).
   List<MachineAgent> get bulkAllowable => [
     for (final a in _agents)
+      if (_permission(a) && _allowable(a)) a,
+  ]..sort(_compare);
+
+  bool _allowable(MachineAgent a) {
+    final ask = askFor(a)!;
+    return ask.risk == Risk.normal &&
+        !a.stale &&
+        !isAnswering(a) &&
+        shown(ask) != null &&
+        _primary(ask) != null;
+  }
+
+  /// Permission asks the sheet lists dimmed and never allows in bulk: risky, standing-only
+  /// or with nothing to show. Stale and in-flight ones are left out, as on the card.
+  List<MachineAgent> get bulkHeld => [
+    for (final a in _agents)
       if (_permission(a) &&
-          askFor(a)!.risk == Risk.normal &&
-          !a.stale &&
-          !isAnswering(a) &&
-          _primary(askFor(a)!) != null)
+          !_allowable(a) &&
+          (askFor(a)!.risk == Risk.high || (!a.stale && !isAnswering(a))))
         a,
   ]..sort(_compare);
 
-  /// Risky permission asks: listed in the sheet, never allowed in bulk.
-  List<MachineAgent> get bulkHeld => [
-    for (final a in _agents)
-      if (_permission(a) && askFor(a)!.risk == Risk.high) a,
-  ]..sort(_compare);
+  /// Why a held row is not allowed here.
+  String bulkNote(MachineAgent a) => shown(askFor(a)!) == null
+      ? 'Open it to see what it asks'
+      : 'Needs a hold, answer it on its own';
 
   static Choice? _primary(Ask ask) {
     for (final c in ask.choices) {

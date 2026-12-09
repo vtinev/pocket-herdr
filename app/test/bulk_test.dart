@@ -6,6 +6,7 @@ import 'package:pocket_herdr/data/repositories/agents_repository.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/data/wire/ask.dart';
+import 'package:pocket_herdr/ui/home/bulk_sheet.dart';
 import 'package:pocket_herdr/ui/home/home_screen.dart';
 import 'package:pocket_herdr/ui/home/home_view_model.dart';
 import 'package:pocket_herdr/ui/shell/toast.dart';
@@ -21,6 +22,9 @@ class LiveSource implements AgentsSource {
   final answers = <(String, String)>[];
   final refuse = <String, Object>{};
 
+  /// When set, an answer waits for it: a slow link.
+  Completer<void>? gate;
+
   @override
   Stream<List<MachineAgent>> get agents async* {
     yield list;
@@ -35,6 +39,7 @@ class LiveSource implements AgentsSource {
   @override
   Future<void> answer(MachineAgent a, String choiceId) async {
     answers.add((a.agent.terminal, choiceId));
+    await gate?.future;
     final e = refuse[a.agent.terminal];
     if (e != null) throw e;
   }
@@ -117,6 +122,11 @@ void main() {
     await tester.tap(find.text('Allow all (2)'));
     await tester.pumpAndSettle();
     expect(find.text('rm -rf /'), findsWidgets);
+    final dimmed = find.ancestor(
+      of: find.text('rm -rf /'),
+      matching: find.byWidgetPredicate((w) => w is Opacity && w.opacity < 1),
+    );
+    expect(dimmed, findsOneWidget, reason: 'a held row is dimmed');
     expect(find.text('Needs a hold, answer it on its own'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
     await tester.pumpAndSettle();
@@ -162,5 +172,173 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Allow 2'), findsNothing);
     expect(source.answers, isEmpty);
     expect(toasts.message, isNull);
+  });
+
+  Future<void> open(WidgetTester tester, HomeViewModel m, String label) async {
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    await tester.tap(find.text(label));
+  }
+
+  testWidgets('an_ask_without_a_command_shows_its_subject', (tester) async {
+    final edit = onMachine(
+      'a',
+      agent(
+        't3',
+        phase: Phase.needsYou,
+        ask: const Ask(
+          id: 'e',
+          kind: AskKind.permission,
+          subject: 'Edit lib/main.dart',
+          choices: [Choice(id: '1', label: 'Yes', primary: true)],
+          risk: Risk.normal,
+        ),
+      ),
+    );
+    final (m, _, _) = await setUp([waiting('t1'), waiting('t2'), edit]);
+    await open(tester, m, 'Allow all (3)');
+    await tester.pumpAndSettle();
+    expect(find.text('Edit lib/main.dart'), findsWidgets);
+    expect(find.widgetWithText(FilledButton, 'Allow 3'), findsOneWidget);
+  });
+
+  testWidgets('an_ask_with_nothing_to_show_is_not_allowed', (tester) async {
+    final blank = onMachine(
+      'a',
+      agent(
+        't3',
+        phase: Phase.needsYou,
+        ask: const Ask(
+          id: 'e',
+          kind: AskKind.permission,
+          subject: '',
+          choices: [Choice(id: '1', label: 'Yes', primary: true)],
+          risk: Risk.normal,
+        ),
+      ),
+    );
+    final (m, source, _) = await setUp([waiting('t1'), waiting('t2'), blank]);
+    await open(tester, m, 'Allow all (2)');
+    await tester.pumpAndSettle();
+    expect(find.text('Open it to see what it asks'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
+    await tester.pumpAndSettle();
+    expect(source.answers.map((a) => a.$1), ['t1', 't2']);
+  });
+
+  testWidgets('a_standing_only_ask_is_listed_but_not_allowed', (tester) async {
+    final standing = onMachine(
+      'a',
+      agent(
+        't3',
+        phase: Phase.needsYou,
+        ask: const Ask(
+          id: 's',
+          kind: AskKind.permission,
+          subject: 'Run',
+          command: 'make deploy',
+          choices: [
+            Choice(id: '1', label: "Yes, and don't ask again", primary: true),
+          ],
+          risk: Risk.normal,
+        ),
+      ),
+    );
+    final (m, source, _) = await setUp([
+      waiting('t1'),
+      waiting('t2'),
+      standing,
+    ]);
+    await open(tester, m, 'Allow all (2)');
+    await tester.pumpAndSettle();
+    expect(find.text('make deploy'), findsOneWidget);
+    expect(find.text('Needs a hold, answer it on its own'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
+    await tester.pumpAndSettle();
+    expect(source.answers.map((a) => a.$1), ['t1', 't2']);
+  });
+
+  testWidgets('the_confirm_waits_for_the_sheet_to_settle', (tester) async {
+    final (m, source, _) = await setUp([waiting('t1'), waiting('t2')]);
+    await open(tester, m, 'Allow all (2)');
+    await tester.pump();
+    await tester.pump(BulkSheet.settle ~/ 2);
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Allow 2'),
+      warnIfMissed: false,
+    );
+    await tester.pump();
+    expect(source.answers, isEmpty, reason: 'a thumb still moving');
+    await tester.pump(BulkSheet.settle);
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
+    await tester.pumpAndSettle();
+    expect(source.answers.length, 2);
+  });
+
+  testWidgets('a_new_waiting_agent_rearms_the_wait', (tester) async {
+    final (m, source, _) = await setUp([waiting('t1'), waiting('t2')]);
+    await open(tester, m, 'Allow all (2)');
+    await tester.pumpAndSettle();
+    source.push([waiting('t1'), waiting('t2'), waiting('t3')]);
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Allow 3'),
+      warnIfMissed: false,
+    );
+    await tester.pump();
+    expect(source.answers, isEmpty);
+    await tester.pump(BulkSheet.settle);
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 3'));
+    await tester.pumpAndSettle();
+    expect(source.answers.map((a) => a.$1), ['t1', 't2', 't3']);
+  });
+
+  testWidgets('the_sheet_cannot_be_dismissed_while_sending', (tester) async {
+    final (m, source, _) = await setUp([waiting('t1'), waiting('t2')]);
+    source.gate = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(theme: PocketTheme.current(), home: const Text('base')),
+    );
+    unawaited(
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => HomeScreen(viewModel: m, onOpen: (_) {}),
+            ),
+          ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Allow all (2)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(
+      find.widgetWithText(FilledButton, 'Allow 2'),
+      findsOneWidget,
+      reason: 'still open while answers are in flight',
+    );
+    source.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Allow 2'), findsNothing);
+    expect(find.text('Agents'), findsOneWidget, reason: 'home stays');
+    expect(find.text('base'), findsNothing);
+  });
+
+  testWidgets('a_failed_send_says_what_to_do_next', (tester) async {
+    final (m, source, toasts) = await setUp([waiting('t1'), waiting('t2')]);
+    source.refuse['t2'] = StateError('link down');
+    await open(tester, m, 'Allow all (2)');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
+    await tester.pumpAndSettle();
+    expect(
+      toasts.message,
+      "Allowed 1 · 1 couldn't be sent. Check the machine and try again.",
+    );
   });
 }
