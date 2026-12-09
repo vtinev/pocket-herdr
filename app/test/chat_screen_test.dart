@@ -17,12 +17,27 @@ import 'package:pocket_herdr/ui/theme/tokens.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/files_fakes.dart';
+
+import 'package:pocket_herdr/ui/home/home_screen.dart';
+import 'package:pocket_herdr/ui/home/home_view_model.dart';
+import 'package:pocket_herdr/data/repositories/agents_repository.dart';
+
 import 'support/home_fakes.dart';
 
 ChatEvent fixture(String name) => ChatEvent.fromJson(
   jsonDecode(File('../fixtures/wire/$name.json').readAsStringSync())
       as Map<String, Object?>,
 );
+
+Future<HomeViewModel> homeModel(List<MachineAgent> list) async {
+  final m = HomeViewModel(
+    source: sourceOf(list),
+    prefs: MemoryPrefs(),
+    toasts: Toasts(),
+  );
+  await m.load();
+  return m;
+}
 
 Future<(ChatViewModel, FakeBackend)> open(
   WidgetTester tester, {
@@ -562,6 +577,62 @@ void main() {
     expect(find.text('No chat view for this agent yet'), findsOneWidget);
     expect(find.textContaining('PROMPT>'), findsOneWidget);
     expect(find.byKey(const Key('composer')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('tapping_a_terminal_opens_the_screen_view', (tester) async {
+    final shell = agent(
+      't1',
+      kind: AgentKind.shell,
+      title: 'build box',
+      hasChat: false,
+    );
+    final backend = FakeBackend()..screen = r'me@box:~/app$ ';
+    final item = onMachine('m1', shell);
+    final vm = ChatViewModel(
+      backend: backend,
+      source: FakeSource([item]),
+      initial: item,
+      toasts: Toasts(),
+    )..start();
+    tester.view.physicalSize = const Size(411, 891);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final opened = <MachineAgent>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: HomeScreen(
+          viewModel: await homeModel([item]),
+          onOpen: opened.add,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Terminals · 1'));
+    await tester.pump();
+    await tester.tap(find.text('build box'));
+    expect(opened.single.agent.terminal, 't1');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: ChatScreen(viewModel: vm),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.textContaining(r'me@box:~/app$'), findsOneWidget);
+    expect(backend.opens, 0, reason: 'no chat is opened for a terminal');
+    expect(find.text('No chat view for this agent yet'), findsNothing);
+    // Typing goes to the terminal, as a line.
+    await tester.enterText(find.byKey(const Key('composer')), 'ls -la');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('send')));
+    await tester.pump();
+    expect(backend.sent, ['ls -la']);
+    await tester.tap(find.byKey(const Key('key-tab')));
+    await tester.pump();
+    expect(backend.keys.last, ['tab']);
     await tester.pumpWidget(const SizedBox());
   });
 

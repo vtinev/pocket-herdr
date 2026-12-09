@@ -9,10 +9,16 @@ import '../../data/wire/launch.dart';
 @immutable
 class LaunchChoice {
   const LaunchChoice.agent(String this.kind) : template = null;
+  const LaunchChoice.terminal() : kind = shellKind, template = null;
   const LaunchChoice.template(String name) : kind = null, template = name;
+
+  /// The kind pocketd takes for a plain terminal.
+  static const shellKind = 'shell';
 
   final String? kind;
   final String? template;
+
+  bool get isTerminal => kind == shellKind;
 
   @override
   bool operator ==(Object other) =>
@@ -73,6 +79,9 @@ class NewAgentViewModel extends ChangeNotifier {
 
   String message = '';
 
+  /// A terminal has no one to tell: no first message.
+  bool get takesMessage => !(_choice?.isTerminal ?? false);
+
   String get machineName =>
       machines.firstWhere((m) => m.$1 == machineId, orElse: () => ('', '')).$2;
 
@@ -119,7 +128,9 @@ class NewAgentViewModel extends ChangeNotifier {
     starting = true;
     error = null;
     notifyListeners();
-    final text = message.trim().isEmpty ? null : message.trim();
+    final text = message.trim().isEmpty || !takesMessage
+        ? null
+        : message.trim();
     final c = _choice!;
     try {
       final terminal = await launch.start(

@@ -99,6 +99,36 @@ void main() {
     expect(started?.terminal, 't9');
   });
 
+  testWidgets('new_agent_offers_a_terminal_and_starts_a_shell', (tester) async {
+    final launch = FakeLaunch();
+    final v = vm(launch);
+    StartedAgent? started;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: NewAgentScreen(viewModel: v, onStarted: (s) => started = s),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Terminal'), findsOneWidget);
+    expect(find.byIcon(Icons.terminal), findsOneWidget);
+    await tester.tap(find.text('/w/site'));
+    await tester.tap(find.text('Terminal'));
+    await tester.pump();
+    expect(
+      find.byKey(const Key('first-message')),
+      findsNothing,
+      reason: 'a shell has no one to tell',
+    );
+    await tester.tap(find.byKey(const Key('start-agent')));
+    await tester.pumpAndSettle();
+    expect(launch.starts.single.cwd, '/w/site');
+    expect(launch.starts.single.kind, 'shell');
+    expect(launch.starts.single.template, isNull);
+    expect(started?.terminal, 't9');
+    expect(started?.sendWhenReady, isNull);
+  });
+
   test('the_first_message_goes_once_the_new_agent_is_ready', () async {
     final backend = FakeBackend();
     final source = FakeSource([

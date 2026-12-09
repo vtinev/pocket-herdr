@@ -54,6 +54,8 @@ pub struct Terminal {
     pub foreground: Option<Foreground>,
     #[serde(default)]
     pub exit_code: Option<i32>,
+    #[serde(default)]
+    pub finished_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

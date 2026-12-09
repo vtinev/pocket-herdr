@@ -95,3 +95,28 @@ fn only_known_agents_in_real_folders_start() {
     }
     assert!(hc.runs().is_empty());
 }
+
+#[test]
+fn a_shell_starts_in_the_folder_with_no_program() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone(dir.path());
+    let r = phone.call("agent.start", json!({"kind": "shell", "cwd": dir.path()}));
+    assert_eq!(r["result"]["terminal"], "t9", "{r}");
+    let run = &hc.runs()[0];
+    // Neither argv nor line: hc starts the machine's own shell (terminal.run schema).
+    assert!(
+        run["argv"].is_null() || run["argv"] == json!([]),
+        "no program: {run}"
+    );
+    assert!(run["line"].is_null());
+    assert_eq!(run["cwd"], json!(dir.path()));
+    assert_eq!(run["labels"]["pocket-herdr"], "1");
+    assert_eq!(run["labels"]["pocket-kind"], "shell");
+
+    let bad = phone.call(
+        "agent.start",
+        json!({"kind": "shell", "cwd": dir.path().join("nope")}),
+    );
+    assert!(bad["error"].is_object(), "{bad}");
+    assert_eq!(hc.runs().len(), 1, "a missing folder starts nothing");
+}

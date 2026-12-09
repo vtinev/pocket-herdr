@@ -143,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn terminals_that_are_not_agents_are_left_out() {
+    fn a_plain_terminal_is_listed_as_a_shell() {
         let shell: Terminal = serde_json::from_value(json!({
             "address": "t9", "argv": ["/usr/bin/zsh"], "cwd": "/w", "state": "live",
             "foreground": {"pid": 1, "name": "zsh", "argv": ["/usr/bin/zsh"], "cwd": "/w"}
@@ -151,7 +151,9 @@ mod tests {
         .unwrap();
         let none = HashMap::new();
         let mut table = AgentTable::default();
-        assert!(table.replace(vec![shell], &none).is_empty());
-        assert!(table.agents().is_empty());
+        assert_eq!(table.replace(vec![shell], &none).upsert.len(), 1);
+        let listed = table.agents();
+        assert_eq!(listed[0].kind, agents::AgentKind::Shell);
+        assert!(!listed[0].has_chat);
     }
 }

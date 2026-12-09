@@ -6,6 +6,7 @@ import '../projects/project_logo.dart';
 import '../theme/tokens.dart';
 import 'agent_card.dart';
 import 'bulk_sheet.dart';
+import 'terminal_row.dart';
 import 'home_view_model.dart';
 
 /// Every agent on every machine, in one list.
@@ -84,6 +85,51 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  /// Plain terminals: one quiet line with a count, collapsed; their rows when opened.
+  List<Widget> _terminals() {
+    final list = viewModel.terminals;
+    final open = viewModel.terminalsOpen;
+    return [
+      SliverToBoxAdapter(
+        child: InkWell(
+          key: const Key('terminals-header'),
+          onTap: () => viewModel.terminalsOpen = !open,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s16, Tk.s16, Tk.s8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Terminals · ${list.length}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Tk.muted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Icon(
+                  open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                  color: Tk.muted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      if (open)
+        SliverList.builder(
+          itemCount: list.length,
+          itemBuilder: (context, i) => TerminalRow(
+            key: ValueKey('${list[i].machineId}/${list[i].agent.terminal}'),
+            item: list[i],
+            onOpen: () => onOpen(list[i]),
+          ),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -131,7 +177,7 @@ class HomeScreen extends StatelessWidget {
               ),
               ?top,
               Expanded(
-                child: sections.isEmpty
+                child: sections.isEmpty && viewModel.terminals.isEmpty
                     ? Center(
                         child: Padding(
                           padding: EdgeInsets.all(Tk.s24),
@@ -184,6 +230,7 @@ class HomeScreen extends StatelessWidget {
                               },
                             ),
                           ],
+                          if (viewModel.terminals.isNotEmpty) ..._terminals(),
                           const SliverToBoxAdapter(child: SizedBox(height: 96)),
                         ],
                       ),

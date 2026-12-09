@@ -13,6 +13,8 @@ pub enum AgentKind {
     Opencode,
     Pi,
     Gemini,
+    /// A plain terminal: the machine's own shell, no agent.
+    Shell,
     Other,
 }
 

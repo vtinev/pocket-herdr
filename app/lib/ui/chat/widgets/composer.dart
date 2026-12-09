@@ -16,6 +16,8 @@ class Composer extends StatefulWidget {
     required this.listenable,
     required this.canSend,
     this.onAttach,
+    this.hint = 'Message the agent',
+    this.capitalize = true,
     this.attachments = const [],
     this.onRemoveAttachment,
   });
@@ -28,6 +30,12 @@ class Composer extends StatefulWidget {
   final bool canStop;
   final bool sending;
   final Listenable listenable;
+
+  /// What the empty box says.
+  final String hint;
+
+  /// Sentence case for prose; off for a command line.
+  final bool capitalize;
 
   /// Opens the attach sheet; no button without it.
   final VoidCallback? onAttach;
@@ -135,14 +143,16 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
                         focusNode: _focus,
                         minLines: 1,
                         maxLines: 6,
-                        textCapitalization: TextCapitalization.sentences,
+                        textCapitalization: widget.capitalize
+                            ? TextCapitalization.sentences
+                            : TextCapitalization.none,
                         onChanged: (v) {
                           widget.onChanged(v);
                           setState(() {});
                         },
                         style: const TextStyle(fontSize: 15),
                         decoration: InputDecoration(
-                          hintText: 'Message the agent',
+                          hintText: widget.hint,
                           hintStyle: TextStyle(color: Tk.muted),
                           border: InputBorder.none,
                           isDense: true,

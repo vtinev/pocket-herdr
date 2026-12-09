@@ -334,7 +334,11 @@ impl Session {
                         .map_err(|e| e.with_data(json!({"kind": "not_found"})));
                 }
                 let message = params["message"].as_str().filter(|m| !m.trim().is_empty());
-                let argv: Vec<String> = if let Some(name) = params["template"].as_str() {
+                let shell = params["template"].is_null() && params["kind"] == "shell";
+                // No argv and no line: hc starts that machine's own shell.
+                let argv: Vec<String> = if shell {
+                    Vec::new()
+                } else if let Some(name) = params["template"].as_str() {
                     let t: Value = hc
                         .call("templates.list", json!({}))
                         .await
@@ -362,12 +366,16 @@ impl Session {
                     }
                     crate::start::agent_argv(kind)
                 };
+                let mut labels = json!({"pocket-herdr": "1"});
+                if shell {
+                    labels["pocket-kind"] = json!("shell");
+                }
+                let mut run = json!({"cwd": cwd, "no_parent": true, "labels": labels});
+                if !shell {
+                    run["argv"] = json!(argv);
+                }
                 let r: Value = hc
-                    .call(
-                        "terminal.run",
-                        json!({"argv": argv, "cwd": cwd, "no_parent": true,
-                            "labels": {"pocket-herdr": "1"}}),
-                    )
+                    .call("terminal.run", run)
                     .await
                     .map_err(|e| hc_error(&e))?;
                 Ok(json!({"terminal": r["address"]}))

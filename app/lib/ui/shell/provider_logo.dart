@@ -20,7 +20,7 @@ class ProviderLogo extends StatelessWidget {
         AgentKind.gemini => 'gemini',
         AgentKind.opencode => 'opencode',
         AgentKind.agy => 'agy',
-        AgentKind.omp || AgentKind.pi || AgentKind.other => 'terminal',
+        AgentKind.omp || AgentKind.pi || AgentKind.shell || AgentKind.other => 'terminal',
       }}.svg';
 
   @override

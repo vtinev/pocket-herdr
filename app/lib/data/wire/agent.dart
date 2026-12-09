@@ -8,6 +8,9 @@ enum AgentKind {
   opencode('opencode'),
   pi('pi'),
   gemini('gemini'),
+
+  /// A plain terminal: the machine's own shell, no agent.
+  shell('shell'),
   other('other');
 
   const AgentKind(this.wire);
@@ -47,20 +50,27 @@ class Agent {
     this.ask,
   });
 
-  factory Agent.fromJson(Map<String, Object?> json) => Agent(
-    terminal: json['terminal']! as String,
-    kind: AgentKind.parse(json['kind']),
-    title: json['title']! as String,
-    cwd: json['cwd']! as String,
-    projectRoot: json['project_root'] as String?,
-    phase: Phase.parse(json['phase']),
-    phaseSinceMs: json['phase_since_ms']! as int,
-    activity: json['activity'] as String?,
-    ask: json['ask'] == null
-        ? null
-        : Ask.fromJson(json['ask']! as Map<String, Object?>),
-    hasChat: json['has_chat']! as bool,
-  );
+  factory Agent.fromJson(Map<String, Object?> json) {
+    final kind = AgentKind.parse(json['kind']);
+    final phase = Phase.parse(json['phase']);
+    return Agent(
+      terminal: json['terminal']! as String,
+      kind: kind,
+      title: json['title']! as String,
+      cwd: json['cwd']! as String,
+      projectRoot: json['project_root'] as String?,
+      // A plain terminal is never waiting on the person, whatever a record says.
+      phase: kind == AgentKind.shell && phase == Phase.needsYou
+          ? Phase.idle
+          : phase,
+      phaseSinceMs: json['phase_since_ms']! as int,
+      activity: json['activity'] as String?,
+      ask: json['ask'] == null
+          ? null
+          : Ask.fromJson(json['ask']! as Map<String, Object?>),
+      hasChat: json['has_chat']! as bool,
+    );
+  }
 
   /// herdr-core terminal address, e.g. `t2p`. Unique per machine.
   final String terminal;

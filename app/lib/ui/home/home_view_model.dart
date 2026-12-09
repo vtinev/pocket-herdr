@@ -74,6 +74,20 @@ class HomeViewModel extends ChangeNotifier {
 
   List<HomeSection> get sections => _sections;
 
+  /// Plain terminals, quiet and last: never in a section, never counted as attention.
+  List<MachineAgent> get terminals => _terminals;
+  List<MachineAgent> _terminals = const [];
+
+  bool _terminalsOpen = false;
+
+  /// Collapsed until asked; not remembered.
+  bool get terminalsOpen => _terminalsOpen;
+  set terminalsOpen(bool v) {
+    if (v == _terminalsOpen) return;
+    _terminalsOpen = v;
+    notifyListeners();
+  }
+
   /// Read the saved sort and start following the agents.
   Future<void> load() async {
     final saved = await prefs.read(_prefKey);
@@ -183,7 +197,15 @@ class HomeViewModel extends ChangeNotifier {
     return BulkResult(allowed: allowed, changed: changed, failed: failed);
   }
 
+  Iterable<MachineAgent> get _listed => _agents.where((a) => !_isTerminal(a));
+
+  static bool _isTerminal(MachineAgent a) => a.agent.kind == AgentKind.shell;
+
   void _rebuild() {
+    _terminals = [
+      for (final a in _agents)
+        if (_isTerminal(a)) a,
+    ]..sort(_compare);
     _sections = switch (_mode) {
       SortMode.needsYou => _byPhase(),
       SortMode.projects => _grouped((a) => _project(a.agent)),
@@ -205,7 +227,7 @@ class HomeViewModel extends ChangeNotifier {
 
   List<HomeSection> _byPhase() {
     List<MachineAgent> pick(bool Function(Phase) test) => [
-      for (final a in _agents)
+      for (final a in _listed)
         if (test(a.agent.phase)) a,
     ]..sort(_compare);
     final idle =
@@ -232,7 +254,7 @@ class HomeViewModel extends ChangeNotifier {
 
   List<HomeSection> _grouped(String Function(MachineAgent) keyOf) {
     final groups = <String, List<MachineAgent>>{};
-    for (final a in _agents) {
+    for (final a in _listed) {
       (groups[keyOf(a)] ??= []).add(a);
     }
     final sections = [

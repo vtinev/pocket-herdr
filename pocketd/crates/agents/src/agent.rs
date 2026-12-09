@@ -1,16 +1,30 @@
 use crate::{Agent, AgentKind, Phase};
 use hc::types::Terminal;
 
-/// The agent running in an hc terminal, or `None` when the terminal runs no agent.
+/// The agent running in an hc terminal. A terminal that runs no agent is a plain shell
+/// (kind `shell`), which is never waiting on the person; a finished one stays only when
+/// the phone started it, so it can be seen ended and removed.
 pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
+    let phone_shell = t.labels.get("pocket-kind").is_some_and(|k| k == "shell");
     if t.state == "finished" {
-        return None;
+        return phone_shell.then(|| shell(t, Phase::Done));
     }
     let status_app = t.status.as_ref().and_then(|s| s.app.as_deref());
-    let kind = match status_app {
-        Some(app) => kind_from_app(app),
-        None => kind_from_foreground(t)?,
+    let kind = if phone_shell {
+        AgentKind::Shell
+    } else {
+        match status_app {
+            Some(app) => kind_from_app(app),
+            None => match kind_from_foreground(t) {
+                Some(k) => k,
+                None if t.status.is_none() => return Some(shell(t, shell_phase(t))),
+                None => AgentKind::Other,
+            },
+        }
     };
+    if kind == AgentKind::Shell {
+        return Some(shell(t, shell_phase(t)));
+    }
     let phase = match t.status.as_ref().map(|s| s.state.as_str()) {
         Some("blocked") => Phase::NeedsYou,
         Some("working") => Phase::Working,
@@ -35,6 +49,36 @@ pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
         ask: None,
         has_chat: matches!(kind, AgentKind::Claude | AgentKind::Codex | AgentKind::Agy),
     })
+}
+
+/// Running a command when the foreground is not the shell itself.
+fn shell_phase(t: &Terminal) -> Phase {
+    let base = |s: &str| {
+        s.trim_start_matches('-')
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .to_string()
+    };
+    match (t.argv.first(), t.foreground.as_ref()) {
+        (Some(sh), Some(fg)) if !fg.name.is_empty() && base(sh) != base(&fg.name) => Phase::Working,
+        _ => Phase::Idle,
+    }
+}
+
+fn shell(t: &Terminal, phase: Phase) -> Agent {
+    Agent {
+        terminal: t.address.clone(),
+        kind: AgentKind::Shell,
+        title: title(t),
+        cwd: t.cwd.clone(),
+        project_root: None,
+        phase,
+        phase_since_ms: t.finished_ms.or(t.status_ms).unwrap_or(t.created_ms),
+        activity: None,
+        ask: None,
+        has_chat: false,
+    }
 }
 
 fn kind_from_app(app: &str) -> AgentKind {
@@ -144,7 +188,7 @@ mod tests {
     }
 
     #[test]
-    fn plain_shell_is_not_an_agent() {
+    fn a_plain_shell_is_a_shell_that_is_never_waiting_on_you() {
         let shells: Vec<_> = fixture_terminals()
             .into_iter()
             .filter(|t| {
@@ -153,8 +197,33 @@ mod tests {
             .collect();
         assert!(!shells.is_empty(), "fixture must hold a plain shell");
         for t in shells {
-            assert!(agent_from_terminal(&t).is_none());
+            let a = agent_from_terminal(&t).unwrap();
+            assert_eq!(a.kind, AgentKind::Shell);
+            assert_eq!(a.phase, Phase::Idle);
+            assert!(!a.has_chat && a.ask.is_none());
         }
+    }
+
+    #[test]
+    fn a_shell_running_a_command_is_working_and_never_needs_you() {
+        let t = term(
+            json!({"argv": ["/bin/zsh"], "foreground": {"pid": 9, "name": "sleep", "argv": ["sleep", "9"], "cwd": "/w"}}),
+        );
+        assert_eq!(agent_from_terminal(&t).unwrap().phase, Phase::Working);
+        // Even a status that says blocked cannot make a plain terminal ask for the person.
+        let t = term(
+            json!({"status": {"state": "blocked", "app": "somebody"}, "labels": {"pocket-kind": "shell"}}),
+        );
+        assert_ne!(agent_from_terminal(&t).unwrap().phase, Phase::NeedsYou);
+    }
+
+    #[test]
+    fn a_finished_shell_the_phone_started_is_ended_and_others_are_gone() {
+        let mine = term(json!({"state": "finished", "labels": {"pocket-kind": "shell"}}));
+        let a = agent_from_terminal(&mine).unwrap();
+        assert_eq!((a.kind, a.phase), (AgentKind::Shell, Phase::Done));
+        let other = term(json!({"state": "finished"}));
+        assert!(agent_from_terminal(&other).is_none());
     }
 
     #[test]

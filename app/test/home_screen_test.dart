@@ -6,6 +6,7 @@ import 'package:pocket_herdr/data/wire/ask.dart';
 import 'package:pocket_herdr/ui/home/agent_card.dart' show formatAge;
 import 'package:pocket_herdr/ui/home/home_screen.dart';
 import 'package:pocket_herdr/ui/home/home_view_model.dart';
+import 'package:pocket_herdr/ui/notify/notify_policy.dart';
 import 'package:pocket_herdr/ui/shell/hold_button.dart';
 import 'package:pocket_herdr/ui/shell/toast.dart';
 import 'package:pocket_herdr/ui/theme/tokens.dart';
@@ -230,5 +231,86 @@ void main() {
     expect(formatAge(const Duration(minutes: 5)), '5m');
     expect(formatAge(const Duration(hours: 3, minutes: 10)), '3h');
     expect(formatAge(const Duration(days: 2)), '2d');
+  });
+
+  MachineAgent terminal(String t, {String title = 'build box', Phase? phase}) =>
+      onMachine(
+        'a',
+        agent(
+          t,
+          kind: AgentKind.shell,
+          phase: phase ?? Phase.idle,
+          title: title,
+          cwd: '/w/app',
+          hasChat: false,
+        ),
+      );
+
+  testWidgets('terminals_are_a_quiet_collapsed_section', (tester) async {
+    final m = await model([
+      onMachine('a', agent('t1', phase: Phase.working, title: 'Fix login')),
+      terminal('t2', title: 'build box'),
+      terminal('t3', title: 'logs'),
+      terminal('t4', title: 'db'),
+    ]);
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    expect(find.text('Terminals · 3'), findsOneWidget);
+    expect(find.text('build box'), findsNothing, reason: 'collapsed');
+    expect(find.text('Working · 1'), findsOneWidget);
+    expect(find.text('Idle · 3'), findsNothing, reason: 'not agents');
+
+    await tester.tap(find.text('Terminals · 3'));
+    await tester.pump();
+    expect(find.text('build box'), findsOneWidget);
+    expect(find.text('logs'), findsOneWidget);
+    expect(find.textContaining('/w/app'), findsWidgets);
+    // Last on the board.
+    expect(
+      tester.getTopLeft(find.text('Terminals · 3')).dy,
+      greaterThan(tester.getTopLeft(find.text('Fix login')).dy),
+    );
+
+    await tester.tap(find.text('Terminals · 3'));
+    await tester.pump();
+    expect(find.text('build box'), findsNothing);
+  });
+
+  testWidgets('a_terminal_never_needs_you', (tester) async {
+    // Even a record that says it does (a wrong or newer pocketd) stays a quiet terminal.
+    final wire = Agent.fromJson({
+      'terminal': 't2',
+      'kind': 'shell',
+      'title': 'build box',
+      'cwd': '/w',
+      'phase': 'needs_you',
+      'phase_since_ms': 1,
+      'has_chat': false,
+    });
+    expect(wire.phase, isNot(Phase.needsYou));
+    final shell = onMachine('a', wire);
+    final m = await model([shell]);
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    expect(find.text('Needs you · 1'), findsNothing);
+    expect(find.text('Terminals · 1'), findsOneWidget);
+    expect(m.bulkAllowable, isEmpty);
+
+    // And it announces nothing, even when its phase is forced.
+    final forced = onMachine(
+      'a',
+      Agent(
+        terminal: 't3',
+        kind: AgentKind.shell,
+        title: 'x',
+        cwd: '/w',
+        phase: Phase.needsYou,
+        phaseSinceMs: 1,
+        hasChat: false,
+      ),
+    );
+    final p = NotifyPolicy();
+    p.update([], DateTime(2026), foreground: false);
+    expect(p.update([forced], DateTime(2026), foreground: false), isEmpty);
   });
 }

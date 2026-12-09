@@ -124,14 +124,6 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                   padding: EdgeInsets.all(Tk.s16),
                   child: LinearProgressIndicator(),
                 )
-              else if (kinds.agents.isEmpty && kinds.templates.isEmpty)
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: Tk.s16),
-                  child: Text(
-                    'No known agents are installed there.',
-                    style: TextStyle(color: Tk.muted),
-                  ),
-                )
               else
                 _Chips(
                   children: [
@@ -151,22 +143,42 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                         onSelected: (_) =>
                             vm.choice = LaunchChoice.template(t.name),
                       ),
+                    // Always there: the machine's own shell needs nothing installed.
+                    ChoiceChip(
+                      avatar: const Icon(Icons.terminal, size: 16),
+                      label: const Text('Terminal'),
+                      selected: vm.choice == const LaunchChoice.terminal(),
+                      onSelected: (_) =>
+                          vm.choice = const LaunchChoice.terminal(),
+                    ),
                   ],
                 ),
-              const _Label('First message'),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
-                child: TextField(
-                  key: const Key('first-message'),
-                  minLines: 2,
-                  maxLines: 6,
-                  onChanged: (v) => vm.message = v,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    hintText: 'Optional. Sent once the agent is ready.',
+              if (kinds != null &&
+                  kinds.agents.isEmpty &&
+                  kinds.templates.isEmpty)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, 0),
+                  child: Text(
+                    'No known agents are installed there.',
+                    style: TextStyle(color: Tk.muted),
                   ),
                 ),
-              ),
+              if (vm.takesMessage) ...[
+                const _Label('First message'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
+                  child: TextField(
+                    key: const Key('first-message'),
+                    minLines: 2,
+                    maxLines: 6,
+                    onChanged: (v) => vm.message = v,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      hintText: 'Optional. Sent once the agent is ready.',
+                    ),
+                  ),
+                ),
+              ],
               if (vm.error != null)
                 Padding(
                   padding: const EdgeInsets.all(Tk.s16),

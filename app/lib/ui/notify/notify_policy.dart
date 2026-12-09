@@ -58,8 +58,11 @@ class NotifyPolicy {
     DateTime now, {
     required bool foreground,
   }) {
+    // A plain terminal never needs the person: it is not watched at all.
     final next = {
-      for (final a in agents) '${a.machineId}/${a.agent.terminal}': a,
+      for (final a in agents)
+        if (a.agent.kind != AgentKind.shell)
+          '${a.machineId}/${a.agent.terminal}': a,
     };
     final before = _phases;
     _phases = {for (final e in next.entries) e.key: e.value.agent.phase};

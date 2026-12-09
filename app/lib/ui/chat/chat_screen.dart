@@ -15,6 +15,7 @@ import 'widgets/attach_sheet.dart';
 import 'widgets/command_panel.dart';
 import 'widgets/command_suggestions.dart';
 import 'widgets/composer.dart';
+import 'widgets/key_row.dart';
 import 'widgets/markdown_style.dart';
 import 'widgets/saved_copy_banner.dart';
 import 'widgets/screen_view.dart';
@@ -152,7 +153,9 @@ class ChatScreen extends StatelessWidget {
                       ),
                       child: ColoredBox(
                         color: Tk.sheet,
-                        child: a.hasChat
+                        child: a.kind == AgentKind.shell
+                            ? _Shell(viewModel: vm)
+                            : a.hasChat
                             ? _Chat(viewModel: vm)
                             : ScreenView(
                                 read: () => vm.backend.readScreen(
@@ -200,7 +203,12 @@ Future<void> _showMenu(BuildContext context, ChatViewModel vm) =>
             ListTile(
               enabled: !vm.item.stale,
               leading: Icon(Icons.stop_circle_outlined, color: Tk.danger),
-              title: Text('End agent', style: TextStyle(color: Tk.danger)),
+              title: Text(
+                vm.item.agent.kind == AgentKind.shell
+                    ? 'End terminal'
+                    : 'End agent',
+                style: TextStyle(color: Tk.danger),
+              ),
               subtitle: _menuReason(vm),
               onTap: () {
                 Navigator.of(sheet).pop();
@@ -291,7 +299,9 @@ Future<void> _confirmEnd(BuildContext context, ChatViewModel vm) =>
               ),
               const SizedBox(height: Tk.s16),
               HoldButton(
-                label: 'End agent',
+                label: vm.item.agent.kind == AgentKind.shell
+                    ? 'End terminal'
+                    : 'End agent',
                 onFire: () async {
                   Navigator.of(sheet).pop();
                   // This chat's own route: never whatever is on top by now (a
@@ -351,6 +361,62 @@ class _TerminalPage extends StatelessWidget {
           viewModel.backend.readScreen(viewModel.machineId, viewModel.terminal),
     ),
   );
+}
+
+/// A plain terminal: its screen live, a line to type, and the keys to move through it.
+class _Shell extends StatefulWidget {
+  const _Shell({required this.viewModel});
+
+  final ChatViewModel viewModel;
+
+  @override
+  State<_Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<_Shell> {
+  final _refresh = ScreenRefresh();
+
+  @override
+  void dispose() {
+    _refresh.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = widget.viewModel;
+    return Column(
+      children: [
+        Expanded(
+          child: ScreenView(
+            read: () => vm.backend.readScreen(vm.machineId, vm.terminal),
+            refresh: _refresh,
+          ),
+        ),
+        KeyRow(
+          onPress: (k) async {
+            await vm.press([k]);
+            _refresh.now();
+          },
+        ),
+        Composer(
+          draft: () => vm.draft,
+          listenable: vm,
+          onChanged: vm.edit,
+          canSend: vm.canSend,
+          hint: 'Type a command',
+          capitalize: false,
+          onSend: () async {
+            await vm.send();
+            _refresh.now();
+          },
+          onStop: vm.stop,
+          canStop: vm.canStop,
+          sending: vm.sending,
+        ),
+      ],
+    );
+  }
 }
 
 class _Chat extends StatelessWidget {
