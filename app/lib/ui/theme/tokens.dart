@@ -50,6 +50,13 @@ abstract final class PocketTheme {
         foregroundColor: Tk.text,
         elevation: 0,
         scrolledUnderElevation: 0,
+        toolbarHeight: 52,
+        titleTextStyle: TextStyle(
+          fontFamily: Tk.fontSans,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: Tk.text,
+        ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(

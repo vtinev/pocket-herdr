@@ -38,8 +38,8 @@ class ChatScreen extends StatelessWidget {
           appBar: AppBar(
             title: Row(
               children: [
-                ProviderLogo(a.kind, color: Tk.muted),
-                const SizedBox(width: Tk.s12),
+                ProviderLogo(a.kind, size: 16, color: Tk.muted),
+                const SizedBox(width: Tk.s8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -53,7 +53,7 @@ class ChatScreen extends StatelessWidget {
                         '${_project(a)} · ${vm.item.machineName}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, color: Tk.muted),
+                        style: const TextStyle(fontSize: 11, color: Tk.muted),
                       ),
                     ],
                   ),

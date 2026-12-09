@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/wire/chat_event.dart';
 import '../../theme/tokens.dart';
+import 'markdown_style.dart';
 
 /// A message: the person's as a bubble, the agent's as markdown.
 class MessageView extends StatelessWidget {
@@ -37,7 +38,7 @@ class MessageView extends StatelessWidget {
     }
     return MarkdownBlock(
       data: message.text,
-      config: MarkdownConfig.darkConfig,
+      config: chatMarkdownConfig(onLink: openLink),
       selectable: false,
     );
   }
