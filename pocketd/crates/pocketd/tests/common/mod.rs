@@ -38,6 +38,8 @@ struct Shared {
     kills: Mutex<Vec<Value>>,
     /// The hc error kind and message `terminal.kill` answers with, when set.
     kill_error: Mutex<Option<(String, String)>>,
+    /// Whether `terminal.read` answers with an error.
+    read_fails: std::sync::atomic::AtomicBool,
 }
 
 pub struct FakeHc {
@@ -92,6 +94,13 @@ impl FakeHc {
 
     pub fn kills(&self) -> Vec<Value> {
         self.shared.kills.lock().unwrap().clone()
+    }
+
+    /// Make `terminal.read` fail like hc, from now on.
+    pub fn fail_reads(&self) {
+        self.shared
+            .read_fails
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Make `terminal.kill` fail like hc: code -32000, `data.kind` as given.
@@ -218,6 +227,11 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
                 json!({})
             }
             "terminal.read" => {
+                if shared.read_fails.load(std::sync::atomic::Ordering::SeqCst) {
+                    let err = json!({"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32000, "message": "read failed", "data": {"kind": "io"}}});
+                    writer.write_all(format!("{err}\n").as_bytes()).unwrap();
+                    continue;
+                }
                 let mut screens = shared.screens.lock().unwrap();
                 let text = if screens.len() > 1 {
                     screens.pop_front()

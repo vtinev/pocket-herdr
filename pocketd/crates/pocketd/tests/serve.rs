@@ -480,6 +480,29 @@ fn a_working_claude_chat_shows_its_status_and_step_before_the_log_does() {
     assert_eq!(live["params"]["text"], serde_json::Value::Null);
 }
 
+#[test]
+fn a_failed_screen_read_clears_the_live_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/claude-fail";
+    claude_log(dir.path(), cwd, &[&user_line("u1", "count")]);
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", cwd, "working")]);
+    let sep = "────────────────────────────────────────";
+    hc.set_screens(&[&format!(
+        "● x\n\n✻ Considering… (3s · ↓ 12 tokens)\n{sep}\n❯ \n{sep}\n"
+    )]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    phone.call("agents.subscribe", json!({}));
+    phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    let live = phone.notification("chat.live");
+    assert_eq!(live["params"]["text"], "Considering… (3s · ↓ 12 tokens)");
+
+    // The screen can no longer be read while the agent still works: old text is not kept.
+    hc.fail_reads();
+    let live = phone.notification("chat.live");
+    assert_eq!(live["params"]["text"], serde_json::Value::Null);
+}
+
 fn hello_phone(dir: &std::path::Path, hc: &FakeHc) -> Phone {
     let mut phone = Phone::start(dir, &hc.path);
     phone.hello();

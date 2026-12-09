@@ -734,8 +734,9 @@ impl Session {
                     {
                         Ok(r) => agents::live::live_text(kind, &r.text),
                         Err(e) => {
+                            // Old text would stay up as if it were current.
                             eprintln!("pocketd: reading the screen of {terminal} failed: {e}");
-                            last.clone()
+                            None
                         }
                     }
                 }

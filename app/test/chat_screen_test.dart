@@ -372,6 +372,28 @@ void main() {
     },
   );
 
+  testWidgets('the_step_title_stays_visible_with_results_and_subagents', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      a: agent('t1', phase: Phase.working),
+      state: const ChatState()
+          .apply([userMsg('u1', 'count')], cur(1))
+          .withLive(
+            'Considering… (3s · ↓ 5 tokens)\n'
+            'Listing 1 directory…\n'
+            'one\n'
+            'two\n'
+            'a · one\n'
+            'b · two\n'
+            'c · three',
+          ),
+    );
+    expect(find.text('Listing 1 directory…'), findsOneWidget);
+    expect(find.text('c · three'), findsOneWidget);
+  });
+
   testWidgets(
     'without_live_text_the_working_line_falls_back_to_hc_then_working',
     (tester) async {

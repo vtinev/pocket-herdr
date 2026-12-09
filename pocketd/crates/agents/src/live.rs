@@ -80,7 +80,10 @@ fn agy(screen: &str) -> Option<String> {
 const CLAUDE_SPINNERS: [char; 7] = ['✻', '✶', '✳', '✢', '✽', '·', '*'];
 
 /// The most subagent rows shown: the rest are one tap away in the chat.
-const MAX_SUBAGENT_ROWS: usize = 4;
+const MAX_SUBAGENT_ROWS: usize = 3;
+
+/// The most result rows (`⎿`) of the step shown: its title says what it is.
+const MAX_STEP_RESULTS: usize = 2;
 
 /// Claude: the status line above the input box (`✻ Considering… (14s · ↓ 593 tokens)`) as
 /// the head, then the step it is in (its title and the result lines under it), then the
@@ -105,7 +108,8 @@ fn claude(screen: &str) -> Option<String> {
             match (chars.next(), chars.next()) {
                 (Some(g), Some(' ')) if CLAUDE_SPINNERS.contains(&g) => {
                     let rest = chars.as_str();
-                    rest.contains('…') || rest.starts_with("Waiting for")
+                    // A reply that ends in `* Loading…` is not one: a status has its clock.
+                    (rest.contains('…') && has_elapsed(rest)) || rest.starts_with("Waiting for")
                 }
                 _ => false,
             }
@@ -117,20 +121,33 @@ fn claude(screen: &str) -> Option<String> {
         .take(MAX_SUBAGENT_ROWS)
         .map(|l| columns(&tidy(l.trim_start())))
         .collect();
-    let step = claude_step(&lines[..status]);
-    let room = LIVE_LINES - 1 - subagents.len();
-    out.extend(step.into_iter().take(room));
+    out.extend(claude_step(&lines[..status]));
     out.extend(subagents);
     Some(out.join("\n"))
 }
 
-/// The step the agent is in, from the screen above the status line: the title (`Listing 1
-/// directory…`, `Agent(…)`) and the result lines under it (`⎿  $ ls`). Narration is not a step.
+/// Whether the text holds a clock like `(14s` or `(2m 3s`.
+fn has_elapsed(text: &str) -> bool {
+    text.match_indices('(').any(|(i, _)| {
+        let digits = text[i + 1..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .count();
+        digits > 0 && text[i + 1 + digits..].starts_with(['s', 'm'])
+    })
+}
+
+/// The step the agent is in, from the screen above the status line: its title (`Listing 1
+/// directory…`, `Agent(…)`) and the first result rows under it (`⎿  $ ls`). Narration, such
+/// as an old numbered reply, is not a step: a title needs result rows right under it, or
+/// to be a tool row.
 fn claude_step(above: &[&str]) -> Vec<String> {
     let Some(last) = above.iter().rposition(|l| !l.trim().is_empty()) else {
         return Vec::new();
     };
     let mut results: Vec<&str> = Vec::new();
+    // Indented rows that are not under a `⎿` are wrapped text of something else.
+    let mut stray = false;
     let mut i = last + 1;
     let mut title = None;
     while i > 0 {
@@ -140,8 +157,11 @@ fn claude_step(above: &[&str]) -> Vec<String> {
         if t.is_empty() {
             break;
         }
-        if t.starts_with('⎿') || l.starts_with("     ") {
+        if t.starts_with('⎿') {
             results.push(t);
+            stray = false;
+        } else if l.starts_with("     ") {
+            stray = true;
         } else {
             title = Some(t);
             break;
@@ -149,16 +169,19 @@ fn claude_step(above: &[&str]) -> Vec<String> {
     }
     results.reverse();
     let title = title.filter(|t| {
-        !results.is_empty()
-            || t.ends_with('…')
-            || t.ends_with("...")
-            || (t.starts_with("● ") && t.ends_with(')'))
+        !stray
+            && (!results.is_empty()
+                || t.ends_with('…')
+                || t.ends_with("...")
+                || (t.starts_with("● ") && t.contains('(') && t.ends_with(')')))
     });
-    title
-        .into_iter()
-        .chain(results)
+    let Some(title) = title else {
+        return Vec::new();
+    };
+    std::iter::once(title)
+        .chain(results.into_iter().take(MAX_STEP_RESULTS))
         .map(tidy)
-        .filter(|l| !l.is_empty() && !l.starts_with("(ctrl+"))
+        .filter(|l| !l.is_empty())
         .collect()
 }
 
@@ -424,6 +447,74 @@ mod tests {
         assert_eq!(&lines[1..], ["Explored files · ran 1 command"]);
         let text = lines.join("\n");
         assert!(!text.contains("esc to interrupt") && !text.contains('›'));
+    }
+
+    const SEP_LINE: &str = "────────────────────────────────────────";
+
+    /// A Claude screen: `above` rows, the status, then the box and `below` rows.
+    fn claude_screen(above: &[&str], status: &str, below: &[&str]) -> String {
+        let mut lines: Vec<&str> = above.to_vec();
+        lines.extend(["", status, "", SEP_LINE, "❯", SEP_LINE, "  ⏵⏵ auto mode on"]);
+        lines.extend_from_slice(below);
+        lines.join("\n")
+    }
+
+    #[test]
+    fn an_old_numbered_reply_is_not_the_current_step() {
+        let s = claude_screen(
+            &[
+                "● Plan:",
+                "  1. Read the file…",
+                "  2. Update the config",
+                "     so that it works…",
+            ],
+            "✻ Waiting for 1 background agent to finish",
+            &[],
+        );
+        assert_eq!(
+            live_text(AgentKind::Claude, &s).as_deref(),
+            Some("Waiting for 1 background agent to finish")
+        );
+    }
+
+    #[test]
+    fn the_step_title_survives_long_output_and_many_subagents() {
+        let s = claude_screen(
+            &[
+                "● Listing 1 directory…",
+                "  ⎿  one",
+                "  ⎿  two",
+                "  ⎿  three",
+                "  ⎿  four",
+            ],
+            "✻ Considering… (3s · ↓ 5 tokens)",
+            &[
+                "  ● main",
+                "  ◯ a  one",
+                "  ◯ b  two",
+                "  ◯ c  three",
+                "  ◯ d  four",
+            ],
+        );
+        let lines = claude_live(&s);
+        assert_eq!(
+            lines,
+            [
+                "Considering… (3s · ↓ 5 tokens)",
+                "Listing 1 directory…",
+                "one",
+                "two",
+                "a · one",
+                "b · two",
+                "c · three"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bullet_ending_in_an_ellipsis_is_not_a_status() {
+        let s = claude_screen(&["● Done. Next:"], "* Loading…", &[]);
+        assert_eq!(live_text(AgentKind::Claude, &s), None);
     }
 
     #[test]

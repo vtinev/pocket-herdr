@@ -512,7 +512,8 @@ class _WorkingLine extends StatelessWidget {
   final String? activity;
   final String? live;
 
-  static const _tailLines = 4;
+  // Room for a step's title, its two results and three subagents, which pocketd sends.
+  static const _tailLines = 6;
 
   @override
   Widget build(BuildContext context) {
