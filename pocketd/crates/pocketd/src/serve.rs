@@ -212,6 +212,71 @@ impl Session {
                     .map_err(|e| hc_error(&e))?;
                 Ok(json!({}))
             }
+            "agents.kinds" => {
+                let installed = crate::start::installed().await;
+                let agents: Vec<Value> = crate::start::KNOWN
+                    .iter()
+                    .filter(|k| installed.contains(&k.0))
+                    .map(|(kind, label)| json!({"kind": kind, "label": label}))
+                    .collect();
+                let t: Value = hc
+                    .call("templates.list", json!({}))
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+                let templates: Vec<Value> = t["templates"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|t| t["error"].is_null())
+                    .map(|t| json!({"name": t["name"], "description": t["description"]}))
+                    .collect();
+                Ok(json!({"agents": agents, "templates": templates}))
+            }
+            "agent.start" => {
+                let cwd = crate::fs::resolve(param_str(params, "cwd")?, &self.home)?;
+                if !cwd.is_dir() {
+                    return Err(RpcError::new(INVALID_PARAMS, "cwd: not a folder"))
+                        .map_err(|e| e.with_data(json!({"kind": "not_found"})));
+                }
+                let message = params["message"].as_str().filter(|m| !m.trim().is_empty());
+                let argv: Vec<String> = if let Some(name) = params["template"].as_str() {
+                    let t: Value = hc
+                        .call("templates.list", json!({}))
+                        .await
+                        .map_err(|e| hc_error(&e))?;
+                    let usable = t["templates"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|t| t["name"] == name && t["error"].is_null());
+                    if !usable {
+                        return Err(RpcError::new(INVALID_PARAMS, format!("no template {name}")));
+                    }
+                    // hc sends the template's body plus the rest of argv as the first message.
+                    std::iter::once(name.to_string())
+                        .chain(message.map(str::to_string))
+                        .collect()
+                } else {
+                    let kind = param_str(params, "kind")?;
+                    let known = crate::start::KNOWN.iter().any(|k| k.0 == kind);
+                    if !known || !crate::start::installed().await.contains(&kind) {
+                        return Err(RpcError::new(
+                            INVALID_PARAMS,
+                            format!("{kind} is not installed on this machine"),
+                        ));
+                    }
+                    crate::start::agent_argv(kind)
+                };
+                let r: Value = hc
+                    .call(
+                        "terminal.run",
+                        json!({"argv": argv, "cwd": cwd, "no_parent": true,
+                            "labels": {"pocket-herdr": "1"}}),
+                    )
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+                Ok(json!({"terminal": r["address"]}))
+            }
             "agent.put" => {
                 let t = param_str(params, "terminal")?;
                 let name = param_str(params, "name")?;

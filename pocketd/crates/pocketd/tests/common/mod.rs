@@ -28,6 +28,8 @@ struct Shared {
     raw: Mutex<Vec<(String, Vec<u8>)>>,
     /// The params of every `terminal.put` call.
     puts: Mutex<Vec<Value>>,
+    /// The params of every `terminal.run` call.
+    runs: Mutex<Vec<Value>>,
 }
 
 pub struct FakeHc {
@@ -70,6 +72,10 @@ impl FakeHc {
 
     pub fn keys_sent(&self) -> Vec<Value> {
         self.shared.keys.lock().unwrap().clone()
+    }
+
+    pub fn runs(&self) -> Vec<Value> {
+        self.shared.runs.lock().unwrap().clone()
     }
 
     pub fn puts(&self) -> Vec<Value> {
@@ -147,6 +153,14 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
                 json!({"seq": 1, "terminals": *shared.terminals.lock().unwrap()})
             }
             "terminal.list" => json!({"terminals": *shared.terminals.lock().unwrap()}),
+            "templates.list" => json!({"templates": [
+                {"name": "reviewer", "description": "Review the diff", "command": "claude"},
+                {"name": "broken", "description": "", "command": "x", "error": "bad file"},
+            ]}),
+            "terminal.run" => {
+                shared.runs.lock().unwrap().push(req["params"].clone());
+                json!({"address": "t9", "argv": req["params"]["argv"], "cwd": req["params"]["cwd"]})
+            }
             "terminal.put" => {
                 shared.puts.lock().unwrap().push(req["params"].clone());
                 let name = req["params"]["name"].as_str().unwrap_or_default();
@@ -187,10 +201,16 @@ pub struct Phone {
 
 impl Phone {
     pub fn start(home: &Path, socket: &Path) -> Phone {
+        Phone::start_with(home, socket, &[])
+    }
+
+    /// With extra environment, such as the login shell pocketd starts agents through.
+    pub fn start_with(home: &Path, socket: &Path, env: &[(&str, &str)]) -> Phone {
         let mut child = Command::new(env!("CARGO_BIN_EXE_pocketd"))
             .arg("serve")
             .env("POCKET_HC_SOCKET", socket)
             .env("HOME", home)
+            .envs(env.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
