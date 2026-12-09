@@ -1,0 +1,135 @@
+use crate::{parse_iso_ms, Locator};
+use hc::types::Terminal;
+use std::collections::HashSet;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+
+/// Claude Code's project directory name for a working directory: every character that
+/// is not an ASCII letter or digit becomes `-`.
+pub fn slug(cwd: &str) -> String {
+    cwd.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+pub struct ClaudeLocator;
+
+impl Locator for ClaudeLocator {
+    fn locate(&self, t: &Terminal, taken: &HashSet<PathBuf>, home: &Path) -> Option<PathBuf> {
+        // The agent's own working directory, which can differ from where the terminal started.
+        let cwd = t
+            .foreground
+            .as_ref()
+            .map(|f| f.cwd.as_str())
+            .filter(|c| !c.is_empty())
+            .unwrap_or(&t.cwd);
+        let dir = home.join(".claude").join("projects").join(slug(cwd));
+        let mut candidates = Vec::new();
+        for entry in std::fs::read_dir(dir).ok()?.flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "jsonl") && !taken.contains(&path) {
+                let modified = entry.metadata().and_then(|m| m.modified()).ok();
+                candidates.push((first_timestamp(&path), modified, path));
+            }
+        }
+        // The log that started at or just after the terminal did.
+        let started_after = candidates
+            .iter()
+            .filter(|(ts, _, _)| ts.is_some_and(|ts| ts + GRACE_MS >= t.created_ms))
+            .min_by_key(|(ts, _, _)| *ts);
+        if let Some((_, _, path)) = started_after {
+            return Some(path.clone());
+        }
+        candidates
+            .into_iter()
+            .max_by_key(|(_, modified, _)| *modified)
+            .map(|(_, _, path)| path)
+    }
+}
+
+/// A log may start a moment before hc records the terminal.
+const GRACE_MS: u64 = 2000;
+
+fn first_timestamp(path: &Path) -> Option<u64> {
+    let first = BufReader::new(File::open(path).ok()?)
+        .lines()
+        .next()?
+        .ok()?;
+    let v: serde_json::Value = serde_json::from_str(&first).ok()?;
+    parse_iso_ms(v.get("timestamp")?.as_str()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::fs;
+
+    fn terminal(cwd: &str, created_ms: u64) -> Terminal {
+        serde_json::from_value(
+            json!({"address": "t1", "cwd": cwd, "created_ms": created_ms, "state": "live"}),
+        )
+        .unwrap()
+    }
+
+    fn session(home: &Path, cwd: &str, name: &str, first_ts: &str) -> PathBuf {
+        let dir = home.join(".claude/projects").join(slug(cwd));
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join(name);
+        fs::write(
+            &p,
+            format!("{{\"type\":\"user\",\"timestamp\":\"{first_ts}\"}}\n"),
+        )
+        .unwrap();
+        p
+    }
+
+    #[test]
+    fn slug_replaces_non_alphanumerics() {
+        assert_eq!(slug("/home/u/my.proj"), "-home-u-my-proj");
+        assert_eq!(slug("/tmp/a_b c"), "-tmp-a-b-c");
+    }
+
+    #[test]
+    fn two_terminals_same_cwd_get_distinct_logs() {
+        let home = tempfile::tempdir().unwrap();
+        let t0: u64 = 1_796_816_000_000; // 2026-12-09T11:33:20Z
+        let a = session(home.path(), "/w/app", "a.jsonl", "2026-12-09T11:33:25.000Z");
+        let b = session(home.path(), "/w/app", "b.jsonl", "2026-12-09T11:38:25.000Z");
+        let first = terminal("/w/app", t0);
+        let second = terminal("/w/app", t0 + 300_000);
+        let mut taken = HashSet::new();
+        let got1 = ClaudeLocator.locate(&first, &taken, home.path()).unwrap();
+        assert_eq!(got1, a);
+        taken.insert(got1);
+        let got2 = ClaudeLocator.locate(&second, &taken, home.path()).unwrap();
+        assert_eq!(got2, b);
+    }
+
+    #[test]
+    fn falls_back_to_newest_untaken_log() {
+        let home = tempfile::tempdir().unwrap();
+        let old = session(
+            home.path(),
+            "/w/app",
+            "old.jsonl",
+            "2026-12-09T09:00:00.000Z",
+        );
+        // The terminal was created after every log started (an agent resumed an old session).
+        let t = terminal("/w/app", 1_796_816_000_000);
+        assert_eq!(
+            ClaudeLocator.locate(&t, &HashSet::new(), home.path()),
+            Some(old)
+        );
+    }
+
+    #[test]
+    fn no_logs_means_none() {
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(
+            ClaudeLocator.locate(&terminal("/w/none", 1), &HashSet::new(), home.path()),
+            None
+        );
+    }
+}

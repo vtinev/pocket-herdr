@@ -155,7 +155,7 @@ def scrub_text(s):
     s = s.replace(scratch, "/work").replace(slug_scratch, "-work").replace(home, "/home/user")
     s = s.replace(os.path.basename(home), "user")
     s = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "REDACTED", s)
-    s = re.sub(r"sk-[A-Za-z0-9_-]{8,}", "REDACTED", s)
+    s = re.sub(r"\bsk-[A-Za-z0-9_-]{8,}", "REDACTED", s)
     return s
 
 def scrub(o, key=""):

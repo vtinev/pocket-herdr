@@ -1,8 +1,29 @@
 //! What pocketd knows about coding agents: the phone wire types, how an hc terminal
-//! becomes an agent, and (later) how session logs become chat events.
+//! becomes an agent, and how session logs become chat events.
 
 mod agent;
+pub mod claude;
+mod log;
+mod text;
 mod wire;
 
 pub use agent::agent_from_terminal;
+pub use log::read_from;
+pub use text::{parse_iso_ms, tail_bytes, TOOL_OUTPUT_TAIL};
 pub use wire::*;
+
+use hc::types::Terminal;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+/// Turns one line of an agent's session log into chat events. Stateful: a tool
+/// result needs the tool call it answers.
+pub trait Mapper: Send {
+    fn map_line(&mut self, line: &str) -> Vec<ChatEvent>;
+}
+
+/// Finds the session log of the agent running in a terminal.
+pub trait Locator: Send + Sync {
+    /// `taken` holds the logs other terminals already use.
+    fn locate(&self, t: &Terminal, taken: &HashSet<PathBuf>, home: &Path) -> Option<PathBuf>;
+}

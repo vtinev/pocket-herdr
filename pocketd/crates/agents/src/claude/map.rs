@@ -1,0 +1,543 @@
+use crate::{
+    tail_bytes, ChatEvent, Mapper, PlanItem, PlanStatus, Role, ToolKind, ToolStatus,
+    TOOL_OUTPUT_TAIL,
+};
+use serde_json::Value;
+use std::collections::HashMap;
+
+/// What a tool result needs from the call it answers: the replacing event repeats it all.
+struct ToolCall {
+    name: String,
+    kind: ToolKind,
+    title: String,
+    diff: Option<String>,
+}
+
+#[derive(Default)]
+pub struct ClaudeMapper {
+    calls: HashMap<String, ToolCall>,
+}
+
+impl ClaudeMapper {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn user(&mut self, v: &Value) -> Vec<ChatEvent> {
+        if v["isMeta"].as_bool() == Some(true) || v["turnCompanion"].as_bool() == Some(true) {
+            return Vec::new();
+        }
+        let id = v["uuid"].as_str().unwrap_or_default();
+        match &v["message"]["content"] {
+            Value::String(text) => user_message(id, text).into_iter().collect(),
+            Value::Array(blocks) => {
+                let mut out = Vec::new();
+                let mut typed = Vec::new();
+                for b in blocks {
+                    match b["type"].as_str() {
+                        Some("tool_result") => out.extend(self.tool_result(b)),
+                        Some("text") => typed.push(b["text"].as_str().unwrap_or_default()),
+                        _ => {}
+                    }
+                }
+                out.extend(user_message(id, &typed.join("\n")));
+                out
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn assistant(&mut self, v: &Value) -> Vec<ChatEvent> {
+        let Some(blocks) = v["message"]["content"].as_array() else {
+            return Vec::new();
+        };
+        let id = v["uuid"]
+            .as_str()
+            .or_else(|| v["message"]["id"].as_str())
+            .unwrap_or_default();
+        let mut out = Vec::new();
+        for (i, b) in blocks.iter().enumerate() {
+            match b["type"].as_str() {
+                Some("text") => {
+                    let text = b["text"].as_str().unwrap_or_default().trim();
+                    if !text.is_empty() {
+                        out.push(ChatEvent::Message {
+                            id: format!("{id}:{i}"),
+                            role: Role::Agent,
+                            text: text.to_string(),
+                        });
+                    }
+                }
+                Some("thinking") => {
+                    let text = b["thinking"].as_str().unwrap_or_default().trim();
+                    if !text.is_empty() {
+                        out.push(ChatEvent::Thinking {
+                            id: format!("{id}:{i}"),
+                            text: text.to_string(),
+                        });
+                    }
+                }
+                Some("tool_use") => out.extend(self.tool_use(b)),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    fn tool_use(&mut self, b: &Value) -> Vec<ChatEvent> {
+        let (Some(id), Some(name)) = (b["id"].as_str(), b["name"].as_str()) else {
+            return Vec::new();
+        };
+        let input = &b["input"];
+        if name == "TodoWrite" {
+            return vec![ChatEvent::Plan {
+                id: "todos".into(),
+                items: plan_items(input),
+            }];
+        }
+        let kind = tool_kind(name);
+        let call = ToolCall {
+            name: name.to_string(),
+            kind,
+            title: tool_title(name, input),
+            diff: tool_diff(name, input),
+        };
+        let mut out = vec![tool_event(id, &call, ToolStatus::Running, None)];
+        if kind == ToolKind::Task {
+            out.push(ChatEvent::Subagent {
+                id: id.to_string(),
+                parent_tool_id: id.to_string(),
+                title: call.title.clone(),
+                model: input["model"].as_str().map(str::to_string),
+            });
+        }
+        self.calls.insert(id.to_string(), call);
+        out
+    }
+
+    fn tool_result(&mut self, b: &Value) -> Vec<ChatEvent> {
+        let Some(id) = b["tool_use_id"].as_str() else {
+            return Vec::new();
+        };
+        let Some(call) = self.calls.get(id) else {
+            return Vec::new();
+        };
+        let text = match &b["content"] {
+            Value::String(s) => s.clone(),
+            Value::Array(parts) => parts
+                .iter()
+                .filter_map(|p| p["text"].as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => String::new(),
+        };
+        let status = if b["is_error"].as_bool() == Some(true) {
+            ToolStatus::Error
+        } else {
+            ToolStatus::Ok
+        };
+        vec![tool_event(id, call, status, Some(&text))]
+    }
+}
+
+impl Mapper for ClaudeMapper {
+    fn map_line(&mut self, line: &str) -> Vec<ChatEvent> {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            return Vec::new();
+        };
+        // A subagent's own turns live in its own log; they are not this conversation.
+        if v["isSidechain"].as_bool() == Some(true) {
+            return Vec::new();
+        }
+        match v["type"].as_str() {
+            Some("user") => self.user(&v),
+            Some("assistant") => self.assistant(&v),
+            _ => Vec::new(),
+        }
+    }
+}
+
+fn tool_event(id: &str, call: &ToolCall, status: ToolStatus, result: Option<&str>) -> ChatEvent {
+    let (summary, output_tail, truncated) = match result {
+        Some(text) if !text.is_empty() => {
+            let (tail, cut) = tail_bytes(text, TOOL_OUTPUT_TAIL);
+            let first = text
+                .lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .map(|l| l.chars().take(160).collect());
+            (first, Some(tail), cut)
+        }
+        _ => (None, None, false),
+    };
+    ChatEvent::Tool {
+        id: id.to_string(),
+        name: call.name.clone(),
+        kind: call.kind,
+        title: call.title.clone(),
+        status,
+        summary,
+        diff: call.diff.clone(),
+        output_tail,
+        truncated,
+    }
+}
+
+/// What the person typed. The `<hc from="t7">…</hc>` wrapper herdr-core adds to text it
+/// delivers is not theirs, and harness notices that arrive as user records are not typed.
+fn user_message(id: &str, raw: &str) -> Option<ChatEvent> {
+    let text = strip_hc(raw.trim()).trim();
+    if text.is_empty()
+        || text.starts_with("<system-reminder>")
+        || text.starts_with("<task-notification")
+    {
+        return None;
+    }
+    Some(ChatEvent::Message {
+        id: id.to_string(),
+        role: Role::User,
+        text: text.to_string(),
+    })
+}
+
+fn strip_hc(s: &str) -> &str {
+    match (s.starts_with("<hc "), s.strip_suffix("</hc>")) {
+        (true, Some(inner)) => inner.split_once('>').map_or(s, |(_, body)| body),
+        _ => s,
+    }
+}
+
+fn tool_kind(name: &str) -> ToolKind {
+    match name {
+        "Read" => ToolKind::Read,
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => ToolKind::Edit,
+        "Bash" => ToolKind::Bash,
+        "Grep" | "Glob" => ToolKind::Search,
+        "WebFetch" | "WebSearch" => ToolKind::Web,
+        "Task" | "Agent" => ToolKind::Task,
+        _ => ToolKind::Other,
+    }
+}
+
+fn tool_title(name: &str, input: &Value) -> String {
+    let pick = |keys: &[&str]| {
+        keys.iter()
+            .find_map(|k| input[*k].as_str())
+            .map(str::to_string)
+    };
+    let title = match name {
+        "Bash" => pick(&["command"]),
+        "Read" | "Edit" | "MultiEdit" | "Write" => pick(&["file_path"]),
+        "NotebookEdit" => pick(&["notebook_path"]),
+        "Grep" | "Glob" => pick(&["pattern"]),
+        "WebFetch" => pick(&["url"]),
+        "WebSearch" => pick(&["query"]),
+        _ => pick(&["description"]),
+    };
+    title.unwrap_or_else(|| name.to_string())
+}
+
+fn tool_diff(name: &str, input: &Value) -> Option<String> {
+    let lines = |prefix: char, text: &str| {
+        text.lines()
+            .map(|l| format!("{prefix}{l}"))
+            .collect::<Vec<_>>()
+    };
+    let mut out = Vec::new();
+    match name {
+        "Edit" => {
+            out.extend(lines('-', input["old_string"].as_str()?));
+            out.extend(lines('+', input["new_string"].as_str()?));
+        }
+        "MultiEdit" => {
+            for e in input["edits"].as_array()? {
+                out.extend(lines('-', e["old_string"].as_str().unwrap_or_default()));
+                out.extend(lines('+', e["new_string"].as_str().unwrap_or_default()));
+            }
+        }
+        "Write" => out.extend(lines('+', input["content"].as_str()?)),
+        _ => return None,
+    }
+    Some(out.join("\n"))
+}
+
+fn plan_items(input: &Value) -> Vec<PlanItem> {
+    input["todos"]
+        .as_array()
+        .map(|todos| {
+            todos
+                .iter()
+                .map(|t| PlanItem {
+                    text: t["content"].as_str().unwrap_or_default().to_string(),
+                    status: match t["status"].as_str() {
+                        Some("in_progress") => PlanStatus::Active,
+                        Some("completed") => PlanStatus::Done,
+                        _ => PlanStatus::Pending,
+                    },
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map_fixture(case: &str) -> Vec<ChatEvent> {
+        let path = format!(
+            "{}/../../../fixtures/claude/{case}/session.jsonl",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let raw = std::fs::read_to_string(&path).unwrap();
+        let mut m = ClaudeMapper::new();
+        raw.lines().flat_map(|l| m.map_line(l)).collect()
+    }
+
+    fn last_tool<'a>(events: &'a [ChatEvent], id: &str) -> &'a ChatEvent {
+        events
+            .iter()
+            .rev()
+            .find(|e| e.key() == ("tool", id))
+            .expect("tool event")
+    }
+
+    #[test]
+    fn plain_turn_maps_user_then_agent_message() {
+        let ev = map_fixture("plain-turn");
+        let texts: Vec<_> = ev
+            .iter()
+            .filter_map(|e| match e {
+                ChatEvent::Message { role, text, .. } => Some((*role, text.as_str())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                (Role::User, "say hello in one short sentence"),
+                (Role::Agent, "Hello! Ready to help whenever you are.")
+            ]
+        );
+        assert!(
+            !ev.iter().any(|e| matches!(e, ChatEvent::Thinking { .. })),
+            "empty thinking is not shown"
+        );
+    }
+
+    #[test]
+    fn bash_permission_maps_running_bash_tool_with_command_title() {
+        let ev = map_fixture("bash-permission");
+        let tools: Vec<_> = ev
+            .iter()
+            .filter(|e| matches!(e, ChatEvent::Tool { .. }))
+            .collect();
+        assert_eq!(tools.len(), 2, "one event when it starts, one when it ends");
+        match tools[0] {
+            ChatEvent::Tool {
+                name,
+                kind,
+                title,
+                status,
+                output_tail,
+                ..
+            } => {
+                assert_eq!(
+                    (name.as_str(), *kind, title.as_str()),
+                    ("Bash", ToolKind::Bash, "touch marker.txt && ls -la")
+                );
+                assert_eq!(*status, ToolStatus::Running);
+                assert!(output_tail.is_none());
+            }
+            _ => unreachable!(),
+        }
+        match tools[1] {
+            ChatEvent::Tool {
+                title,
+                status,
+                output_tail,
+                ..
+            } => {
+                assert_eq!(
+                    title, "touch marker.txt && ls -la",
+                    "the result keeps the call's title"
+                );
+                assert_eq!(*status, ToolStatus::Ok);
+                assert!(output_tail.as_deref().unwrap().contains("marker.txt"));
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn write_maps_edit_tool_with_plus_lines() {
+        let ev = map_fixture("edit-and-todo");
+        let write = ev
+            .iter()
+            .find(|e| matches!(e, ChatEvent::Tool { name, .. } if name == "Write"))
+            .expect("Write tool");
+        match write {
+            ChatEvent::Tool {
+                kind, title, diff, ..
+            } => {
+                assert_eq!(*kind, ToolKind::Edit);
+                assert_eq!(title, "/work/hello.txt");
+                assert_eq!(diff.as_deref(), Some("+hi"));
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    fn line(v: serde_json::Value) -> String {
+        v.to_string()
+    }
+
+    fn assistant(uuid: &str, block: serde_json::Value) -> String {
+        line(
+            serde_json::json!({"type": "assistant", "uuid": uuid, "message": {"role": "assistant", "id": "msg_1", "content": [block]}}),
+        )
+    }
+
+    #[test]
+    fn edit_maps_diff_with_minus_and_plus_lines() {
+        let mut m = ClaudeMapper::new();
+        let ev = m.map_line(&assistant(
+            "u1",
+            serde_json::json!({"type": "tool_use", "id": "tu1", "name": "Edit", "input": {"file_path": "/w/a.rs", "old_string": "let a = 1;\nlet b = 2;", "new_string": "let a = 3;"}}),
+        ));
+        match &ev[0] {
+            ChatEvent::Tool { kind, diff, .. } => {
+                assert_eq!(*kind, ToolKind::Edit);
+                assert_eq!(
+                    diff.as_deref(),
+                    Some("-let a = 1;\n-let b = 2;\n+let a = 3;")
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn todowrite_maps_plan_items_with_status() {
+        let mut m = ClaudeMapper::new();
+        let ev = m.map_line(&assistant(
+            "u2",
+            serde_json::json!({"type": "tool_use", "id": "tu2", "name": "TodoWrite", "input": {"todos": [
+                {"content": "Fix tests", "status": "in_progress", "activeForm": "Fixing tests"},
+                {"content": "Ship", "status": "pending", "activeForm": "Shipping"},
+                {"content": "Plan", "status": "completed", "activeForm": "Planning"}]}}),
+        ));
+        let plan = ev.iter().find_map(|e| match e {
+            ChatEvent::Plan { items, .. } => Some(items),
+            _ => None,
+        });
+        let items = plan.expect("plan event");
+        let got: Vec<_> = items.iter().map(|i| (i.text.as_str(), i.status)).collect();
+        assert_eq!(
+            got,
+            [
+                ("Fix tests", PlanStatus::Active),
+                ("Ship", PlanStatus::Pending),
+                ("Plan", PlanStatus::Done)
+            ]
+        );
+    }
+
+    #[test]
+    fn subagent_maps_task_tool_and_subagent_event() {
+        let ev = map_fixture("subagent");
+        let sub = ev.iter().find_map(|e| match e {
+            ChatEvent::Subagent {
+                id,
+                parent_tool_id,
+                title,
+                model,
+            } => Some((id, parent_tool_id, title, model)),
+            _ => None,
+        });
+        let (id, parent, title, model) = sub.expect("subagent event");
+        assert_eq!(id, parent);
+        assert_eq!(title, "List folder files");
+        assert_eq!(model.as_deref(), Some("haiku"));
+        match last_tool(&ev, parent) {
+            ChatEvent::Tool { kind, .. } => assert_eq!(*kind, ToolKind::Task),
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn tool_output_tail_capped_at_4096() {
+        let mut m = ClaudeMapper::new();
+        m.map_line(&assistant("u3", serde_json::json!({"type": "tool_use", "id": "tu3", "name": "Bash", "input": {"command": "cat big"}})));
+        let big = "x".repeat(1_000_000);
+        let ev = m.map_line(&line(serde_json::json!({"type": "user", "uuid": "u4", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "tu3", "content": big, "is_error": false}]}})));
+        match &ev[0] {
+            ChatEvent::Tool {
+                output_tail,
+                truncated,
+                ..
+            } => {
+                assert!(output_tail.as_ref().unwrap().len() <= 4096);
+                assert!(*truncated);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn tool_error_result_is_error_status() {
+        let mut m = ClaudeMapper::new();
+        m.map_line(&assistant("u5", serde_json::json!({"type": "tool_use", "id": "tu5", "name": "Bash", "input": {"command": "false"}})));
+        let ev = m.map_line(&line(serde_json::json!({"type": "user", "uuid": "u6", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "tu5", "content": [{"type": "text", "text": "boom"}], "is_error": true}]}})));
+        match &ev[0] {
+            ChatEvent::Tool {
+                status,
+                output_tail,
+                ..
+            } => {
+                assert_eq!(*status, ToolStatus::Error);
+                assert_eq!(output_tail.as_deref(), Some("boom"));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn meta_notification_and_sidechain_records_are_not_messages() {
+        let ev = map_fixture("subagent");
+        let users: Vec<_> = ev
+            .iter()
+            .filter_map(|e| match e {
+                ChatEvent::Message {
+                    role: Role::User,
+                    text,
+                    ..
+                } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(users.len(), 1, "only the typed prompt: {users:?}");
+        let mut m = ClaudeMapper::new();
+        let side = line(
+            serde_json::json!({"type": "user", "uuid": "s1", "isSidechain": true, "message": {"role": "user", "content": "from a subagent"}}),
+        );
+        assert!(m.map_line(&side).is_empty());
+    }
+
+    #[test]
+    fn garbage_line_yields_nothing() {
+        let mut m = ClaudeMapper::new();
+        for bad in [
+            "",
+            "not json",
+            "{}",
+            "[1,2]",
+            "{\"type\":\"unheard-of\"}",
+            "{\"type\":\"assistant\",\"message\":7}",
+        ] {
+            assert!(m.map_line(bad).is_empty(), "{bad:?}");
+        }
+    }
+}

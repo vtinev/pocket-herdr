@@ -9,6 +9,7 @@ dependencies = [
  "hc",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
