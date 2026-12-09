@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/wire/agent.dart';
 import '../../data/wire/chat_event.dart';
 import '../home/ask_card.dart';
+import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 import 'chat_view_model.dart';
 import 'widgets/composer.dart';
@@ -35,15 +36,27 @@ class ChatScreen extends StatelessWidget {
         final a = vm.agent;
         return Scaffold(
           appBar: AppBar(
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            title: Row(
               children: [
-                Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text(
-                  '${a.kind.wire} · ${_project(a)} · ${vm.item.machineName}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: Tk.muted),
+                ProviderLogo(a.kind, color: Tk.muted),
+                const SizedBox(width: Tk.s12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        a.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        '${_project(a)} · ${vm.item.machineName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: Tk.muted),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

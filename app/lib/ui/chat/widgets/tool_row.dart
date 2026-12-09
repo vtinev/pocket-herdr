@@ -69,7 +69,7 @@ class _ToolRowState extends State<ToolRow> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontFamily: 'monospace',
+                      fontFamily: Tk.fontMono,
                       fontSize: 13,
                     ),
                   ),
@@ -109,7 +109,7 @@ class _ToolRowState extends State<ToolRow> {
                     child: SelectableText(
                       t.outputTail!,
                       style: const TextStyle(
-                        fontFamily: 'monospace',
+                        fontFamily: Tk.fontMono,
                         fontSize: 12.5,
                       ),
                     ),

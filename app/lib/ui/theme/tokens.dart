@@ -13,6 +13,10 @@ abstract final class Tk {
   static const ok = Color(0xFF6CC08B);
   static const danger = Color(0xFFEF6B6B);
 
+  /// Bundled in assets/fonts (OFL licences next to them): no network, same on every phone.
+  static const fontSans = 'Inter';
+  static const fontMono = 'JetBrains Mono';
+
   static const radiusCard = 18.0;
   static const radiusPill = 999.0;
   static const radiusChip = 12.0;
@@ -62,7 +66,9 @@ abstract final class PocketTheme {
       navigationBarTheme: const NavigationBarThemeData(
         backgroundColor: Tk.surface,
       ),
+      fontFamily: Tk.fontSans,
       textTheme: Typography.whiteMountainView.apply(
+        fontFamily: Tk.fontSans,
         bodyColor: Tk.text,
         displayColor: Tk.text,
       ),

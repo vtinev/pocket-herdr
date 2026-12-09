@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/repositories/agents_repository.dart';
 import '../../data/wire/agent.dart';
 import '../../data/wire/ask.dart';
+import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 import 'ask_card.dart';
 
@@ -75,7 +76,7 @@ class AgentCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  _Badge(a.kind.wire, _phaseColor(a.phase)),
+                  ProviderLogo(a.kind, color: _phaseColor(a.phase)),
                   const SizedBox(width: Tk.s8),
                   Expanded(
                     child: Text(
@@ -130,29 +131,4 @@ class AgentCard extends StatelessWidget {
     );
     return Opacity(opacity: item.stale ? 0.6 : 1, child: card);
   }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge(this.label, this.color);
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.18),
-      borderRadius: BorderRadius.circular(Tk.radiusChip),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Tk.s8, vertical: Tk.s4),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    ),
-  );
 }

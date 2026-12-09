@@ -168,16 +168,6 @@ void main() {
     expect(find.text('machine a · 1'), findsOneWidget);
   });
 
-  testWidgets('the add button is disabled and says why', (tester) async {
-    await tester.pumpWidget(app(await model([])));
-    await tester.pump();
-    final fab = tester.widget<FloatingActionButton>(
-      find.byType(FloatingActionButton),
-    );
-    expect(fab.onPressed, isNull);
-    expect(fab.tooltip, 'Starting agents comes next');
-  });
-
   testWidgets('long_titles_ellipsize_without_overflow', (tester) async {
     final long = 'x' * 120;
     final list = [

@@ -27,11 +27,6 @@ class HomeScreen extends StatelessWidget {
         final now = clock();
         return Scaffold(
           appBar: AppBar(title: const Text('Agents')),
-          floatingActionButton: const FloatingActionButton(
-            onPressed: null,
-            tooltip: 'Starting agents comes next',
-            child: Icon(Icons.add),
-          ),
           body: Column(
             children: [
               Padding(

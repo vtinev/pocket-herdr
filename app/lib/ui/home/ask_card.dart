@@ -62,7 +62,7 @@ class AskCard extends StatelessWidget {
                   child: SelectableText(
                     command,
                     style: const TextStyle(
-                      fontFamily: 'monospace',
+                      fontFamily: Tk.fontMono,
                       fontSize: 13,
                       color: Tk.text,
                     ),

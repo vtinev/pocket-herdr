@@ -95,9 +95,12 @@ class PocketHerdrApp extends StatelessWidget {
       home: ToastHost(
         toasts: services.toasts,
         child: Tabs(
-          agents: HomeScreen(
-            viewModel: services.home,
-            onOpen: (item) => _openChat(context, item),
+          // Builder: `context` above is outside the MaterialApp's Navigator.
+          agents: Builder(
+            builder: (context) => HomeScreen(
+              viewModel: services.home,
+              onOpen: (item) => _openChat(context, item),
+            ),
           ),
           machines: MachinesScreen(repository: services.machines),
           settings: const SettingsScreen(),

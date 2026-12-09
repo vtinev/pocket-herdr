@@ -32,7 +32,7 @@ class DiffView extends StatelessWidget {
             Text(
               line.isEmpty ? ' ' : line,
               style: TextStyle(
-                fontFamily: 'monospace',
+                fontFamily: Tk.fontMono,
                 fontSize: 12.5,
                 color: line.startsWith('+')
                     ? Tk.ok

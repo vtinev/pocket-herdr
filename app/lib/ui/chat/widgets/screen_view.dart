@@ -96,7 +96,7 @@ class _ScreenViewState extends State<ScreenView> with WidgetsBindingObserver {
               scrollDirection: Axis.horizontal,
               child: SelectableText(
                 _text ?? '',
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                style: const TextStyle(fontFamily: Tk.fontMono, fontSize: 12),
               ),
             ),
           ),
