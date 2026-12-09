@@ -135,9 +135,22 @@ void main() {
     final toasts = Toasts();
     final model = await vm([a], source: source, toasts: toasts);
     await model.answer(a, '1');
-    expect(toasts.message, "Couldn't confirm the boxes; look again");
+    expect(toasts.message, "Couldn't confirm; look again");
     expect(model.askFor(a), isNotNull, reason: 'the prompt is still there');
     expect(model.isAnswering(a), isFalse);
+  });
+
+  test('a_failed_enter_says_check_the_desk', () async {
+    final a = onMachine('a', agent('t', phase: Phase.needsYou, ask: ask()));
+    final source = FakeSource([a])
+      ..answerError = const Unconfirmed(
+        "Couldn't tell if it was sent. Check the desk.",
+      );
+    final toasts = Toasts();
+    final model = await vm([a], source: source, toasts: toasts);
+    await model.answer(a, '1');
+    expect(toasts.message, "Couldn't tell if it was sent. Check the desk.");
+    expect(model.askFor(a), isNotNull, reason: 'the card stays');
   });
 
   test('answer_prompt_changed_shows_toast_and_clears_card', () async {

@@ -65,9 +65,9 @@ class Answerer extends ChangeNotifier {
       _resolved.add(key);
       if (!quiet) toasts.show('Already answered at the desk');
       return AnswerOutcome.changed;
-    } on Unconfirmed {
-      // The prompt is still there: keep the card, pocketd pushes what is on screen now.
-      if (!quiet) toasts.show("Couldn't confirm the boxes; look again");
+    } on Unconfirmed catch (e) {
+      // The prompt may still be there: keep the card, pocketd pushes what is on screen now.
+      if (!quiet) toasts.show(e.message);
       return AnswerOutcome.failed;
     } on NoPrompt {
       _resolved.add(key);

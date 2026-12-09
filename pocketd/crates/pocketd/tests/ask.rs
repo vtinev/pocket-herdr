@@ -211,7 +211,7 @@ fn yes_is_refused_when_the_cursor_is_not_on_yes_after_the_arrow() {
         "ask.answer",
         json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"}),
     );
-    assert_eq!(r["error"]["code"], -32020);
+    assert_eq!(r["error"]["code"], -32022);
     assert_eq!(
         hc.keys_sent(),
         [json!({"terminal": "t1", "keys": ["down"]})],
@@ -248,7 +248,7 @@ fn yes_gives_up_if_the_cursor_never_moves() {
     let (hc, mut phone) = trust_agent(dir.path(), &[&on_no]);
     let ask = ask_of(&mut phone);
     let r = phone.call("ask.answer", yes_params(&ask));
-    assert_eq!(r["error"]["code"], -32020);
+    assert_eq!(r["error"]["code"], -32022);
     assert_eq!(
         hc.keys_sent(),
         [json!({"terminal": "t1", "keys": ["down"]})],
@@ -315,7 +315,7 @@ fn a_question_answer_never_presses_enter_if_the_cursor_is_elsewhere() {
         "ask.answer",
         json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"}),
     );
-    assert_eq!(r["error"]["code"], -32020);
+    assert_eq!(r["error"]["code"], -32022);
     assert_eq!(
         hc.keys_sent(),
         [json!({"terminal": "t1", "keys": ["down"]})],
@@ -548,7 +548,7 @@ fn a_retry_waits_for_earlier_arrows_to_land() {
     let ask = ask_of(&mut phone);
     let params = json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "3"});
     let first = phone.call("ask.answer", params.clone());
-    assert_eq!(first["error"]["code"], -32020);
+    assert_eq!(first["error"]["code"], -32022);
     let retry = phone.call("ask.answer", params);
     assert_eq!(retry["result"], json!({}), "{retry}");
     assert_eq!(
@@ -571,7 +571,7 @@ fn terminal_at(state: &str, status_ms: u64) -> Value {
 fn pending_arrows_are_forgotten_when_the_prompt_goes() {
     let dir = tempfile::tempdir().unwrap();
     let (on_1, on_3) = (question_on(1), question_on(3));
-    let mut screens: Vec<&str> = vec![&on_1; 9];
+    let mut screens: Vec<&str> = vec![&on_1; 10];
     screens.push(&on_3);
     let hc = FakeHc::start(dir.path(), vec![terminal_at("blocked", 1_796_816_100_000)]);
     hc.set_screens(&screens);
@@ -581,7 +581,7 @@ fn pending_arrows_are_forgotten_when_the_prompt_goes() {
     let params = json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "3"});
     // hello and the answer's read, then five waits: the arrows never show. Pending.
     let first = phone.call("ask.answer", params.clone());
-    assert_eq!(first["error"]["code"], -32020);
+    assert_eq!(first["error"]["code"], -32022);
     // The agent works on, then asks the same thing again: what was pending is long gone.
     hc.set_terminals(vec![terminal_at("working", 1_796_816_200_000)]);
     phone.notification("agents.changed");
@@ -707,4 +707,38 @@ fn a_ticked_unoffered_row_is_never_submitted() {
     let r = phone.call("ask.answer", submit_params(&ask, &["1"]));
     assert!(r["error"].is_object(), "{r}");
     assert!(hc.keys_sent().is_empty(), "{:?}", hc.keys_sent());
+}
+
+#[test]
+fn a_single_choice_timeout_is_unconfirmed() {
+    let dir = tempfile::tempdir().unwrap();
+    let on_1 = question_on(1);
+    let (_hc, mut phone) = trust_agent(dir.path(), &[&on_1]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"}),
+    );
+    assert_eq!(r["error"]["code"], -32022);
+    assert_eq!(r["error"]["message"], "Couldn't confirm; look again");
+}
+
+#[test]
+fn a_failed_enter_says_check_the_desk() {
+    let dir = tempfile::tempdir().unwrap();
+    let on_1 = question_on(1);
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_1]);
+    hc.fail_enter();
+    let ask = ask_of(&mut phone);
+    let params = json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"});
+    // The send failed, so nobody knows if it landed; the retry says the same, not "gone".
+    for _ in 0..2 {
+        let r = phone.call("ask.answer", params.clone());
+        assert_eq!(r["error"]["code"], -32022, "{r}");
+        assert_eq!(
+            r["error"]["message"],
+            "Couldn't tell if it was sent. Check the desk."
+        );
+    }
+    assert_eq!(hc.keys_sent().len(), 1, "one Enter, ever");
 }

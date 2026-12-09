@@ -508,6 +508,13 @@ impl Session {
             .get(&(t.to_string(), since))
             .is_some_and(|id| id == ask_id)
         {
+            // After a send that errored nobody knows whether the key landed: say so, not "gone".
+            if self
+                .unsettled
+                .contains(&(t.to_string(), ask_id.to_string()))
+            {
+                return Err(unsure_send());
+            }
             return Err(RpcError::new(
                 NO_PROMPT,
                 "already answered; waiting for the agent",
@@ -603,7 +610,7 @@ impl Session {
                 if !keys.is_empty() {
                     self.unsettled.insert(key);
                 }
-                return Err(e);
+                return Err(self.look_again(t, e).await);
             }
             keys = vec!["enter".to_string()];
         }
@@ -619,8 +626,9 @@ impl Session {
             .call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
             .await
         {
+            let _ = e;
             self.unsettled.insert(key);
-            return Err(hc_error(&e));
+            return Err(unsure_send());
         }
         if !prompt.ask.tabs.is_empty() {
             self.follow_tab(kind, t, since, ask_id).await;
@@ -764,9 +772,9 @@ impl Session {
             if differs.is_none() && matches && m.cursor == m.submit_row() {
                 // The Enter may have been queued even if hc says it failed: never press it a
                 // second time. The answer stays answered and a retry settles first.
-                if let Err(e) = self.send_keys(t, json!(["enter"])).await {
+                if self.send_keys(t, json!(["enter"])).await.is_err() {
                     self.unsettled.insert(key);
-                    return Err(e);
+                    return Err(unsure_send());
                 }
                 return Ok(json!({}));
             }
@@ -899,13 +907,15 @@ impl Session {
                 }
                 // The same prompt, the cursor not there yet: look again.
                 Some(p) if p.ask.id == ask_id => {}
-                _ => break,
+                _ => {
+                    return Err(RpcError::new(
+                        PROMPT_CHANGED,
+                        "the prompt changed; look again",
+                    ))
+                }
             }
         }
-        Err(RpcError::new(
-            PROMPT_CHANGED,
-            "the prompt changed; look again",
-        ))
+        Err(unconfirmed_choice())
     }
 
     async fn hello(&mut self, params: &Value) -> Result<Value, RpcError> {
@@ -1254,6 +1264,15 @@ fn opt_subagent(params: &Value) -> Result<Option<String>, RpcError> {
 }
 
 /// hc's own word for why the agent is blocked beats what the screen suggests.
+/// The final key's send errored: it may or may not have landed.
+fn unsure_send() -> RpcError {
+    RpcError::new(UNCONFIRMED, "Couldn't tell if it was sent. Check the desk.")
+}
+
+fn unconfirmed_choice() -> RpcError {
+    RpcError::new(UNCONFIRMED, "Couldn't confirm; look again")
+}
+
 fn unconfirmed() -> RpcError {
     RpcError::new(UNCONFIRMED, "Couldn't confirm the boxes; look again")
 }

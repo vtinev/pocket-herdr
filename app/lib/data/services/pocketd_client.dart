@@ -27,7 +27,10 @@ class PromptChanged implements Exception {
 /// The keys went but the screen never showed them landing: the prompt is still there, in a
 /// state the person has not seen.
 class Unconfirmed implements Exception {
-  const Unconfirmed();
+  const Unconfirmed([this.message = "Couldn't confirm; look again"]);
+
+  /// pocketd's words: it says what it could not confirm and what to do next.
+  final String message;
 }
 
 /// The agent is not asking anything now. Nothing was pressed.
@@ -115,7 +118,7 @@ class PocketdClient {
         ),
         -32020 => const PromptChanged(),
         -32021 => const NoPrompt(),
-        -32022 => const Unconfirmed(),
+        -32022 => Unconfirmed(e.message),
         -32030 => HcNotRunning(e.data?['socket'] as String?),
         _ => e,
       };
