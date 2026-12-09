@@ -1,0 +1,138 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/data/models/chat_state.dart';
+import 'package:pocket_herdr/data/repositories/chat_repository.dart';
+import 'package:pocket_herdr/data/services/link.dart';
+import 'package:pocket_herdr/data/wire/chat_event.dart';
+
+import 'support/chat_fakes.dart';
+import 'support/home_fakes.dart';
+
+Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+Map<String, Object?> window(
+  List<ChatEvent> events,
+  int offset, {
+  String sub = 's1',
+}) => {
+  'sub': sub,
+  'events': [for (final e in events) e.toJson()],
+  'cursor': cur(offset).toJson(),
+  'start': cur(0).toJson(),
+  'has_older': false,
+};
+
+void main() {
+  test('cached_state_shown_stale_first', () async {
+    final feed = FakeFeed()..add('m1');
+    feed.fakeLinks['m1']!.handlers['chat.subscribe'] = (_) =>
+        window([agentMsg('m1', 'live')], 20);
+    final cache = MemoryChatCache()
+      ..data['m1/t1'] = const ChatState().apply([
+        agentMsg('m1', 'cached'),
+      ], cur(10));
+    final repo = ChatRepository(feed: feed, cache: cache);
+    final states = <ChatState>[];
+    final sub = repo.open('m1', 't1').listen(states.add);
+    await settle();
+    await settle();
+    expect(states.first.stale, isTrue);
+    expect((states.first.events.single as ChatMessage).text, 'cached');
+    expect(states.last.stale, isFalse);
+    expect((states.last.events.single as ChatMessage).text, 'live');
+    await sub.cancel();
+  });
+
+  test('subscribes with the cached cursor and applies live deltas', () async {
+    final feed = FakeFeed()..add('m1');
+    final link = feed.fakeLinks['m1']!;
+    link.handlers['chat.subscribe'] = (_) => window([agentMsg('m1', 'a')], 20);
+    final cache = MemoryChatCache()
+      ..data['m1/t1'] = const ChatState().apply([agentMsg('m1', 'a')], cur(10));
+    final repo = ChatRepository(feed: feed, cache: cache);
+    final states = <ChatState>[];
+    final sub = repo.open('m1', 't1').listen(states.add);
+    await settle();
+    await settle();
+    expect(
+      link.calls.firstWhere((c) => c.$1 == 'chat.subscribe').$2['cursor'],
+      cur(10).toJson(),
+    );
+    link.notify('chat.events', {
+      'sub': 's1',
+      'events': [agentMsg('m2', 'b').toJson()],
+      'cursor': cur(30).toJson(),
+    });
+    await settle();
+    expect(states.last.events.map((e) => e.id), ['m1', 'm2']);
+    await sub.cancel();
+  });
+
+  test('reconnect_resubscribes_from_cursor', () async {
+    final feed = FakeFeed()..add('m1');
+    final link = feed.fakeLinks['m1']!;
+    var n = 0;
+    link.handlers['chat.subscribe'] = (_) =>
+        window([agentMsg('m1', 'a')], 20, sub: 's${++n}');
+    final repo = ChatRepository(feed: feed, cache: MemoryChatCache());
+    final states = <ChatState>[];
+    final sub = repo.open('m1', 't1').listen(states.add);
+    await settle();
+    await settle();
+    link.notify('chat.events', {
+      'sub': 's1',
+      'events': [agentMsg('m2', 'b').toJson()],
+      'cursor': cur(30).toJson(),
+    });
+    await settle();
+    feed.setState('m1', LinkState.closed);
+    await settle();
+    expect(states.last.stale, isTrue, reason: 'link loss shows as stale');
+    expect(states.last.events.length, 2, reason: 'what was read stays');
+    feed.setState('m1', LinkState.ready);
+    await settle();
+    await settle();
+    final subs = link.calls.where((c) => c.$1 == 'chat.subscribe').toList();
+    expect(subs, hasLength(2));
+    expect(subs.last.$2['cursor'], cur(30).toJson());
+    expect(states.last.stale, isFalse);
+    await sub.cancel();
+  });
+
+  test('cancelling unsubscribes and saves the last events', () async {
+    final feed = FakeFeed()..add('m1');
+    final link = feed.fakeLinks['m1']!;
+    link.handlers['chat.subscribe'] = (_) => window([agentMsg('m1', 'a')], 20);
+    link.handlers['chat.unsubscribe'] = (_) => <String, Object?>{};
+    final cache = MemoryChatCache();
+    final repo = ChatRepository(feed: feed, cache: cache);
+    final sub = repo.open('m1', 't1').listen((_) {});
+    await settle();
+    await settle();
+    await sub.cancel();
+    await settle();
+    expect(
+      link.calls.any((c) => c.$1 == 'chat.unsubscribe' && c.$2['sub'] == 's1'),
+      isTrue,
+    );
+    expect(cache.data['m1/t1']!.events.single.id, 'm1');
+  });
+
+  test('a late delta from an old subscription is ignored', () async {
+    final feed = FakeFeed()..add('m1');
+    final link = feed.fakeLinks['m1']!;
+    link.handlers['chat.subscribe'] = (_) => window([agentMsg('m1', 'a')], 20);
+    final repo = ChatRepository(feed: feed, cache: MemoryChatCache());
+    final states = <ChatState>[];
+    final sub = repo.open('m1', 't1').listen(states.add);
+    await settle();
+    await settle();
+    link.notify('chat.events', {
+      'sub': 'someone-else',
+      'events': [agentMsg('zz', 'no').toJson()],
+      'cursor': cur(99).toJson(),
+    });
+    await settle();
+    expect(states.last.events.map((e) => e.id), ['m1']);
+    await sub.cancel();
+  });
+}

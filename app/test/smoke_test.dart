@@ -3,6 +3,7 @@ import 'package:pocket_herdr/app.dart';
 import 'package:pocket_herdr/data/repositories/machines_repository.dart';
 import 'package:pocket_herdr/data/services/machine_store.dart';
 
+import 'support/chat_fakes.dart';
 import 'support/fakes.dart';
 import 'support/home_fakes.dart';
 import 'support/memory_store.dart';
@@ -15,6 +16,7 @@ void main() {
         linkFactory: FakeLink.new,
       ),
       cache: MemoryCache(),
+      chatCache: MemoryChatCache(),
       prefs: MemoryPrefs(),
     );
     await tester.runAsync(services.start);

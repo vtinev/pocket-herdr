@@ -1,0 +1,71 @@
+import 'dart:async';
+
+import 'package:pocket_herdr/data/models/chat_state.dart';
+import 'package:pocket_herdr/data/repositories/chat_repository.dart';
+import 'package:pocket_herdr/data/services/pocketd_client.dart';
+import 'package:pocket_herdr/data/wire/chat_event.dart';
+import 'package:pocket_herdr/data/wire/cursor.dart';
+
+ChatMessage userMsg(String id, String text) =>
+    ChatMessage(id: id, role: Role.user, text: text);
+ChatMessage agentMsg(String id, String text) =>
+    ChatMessage(id: id, role: Role.agent, text: text);
+ChatTool tool(
+  String id, {
+  ToolStatus status = ToolStatus.ok,
+  ToolKind kind = ToolKind.bash,
+  String title = 'ls',
+  String? diff,
+  String? out,
+  bool truncated = false,
+}) => ChatTool(
+  id: id,
+  name: 'Bash',
+  kind: kind,
+  title: title,
+  status: status,
+  diff: diff,
+  outputTail: out,
+  truncated: truncated,
+);
+
+Cursor cur(int offset, [String file = 'a.jsonl']) =>
+    Cursor(file: file, offset: offset);
+
+class MemoryChatCache implements ChatCache {
+  final data = <String, ChatState>{};
+  @override
+  Future<ChatState?> load(String key) async => data[key];
+  @override
+  Future<void> save(String key, ChatState state) async => data[key] = state;
+}
+
+class FakeBackend implements ChatBackend {
+  final controller = StreamController<ChatState>.broadcast();
+  final sent = <String>[];
+  Object? sendError;
+  int interrupts = 0;
+  OlderPage? older;
+  String screen = 'screen text';
+
+  @override
+  Stream<ChatState> open(String machineId, String terminal) =>
+      controller.stream;
+  @override
+  Future<void> send(String machineId, String terminal, String text) async {
+    if (sendError != null) throw sendError!;
+    sent.add(text);
+  }
+
+  @override
+  Future<void> interrupt(String machineId, String terminal) async =>
+      interrupts++;
+  @override
+  Future<OlderPage> loadOlder(
+    String machineId,
+    String terminal,
+    Cursor before,
+  ) async => older!;
+  @override
+  Future<String> readScreen(String machineId, String terminal) async => screen;
+}

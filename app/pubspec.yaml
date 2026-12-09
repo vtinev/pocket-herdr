@@ -40,6 +40,7 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   cryptography: ^2.9.0
   path_provider: ^2.1.6
+  markdown_widget: ^2.3.2+8
 
 dev_dependencies:
   flutter_test:

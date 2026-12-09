@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../models/chat_state.dart';
+import '../repositories/chat_repository.dart';
 import '../wire/agent.dart';
 
 /// The last known agents of each machine, so the list paints at once on start.
@@ -73,4 +75,37 @@ class FilePrefStore implements PrefStore {
   @override
   Future<void> write(String key, String value) async =>
       _writeAtomic(_file, jsonEncode({...await _all(), key: value}));
+}
+
+/// One file per chat, named from a hash of the key, so no machine or terminal name ever
+/// reaches a path.
+class FileChatCache implements ChatCache {
+  FileChatCache(Directory dir) : _dir = Directory('${dir.path}/chats');
+
+  final Directory _dir;
+
+  File _file(String key) => File(
+    '${_dir.path}/${key.hashCode.toUnsigned(32).toRadixString(16)}-${key.length}.json',
+  );
+
+  @override
+  Future<ChatState?> load(String key) async {
+    try {
+      final raw =
+          jsonDecode(await _file(key).readAsString()) as Map<String, Object?>;
+      if (raw['key'] != key) return null;
+      return ChatState.fromJson(raw['state']! as Map<String, Object?>);
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> save(String key, ChatState state) async {
+    await _dir.create(recursive: true);
+    await _writeAtomic(
+      _file(key),
+      jsonEncode({'key': key, 'state': state.toJson()}),
+    );
+  }
 }

@@ -1,0 +1,131 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../data/wire/chat_event.dart';
+import '../../theme/tokens.dart';
+import 'diff_view.dart';
+
+/// A tool call on one line: icon, verb, title, `+a −r` for edits. Tap for the diff or output.
+class ToolRow extends StatefulWidget {
+  const ToolRow({super.key, required this.tool});
+
+  final ChatTool tool;
+
+  @override
+  State<ToolRow> createState() => _ToolRowState();
+}
+
+class _ToolRowState extends State<ToolRow> {
+  bool _open = false;
+
+  static IconData _icon(ToolKind k) => switch (k) {
+    ToolKind.read => Icons.description_outlined,
+    ToolKind.edit => Icons.edit_outlined,
+    ToolKind.bash => Icons.terminal,
+    ToolKind.search => Icons.search,
+    ToolKind.web => Icons.public,
+    ToolKind.task => Icons.account_tree_outlined,
+    ToolKind.other => Icons.build_outlined,
+  };
+
+  static String _verb(ToolKind k) => switch (k) {
+    ToolKind.read => 'Read',
+    ToolKind.edit => 'Edited',
+    ToolKind.bash => 'Ran',
+    ToolKind.search => 'Searched',
+    ToolKind.web => 'Fetched',
+    ToolKind.task => 'Task',
+    ToolKind.other => 'Used',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.tool;
+    final counts = t.diff == null ? null : diffCounts(t.diff!);
+    final detail = t.diff ?? t.outputTail;
+    final color = switch (t.status) {
+      ToolStatus.error => Tk.danger,
+      ToolStatus.running => Tk.accent,
+      ToolStatus.ok => Tk.muted,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: detail == null ? null : () => setState(() => _open = !_open),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: Tk.minTouch),
+            child: Row(
+              children: [
+                Icon(_icon(t.kind), size: 18, color: color),
+                const SizedBox(width: Tk.s8),
+                Text(
+                  _verb(t.kind),
+                  style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(width: Tk.s8),
+                Expanded(
+                  child: Text(
+                    t.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                if (counts != null) ...[
+                  const SizedBox(width: Tk.s8),
+                  Text(
+                    '+${counts.added}',
+                    style: const TextStyle(color: Tk.ok, fontSize: 13),
+                  ),
+                  const SizedBox(width: Tk.s4),
+                  Text(
+                    '−${counts.removed}',
+                    style: const TextStyle(color: Tk.danger, fontSize: 13),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        if (_open && detail != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: Tk.s8),
+            padding: const EdgeInsets.all(Tk.s12),
+            decoration: BoxDecoration(
+              color: Tk.surface,
+              borderRadius: BorderRadius.circular(Tk.radiusChip),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (t.diff != null)
+                  DiffView(diff: t.diff!)
+                else
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SelectableText(
+                      t.outputTail!,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                if (t.truncated)
+                  const Padding(
+                    padding: EdgeInsets.only(top: Tk.s8),
+                    child: Text(
+                      'Showing the last 4 KB',
+                      style: TextStyle(color: Tk.muted, fontSize: 12),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}

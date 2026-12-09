@@ -54,7 +54,10 @@ class ChatWindow {
 }
 
 class ChatDelta {
-  const ChatDelta({required this.events, required this.cursor});
+  const ChatDelta({required this.events, required this.cursor, this.sub = ''});
+
+  /// The subscription this belongs to.
+  final String sub;
   final List<ChatEvent> events;
   final Cursor cursor;
 }
@@ -137,14 +140,20 @@ class PocketdClient {
     );
   }
 
-  Stream<ChatDelta> chatEvents(String sub) => _link.notifications
-      .where((n) => n.method == 'chat.events' && n.params['sub'] == sub)
+  /// Every chat delta of every subscription on this link. Listen before subscribing, then
+  /// keep the ones with your [ChatDelta.sub]: nothing between the reply and the listener is lost.
+  Stream<ChatDelta> get allChatEvents => _link.notifications
+      .where((n) => n.method == 'chat.events')
       .map(
         (n) => ChatDelta(
+          sub: n.params['sub']! as String,
           events: _events(n.params['events']),
           cursor: Cursor.fromJson(n.params['cursor']! as Map<String, Object?>),
         ),
       );
+
+  Stream<ChatDelta> chatEvents(String sub) =>
+      allChatEvents.where((d) => d.sub == sub);
 
   Future<OlderPage> older(String terminal, Cursor before) async {
     final r = await _call('chat.older', {

@@ -25,6 +25,7 @@ Future<void> main() async {
       ),
     ),
     cache: FileCacheStore(dir),
+    chatCache: FileChatCache(dir),
     prefs: FilePrefStore(dir),
   );
   runApp(PocketHerdrApp(services: services));

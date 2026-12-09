@@ -1,0 +1,237 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pocket_herdr/data/models/chat_state.dart';
+import 'package:pocket_herdr/data/wire/agent.dart';
+import 'package:pocket_herdr/data/wire/chat_event.dart';
+import 'package:pocket_herdr/ui/chat/chat_screen.dart';
+import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
+import 'package:pocket_herdr/ui/shell/toast.dart';
+import 'package:pocket_herdr/ui/theme/tokens.dart';
+
+import 'support/chat_fakes.dart';
+import 'support/home_fakes.dart';
+
+ChatEvent fixture(String name) => ChatEvent.fromJson(
+  jsonDecode(File('../fixtures/wire/$name.json').readAsStringSync())
+      as Map<String, Object?>,
+);
+
+Future<(ChatViewModel, FakeBackend)> open(
+  WidgetTester tester, {
+  required Agent a,
+  ChatState? state,
+  bool stale = false,
+}) async {
+  tester.view.physicalSize = const Size(411, 891);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final backend = FakeBackend();
+  final item = onMachine(
+    'm1',
+    a,
+    stale: stale,
+    reason: stale ? 'Offline' : null,
+  );
+  final vm = ChatViewModel(
+    backend: backend,
+    source: FakeSource([item]),
+    initial: item,
+    toasts: Toasts(),
+  )..start();
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: PocketTheme.dark(),
+      home: ChatScreen(viewModel: vm),
+    ),
+  );
+  if (state != null) {
+    backend.controller.add(state);
+  }
+  await tester.pump();
+  await tester.pump();
+  return (vm, backend);
+}
+
+void main() {
+  testWidgets('renders_markdown_tool_rows_and_pinned_ask', (tester) async {
+    final events = [
+      userMsg('u1', 'List the files'),
+      const ChatMessage(
+        id: 'a1',
+        role: Role.agent,
+        text: 'Here is **bold** and a list:\n\n- first\n- second',
+      ),
+      fixture('chat-tool'),
+      fixture('chat-plan'),
+      fixture('chat-subagent'),
+      fixture('chat-thinking'),
+    ];
+    final a = agent(
+      't1',
+      phase: Phase.needsYou,
+      ask: ask(command: 'rm -rf build/'),
+    );
+    await open(tester, a: a, state: const ChatState().apply(events, cur(10)));
+    expect(find.text('List the files'), findsOneWidget);
+    expect(find.textContaining('first'), findsOneWidget);
+    expect(
+      find.text('Ran'),
+      findsOneWidget,
+      reason: 'the tool row says what it did, on one line',
+    );
+    expect(find.text('flutter test'), findsOneWidget);
+    expect(find.textContaining('Subagent: '), findsOneWidget);
+    expect(find.text('Thought'), findsOneWidget);
+    expect(
+      find.text('rm -rf build/'),
+      findsOneWidget,
+      reason: 'the ask is pinned above the composer',
+    );
+    expect(find.byKey(const Key('composer')), findsOneWidget);
+  });
+
+  testWidgets('thinking stays collapsed until tapped', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        const ChatThinking(id: 'k', text: 'secret reasoning'),
+      ], cur(1)),
+    );
+    expect(find.text('secret reasoning'), findsNothing);
+    await tester.tap(find.text('Thought'));
+    await tester.pump();
+    expect(find.text('secret reasoning'), findsOneWidget);
+  });
+
+  testWidgets('truncated_output_says_so', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        tool('x', out: 'last lines', truncated: true),
+        tool('y', title: 'pwd', out: 'ok'),
+      ], cur(1)),
+    );
+    await tester.tap(find.text('ls'));
+    await tester.pump();
+    expect(find.text('last lines'), findsOneWidget);
+    expect(find.text('Showing the last 4 KB'), findsOneWidget);
+    await tester.tap(find.text('pwd'));
+    await tester.pump();
+    expect(
+      find.text('Showing the last 4 KB'),
+      findsOneWidget,
+      reason: 'only the truncated one says it',
+    );
+  });
+
+  testWidgets('an edit shows its added and removed counts and the diff', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        tool(
+          'e',
+          kind: ToolKind.edit,
+          title: 'a.dart',
+          diff: '--- a\n+++ b\n+one\n+two\n-three',
+        ),
+      ], cur(1)),
+    );
+    expect(find.text('+2'), findsOneWidget);
+    expect(find.text('−1'), findsOneWidget);
+    await tester.tap(find.text('a.dart'));
+    await tester.pump();
+    expect(find.text('+one'), findsOneWidget);
+  });
+
+  testWidgets('no_chat_agent_shows_screen_view_note', (tester) async {
+    final a = Agent(
+      terminal: 't1',
+      kind: AgentKind.gemini,
+      title: 'g',
+      cwd: '/w',
+      phase: Phase.idle,
+      phaseSinceMs: 1,
+      hasChat: false,
+    );
+    final (_, backend) = await open(tester, a: a);
+    backend.screen = 'PROMPT> ';
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('No chat view for this agent yet'), findsOneWidget);
+    expect(find.textContaining('PROMPT>'), findsOneWidget);
+    expect(find.byKey(const Key('composer')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('long_unbroken_line_does_not_overflow', (tester) async {
+    final long = 'x' * 400;
+    await open(
+      tester,
+      a: agent('t1', phase: Phase.working),
+      state: const ChatState().apply([
+        userMsg('u', long),
+        agentMsg('a', long),
+        agentMsg('b', 'see https://example.com/${'a' * 300}'),
+        tool('t', title: long, out: long),
+        ChatPlan(
+          id: 'p',
+          items: [
+            PlanItem(text: 'step ${'z' * 300}', status: PlanStatus.active),
+          ],
+        ),
+      ], cur(1)),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stale chat says it is a saved copy', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState(stale: true)
+          .apply([agentMsg('a', 'old')], cur(1))
+          .copyWith(stale: true),
+      stale: true,
+    );
+    expect(find.textContaining('saved copy'), findsOneWidget);
+  });
+
+  testWidgets('send is dimmed while empty and Stop shows while working', (
+    tester,
+  ) async {
+    final (vm, _) = await open(
+      tester,
+      a: agent('t1', phase: Phase.working),
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+    );
+    expect(
+      tester.widget<IconButton>(find.byKey(const Key('send'))).onPressed,
+      isNull,
+    );
+    expect(find.byKey(const Key('stop')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('composer')), 'go on');
+    await tester.pump();
+    expect(
+      tester.widget<IconButton>(find.byKey(const Key('send'))).onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.byKey(const Key('send')));
+    await tester.pump();
+    await tester.pump();
+    expect(vm.draft, isEmpty);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+  });
+}

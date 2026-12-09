@@ -1,0 +1,190 @@
+import 'dart:async';
+
+import '../models/chat_state.dart';
+import '../services/link.dart';
+import '../services/pocketd_client.dart';
+import '../wire/cursor.dart';
+import 'agents_repository.dart';
+
+/// The last chat state per agent, so a chat paints at once.
+abstract interface class ChatCache {
+  Future<ChatState?> load(String key);
+  Future<void> save(String key, ChatState state);
+}
+
+/// What the chat view model needs.
+abstract interface class ChatBackend {
+  Stream<ChatState> open(String machineId, String terminal);
+  Future<void> send(String machineId, String terminal, String text);
+  Future<void> interrupt(String machineId, String terminal);
+  Future<OlderPage> loadOlder(String machineId, String terminal, Cursor before);
+  Future<String> readScreen(String machineId, String terminal);
+}
+
+class ChatRepository implements ChatBackend {
+  ChatRepository({required this.feed, required this.cache});
+
+  /// Events kept per agent in the cache.
+  static const keep = 300;
+
+  final MachineFeed feed;
+  final ChatCache cache;
+
+  PocketdClient _client(String machineId) {
+    final c = feed.clientFor(machineId);
+    if (c == null || feed.linkStates[machineId] != LinkState.ready) {
+      throw StateError('This machine is not reachable.');
+    }
+    return c;
+  }
+
+  @override
+  Stream<ChatState> open(String machineId, String terminal) {
+    late final StreamController<ChatState> out;
+    _Session? session;
+    out = StreamController<ChatState>(
+      onListen: () {
+        session = _Session(this, machineId, terminal, out)..start();
+      },
+      onCancel: () => session?.close(),
+    );
+    return out.stream;
+  }
+
+  @override
+  Future<void> send(String machineId, String terminal, String text) =>
+      _client(machineId).send(terminal, text);
+
+  @override
+  Future<void> interrupt(String machineId, String terminal) =>
+      _client(machineId).interrupt(terminal);
+
+  @override
+  Future<OlderPage> loadOlder(
+    String machineId,
+    String terminal,
+    Cursor before,
+  ) => _client(machineId).older(terminal, before);
+
+  @override
+  Future<String> readScreen(String machineId, String terminal) =>
+      _client(machineId).readScreen(terminal);
+}
+
+/// One open chat: cached copy first, then live, stale again if the link drops, resumed
+/// from the cursor when it comes back.
+class _Session {
+  _Session(this.repo, this.machineId, this.terminal, this.out);
+
+  final ChatRepository repo;
+  final String machineId;
+  final String terminal;
+  final StreamController<ChatState> out;
+
+  String get _key => '$machineId/$terminal';
+
+  ChatState _state = const ChatState(stale: true);
+  StreamSubscription<Map<String, LinkState>>? _links;
+  StreamSubscription<ChatDelta>? _deltas;
+  PocketdClient? _client;
+  String? _sub;
+  bool _busy = false;
+  bool _closed = false;
+
+  Future<void> start() async {
+    final cached = await repo.cache.load(_key);
+    if (_closed) return;
+    if (cached != null) {
+      _state = cached.copyWith(stale: true);
+      out.add(_state);
+    }
+    _links = repo.feed.links.listen((_) => _attempt());
+    await _attempt();
+  }
+
+  void _emit(ChatState s) {
+    _state = s;
+    if (!_closed) out.add(s);
+  }
+
+  Future<void> _attempt() async {
+    if (_closed || _busy) return;
+    final ready = repo.feed.linkStates[machineId] == LinkState.ready;
+    final client = repo.feed.clientFor(machineId);
+    if (!ready || client == null) {
+      if (_sub != null || !_state.stale) {
+        await _drop();
+        _emit(_state.copyWith(stale: true));
+        unawaited(_save());
+      }
+      return;
+    }
+    if (_sub != null && identical(_client, client)) return;
+    _busy = true;
+    try {
+      await _drop();
+      // Listen before asking, and keep only our subscription's deltas once we know its id.
+      final early = <ChatDelta>[];
+      String? mine;
+      await _deltas?.cancel();
+      _deltas = client.allChatEvents.listen((d) {
+        if (mine == null) {
+          early.add(d);
+        } else if (d.sub == mine) {
+          _emit(_state.apply(d.events, d.cursor).copyWith(stale: false));
+        }
+      });
+      final w = await client.subscribeChat(terminal, cursor: _state.cursor);
+      if (_closed) {
+        _quiet(client.unsubscribeChat(w.sub));
+        return;
+      }
+      mine = w.sub;
+      _sub = w.sub;
+      _client = client;
+      var next = _state.snapshot(
+        events: w.events,
+        cursor: w.cursor,
+        start: w.start,
+        hasOlder: w.hasOlder,
+      );
+      for (final d in early.where((d) => d.sub == mine)) {
+        next = next.apply(d.events, d.cursor);
+      }
+      _emit(next);
+      unawaited(_save());
+    } on Object catch (e) {
+      await _deltas?.cancel();
+      _deltas = null;
+      if (!_closed) out.addError(e);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _drop() async {
+    await _deltas?.cancel();
+    _deltas = null;
+    _sub = null;
+    _client = null;
+  }
+
+  Future<void> _save() =>
+      repo.cache.save(_key, _state.trimmed(ChatRepository.keep));
+
+  Future<void> close() async {
+    _closed = true;
+    await _links?.cancel();
+    final sub = _sub;
+    final client = _client;
+    await _drop();
+    if (sub != null && client != null) {
+      _quiet(client.unsubscribeChat(sub));
+    }
+    await _save();
+  }
+}
+
+/// Fire and forget: a failed unsubscribe changes nothing for the person.
+void _quiet(Future<void> f) =>
+    unawaited(f.then<void>((_) {}, onError: (Object _) {}));

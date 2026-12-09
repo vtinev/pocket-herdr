@@ -4,8 +4,11 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import 'data/repositories/agents_repository.dart';
+import 'data/repositories/chat_repository.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
+import 'ui/chat/chat_screen.dart';
+import 'ui/chat/chat_view_model.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
 import 'ui/machines/machines_screen.dart';
@@ -19,8 +22,10 @@ class AppServices {
   AppServices({
     required this.machines,
     required this.cache,
+    required this.chatCache,
     required this.prefs,
   }) {
+    chats = ChatRepository(feed: machines, cache: chatCache);
     agents = AgentsRepository(feed: machines, cache: cache);
     toasts = Toasts();
     home = HomeViewModel(source: agents, prefs: prefs, toasts: toasts);
@@ -28,7 +33,9 @@ class AppServices {
 
   final MachinesRepository machines;
   final CacheStore cache;
+  final ChatCache chatCache;
   final PrefStore prefs;
+  late final ChatRepository chats;
   late final AgentsRepository agents;
   late final Toasts toasts;
   late final HomeViewModel home;
@@ -63,6 +70,14 @@ class PocketHerdrApp extends StatelessWidget {
 
   final AppServices services;
 
+  void _openChat(BuildContext context, MachineAgent item) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _ChatRoute(services: services, item: item),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -73,8 +88,7 @@ class PocketHerdrApp extends StatelessWidget {
         child: Tabs(
           agents: HomeScreen(
             viewModel: services.home,
-            // The chat opens from here; until it exists the tap says so.
-            onOpen: (_) => services.toasts.show('Chat comes next'),
+            onOpen: (item) => _openChat(context, item),
           ),
           machines: MachinesScreen(repository: services.machines),
           settings: const SettingsScreen(),
@@ -82,4 +96,33 @@ class PocketHerdrApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Owns the chat view model for as long as the chat is open.
+class _ChatRoute extends StatefulWidget {
+  const _ChatRoute({required this.services, required this.item});
+
+  final AppServices services;
+  final MachineAgent item;
+
+  @override
+  State<_ChatRoute> createState() => _ChatRouteState();
+}
+
+class _ChatRouteState extends State<_ChatRoute> {
+  late final ChatViewModel _vm = ChatViewModel(
+    backend: widget.services.chats,
+    source: widget.services.agents,
+    initial: widget.item,
+    toasts: widget.services.toasts,
+  )..start();
+
+  @override
+  void dispose() {
+    _vm.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ChatScreen(viewModel: _vm);
 }
