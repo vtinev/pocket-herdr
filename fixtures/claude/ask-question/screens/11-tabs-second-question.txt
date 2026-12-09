@@ -1,0 +1,119 @@
+
+ ▐▛███▛█   Claude Code v0.0.0
+▝▜██████▀  Model · Plan
+ ▝▝   ▝▝   /work/demo
+
+
+❯ Use ONE AskUserQuestion tool call with TWO questions: 1) 'Which colour should the banner be?' (header Colour; Red, Green) and 2) 'Which size should the banner be?' (header Size; Small, Large), each
+  option with a one-line description. Then tell me what I picked and stop.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour ✔   Size   Submit
+
+  Which size should the banner be?
+  ❯ 1. Small
+       A compact banner that takes little space.
+    2. Large
+       A full-width banner that dominates the page.
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

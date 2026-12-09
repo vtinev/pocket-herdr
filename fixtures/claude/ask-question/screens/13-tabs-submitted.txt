@@ -1,0 +1,118 @@
+
+ ▐▛███▛█   Claude Code v0.0.0
+▝▜██████▀  Model · Plan
+ ▝▝   ▝▝   /work/demo
+
+
+❯ Use ONE AskUserQuestion tool call with TWO questions: 1) 'Which colour should the banner be?' (header Colour; Red, Green) and 2) 'Which size should the banner be?' (header Size; Small, Large), each
+  option with a one-line description. Then tell me what I picked and stop.
+
+● Answered Claude's questions:
+  ⎿  · Which colour should the banner be? → Green
+     · Which size should the banner be? → Small
+
+● You picked Green for the colour and Small for the size.
+
+✻ Churned for 6s · done 10:36 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

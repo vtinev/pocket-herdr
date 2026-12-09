@@ -1,0 +1,119 @@
+
+ ▐▛███▛█   Claude Code v0.0.0
+▝▜██████▀  Model · Plan
+ ▝▝   ▝▝   /work/demo
+
+
+❯ Use the AskUserQuestion tool with multiSelect true to ask me: 'Which toppings do you want on the test pizza?' with options Cheese, Olives, Mushrooms (each with a one-line description). Then tell me
+  what I picked and stop.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Toppings
+
+  Which toppings do you want on the test pizza?
+  ❯ 1. [✔] Cheese
+           Classic melted mozzarella.
+    2. [ ] Olives
+           Sliced black olives for a briny bite.
+    3. [ ] Mushrooms
+           Sautéed mushrooms for an earthy flavor.
+    4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel
