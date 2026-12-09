@@ -7,6 +7,10 @@ import 'agents_repository.dart';
 abstract interface class ProjectInfoBackend {
   ProjectInfo? cached(String machineId, String path);
   Future<ProjectInfo?> load(String machineId, String path);
+
+  /// The id of a machine each time its link becomes ready, so a row that found
+  /// it unreachable can ask again.
+  Stream<String> get machineReady;
 }
 
 /// Branch and logo per (machine, folder): one request in flight, kept for ten
@@ -22,6 +26,14 @@ class ProjectInfoRepository implements ProjectInfoBackend {
   final DateTime Function() _clock;
   final _entries = <String, ({ProjectInfo? info, DateTime at})>{};
   final _inFlight = <String, Future<ProjectInfo?>>{};
+
+  @override
+  Stream<String> get machineReady => feed.links.expand(
+    (states) => [
+      for (final e in states.entries)
+        if (e.value == LinkState.ready) e.key,
+    ],
+  );
 
   static String _key(String m, String p) => '$m\u0000$p';
 
@@ -53,7 +65,8 @@ class ProjectInfoRepository implements ProjectInfoBackend {
     try {
       info = await c.projectInfo(path);
     } on Object {
-      info = null;
+      // Keep what was known, so a radio blip does not blank the row.
+      info = _entries[key]?.info;
     }
     _entries[key] = (info: info, at: _clock());
     return info;

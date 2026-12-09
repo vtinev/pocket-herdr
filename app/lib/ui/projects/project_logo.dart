@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/project_info_repository.dart';
@@ -80,6 +82,13 @@ class ProjectInfoBuilder extends StatefulWidget {
 
 class _ProjectInfoBuilderState extends State<ProjectInfoBuilder> {
   ProjectInfo? _info;
+  StreamSubscription<String>? _ready;
+
+  @override
+  void dispose() {
+    unawaited(_ready?.cancel());
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -101,6 +110,16 @@ class _ProjectInfoBuilderState extends State<ProjectInfoBuilder> {
     final got = await b.load(m, p);
     if (!mounted || m != widget.machineId || p != widget.path) return;
     if (got != _info) setState(() => _info = got);
+    if (_info != null) {
+      unawaited(_ready?.cancel());
+      _ready = null;
+    } else {
+      // Not known yet (maybe the machine is still connecting): ask again when
+      // its link is ready. Cached misses answer without a request.
+      _ready ??= b.machineReady.listen((id) {
+        if (id == widget.machineId) unawaited(_ask());
+      });
+    }
   }
 
   @override

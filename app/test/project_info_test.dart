@@ -23,6 +23,8 @@ class FakeInfo implements ProjectInfoBackend {
   ProjectInfo? cached(String machineId, String path) => null;
   @override
   Future<ProjectInfo?> load(String machineId, String path) async => info;
+  @override
+  Stream<String> get machineReady => const Stream.empty();
 }
 
 Future<void> show(WidgetTester tester, ProjectInfo? info) async {
@@ -97,6 +99,22 @@ void main() {
     expect(calls, 2);
   });
 
+  test('a_failure_keeps_what_was_known', () async {
+    final r = repo();
+    await r.load('m1', '/w');
+    feed.fakeLinks['m1']!.handlers['project.info'] = (_) {
+      calls++;
+      throw const RpcException(-32000, 'blip');
+    };
+    now = now.add(const Duration(minutes: 11));
+    expect((await r.load('m1', '/w'))?.branch, 'main');
+    expect(calls, 2);
+    now = now.add(const Duration(minutes: 9));
+    expect((await r.load('m1', '/w'))?.branch, 'main');
+    expect(r.cached('m1', '/w')?.branch, 'main');
+    expect(calls, 2, reason: 'not asked again within ten minutes');
+  });
+
   test('an_offline_machine_gives_what_was_known_and_asks_nothing', () async {
     final r = repo();
     await r.load('m1', '/w');
@@ -148,5 +166,39 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Z'), findsOneWidget);
+  });
+
+  testWidgets('a_project_shows_its_logo_once_its_machine_connects', (
+    tester,
+  ) async {
+    final f = FakeFeed();
+    f.add('m1', state: LinkState.connecting).handlers['project.info'] = (_) => {
+      'branch': 'main',
+      'ahead': 2,
+      'behind': 0,
+      'logo': png,
+    };
+    final vm = ProjectsViewModel(
+      source: FakeSource([onMachine('m1', agent('t1', cwd: '/w/app'))]),
+    )..start();
+    addTearDown(vm.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: ProjectsScreen(
+          viewModel: vm,
+          info: ProjectInfoRepository(feed: f),
+          onOpenAgent: (_) {},
+          onFiles: (_) {},
+          onNewAgent: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('main ↑2'), findsNothing);
+    f.setState('m1', LinkState.ready);
+    await tester.pumpAndSettle();
+    expect(find.text('main ↑2'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
   });
 }
