@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/wire/chat_event.dart';
@@ -20,6 +22,32 @@ void main() {
     Tk.use(Themes.dark);
     expect(Tk.fontSans, isNot(Tk.fontMono));
     expect(Tk.terminal, isFalse);
+  });
+
+  test('terminal_text_has_enough_contrast', () {
+    double lum(Color c) {
+      double ch(double v) => v <= 0.03928
+          ? v / 12.92
+          : math.pow((v + 0.055) / 1.055, 2.4) as double;
+      return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+    }
+
+    double ratio(Color a, Color b) {
+      final hi = math.max(lum(a), lum(b)), lo = math.min(lum(a), lum(b));
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    final p = Themes.terminal;
+    for (final bg in [p.background, p.surface, p.raised]) {
+      expect(ratio(p.text, bg), greaterThanOrEqualTo(4.5));
+      expect(ratio(p.textSoft, bg), greaterThanOrEqualTo(4.5));
+      // Attention is the loudest: it reads on every surface and is not the
+      // accent's amber.
+      expect(ratio(p.attention, bg), greaterThanOrEqualTo(4.5));
+    }
+    expect(ratio(p.muted, p.background), greaterThanOrEqualTo(3));
+    expect(p.attention, isNot(p.accent));
+    expect(p.text, isNot(p.accent));
   });
 
   test('attention_differs_from_accent_in_every_theme', () {

@@ -50,28 +50,31 @@ abstract final class Themes {
     ansi: _ansiLight,
   );
 
-  /// Amber phosphor on near-black, mono, nearly square. Attention is a hotter orange
-  /// than the amber text, so what needs the person still stands out.
+  /// A neutral terminal: near-black surfaces, warm-grey text, mono and nearly
+  /// square. Amber is only the accent, and the hotter orange attention stays the
+  /// loudest colour. Amber text and amber lines everywhere made the screen read
+  /// as one colour and hid what matters; the contrast floor is pinned in
+  /// `theme_test.dart`.
   static const terminal = Palette(
     id: 'terminal',
     name: 'Terminal',
     light: false,
-    background: Color(0xFF0B0904),
-    surface: Color(0xFF13100A),
-    raised: Color(0xFF1C170E),
-    sheet: Color(0xFF100D07),
-    text: Color(0xFFFFC266),
-    textSoft: Color(0xFFE3A64E),
-    muted: Color(0xFF94733F),
-    line: Color(0x33FFB000),
-    codeBg: Color(0x1AFFB000),
-    accent: Color(0xFFFFD58C),
-    onAccent: Color(0xFF0B0904),
-    accentSoft: Color(0xFFFFE2B0),
-    selected: Color(0xFF3A2C12),
-    attention: Color(0xFFFF7440),
-    ok: Color(0xFFA6D86E),
-    danger: Color(0xFFFF4D4D),
+    background: Color(0xFF0C0C0B),
+    surface: Color(0xFF141413),
+    raised: Color(0xFF1C1C1A),
+    sheet: Color(0xFF111110),
+    text: Color(0xFFE4E0D8),
+    textSoft: Color(0xFFBDB8AE),
+    muted: Color(0xFF7F7A70),
+    line: Color(0x1FFFFFFF),
+    codeBg: Color(0x0FFFFFFF),
+    accent: Color(0xFFFFB547),
+    onAccent: Color(0xFF0C0C0B),
+    accentSoft: Color(0xFFFFD08A),
+    selected: Color(0xFF2A261C),
+    attention: Color(0xFFFF6A3D),
+    ok: Color(0xFF9CCF6A),
+    danger: Color(0xFFFF5252),
     ansi: _ansiDark,
     mono: true,
     radius: 0.25,
