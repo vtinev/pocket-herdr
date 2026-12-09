@@ -333,6 +333,44 @@ fn a_working_agy_chat_shows_what_its_screen_has_before_the_log_does() {
     assert_eq!(live["params"]["text"], serde_json::Value::Null);
 }
 
+#[test]
+fn a_working_claude_chat_shows_its_status_and_step_before_the_log_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/claude-live";
+    claude_log(dir.path(), cwd, &[&user_line("u1", "count")]);
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", cwd, "working")]);
+    let sep = "────────────────────────────────────────";
+    let screen = |body: &str, rows: &str| {
+        format!("● earlier\n\n{body}\n\n\n{sep}\n❯ \n{sep}\n  ⏵⏵ auto mode on · esc to interrupt\n{rows}")
+    };
+    hc.set_screens(&[
+        &screen("✻ Considering… (3s · ↓ 12 tokens)", ""),
+        &screen(
+            "● Reading 1 file…\n  ⎿  a.txt\n✶ Considering… (5s · ↓ 40 tokens)",
+            "  ● main\n  ◯ general-purpose  Reading a.txt",
+        ),
+    ]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    phone.call("agents.subscribe", json!({}));
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    let sub_id = sub["result"]["sub"].clone();
+
+    let live = phone.notification("chat.live");
+    assert_eq!(live["params"]["sub"], sub_id);
+    assert_eq!(live["params"]["text"], "Considering… (3s · ↓ 12 tokens)");
+    let live = phone.notification("chat.live");
+    assert_eq!(
+        live["params"]["text"],
+        "Considering… (5s · ↓ 40 tokens)\nReading 1 file…\na.txt\ngeneral-purpose · Reading a.txt"
+    );
+
+    // The turn ends: the live part goes, once.
+    hc.set_terminals(vec![claude_terminal("t1", cwd, "idle")]);
+    let live = phone.notification("chat.live");
+    assert_eq!(live["params"]["text"], serde_json::Value::Null);
+}
+
 fn hello_phone(dir: &std::path::Path, hc: &FakeHc) -> Phone {
     let mut phone = Phone::start(dir, &hc.path);
     phone.hello();

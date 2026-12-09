@@ -7,7 +7,7 @@ pub const LIVE_LINES: usize = 12;
 
 /// Whether the agent's screen is worth reading while it works: its log lags.
 pub fn has_live(kind: AgentKind) -> bool {
-    matches!(kind, AgentKind::Agy)
+    matches!(kind, AgentKind::Agy | AgentKind::Claude | AgentKind::Codex)
 }
 
 /// The live part of a working agent's screen, or `None` when the agent has none or
@@ -16,6 +16,10 @@ pub fn live_text(kind: AgentKind, screen: &str) -> Option<String> {
     match kind {
         // Antigravity logs a step only once it has finished: a long one is silent there.
         AgentKind::Agy => agy(screen),
+        // Their logs lag the turn: the status line (time, tokens), the step and the
+        // subagents show only on the screen.
+        AgentKind::Claude => claude(screen),
+        AgentKind::Codex => codex(screen),
         // Keep in step with `has_live`.
         _ => None,
     }
@@ -72,13 +76,143 @@ fn agy(screen: &str) -> Option<String> {
     Some(out[from..].join("\n"))
 }
 
+/// A fresh spinner frame leads Claude's status line.
+const CLAUDE_SPINNERS: [char; 7] = ['✻', '✶', '✳', '✢', '✽', '·', '*'];
+
+/// The most subagent rows shown: the rest are one tap away in the chat.
+const MAX_SUBAGENT_ROWS: usize = 4;
+
+/// Claude: the status line above the input box (`✻ Considering… (14s · ↓ 593 tokens)`) as
+/// the head, then the step it is in (its title and the result lines under it), then the
+/// subagents listed under the box. `None` when no status line shows: it is idle or done.
+fn claude(screen: &str) -> Option<String> {
+    let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let seps: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].starts_with("────"))
+        .collect();
+    if seps.len() < 2 {
+        return None;
+    }
+    let (top, bottom) = (seps[seps.len() - 2], seps[seps.len() - 1]);
+    // The status line is the last thing above the box: blank rows and the hint aligned to
+    // the right edge (`◐ medium · /effort`) may sit between, and the screen is as tall as
+    // the terminal, so the gap can be long.
+    let status = (0..top)
+        .rev()
+        .find(|&i| !(lines[i].trim().is_empty() || lines[i].starts_with(&" ".repeat(20))))
+        .filter(|&i| {
+            let mut chars = lines[i].chars();
+            match (chars.next(), chars.next()) {
+                (Some(g), Some(' ')) if CLAUDE_SPINNERS.contains(&g) => {
+                    let rest = chars.as_str();
+                    rest.contains('…') || rest.starts_with("Waiting for")
+                }
+                _ => false,
+            }
+        })?;
+    let mut out = vec![tidy(lines[status])];
+    let subagents: Vec<String> = lines[bottom + 1..]
+        .iter()
+        .filter(|l| l.trim_start().starts_with('◯'))
+        .take(MAX_SUBAGENT_ROWS)
+        .map(|l| columns(&tidy(l.trim_start())))
+        .collect();
+    let step = claude_step(&lines[..status]);
+    let room = LIVE_LINES - 1 - subagents.len();
+    out.extend(step.into_iter().take(room));
+    out.extend(subagents);
+    Some(out.join("\n"))
+}
+
+/// The step the agent is in, from the screen above the status line: the title (`Listing 1
+/// directory…`, `Agent(…)`) and the result lines under it (`⎿  $ ls`). Narration is not a step.
+fn claude_step(above: &[&str]) -> Vec<String> {
+    let Some(last) = above.iter().rposition(|l| !l.trim().is_empty()) else {
+        return Vec::new();
+    };
+    let mut results: Vec<&str> = Vec::new();
+    let mut i = last + 1;
+    let mut title = None;
+    while i > 0 {
+        i -= 1;
+        let l = above[i];
+        let t = l.trim_start();
+        if t.is_empty() {
+            break;
+        }
+        if t.starts_with('⎿') || l.starts_with("     ") {
+            results.push(t);
+        } else {
+            title = Some(t);
+            break;
+        }
+    }
+    results.reverse();
+    let title = title.filter(|t| {
+        !results.is_empty()
+            || t.ends_with('…')
+            || t.ends_with("...")
+            || (t.starts_with("● ") && t.ends_with(')'))
+    });
+    title
+        .into_iter()
+        .chain(results)
+        .map(tidy)
+        .filter(|l| !l.is_empty() && !l.starts_with("(ctrl+"))
+        .collect()
+}
+
+/// Codex: `• Working (4s • esc to interrupt)` as the head, then the step line above it.
+/// `None` when it is not working.
+fn codex(screen: &str) -> Option<String> {
+    let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let status = lines
+        .iter()
+        .rposition(|l| l.starts_with("• ") && l.contains("esc to interrupt"))?;
+    let head = lines[status].replace(" • esc to interrupt", "");
+    let head = head.split(" · /ps to view").next().unwrap_or(&head);
+    let mut out = vec![tidy(head)];
+    let step: Vec<String> = lines[..status]
+        .iter()
+        .rev()
+        .skip_while(|l| l.trim().is_empty())
+        .take_while(|l| l.trim_start().starts_with('▸'))
+        .map(|l| tidy(l.trim_start()))
+        .collect();
+    out.extend(step.into_iter().rev().take(LIVE_LINES - 1));
+    Some(out.join("\n"))
+}
+
+/// A table row as one line: the gaps between its columns become separators.
+fn columns(row: &str) -> String {
+    let mut out = String::new();
+    let mut gap = 0;
+    for c in row.chars() {
+        if c == ' ' {
+            gap += 1;
+            continue;
+        }
+        if gap > 0 && !out.is_empty() {
+            out.push_str(if gap >= 2 { " · " } else { " " });
+        }
+        gap = 0;
+        out.push(c);
+    }
+    out
+}
+
 /// One screen line as text: no spinner frame or status glyph, no reply indent.
 fn tidy(l: &str) -> String {
     let mut chars = l.chars();
     let line = match chars.next() {
         // A braille spinner frame changes every read: it is not news.
         Some(c) if ('\u{2800}'..='\u{28FF}').contains(&c) => chars.as_str().trim(),
-        Some('▸' | '●' | '○' | '✓' | '✗' | '•') => chars.as_str().trim(),
+        Some('▸' | '●' | '○' | '✓' | '✗' | '•' | '◯' | '⎿') => {
+            chars.as_str().trim()
+        }
+        Some(c) if CLAUDE_SPINNERS.contains(&c) && l[c.len_utf8()..].starts_with(' ') => {
+            chars.as_str().trim()
+        }
         _ => l.strip_prefix("  ").unwrap_or(l),
     };
     let line = line.trim_end_matches("(ctrl+o to expand)").trim_end();
@@ -156,10 +290,153 @@ mod tests {
     }
 
     #[test]
-    fn agents_whose_log_streams_have_no_live_part() {
+    fn agents_without_a_live_part_show_nothing() {
         assert_eq!(
-            live_text(AgentKind::Claude, &screen(&["⣷  Generating..."])),
+            live_text(AgentKind::Opencode, &screen(&["⣷  Generating..."])),
             None
         );
+        assert!(!has_live(AgentKind::Omp));
+    }
+
+    /// A screen captured from a real agent (`fixtures/*/live`).
+    macro_rules! captured {
+        ($agent:literal, $name:literal) => {
+            include_str!(concat!(
+                "../../../../fixtures/",
+                $agent,
+                "/live/",
+                $name,
+                ".txt"
+            ))
+        };
+    }
+
+    fn claude_live(screen: &str) -> Vec<String> {
+        live_text(AgentKind::Claude, screen)
+            .unwrap_or_else(|| panic!("no live text in\n{screen}"))
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    fn codex_live(screen: &str) -> Vec<String> {
+        live_text(AgentKind::Codex, screen)
+            .unwrap_or_else(|| panic!("no live text in\n{screen}"))
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    #[test]
+    fn claude_live_shows_status_with_time_and_tokens() {
+        let lines = claude_live(captured!("claude", "05-status-and-subagent"));
+        assert_eq!(lines[0], "Perusing… (8s · ↓ 483 tokens · thinking)");
+        let lines = claude_live(captured!("claude", "01-step-ls"));
+        assert_eq!(
+            lines[0],
+            "Transfiguring… (8s · ↓ 339 tokens · thought for 2s)"
+        );
+        // The spinner frame changes every read: it is not part of the text.
+        assert!(lines.iter().all(|l| !l.starts_with(['·', '✻', '✽', '✶'])));
+        let lines = claude_live(captured!("claude", "06-waiting-for-agent"));
+        assert_eq!(lines[0], "Waiting for 1 background agent to finish");
+    }
+
+    #[test]
+    fn claude_live_shows_the_current_step() {
+        let lines = claude_live(captured!("claude", "01-step-ls"));
+        assert_eq!(&lines[1..], ["Listing 1 directory…", "$ ls"]);
+        let lines = claude_live(captured!("claude", "04-status-reading"));
+        assert_eq!(
+            &lines[1..],
+            ["Reading 1 file, running 1 shell command…", "README.md"]
+        );
+        let lines = claude_live(captured!("claude", "02-step-shell-loop"));
+        assert!(
+            lines.contains(&"Printing six steps, three seconds apart · 8s".to_string()),
+            "{lines:?}"
+        );
+        assert!(
+            lines.contains(
+                &"$ for i in 1 2 3 4 5 6; do echo step $i; sleep 3; done (9s · 3 lines)"
+                    .to_string()
+            ),
+            "{lines:?}"
+        );
+        let lines = claude_live(captured!("claude", "03-step-agent"));
+        assert_eq!(lines[1], "Agent(Summarise README in two sentences)");
+    }
+
+    #[test]
+    fn claude_live_lists_running_subagents() {
+        let lines = claude_live(captured!("claude", "05-status-and-subagent"));
+        let row = lines.last().unwrap();
+        assert!(
+            row.starts_with("general-purpose · Read fakes and tick loop"),
+            "{row}"
+        );
+        // The main thread's own row is not a subagent.
+        assert!(lines.iter().all(|l| l != "main"), "{lines:?}");
+        let lines = claude_live(captured!("claude", "07-subagent-row-changes"));
+        assert!(
+            lines
+                .last()
+                .unwrap()
+                .starts_with("general-purpose · Reading home_fakes.dart"),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn claude_live_drops_the_input_box_and_footer() {
+        for name in [
+            captured!("claude", "01-step-ls"),
+            captured!("claude", "05-status-and-subagent"),
+            captured!("claude", "06-waiting-for-agent"),
+        ] {
+            let text = live_text(AgentKind::Claude, name).unwrap();
+            for noise in [
+                "❯",
+                "────",
+                "⏵⏵",
+                "shift+tab",
+                "esc to interrupt",
+                "to manage",
+                "/effort",
+            ] {
+                assert!(!text.contains(noise), "{noise:?} in\n{text}");
+            }
+            assert!(text.lines().count() <= LIVE_LINES);
+        }
+    }
+
+    #[test]
+    fn codex_live_shows_status_and_step() {
+        let lines = codex_live(captured!("codex", "01-listing"));
+        assert_eq!(lines, ["Working (7s)", "3 tool calls · Listed files in ."]);
+        let lines = codex_live(captured!("codex", "02-background-terminal"));
+        assert_eq!(lines[0], "Working (13s) · 1 background terminal running");
+        assert_eq!(
+            lines[1],
+            "4 tool calls · Running for i in 1 2 3 4 5; do echo tick $i; sleep 3; done"
+        );
+        let lines = codex_live(captured!("codex", "03-explored"));
+        assert_eq!(&lines[1..], ["Explored files · ran 1 command"]);
+        let text = lines.join("\n");
+        assert!(!text.contains("esc to interrupt") && !text.contains('›'));
+    }
+
+    #[test]
+    fn an_idle_screen_has_no_live_text() {
+        assert_eq!(
+            live_text(AgentKind::Claude, captured!("claude", "08-idle-done")),
+            None
+        );
+        assert_eq!(
+            live_text(AgentKind::Codex, captured!("codex", "04-done")),
+            None
+        );
+        assert_eq!(live_text(AgentKind::Claude, ""), None);
+        assert_eq!(live_text(AgentKind::Codex, ""), None);
     }
 }

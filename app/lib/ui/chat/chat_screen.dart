@@ -503,9 +503,9 @@ class _Chat extends StatelessWidget {
   }
 }
 
-/// What the agent is doing now, under the chat: hc's word for it, or the first line its
-/// screen shows ahead of the log, then the last few lines of that (a reply still being
-/// written, a step still running). Quiet: muted, the oldest line fading out.
+/// What the agent is doing now, under the chat: the first line its screen shows ahead of
+/// the log (Claude's status with time and tokens), else hc's word for it, then the last
+/// few lines of that (a reply still being written, a step still running). Quiet: muted, the oldest line fading out.
 class _WorkingLine extends StatelessWidget {
   const _WorkingLine({required this.activity, this.live});
 
@@ -520,8 +520,9 @@ class _WorkingLine extends StatelessWidget {
       for (final l in live?.split('\n') ?? const <String>[])
         if (l.trim().isNotEmpty) l,
     ];
-    final head = activity ?? (lines.isEmpty ? 'Working…' : lines.first);
-    final rest = activity != null ? lines : lines.skip(1).toList();
+    // The screen's own status line (time, tokens) beats hc's word for it.
+    final head = lines.isNotEmpty ? lines.first : activity ?? 'Working…';
+    final rest = lines.skip(1).toList();
     final tail = rest.length > _tailLines
         ? rest.sublist(rest.length - _tailLines)
         : rest;

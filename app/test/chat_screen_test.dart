@@ -346,6 +346,44 @@ void main() {
     expect(find.textContaining('two'), findsOneWidget);
   });
 
+  testWidgets(
+    'the_status_line_leads_over_what_hc_says_and_is_never_cut_early',
+    (tester) async {
+      await open(
+        tester,
+        a: agent('t1', phase: Phase.working, activity: 'Working on it'),
+        state: const ChatState()
+            .apply([userMsg('u1', 'count')], cur(1))
+            .withLive(
+              'Considering… (14s · ↓ 593 tokens)\n'
+              'Reading 1 file…\n'
+              'a.txt\n'
+              'general-purpose · Reading a.txt · 3s · ↓ 30.7k tokens',
+            ),
+      );
+      expect(
+        find.text('Considering… (14s · ↓ 593 tokens)'),
+        findsOneWidget,
+        reason: 'the head keeps the time and the tokens',
+      );
+      expect(find.text('Working on it'), findsNothing);
+      expect(find.text('Reading 1 file…'), findsOneWidget);
+      expect(find.textContaining('general-purpose'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'without_live_text_the_working_line_falls_back_to_hc_then_working',
+    (tester) async {
+      await open(
+        tester,
+        a: agent('t1', phase: Phase.working),
+        state: const ChatState().apply([userMsg('u1', 'count')], cur(1)),
+      );
+      expect(find.text('Working…'), findsOneWidget);
+    },
+  );
+
   testWidgets('a_single_tool_is_not_folded', (tester) async {
     await open(
       tester,
