@@ -99,18 +99,28 @@ class _MachineFormState extends State<MachineForm> {
               ),
               const SizedBox(height: 8),
               SegmentedButton<AuthMode>(
-                segments: const [
+                showSelectedIcon: false,
+                segments: [
                   ButtonSegment(
                     value: AuthMode.generate,
-                    label: Text('New key'),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('New key'),
+                    ),
                   ),
                   ButtonSegment(
                     value: AuthMode.importKey,
-                    label: Text('Import'),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Import'),
+                    ),
                   ),
                   ButtonSegment(
                     value: AuthMode.password,
-                    label: Text('Password'),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Password'),
+                    ),
                   ),
                 ],
                 selected: {vm.mode},
