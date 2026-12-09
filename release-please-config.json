@@ -57,7 +57,7 @@
         },
         "app/lib/data/app_info.dart"
       ],
-      "release-as": "0.1.0"
+      "include-component-in-tag": false
     }
   }
 }
