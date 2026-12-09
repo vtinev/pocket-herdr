@@ -1,0 +1,382 @@
+//! `pocketd serve`: one phone on stdin/stdout, one herdr-core behind it.
+
+use crate::state::AgentTable;
+use crate::wire_io::*;
+use agents::chat::ChatSource;
+use agents::claude::{ClaudeLocator, ClaudeMapper};
+use agents::codex::{CodexLocator, CodexMapper};
+use agents::{AgentKind, Cursor, Locator, Mapper};
+use hc::{Env, EventStream, Hc, HcError};
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::sync::mpsc;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// How often an open chat looks at its log when hc says nothing.
+const CHAT_POLL: Duration = Duration::from_secs(1);
+const DEFAULT_WINDOW: usize = 300;
+
+enum Input {
+    Line(String),
+    Eof,
+    Hc,
+    HcClosed,
+}
+
+struct ChatSub {
+    terminal: String,
+    source: ChatSource,
+}
+
+struct Session {
+    out: Out,
+    socket: PathBuf,
+    home: PathBuf,
+    input: mpsc::UnboundedSender<Input>,
+    hc: Option<Hc>,
+    table: AgentTable,
+    agents_subscribed: bool,
+    subs: HashMap<String, ChatSub>,
+    /// terminal address -> the log it was matched to.
+    logs: HashMap<String, PathBuf>,
+    next_sub: u64,
+}
+
+/// Run until the phone closes stdin (exit 0) or herdr-core goes away (exit 1).
+pub async fn run() -> i32 {
+    let socket = match std::env::var_os("POCKET_HC_SOCKET") {
+        Some(p) => PathBuf::from(p),
+        None => match hc::socket_path("default", &Env::from_process()) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("pocketd: {e}");
+                return 1;
+            }
+        },
+    };
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    spawn_stdin(tx.clone());
+    let mut session = Session {
+        out: Out::spawn_stdout(),
+        socket,
+        home,
+        input: tx,
+        hc: None,
+        table: AgentTable::default(),
+        agents_subscribed: false,
+        subs: HashMap::new(),
+        logs: HashMap::new(),
+        next_sub: 1,
+    };
+    loop {
+        // Watch the logs on a timer only while some chat is open.
+        let next = if session.subs.is_empty() {
+            rx.recv().await
+        } else {
+            match tokio::time::timeout(CHAT_POLL, rx.recv()).await {
+                Ok(next) => next,
+                Err(_) => {
+                    session.poll_chats();
+                    continue;
+                }
+            }
+        };
+        match next {
+            Some(Input::Line(line)) => session.handle(&line).await,
+            Some(Input::Hc) => session.refresh().await,
+            Some(Input::HcClosed) => {
+                eprintln!("pocketd: herdr-core closed the connection");
+                return 1;
+            }
+            Some(Input::Eof) | None => return 0,
+        }
+    }
+}
+
+fn spawn_stdin(tx: mpsc::UnboundedSender<Input>) {
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(tokio::io::stdin()).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if !line.trim().is_empty() && tx.send(Input::Line(line)).is_err() {
+                return;
+            }
+        }
+        let _ = tx.send(Input::Eof);
+    });
+}
+
+fn forward_events(mut events: EventStream, tx: mpsc::UnboundedSender<Input>) {
+    tokio::spawn(async move {
+        while let Some(event) = events.recv().await {
+            // Heartbeats only prove the link is alive.
+            if event.method != "heartbeat" && tx.send(Input::Hc).is_err() {
+                return;
+            }
+        }
+        let _ = tx.send(Input::HcClosed);
+    });
+}
+
+fn hc_error(e: &HcError) -> RpcError {
+    match e {
+        HcError::NotRunning(p) => RpcError::new(HC_NOT_RUNNING, e.to_string())
+            .with_data(json!({"socket": p.to_string_lossy()})),
+        HcError::Api {
+            code,
+            message,
+            kind,
+        } => RpcError::new(HC_ERROR, message.clone())
+            .with_data(json!({"hc_code": code, "kind": kind})),
+        other => {
+            RpcError::new(HC_ERROR, other.to_string()).with_data(json!({"fatal": other.fatal()}))
+        }
+    }
+}
+
+fn param_str<'a>(params: &'a Value, key: &str) -> Result<&'a str, RpcError> {
+    params[key]
+        .as_str()
+        .ok_or_else(|| RpcError::new(INVALID_PARAMS, format!("{key} is required")))
+}
+
+fn unreadable(e: std::io::Error) -> RpcError {
+    RpcError::new(LOG_UNREADABLE, format!("cannot read the log: {e}"))
+}
+
+impl Session {
+    async fn handle(&mut self, line: &str) {
+        let Ok(req) = serde_json::from_str::<Value>(line) else {
+            eprintln!("pocketd: ignoring a line that is not JSON");
+            return;
+        };
+        let (Some(method), id) = (req["method"].as_str(), &req["id"]) else {
+            return;
+        };
+        let result = self.dispatch(method, &req["params"]).await;
+        if id.is_null() {
+            return; // a notification: nothing to answer
+        }
+        match result {
+            Ok(v) => self.out.response(id, v),
+            Err(e) => self.out.error(id, &e),
+        }
+    }
+
+    async fn dispatch(&mut self, method: &str, params: &Value) -> Result<Value, RpcError> {
+        if method == "hello" {
+            return self.hello(params).await;
+        }
+        let Some(hc) = self.hc.as_ref() else {
+            return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
+        };
+        match method {
+            "agents.subscribe" => {
+                self.agents_subscribed = true;
+                Ok(json!({"agents": self.table.agents()}))
+            }
+            "chat.subscribe" => self.chat_subscribe(params),
+            "chat.older" => self.chat_older(params),
+            "chat.unsubscribe" => {
+                self.subs.remove(param_str(params, "sub")?);
+                Ok(json!({}))
+            }
+            "agent.send" => {
+                let (t, text) = (param_str(params, "terminal")?, param_str(params, "text")?);
+                hc.call::<Value>("terminal.send", json!({"terminal": t, "text": text}))
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+                Ok(json!({}))
+            }
+            "agent.interrupt" => {
+                let t = param_str(params, "terminal")?;
+                hc.call::<Value>("terminal.interrupt", json!({"terminal": t}))
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+                Ok(json!({}))
+            }
+            "screen.read" => {
+                let t = param_str(params, "terminal")?;
+                let lines = params["lines"].as_u64().unwrap_or(200);
+                let read: hc::types::ReadResult = hc
+                    .call("terminal.read", json!({"terminal": t, "lines": lines}))
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+                Ok(json!({"text": read.text}))
+            }
+            other => Err(RpcError::new(
+                METHOD_NOT_FOUND,
+                format!("unknown method {other}"),
+            )),
+        }
+    }
+
+    async fn hello(&mut self, params: &Value) -> Result<Value, RpcError> {
+        let app = param_str(params, "app_version")?;
+        if app != VERSION {
+            return Err(RpcError::new(
+                VERSION_MISMATCH,
+                format!("app {app} and pocketd {VERSION} must be the same version"),
+            )
+            .with_data(json!({"pocketd_version": VERSION})));
+        }
+        if self.hc.is_none() {
+            let hc = Hc::connect(&self.socket).await.map_err(|e| hc_error(&e))?;
+            let (terminals, events) = Hc::subscribe(&self.socket, json!({}))
+                .await
+                .map_err(|e| hc_error(&e))?;
+            self.table.replace(terminals);
+            forward_events(events, self.input.clone());
+            self.hc = Some(hc);
+        }
+        let hc = self.hc.as_ref().expect("connected above");
+        let core: Value = hc
+            .call("hello", json!({"generation": 1}))
+            .await
+            .map_err(|e| hc_error(&e))?;
+        Ok(json!({
+            "pocketd_version": VERSION,
+            "hc_version": core["version"],
+            "machine": machine_name(),
+            "user": std::env::var("USER").unwrap_or_else(|_| "unknown".into()),
+        }))
+    }
+
+    /// Re-read hc's terminals after it reports a change, tell the phone what differs and
+    /// look at the open chats.
+    async fn refresh(&mut self) {
+        let Some(hc) = self.hc.as_ref() else {
+            return;
+        };
+        match hc
+            .call::<hc::types::ListResult>("terminal.list", json!({}))
+            .await
+        {
+            Ok(list) => {
+                let changes = self.table.replace(list.terminals);
+                if self.agents_subscribed && !changes.is_empty() {
+                    self.out.notify(
+                        "agents.changed",
+                        json!({"upsert": changes.upsert, "removed": changes.removed}),
+                    );
+                }
+            }
+            Err(e) => eprintln!("pocketd: terminal.list failed: {e}"),
+        }
+        self.poll_chats();
+    }
+
+    fn poll_chats(&mut self) {
+        for (id, sub) in self.subs.iter_mut() {
+            match sub.source.poll() {
+                Ok((events, cursor)) if !events.is_empty() => {
+                    self.out.notify(
+                        "chat.events",
+                        json!({"sub": id, "events": events, "cursor": cursor}),
+                    );
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("pocketd: reading the log of {} failed: {e}", sub.terminal),
+            }
+        }
+    }
+
+    /// The chat source for a terminal: find its log (once, then remembered) and its mapper.
+    fn open_source(
+        &mut self,
+        terminal: &str,
+        cursor: Option<&Cursor>,
+    ) -> Result<ChatSource, RpcError> {
+        let agent = self
+            .table
+            .agent(terminal)
+            .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {terminal}")))?;
+        let (locator, mapper): (&dyn Locator, Box<dyn Mapper>) = match agent.kind {
+            AgentKind::Claude => (&ClaudeLocator, Box::new(ClaudeMapper::new())),
+            AgentKind::Codex => (&CodexLocator, Box::new(CodexMapper::new())),
+            _ => return Err(RpcError::new(NO_CHAT, "this agent has no native chat yet")),
+        };
+        let path = match self.logs.get(terminal) {
+            Some(p) => p.clone(),
+            None => {
+                let t = self
+                    .table
+                    .terminal(terminal)
+                    .expect("an agent has a terminal");
+                let taken: HashSet<PathBuf> = self.logs.values().cloned().collect();
+                let found = locator.locate(t, &taken, &self.home).ok_or_else(|| {
+                    RpcError::new(NO_LOG, "no session log found for this agent yet")
+                })?;
+                self.logs.insert(terminal.to_string(), found.clone());
+                found
+            }
+        };
+        match cursor {
+            Some(c) => ChatSource::resume(path, mapper, c).map_err(unreadable),
+            None => Ok(ChatSource::new(path, mapper)),
+        }
+    }
+
+    fn chat_subscribe(&mut self, params: &Value) -> Result<Value, RpcError> {
+        let terminal = param_str(params, "terminal")?.to_string();
+        let cursor: Option<Cursor> = match params.get("cursor") {
+            None | Some(Value::Null) => None,
+            Some(c) => Some(
+                serde_json::from_value(c.clone())
+                    .map_err(|e| RpcError::new(INVALID_PARAMS, format!("cursor: {e}")))?,
+            ),
+        };
+        let window = params["window"]
+            .as_u64()
+            .map_or(DEFAULT_WINDOW, |n| n as usize);
+        let mut source = self.open_source(&terminal, cursor.as_ref())?;
+        let (events, cursor, start, has_older) = match cursor {
+            Some(c) => {
+                let (events, now) = source.poll().map_err(unreadable)?;
+                (events, now, c, false)
+            }
+            None => {
+                let page = source.window(window).map_err(unreadable)?;
+                (page.events, page.cursor, page.start, page.has_older)
+            }
+        };
+        let sub = format!("s{}", self.next_sub);
+        self.next_sub += 1;
+        self.subs.insert(sub.clone(), ChatSub { terminal, source });
+        Ok(
+            json!({"sub": sub, "events": events, "cursor": cursor, "start": start, "has_older": has_older}),
+        )
+    }
+
+    fn chat_older(&mut self, params: &Value) -> Result<Value, RpcError> {
+        let terminal = param_str(params, "terminal")?;
+        let before: Cursor = serde_json::from_value(params["before"].clone())
+            .map_err(|e| RpcError::new(INVALID_PARAMS, format!("before: {e}")))?;
+        let limit = params["limit"]
+            .as_u64()
+            .map_or(DEFAULT_WINDOW, |n| n as usize);
+        let page = match self.subs.values().find(|s| s.terminal == terminal) {
+            Some(sub) => sub.source.older(&before, limit),
+            None => {
+                let mut source = self.open_source(terminal, None)?;
+                source.window(0).map_err(unreadable)?;
+                source.older(&before, limit)
+            }
+        };
+        Ok(json!({"events": page.events, "start": page.start, "has_older": page.has_older}))
+    }
+}
+
+fn machine_name() -> String {
+    std::fs::read_to_string("/etc/hostname")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| std::env::var("HOSTNAME").ok())
+        .unwrap_or_else(|| "unknown".into())
+}

@@ -1,0 +1,116 @@
+//! The agent table: what hc says, turned into agents, with only real changes reported.
+
+use agents::{agent_from_terminal, Agent};
+use hc::types::Terminal;
+use std::collections::HashMap;
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Changes {
+    pub upsert: Vec<Agent>,
+    pub removed: Vec<String>,
+}
+
+impl Changes {
+    pub fn is_empty(&self) -> bool {
+        self.upsert.is_empty() && self.removed.is_empty()
+    }
+}
+
+#[derive(Default)]
+pub struct AgentTable {
+    /// hc order, so the snapshot is stable.
+    order: Vec<String>,
+    agents: HashMap<String, (Agent, String)>,
+    terminals: HashMap<String, Terminal>,
+}
+
+impl AgentTable {
+    /// Replace the table with hc's current terminals and report what differs from before.
+    /// An agent is "changed" when its serialised form is: hc noise that does not alter
+    /// what the phone shows produces nothing.
+    pub fn replace(&mut self, terminals: Vec<Terminal>) -> Changes {
+        let mut next_order = Vec::new();
+        let mut next_agents = HashMap::new();
+        let mut next_terminals = HashMap::new();
+        let mut changes = Changes::default();
+        for t in terminals {
+            let Some(agent) = agent_from_terminal(&t) else {
+                continue;
+            };
+            let json = serde_json::to_string(&agent).expect("an agent serialises");
+            if self.agents.get(&t.address).map(|(_, old)| old) != Some(&json) {
+                changes.upsert.push(agent.clone());
+            }
+            next_order.push(t.address.clone());
+            next_agents.insert(t.address.clone(), (agent, json));
+            next_terminals.insert(t.address.clone(), t);
+        }
+        changes.removed = self
+            .order
+            .iter()
+            .filter(|a| !next_agents.contains_key(*a))
+            .cloned()
+            .collect();
+        self.order = next_order;
+        self.agents = next_agents;
+        self.terminals = next_terminals;
+        changes
+    }
+
+    pub fn agents(&self) -> Vec<Agent> {
+        self.order
+            .iter()
+            .map(|a| self.agents[a].0.clone())
+            .collect()
+    }
+
+    pub fn agent(&self, terminal: &str) -> Option<&Agent> {
+        self.agents.get(terminal).map(|(a, _)| a)
+    }
+
+    pub fn terminal(&self, terminal: &str) -> Option<&Terminal> {
+        self.terminals.get(terminal)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn terminal(address: &str, state: &str) -> Terminal {
+        serde_json::from_value(json!({
+            "address": address, "cwd": "/w", "created_ms": 1, "state": "live",
+            "status": {"state": state, "app": "claude-code"}, "status_ms": 5
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn replace_reports_only_changed_and_removed() {
+        let mut table = AgentTable::default();
+        let first = table.replace(vec![terminal("t1", "working"), terminal("t2", "idle")]);
+        assert_eq!(first.upsert.len(), 2, "the first fill reports everything");
+
+        let same = table.replace(vec![terminal("t1", "working"), terminal("t2", "idle")]);
+        assert!(same.is_empty());
+
+        let changed = table.replace(vec![terminal("t1", "blocked")]);
+        assert_eq!(changed.upsert.len(), 1);
+        assert_eq!(changed.upsert[0].terminal, "t1");
+        assert_eq!(changed.removed, ["t2"]);
+        assert!(table.agent("t2").is_none() && table.terminal("t2").is_none());
+    }
+
+    #[test]
+    fn terminals_that_are_not_agents_are_left_out() {
+        let shell: Terminal = serde_json::from_value(json!({
+            "address": "t9", "argv": ["/usr/bin/zsh"], "cwd": "/w", "state": "live",
+            "foreground": {"pid": 1, "name": "zsh", "argv": ["/usr/bin/zsh"], "cwd": "/w"}
+        }))
+        .unwrap();
+        let mut table = AgentTable::default();
+        assert!(table.replace(vec![shell]).is_empty());
+        assert!(table.agents().is_empty());
+    }
+}
