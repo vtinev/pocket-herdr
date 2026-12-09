@@ -1,5 +1,6 @@
 //! Reading a permission prompt off an agent's screen, so the phone can answer it safely.
 
+mod agy;
 mod claude;
 mod codex;
 mod risk;
@@ -29,6 +30,8 @@ pub struct ParsedPrompt {
 pub struct MultiState {
     pub rows: Vec<bool>,
     pub cursor: usize,
+    /// A Submit row after the last option (Claude); without one Enter submits from any row.
+    pub has_submit: bool,
 }
 
 impl MultiState {
@@ -45,6 +48,7 @@ pub fn parse_prompt(kind: AgentKind, screen: &str) -> Option<ParsedPrompt> {
     let parsed = match kind {
         AgentKind::Claude => claude::parse(lines)?,
         AgentKind::Codex => codex::parse(lines)?,
+        AgentKind::Agy => agy::parse(lines)?,
         _ => return None,
     };
     let risk = parsed
@@ -131,6 +135,18 @@ impl ParsedChoice {
 pub(crate) struct Opt {
     pub number: u32,
     pub label: String,
+}
+
+/// The keys that move a cursor from row `cursor` to row `number` and then press Enter.
+pub(crate) fn keys_to(cursor: usize, number: usize) -> Vec<String> {
+    let (dir, n) = if number >= cursor {
+        ("down", number - cursor)
+    } else {
+        ("up", cursor - number)
+    };
+    let mut keys = vec![dir.to_string(); n];
+    keys.push("enter".to_string());
+    keys
 }
 
 /// The first "Yes" is the primary choice.
@@ -509,7 +525,8 @@ mod tests {
             p.multi,
             Some(MultiState {
                 rows: vec![true, false, true, false],
-                cursor: 3
+                cursor: 3,
+                has_submit: true
             })
         );
         assert!(p.keys_for.is_empty(), "answered with the set, not one key");
@@ -607,6 +624,137 @@ mod tests {
         // Whatever stops the question parser, its footer must not fall to the approval parser.
         let broken = screen(ASK).replace("    2. Green", "    7. Green");
         assert_eq!(parse_prompt(AgentKind::Claude, &broken), None);
+    }
+
+    fn agy(name: &str) -> String {
+        screen(&format!("agy/prompts/{name}.txt"))
+    }
+
+    fn agy_prompt(name: &str) -> ParsedPrompt {
+        parse_prompt(AgentKind::Agy, &agy(name)).unwrap_or_else(|| panic!("{name} is a prompt"))
+    }
+
+    #[test]
+    fn agy_shell_permission_has_its_command_and_four_choices() {
+        let p = agy_prompt("shell-command/screens/01-first-option");
+        assert_eq!(p.ask.kind, AskKind::Permission);
+        assert_eq!(p.ask.subject, "Run this command?");
+        assert_eq!(p.ask.command.as_deref(), Some("touch marker2.txt && ls"));
+        assert_eq!(p.ask.risk, Risk::Normal);
+        let labels: Vec<_> = p.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels.len(), 4);
+        assert_eq!(labels[0], "Yes, run command");
+        assert!(labels[1].starts_with("Yes, and always allow in this conversation"));
+        assert!(labels[2].ends_with("(Persist to settings.json)"));
+        assert_eq!(labels[3], "No, cancel");
+        assert_eq!(
+            p.ask.choices.iter().map(|c| c.primary).collect::<Vec<_>>(),
+            [true, false, false, false]
+        );
+        // Cursor moves then Enter, never a digit that selects at once.
+        assert_eq!(p.cursor_on.as_deref(), Some("1"));
+        assert_eq!(p.keys_for["1"], ["enter"]);
+        assert_eq!(p.keys_for["4"], ["down", "down", "down", "enter"]);
+        let moved = agy_prompt("shell-command/screens/02-moved-down");
+        assert_eq!(moved.cursor_on.as_deref(), Some("2"));
+        assert_eq!(moved.keys_for["1"], ["up", "enter"]);
+        assert_eq!(moved.ask.id, p.ask.id, "the cursor is not part of the id");
+    }
+
+    #[test]
+    fn agy_risky_command_is_high_risk() {
+        let risky = agy("shell-command/screens/01-first-option")
+            .replace("touch marker2.txt && ls", "rm -rf /work/demo");
+        let p = parse_prompt(AgentKind::Agy, &risky).unwrap();
+        assert_eq!(p.ask.risk, Risk::High);
+    }
+
+    #[test]
+    fn agy_trust_is_high_risk_and_moves_then_enters() {
+        let p = agy_prompt("trust-folder/screens/01-first-option");
+        assert_eq!(p.ask.subject, "/work/demo");
+        assert_eq!(p.ask.risk, Risk::High);
+        let labels: Vec<_> = p.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["Yes, I trust this folder", "No, exit"]);
+        assert_eq!(p.keys_for["1"], ["enter"]);
+        assert_eq!(p.keys_for["2"], ["down", "enter"]);
+        let moved = agy_prompt("trust-folder/screens/02-moved-down");
+        assert_eq!(moved.keys_for["1"], ["up", "enter"]);
+        assert_eq!(moved.ask.id, p.ask.id);
+    }
+
+    #[test]
+    fn agy_question_is_a_choice_without_write_in() {
+        let p = agy_prompt("question-single/screens/01-first-option");
+        assert_eq!(p.ask.kind, AskKind::Question);
+        assert_eq!(p.ask.subject, "Which colour should the test banner be?");
+        let labels: Vec<_> = p.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["Red", "Green", "Blue"]);
+        assert!(p.ask.choices.iter().all(|c| !c.primary));
+        assert_eq!(p.keys_for["3"], ["down", "down", "enter"]);
+        assert!(!p.keys_for.contains_key("4"), "Write-in is for the desk");
+        let moved = agy_prompt("question-single/screens/02-moved-down");
+        assert_eq!(moved.keys_for["1"], ["up", "enter"]);
+        assert_eq!(moved.ask.id, p.ask.id);
+    }
+
+    #[test]
+    fn agy_multi_select_has_boxes_and_submits_from_any_row() {
+        let first = agy_prompt("question-multi/screens/01-first-option");
+        assert!(first.ask.multi);
+        assert_eq!(first.ask.subject, "Which toppings would you like?");
+        let labels: Vec<_> = first.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["cheese", "ham", "olives"]);
+        assert_eq!(
+            first.multi,
+            Some(MultiState {
+                rows: vec![false; 4],
+                cursor: 1,
+                has_submit: false
+            })
+        );
+        let ticked = agy_prompt("question-multi/screens/03-cheese-toggled");
+        assert_eq!(
+            ticked
+                .ask
+                .choices
+                .iter()
+                .map(|c| c.checked)
+                .collect::<Vec<_>>(),
+            [true, false, false]
+        );
+        assert_eq!(ticked.ask.id, first.ask.id, "ticks are not part of the id");
+        let moved = agy_prompt("question-multi/screens/02-moved-down");
+        assert_eq!(moved.multi.unwrap().cursor, 2);
+    }
+
+    #[test]
+    fn agy_prompts_inside_tool_output_are_not_prompts() {
+        for name in [
+            "shell-command/screens/01-first-option",
+            "question-single/screens/01-first-option",
+            "trust-folder/screens/01-first-option",
+        ] {
+            let text = agy(name);
+            let indented: String = text.lines().map(|l| format!("    {l}\n")).collect();
+            let quoted =
+                format!("● Ran (cat prompt.txt)\n  Output:\n{indented}\n> \n? for shortcuts\n");
+            assert_eq!(parse_prompt(AgentKind::Agy, &quoted), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn agy_screens_after_answering_are_no_prompt() {
+        for name in [
+            "shell-command/screens/03-after-yes",
+            "shell-command/screens/04-after-digit-4-declined",
+            "question-single/screens/03-after-answer",
+            "question-multi/screens/04-after-submit",
+            "trust-folder/screens/03-after-yes",
+            "plan-text-only/screens/01-reply-to-approve",
+        ] {
+            assert_eq!(parse_prompt(AgentKind::Agy, &agy(name)), None, "{name}");
+        }
     }
 
     #[test]

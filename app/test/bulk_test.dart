@@ -692,4 +692,29 @@ void main() {
     expect(find.text('Size'), findsOneWidget);
     expect(find.text('Which size?'), findsOneWidget);
   });
+
+  test('agy_always_options_need_a_hold_whatever_the_risk', () {
+    Choice c(String label) => Choice(id: '1', label: label, primary: false);
+    expect(
+      AskCard.needsHold(
+        c(
+          "Yes, and always allow in this conversation for commands that start with 'touch'",
+        ),
+        false,
+      ),
+      isTrue,
+    );
+    expect(
+      AskCard.needsHold(
+        c(
+          "Yes, and always allow for commands that start with 'touch' (Persist to settings.json)",
+        ),
+        false,
+      ),
+      isTrue,
+    );
+    expect(AskCard.needsHold(c('Yes, run command'), false), isFalse);
+    expect(AskCard.needsHold(c('Yes, run command'), true), isTrue);
+    expect(AskCard.needsHold(c('No, cancel'), true), isFalse);
+  });
 }

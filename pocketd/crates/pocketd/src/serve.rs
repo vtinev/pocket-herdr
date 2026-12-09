@@ -733,9 +733,11 @@ impl Session {
                 .iter()
                 .copied()
                 .find(|&n| state.rows[n - 1] != wanted.contains(&n));
-            let goal = differs.unwrap_or_else(|| state.submit_row());
+            // Where the cursor must be next: the row to toggle, else Submit (agy has no Submit
+            // row: Enter submits from wherever the cursor is).
+            let goal = differs.or_else(|| state.has_submit.then(|| state.submit_row()));
             let step: Result<agents::ask::ParsedPrompt, RpcError> = async {
-                if state.cursor != goal {
+                if let Some(goal) = goal.filter(|&g| g != state.cursor) {
                     let dir = if goal > state.cursor { "down" } else { "up" };
                     let keys = vec![dir; goal.abs_diff(state.cursor)];
                     self.send_keys(t, json!(keys)).await?;
@@ -769,7 +771,7 @@ impl Session {
             let matches = offered
                 .iter()
                 .all(|&n| m.rows[n - 1] == wanted.contains(&n));
-            if differs.is_none() && matches && m.cursor == m.submit_row() {
+            if differs.is_none() && matches && (!m.has_submit || m.cursor == m.submit_row()) {
                 // The Enter may have been queued even if hc says it failed: never press it a
                 // second time. The answer stays answered and a retry settles first.
                 if self.send_keys(t, json!(["enter"])).await.is_err() {

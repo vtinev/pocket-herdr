@@ -236,6 +236,7 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
     let state = (multi && !at_desk).then(|| MultiState {
         rows: rows.iter().map(|r| r.checked == Some(true)).collect(),
         cursor,
+        has_submit: true,
     });
     let mut choices = Vec::new();
     for row in rows {

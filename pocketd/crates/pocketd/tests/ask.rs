@@ -742,3 +742,121 @@ fn a_failed_enter_says_check_the_desk() {
     }
     assert_eq!(hc.keys_sent().len(), 1, "one Enter, ever");
 }
+
+fn agy_agent(dir: &std::path::Path, screens: &[String]) -> (FakeHc, Phone) {
+    let hc = FakeHc::start(dir, vec![agy_terminal("t1", "/w/ask", "blocked")]);
+    let refs: Vec<&str> = screens.iter().map(String::as_str).collect();
+    hc.set_screens(&refs);
+    let mut phone = Phone::start(dir, &hc.path);
+    phone.hello();
+    (hc, phone)
+}
+
+const AGY_SHELL: &str = "agy/prompts/shell-command/screens/01-first-option.txt";
+const AGY_MULTI: &str = "agy/prompts/question-multi/screens/01-first-option.txt";
+
+/// agy's shell prompt with the cursor on option `n`.
+fn agy_shell_on(n: usize) -> String {
+    let text = fixture_screen(AGY_SHELL).replacen("> 1. Yes", "  1. Yes", 1);
+    let marker = format!("  {n}. ");
+    let at = text.find(&marker).unwrap();
+    format!(
+        "{}> {}{}",
+        &text[..at],
+        &text[at + 2..at + marker.len()],
+        &text[at + marker.len()..]
+    )
+}
+
+#[test]
+fn agy_answers_a_permission_by_moving_the_cursor_then_enter() {
+    let dir = tempfile::tempdir().unwrap();
+    let (on_1, on_4) = (agy_shell_on(1), agy_shell_on(4));
+    let (hc, mut phone) = agy_agent(dir.path(), &[on_1.clone(), on_1, on_4]);
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["kind"], "permission");
+    assert_eq!(ask["command"], "touch marker2.txt && ls");
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "4"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            json!({"terminal": "t1", "keys": ["down", "down", "down"]}),
+            json!({"terminal": "t1", "keys": ["enter"]}),
+        ],
+        "never a digit that selects at once"
+    );
+}
+
+/// agy's multi-select with `ticked` rows 1-3 and the cursor on row `cursor`.
+fn agy_multi(ticked: [bool; 3], cursor: usize) -> String {
+    let mut text = fixture_screen(AGY_MULTI).replacen("> 1. [ ]", "  1. [ ]", 1);
+    for (i, on) in ticked.iter().enumerate() {
+        if *on {
+            text = text.replacen(
+                &format!("  {}. [ ]", i + 1),
+                &format!("  {}. [x]", i + 1),
+                1,
+            );
+        }
+    }
+    let marker = format!("  {cursor}. ");
+    let at = text.find(&marker).unwrap();
+    format!(
+        "{}> {}{}",
+        &text[..at],
+        &text[at + 2..at + marker.len()],
+        &text[at + marker.len()..]
+    )
+}
+
+#[test]
+fn agy_multi_toggles_what_differs_then_enters_without_a_submit_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = agy_multi([false; 3], 1);
+    let (hc, mut phone) = agy_agent(
+        dir.path(),
+        &[
+            none.clone(),
+            none,
+            agy_multi([true, false, false], 1),
+            agy_multi([true, false, false], 3),
+            agy_multi([true, false, true], 3),
+        ],
+    );
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["multi"], true);
+    let r = phone.call("ask.answer", submit_params(&ask, &["1", "3"]));
+    assert_eq!(r["result"], json!({}), "{r}");
+    let keys = |k: &[&str]| json!({"terminal": "t1", "keys": k});
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            keys(&["space"]),
+            keys(&["down", "down"]),
+            keys(&["space"]),
+            keys(&["enter"]),
+        ]
+    );
+}
+
+#[test]
+fn agy_multi_is_never_submitted_unless_the_set_matches() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = agy_multi([false; 3], 1);
+    // The Space lands on another row: the set never matches.
+    let (hc, mut phone) = agy_agent(
+        dir.path(),
+        &[none.clone(), none, agy_multi([false, true, false], 1)],
+    );
+    let ask = ask_of(&mut phone);
+    let r = phone.call("ask.answer", submit_params(&ask, &["1"]));
+    assert_eq!(r["error"]["code"], -32022, "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["space"]})]
+    );
+}
