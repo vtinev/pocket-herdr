@@ -126,21 +126,26 @@ fn claude(screen: &str) -> Option<String> {
     Some(out.join("\n"))
 }
 
-/// Whether the text holds a clock like `(14s` or `(2m 3s`.
+/// Whether the text holds a clock like `(14s`, `(1m 3s` or `(1h 3m 5s`.
 fn has_elapsed(text: &str) -> bool {
     text.match_indices('(').any(|(i, _)| {
-        let digits = text[i + 1..]
-            .chars()
-            .take_while(char::is_ascii_digit)
-            .count();
-        digits > 0 && text[i + 1 + digits..].starts_with(['s', 'm'])
+        let rest = &text[i + 1..];
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        digits > 0 && rest[digits..].starts_with(['h', 'm', 's'])
     })
+}
+
+/// A list item of a reply (`3. text`, `- text`), which is never a step title.
+fn is_list_item(t: &str) -> bool {
+    let digits = t.chars().take_while(char::is_ascii_digit).count();
+    (digits > 0 && t[digits..].starts_with(". "))
+        || ["- ", "* ", "• "].iter().any(|m| t.starts_with(m))
 }
 
 /// The step the agent is in, from the screen above the status line: its title (`Listing 1
 /// directory…`, `Agent(…)`) and the first result rows under it (`⎿  $ ls`). Narration, such
 /// as an old numbered reply, is not a step: a title needs result rows right under it, or
-/// to be a tool row.
+/// to be a `●` tool row.
 fn claude_step(above: &[&str]) -> Vec<String> {
     let Some(last) = above.iter().rposition(|l| !l.trim().is_empty()) else {
         return Vec::new();
@@ -170,10 +175,12 @@ fn claude_step(above: &[&str]) -> Vec<String> {
     results.reverse();
     let title = title.filter(|t| {
         !stray
+            && !is_list_item(t)
             && (!results.is_empty()
-                || t.ends_with('…')
-                || t.ends_with("...")
-                || (t.starts_with("● ") && t.contains('(') && t.ends_with(')')))
+                || (t.starts_with("● ")
+                    && (t.ends_with('…')
+                        || t.ends_with("...")
+                        || (t.contains('(') && t.ends_with(')')))))
     });
     let Some(title) = title else {
         return Vec::new();
@@ -515,6 +522,31 @@ mod tests {
     fn a_bullet_ending_in_an_ellipsis_is_not_a_status() {
         let s = claude_screen(&["● Done. Next:"], "* Loading…", &[]);
         assert_eq!(live_text(AgentKind::Claude, &s), None);
+    }
+
+    #[test]
+    fn an_hour_long_run_still_has_a_status() {
+        let s = claude_screen(&[], "✻ Considering… (1h 3m 5s · ↓ 12.4k tokens)", &[]);
+        assert_eq!(
+            live_text(AgentKind::Claude, &s).as_deref(),
+            Some("Considering… (1h 3m 5s · ↓ 12.4k tokens)")
+        );
+    }
+
+    #[test]
+    fn a_lone_list_item_with_an_ellipsis_is_not_a_step() {
+        for item in ["  3. Check it…", "  - Check it…", "  • Check it…"] {
+            let s = claude_screen(
+                &["● Next:", item],
+                "✻ Waiting for 1 background agent to finish",
+                &[],
+            );
+            assert_eq!(
+                live_text(AgentKind::Claude, &s).as_deref(),
+                Some("Waiting for 1 background agent to finish"),
+                "{item}"
+            );
+        }
     }
 
     #[test]
