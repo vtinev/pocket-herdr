@@ -5,25 +5,21 @@ import '../../data/services/pocketd_client.dart';
 import '../../data/wire/ask.dart';
 import '../shell/toast.dart';
 
-/// Answers an agent's ask, once, with the same words everywhere (home card and chat).
+/// One per app, shared by the home list and every chat, so an answer given anywhere is
+/// known everywhere. Answers an agent's ask, once, with the same words everywhere (home card and chat).
 /// One answer at a time per prompt; an answered or vanished prompt stays hidden until
 /// the agent shows a different one.
-class Answerer {
-  Answerer({
-    required this.source,
-    required this.toasts,
-    required this.onChange,
-  });
+class Answerer extends ChangeNotifier {
+  Answerer({required this.source, required this.toasts});
 
   final AgentsSource source;
   final Toasts toasts;
-  final VoidCallback onChange;
 
   final _answering = <String>{};
   final _resolved = <String>{};
 
   static String _key(MachineAgent a) =>
-      '${a.machineId}/${a.agent.terminal}/${a.agent.ask?.id}';
+      '${a.machineId}/${a.agent.terminal}/${a.agent.ask?.id}/${a.agent.phaseSinceMs}';
 
   Ask? askFor(MachineAgent a) =>
       _resolved.contains(_key(a)) ? null : a.agent.ask;
@@ -38,8 +34,12 @@ class Answerer {
       );
       return;
     }
+    // Already answered, here or in another screen.
+    if (_resolved.contains(key)) {
+      return;
+    }
     if (!_answering.add(key)) return;
-    onChange();
+    notifyListeners();
     try {
       await source.answer(a, choiceId);
       _resolved.add(key);
@@ -53,7 +53,7 @@ class Answerer {
       toasts.show("Couldn't send the answer. Try again.");
     } finally {
       _answering.remove(key);
-      onChange();
+      notifyListeners();
     }
   }
 }

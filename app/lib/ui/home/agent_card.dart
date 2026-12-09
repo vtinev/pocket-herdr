@@ -117,6 +117,7 @@ class AgentCard extends StatelessWidget {
               if (ask != null) ...[
                 const SizedBox(height: Tk.s12),
                 AskCard(
+                  key: ValueKey('ask/${ask!.id}'),
                   ask: ask!,
                   enabled: !item.stale && !answering,
                   onChoose: onAnswer,

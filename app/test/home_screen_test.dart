@@ -54,6 +54,64 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, 'No'), findsOneWidget);
   });
 
+  testWidgets('approvals_on_a_risky_ask_and_standing_permissions_need_a_hold', (
+    tester,
+  ) async {
+    Ask withChoices(Risk risk) => Ask(
+      id: 'a',
+      kind: AskKind.permission,
+      subject: 'Run',
+      command: 'x',
+      risk: risk,
+      choices: const [
+        Choice(id: '1', label: 'Yes', primary: true),
+        Choice(id: '2', label: 'Yes, and switch to auto mode', primary: false),
+        Choice(
+          id: '3',
+          label: "Yes, and don't ask again for this",
+          primary: false,
+        ),
+        Choice(id: '4', label: 'No', primary: false),
+      ],
+    );
+    final normal = onMachine(
+      'a',
+      agent('t1', phase: Phase.needsYou, ask: withChoices(Risk.normal)),
+    );
+    await tester.pumpWidget(app(await model([normal])));
+    await tester.pump();
+    expect(
+      find.byType(HoldButton),
+      findsNWidgets(2),
+      reason: 'standing permissions hold even for a normal command',
+    );
+    expect(find.widgetWithText(FilledButton, 'Yes'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'No'), findsOneWidget);
+    final high = onMachine(
+      'a',
+      agent('t1', phase: Phase.needsYou, ask: withChoices(Risk.high)),
+    );
+    await tester.pumpWidget(app(await model([high])));
+    await tester.pump();
+    expect(
+      find.byType(HoldButton),
+      findsNWidgets(3),
+      reason: 'every yes holds on a risky command',
+    );
+    expect(find.widgetWithText(OutlinedButton, 'No'), findsOneWidget);
+  });
+
+  testWidgets(
+    'cards are keyed by agent so a reorder never moves a tap to another agent',
+    (tester) async {
+      final a = onMachine('a', agent('t1', phase: Phase.needsYou, ask: ask()));
+      await tester.pumpWidget(app(await model([a])));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('a/t1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ask/a1')), findsOneWidget);
+    },
+  );
+
   testWidgets('a normal ask answers with a tap', (tester) async {
     final a = onMachine('a', agent('t1', phase: Phase.needsYou, ask: ask()));
     final src = sourceOf([a]);

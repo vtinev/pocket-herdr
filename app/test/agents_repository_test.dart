@@ -129,4 +129,22 @@ void main() {
       throwsStateError,
     );
   });
+
+  test('a change that predates the snapshot never rolls it back', () async {
+    final feed = FakeFeed();
+    final link = feed.add('m1');
+    link.handlers['agents.subscribe'] = (_) {
+      link.notify('agents.changed', {
+        'upsert': [agent('t1', phase: Phase.working).toJson()],
+        'removed': <String>[],
+      });
+      return {
+        'agents': [agent('t1', phase: Phase.needsYou).toJson()],
+      };
+    };
+    final repo = AgentsRepository(feed: feed, cache: MemoryCache());
+    await repo.start();
+    await settle();
+    expect((await repo.agents.first).single.agent.phase, Phase.needsYou);
+  });
 }

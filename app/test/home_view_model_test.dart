@@ -181,6 +181,29 @@ void main() {
     expect(source.answers, [('t', '1')]);
   });
 
+  test(
+    'an identical prompt asked again after a new phase shows its card again',
+    () async {
+      final first = onMachine(
+        'a',
+        agent('t', phase: Phase.needsYou, since: 100, ask: ask()),
+      );
+      final source = FakeSource([first]);
+      final model = await vm([first], source: source);
+      await model.answer(first, '2');
+      expect(model.askFor(first), isNull);
+      final again = onMachine(
+        'a',
+        agent('t', phase: Phase.needsYou, since: 900, ask: ask()),
+      );
+      expect(
+        model.askFor(again),
+        isNotNull,
+        reason: 'same words, but a new moment: the person must see it',
+      );
+    },
+  );
+
   test('an offline machine cannot be answered', () async {
     final a = onMachine(
       'a',

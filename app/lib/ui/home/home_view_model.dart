@@ -31,7 +31,11 @@ class HomeViewModel extends ChangeNotifier {
     required this.source,
     required this.prefs,
     required this.toasts,
-  });
+    Answerer? answerer,
+  }) {
+    _answerer = answerer ?? Answerer(source: source, toasts: toasts);
+    _answerer.addListener(notifyListeners);
+  }
 
   static const _prefKey = 'home.sort';
 
@@ -69,15 +73,13 @@ class HomeViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _answerer.removeListener(notifyListeners);
+    _answerer.removeListener(notifyListeners);
     unawaited(_sub?.cancel());
     super.dispose();
   }
 
-  late final _answerer = Answerer(
-    source: source,
-    toasts: toasts,
-    onChange: notifyListeners,
-  );
+  late final Answerer _answerer;
 
   /// The ask to show on a card: none once it has been answered or found gone.
   Ask? askFor(MachineAgent a) => _answerer.askFor(a);

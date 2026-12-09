@@ -84,9 +84,11 @@ class ChatState {
     required Cursor start,
     required bool hasOlder,
   }) {
-    final keepOlder = this.start != null && this.events.isNotEmpty;
+    // Another log file is another conversation (a new session): never merge the two.
+    final sameLog = this.cursor == null || this.cursor!.file == cursor.file;
+    final keepOlder = sameLog && this.start != null && this.events.isNotEmpty;
     return ChatState(
-      events: _merge(this.events, events),
+      events: sameLog ? _merge(this.events, events) : events,
       cursor: cursor,
       start: keepOlder ? this.start : start,
       hasOlder: keepOlder ? this.hasOlder : hasOlder,
@@ -97,8 +99,9 @@ class ChatState {
   ChatState trimmed(int max) {
     if (events.length <= max) return this;
     return ChatState(
+      // The cursor goes too: resuming past dropped events would leave a hole, so the next
+      // open takes a fresh window.
       events: events.sublist(events.length - max),
-      cursor: cursor,
       hasOlder: false,
       stale: stale,
     );

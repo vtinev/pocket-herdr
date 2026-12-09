@@ -108,7 +108,30 @@ class _Chat extends StatelessWidget {
     final ask = vm.pinnedAsk;
     return Column(
       children: [
-        if (vm.state.stale)
+        if (vm.error != null)
+          Container(
+            width: double.infinity,
+            color: Tk.surface,
+            padding: const EdgeInsets.symmetric(
+              horizontal: Tk.s16,
+              vertical: Tk.s4,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    "Couldn't open this chat: ${vm.errorText}",
+                    style: const TextStyle(color: Tk.danger, fontSize: 13),
+                  ),
+                ),
+                TextButton(
+                  onPressed: vm.reopen,
+                  child: const Text('Try again'),
+                ),
+              ],
+            ),
+          )
+        else if (vm.state.stale)
           Container(
             width: double.infinity,
             color: Tk.surface,
@@ -160,6 +183,7 @@ class _Chat extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Tk.s12),
             child: AskCard(
+              key: ValueKey('ask/${ask.id}'),
               ask: ask,
               enabled: !vm.item.stale && !vm.answering,
               onChoose: vm.answer,

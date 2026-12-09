@@ -35,11 +35,23 @@ class _HoldButtonState extends State<HoldButton>
     _fill = AnimationController(vsync: this, duration: HoldButton.holdTime)
       ..addStatusListener((s) {
         if (s == AnimationStatus.completed) {
-          widget.onFire();
+          if (widget.enabled) {
+            widget.onFire();
+          }
           _fill.value = 0;
           _armed = false;
         }
       });
+  }
+
+  @override
+  void didUpdateWidget(HoldButton old) {
+    super.didUpdateWidget(old);
+    // A hold belongs to the button the finger went down on: if it was disabled or changed
+    // under the finger, the hold is over.
+    if (!widget.enabled || old.label != widget.label) {
+      _cancel();
+    }
   }
 
   @override
@@ -49,6 +61,7 @@ class _HoldButtonState extends State<HoldButton>
   }
 
   void _cancel() {
+    if (!mounted) return;
     _armed = false;
     _fill.value = 0;
   }

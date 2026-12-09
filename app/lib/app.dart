@@ -9,6 +9,7 @@ import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
 import 'ui/chat/chat_screen.dart';
 import 'ui/chat/chat_view_model.dart';
+import 'ui/home/answerer.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
 import 'ui/machines/machines_screen.dart';
@@ -28,7 +29,13 @@ class AppServices {
     chats = ChatRepository(feed: machines, cache: chatCache);
     agents = AgentsRepository(feed: machines, cache: cache);
     toasts = Toasts();
-    home = HomeViewModel(source: agents, prefs: prefs, toasts: toasts);
+    answerer = Answerer(source: agents, toasts: toasts);
+    home = HomeViewModel(
+      source: agents,
+      prefs: prefs,
+      toasts: toasts,
+      answerer: answerer,
+    );
   }
 
   final MachinesRepository machines;
@@ -39,6 +46,7 @@ class AppServices {
   late final AgentsRepository agents;
   late final Toasts toasts;
   late final HomeViewModel home;
+  late final Answerer answerer;
 
   final _connected = <String, String>{};
 
@@ -48,6 +56,7 @@ class AppServices {
     await home.load();
     machines.changes.listen((_) => _connectChanged());
     _connectChanged();
+    WidgetsBinding.instance.addObserver(machines);
     await agents.start();
   }
 
@@ -115,6 +124,7 @@ class _ChatRouteState extends State<_ChatRoute> {
     source: widget.services.agents,
     initial: widget.item,
     toasts: widget.services.toasts,
+    answerer: widget.services.answerer,
   )..start();
 
   @override

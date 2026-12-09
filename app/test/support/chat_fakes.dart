@@ -48,9 +48,14 @@ class FakeBackend implements ChatBackend {
   OlderPage? older;
   String screen = 'screen text';
 
+  int opens = 0;
+
   @override
-  Stream<ChatState> open(String machineId, String terminal) =>
-      controller.stream;
+  Stream<ChatState> open(String machineId, String terminal) {
+    opens++;
+    return controller.stream;
+  }
+
   @override
   Future<void> send(String machineId, String terminal, String text) async {
     if (sendError != null) throw sendError!;

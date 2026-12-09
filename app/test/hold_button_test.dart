@@ -74,4 +74,44 @@ void main() {
     await gesture.up();
     expect(fired, 0);
   });
+
+  testWidgets(
+    'a hold in progress is cancelled when the button is disabled or replaced',
+    (tester) async {
+      var fired = 0;
+      Widget build(bool enabled, Key key) => MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: HoldButton(
+              key: key,
+              label: 'Run it',
+              onFire: () => fired++,
+              enabled: enabled,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(build(true, const ValueKey('x')));
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(HoldButton)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpWidget(build(false, const ValueKey('x')));
+      await tester.pump(const Duration(seconds: 2));
+      expect(fired, 0, reason: 'disabled mid-hold');
+      await gesture.up();
+
+      await tester.pumpWidget(build(true, const ValueKey('x')));
+      final g2 = await tester.startGesture(
+        tester.getCenter(find.byType(HoldButton)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpWidget(build(true, const ValueKey('other')));
+      await tester.pump(const Duration(seconds: 2));
+      expect(fired, 0, reason: 'a different prompt took this place');
+      await g2.up();
+    },
+  );
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/models/machine_profile.dart';
 import 'package:pocket_herdr/data/repositories/machines_repository.dart';
@@ -16,6 +18,21 @@ const profile = MachineProfile(
 );
 
 /// A link whose connect fails with [failure], or succeeds when it is null.
+class DroppingLink extends FakeLink {
+  final stateCtl = StreamController<LinkState>.broadcast();
+  int connects = 0;
+  LinkFailure? failWith;
+
+  @override
+  Stream<LinkState> get states => stateCtl.stream;
+
+  @override
+  Future<void> connect(MachineProfile profile) async {
+    connects++;
+    if (failWith != null) throw LinkError(failWith!, 'x');
+  }
+}
+
 class ScriptedLink extends FakeLink {
   ScriptedLink(this.failure, {this.key});
   final LinkFailure? failure;
@@ -127,4 +144,90 @@ void main() {
     await r.remove('m');
     expect(r.machines.map((m) => m.name), ['alpha']);
   });
+
+  test('a dropped link is reconnected, with backoff, and a refused sign-in is not retried', () async {
+    final links = <DroppingLink>[];
+    var failing = false;
+    final delays = <int>[];
+    final r = MachinesRepository(
+      store: MachineStore(MemorySecretStore()),
+      linkFactory: () => DroppingLink()
+        ..failWith = failing ? LinkFailure.unreachable : null
+        ..also(links),
+      reconnectDelay: (attempt) {
+        delays.add(attempt);
+        return Duration.zero;
+      },
+    );
+    await r.save(profile);
+    await r.connect('m');
+    expect(r.linkStates['m'], LinkState.ready);
+    // The link drops (radio lost, herdr-core restarted): it comes back by itself.
+    links.last.stateCtl.add(LinkState.closed);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(links, hasLength(2));
+    expect(r.linkStates['m'], LinkState.ready);
+    // A failing reconnect backs off and keeps trying.
+    failing = true;
+    final next = links.length;
+    links.last.stateCtl.add(LinkState.closed);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(links.length, greaterThan(next + 1));
+    expect(delays.last, greaterThan(1), reason: 'attempt count grows');
+    // A refused sign-in needs the person: no retry.
+    final stop = links.length;
+    r.pause();
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(
+      links.length,
+      stop,
+      reason: 'nothing retries while the app is in the background',
+    );
+    await r.dispose();
+  });
+
+  test('an auth failure is not retried', () async {
+    var made = 0;
+    final r = MachinesRepository(
+      store: MachineStore(MemorySecretStore()),
+      linkFactory: () {
+        made++;
+        return DroppingLink()..failWith = LinkFailure.authFailed;
+      },
+      reconnectDelay: (_) => Duration.zero,
+    );
+    await r.save(profile);
+    await r.connect('m');
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(made, 1);
+    expect(r.linkStates['m'], LinkState.attention);
+    await r.dispose();
+  });
+
+  test('coming back to the app reconnects machines that are down', () async {
+    final links = <DroppingLink>[];
+    final r = MachinesRepository(
+      store: MachineStore(MemorySecretStore()),
+      linkFactory: () => DroppingLink()..also(links),
+      reconnectDelay: (_) => const Duration(hours: 1),
+    );
+    await r.save(profile);
+    await r.connect('m');
+    r.pause();
+    links.last.stateCtl.add(LinkState.closed);
+    await Future<void>.delayed(Duration.zero);
+    expect(links, hasLength(1));
+    r.resume();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(
+      links,
+      hasLength(2),
+      reason: 'resume reconnects at once, no waiting for the backoff',
+    );
+    await r.dispose();
+  });
+}
+
+extension on DroppingLink {
+  void also(List<DroppingLink> into) => into.add(this);
 }

@@ -136,16 +136,13 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
 
   Future<void> _subscribe(String id, PocketdClient client) async {
     _starting.add(id);
-    // Listen before asking, so a change that lands right after the snapshot is not lost.
-    final pending = <AgentsChanged>[];
+    // Changes that arrive before the snapshot are older than it (pocketd's output is ordered):
+    // applying them after would roll the snapshot back, so they are dropped.
     var snapshotApplied = false;
     final sub = client.agentChanges.listen((c) {
-      if (!snapshotApplied) {
-        pending.add(c);
-      } else {
-        _apply(id, c);
-        _emit();
-      }
+      if (!snapshotApplied) return;
+      _apply(id, c);
+      _emit();
     });
     try {
       final snapshot = await client.subscribeAgents();
@@ -154,9 +151,6 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
         return;
       }
       _byMachine[id] = {for (final a in snapshot) a.terminal: a};
-      for (final c in pending) {
-        _apply(id, c);
-      }
       snapshotApplied = true;
       _subs[id] = sub;
       _live.add(id);

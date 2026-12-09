@@ -104,6 +104,9 @@ class HomeScreen extends StatelessWidget {
                                     horizontal: Tk.s16,
                                   ),
                                   child: AgentCard(
+                                    key: ValueKey(
+                                      '${item.machineId}/${item.agent.terminal}',
+                                    ),
                                     item: item,
                                     now: now,
                                     onOpen: () => onOpen(item),

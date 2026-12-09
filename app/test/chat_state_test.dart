@@ -68,5 +68,23 @@ void main() {
     final t = s.trimmed(4);
     expect(t.events.map((e) => e.id), ['m6', 'm7', 'm8', 'm9']);
     expect(t.start, isNull);
+    expect(
+      t.cursor,
+      isNull,
+      reason: 'the next open takes a fresh window instead of resuming past what was dropped',
+    );
+  });
+
+  test('a snapshot from another log file replaces the conversation instead of merging', () {
+    final old = const ChatState().apply([
+      agentMsg('x', 'old session'),
+    ], cur(10, 'old.jsonl'));
+    final s = old.snapshot(
+      events: [agentMsg('y', 'new session')],
+      cursor: cur(5, 'new.jsonl'),
+      start: cur(0, 'new.jsonl'),
+      hasOlder: false,
+    );
+    expect(s.events.map((e) => e.id), ['y']);
   });
 }

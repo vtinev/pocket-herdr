@@ -8,6 +8,8 @@ import '../../data/repositories/chat_repository.dart';
 import '../../data/services/pocketd_client.dart';
 import '../../data/wire/agent.dart';
 import '../../data/wire/ask.dart';
+import '../../data/wire/chat_event.dart';
+import '../../data/wire/cursor.dart';
 import '../home/answerer.dart';
 import '../shell/toast.dart';
 
@@ -18,7 +20,11 @@ class ChatViewModel extends ChangeNotifier {
     required this.source,
     required MachineAgent initial,
     required this.toasts,
-  }) : _item = initial;
+    Answerer? answerer,
+  }) : _item = initial {
+    _answerer = answerer ?? Answerer(source: source, toasts: toasts);
+    _answerer.addListener(notifyListeners);
+  }
 
   final ChatBackend backend;
   final AgentsSource source;
@@ -34,11 +40,12 @@ class ChatViewModel extends ChangeNotifier {
   StreamSubscription<ChatState>? _chat;
   StreamSubscription<List<MachineAgent>>? _agents;
 
-  late final _answerer = Answerer(
-    source: source,
-    toasts: toasts,
-    onChange: notifyListeners,
-  );
+  late final Answerer _answerer;
+
+  // Older pages the person scrolled to. Kept here so a live update never takes them away.
+  List<ChatEvent> _older = const [];
+  Cursor? _olderStart;
+  bool _olderHasOlder = true;
 
   MachineAgent get item => _item;
   Agent get agent => _item.agent;
@@ -53,21 +60,7 @@ class ChatViewModel extends ChangeNotifier {
   bool get canStop => agent.phase == Phase.working && !_item.stale;
 
   void start() {
-    if (agent.hasChat) {
-      _chat = backend
-          .open(machineId, terminal)
-          .listen(
-            (s) {
-              state = s;
-              error = null;
-              notifyListeners();
-            },
-            onError: (Object e) {
-              error = e;
-              notifyListeners();
-            },
-          );
-    }
+    _open();
     _agents = source.agents.listen((all) {
       final now = all.where(
         (a) => a.machineId == machineId && a.agent.terminal == terminal,
@@ -79,8 +72,44 @@ class ChatViewModel extends ChangeNotifier {
     });
   }
 
+  void _open() {
+    if (!agent.hasChat) return;
+    _chat = backend
+        .open(machineId, terminal)
+        .listen(
+          (s) {
+            state = _older.isEmpty
+                ? s
+                : s.prepend(
+                    _older,
+                    _olderHasOlder && s.hasOlder,
+                    start: _olderStart,
+                  );
+            error = null;
+            notifyListeners();
+          },
+          onError: (Object e) {
+            error = e;
+            notifyListeners();
+          },
+        );
+  }
+
+  /// Try opening a chat that failed.
+  void reopen() {
+    unawaited(_chat?.cancel());
+    error = null;
+    _open();
+    notifyListeners();
+  }
+
+  /// Why the chat could not open, in words for the person.
+  String? get errorText => error == null ? null : _reason(error!);
+
   @override
   void dispose() {
+    _answerer.removeListener(notifyListeners);
+    _answerer.removeListener(notifyListeners);
     unawaited(_chat?.cancel());
     unawaited(_agents?.cancel());
     super.dispose();
@@ -132,6 +161,18 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       final page = await backend.loadOlder(machineId, terminal, before);
+      _older = [
+        ...page.events,
+        ..._older.where((e) => !page.events.any((p) => p.key == e.key)),
+      ];
+      _olderStart = page.start;
+      _olderHasOlder = page.hasOlder;
+      _older = [
+        ...page.events,
+        ..._older.where((e) => !page.events.any((p) => p.key == e.key)),
+      ];
+      _olderStart = page.start;
+      _olderHasOlder = page.hasOlder;
       state = state.prepend(page.events, page.hasOlder, start: page.start);
     } on Object catch (e) {
       toasts.show("Couldn't load older messages: ${_reason(e)}");

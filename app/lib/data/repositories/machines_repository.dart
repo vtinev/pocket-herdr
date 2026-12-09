@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/widgets.dart';
 
 import '../models/machine_profile.dart';
 import '../services/link.dart';
@@ -34,8 +37,24 @@ class TestProgress {
 }
 
 /// The saved machines, one live link to each, and the form's Test.
-class MachinesRepository implements MachineFeed {
-  MachinesRepository({required this.store, required this.linkFactory});
+class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
+  MachinesRepository({
+    required this.store,
+    required this.linkFactory,
+    this.reconnectDelay = defaultReconnectDelay,
+  });
+
+  /// 2 s, 4 s, 8 s ... up to a minute, with jitter so machines do not retry in step.
+  static Duration defaultReconnectDelay(int attempt) {
+    final seconds = min(60, 2 << min(attempt, 5));
+    return Duration(
+      milliseconds: (seconds * 1000 * (0.75 + Random().nextDouble() * 0.5))
+          .round(),
+    );
+  }
+
+  /// How long to wait before reconnect attempt number `attempt` (0 for the first).
+  final Duration Function(int attempt) reconnectDelay;
 
   final MachineStore store;
   final Link Function() linkFactory;
@@ -46,6 +65,10 @@ class MachinesRepository implements MachineFeed {
   final _clients = <String, PocketdClient>{};
   final _states = <String, LinkState>{};
   final _linkStates = StreamController<Map<String, LinkState>>.broadcast();
+  final _stateSubs = <String, StreamSubscription<LinkState>>{};
+  final _timers = <String, Timer>{};
+  final _attempts = <String, int>{};
+  bool _paused = false;
 
   @override
   /// Saved machines by name.
@@ -82,6 +105,8 @@ class MachinesRepository implements MachineFeed {
   Future<void> remove(String id) async {
     await store.remove(id);
     _machines.remove(id);
+    _timers.remove(id)?.cancel();
+    await _stateSubs.remove(id)?.cancel();
     await _links.remove(id)?.close();
     _clients.remove(id);
     _states.remove(id);
@@ -96,25 +121,91 @@ class MachinesRepository implements MachineFeed {
     if (profile == null) {
       return;
     }
+    _timers.remove(id)?.cancel();
+    await _stateSubs.remove(id)?.cancel();
     await _links.remove(id)?.close();
     final link = linkFactory();
     _links[id] = link;
     _setState(id, LinkState.connecting);
-    link.states.listen((s) => _setState(id, s));
+    // Only the current link speaks for the machine: a replaced one closing is not a drop.
+    _stateSubs[id] = link.states.listen((s) {
+      if (!identical(_links[id], link)) return;
+      _setState(id, s);
+      if (s == LinkState.closed) {
+        _scheduleReconnect(id);
+      }
+    });
     try {
       await link.connect(profile);
       _clients[id] = PocketdClient(link);
+      _attempts[id] = 0;
       _setState(id, LinkState.ready);
       final seen = link.observedHostKey;
       if (profile.hostKey == null && seen != null) {
         await save(profile.copyWith(hostKey: seen));
       }
     } on LinkError catch (e) {
-      _setState(
-        id,
-        _needsAttention(e.kind) ? LinkState.attention : LinkState.closed,
-      );
+      final attention = _needsAttention(e.kind);
+      _setState(id, attention ? LinkState.attention : LinkState.closed);
+      // A refused sign-in or a changed key needs the person; retrying would only repeat it.
+      if (!attention) {
+        _scheduleReconnect(id);
+      }
     }
+  }
+
+  void _scheduleReconnect(String id) {
+    if (_paused || _timers.containsKey(id) || !_machines.containsKey(id)) {
+      return;
+    }
+    final attempt = _attempts[id] ?? 0;
+    _attempts[id] = attempt + 1;
+    _timers[id] = Timer(reconnectDelay(attempt), () {
+      _timers.remove(id);
+      unawaited(connect(id));
+    });
+  }
+
+  /// In the background nothing retries: it costs the person's battery and radio.
+  void pause() {
+    _paused = true;
+    for (final t in _timers.values) {
+      t.cancel();
+    }
+    _timers.clear();
+  }
+
+  /// Back in front: machines that are down reconnect at once.
+  void resume() {
+    _paused = false;
+    for (final id in _machines.keys) {
+      if (_states[id] == LinkState.closed) {
+        _attempts[id] = 0;
+        unawaited(connect(id));
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      resume();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      pause();
+    }
+  }
+
+  Future<void> dispose() async {
+    pause();
+    for (final s in _stateSubs.values) {
+      await s.cancel();
+    }
+    _stateSubs.clear();
+    for (final l in _links.values) {
+      await l.close();
+    }
+    _links.clear();
   }
 
   void _setState(String id, LinkState state) {

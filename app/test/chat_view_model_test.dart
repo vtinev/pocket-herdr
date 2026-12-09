@@ -3,6 +3,8 @@ import 'package:pocket_herdr/data/models/chat_state.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
+import 'package:pocket_herdr/ui/home/answerer.dart';
+import 'package:pocket_herdr/ui/home/home_view_model.dart';
 import 'package:pocket_herdr/ui/shell/toast.dart';
 
 import 'support/chat_fakes.dart';
@@ -120,5 +122,70 @@ void main() {
     expect(backend.sent, isEmpty);
     expect(vm.draft, 'hi');
     expect(toasts.message, startsWith('Not sent'));
+  });
+
+  test('answering in the chat also clears the card on the home list (one guard for the app)', () async {
+    final a = onMachine('m1', agent('t1', phase: Phase.needsYou, ask: ask()));
+    final source = FakeSource([a]);
+    final toasts = Toasts();
+    final answerer = Answerer(source: source, toasts: toasts);
+    final home = HomeViewModel(
+      source: source,
+      prefs: MemoryPrefs(),
+      toasts: toasts,
+      answerer: answerer,
+    );
+    await home.load();
+    await settle();
+    final chat = ChatViewModel(
+      backend: FakeBackend(),
+      source: source,
+      initial: a,
+      toasts: toasts,
+      answerer: answerer,
+    )..start();
+    await settle();
+    await chat.answer('1');
+    expect(home.askFor(a), isNull);
+    expect(source.answers, [
+      ('t1', '1'),
+    ], reason: 'and a second tap from home sends nothing more');
+    await home.answer(a, '1');
+    expect(source.answers, hasLength(1));
+  });
+
+  test('older history survives the next live state', () async {
+    final (vm, backend, _, _) = await make();
+    backend.controller.add(
+      const ChatState(hasOlder: true)
+          .apply([agentMsg('b', 'b')], cur(50))
+          .copyWith(start: cur(40)),
+    );
+    await settle();
+    backend.older = OlderPage(
+      events: [agentMsg('a', 'a')],
+      start: cur(0),
+      hasOlder: false,
+    );
+    await vm.loadOlder();
+    backend.controller.add(
+      const ChatState(hasOlder: true)
+          .apply([agentMsg('b', 'b'), agentMsg('c', 'c')], cur(60))
+          .copyWith(start: cur(40)),
+    );
+    await settle();
+    expect(vm.state.events.map((e) => e.id), ['a', 'b', 'c']);
+    expect(vm.state.hasOlder, isFalse);
+  });
+
+  test('a chat that fails to open shows why and can be tried again', () async {
+    final (vm, backend, _, _) = await make();
+    backend.controller.addError(const RpcException(-32042, 'no log yet'));
+    await settle();
+    expect(vm.error, isNotNull);
+    expect(vm.errorText, contains('no log yet'));
+    vm.reopen();
+    expect(vm.error, isNull);
+    expect(backend.opens, 2);
   });
 }
