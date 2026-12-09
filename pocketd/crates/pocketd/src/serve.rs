@@ -172,6 +172,16 @@ enum Stage {
     Enter,
 }
 
+/// How many non-blank rows below the last one showing `tail`, if any does.
+fn tail_row(screen: &str, tail: &str) -> Option<usize> {
+    let rows: Vec<&str> = screen.lines().filter(|l| !l.trim().is_empty()).collect();
+    if tail.is_empty() {
+        return None;
+    }
+    let at = rows.iter().rposition(|l| l.contains(tail))?;
+    Some(rows.len() - 1 - at)
+}
+
 /// What `screen.read` reads, and so what a screen hash is over.
 const SCREEN_READ_LINES: u64 = 200;
 
@@ -295,50 +305,7 @@ impl Session {
             "agent.send" => {
                 let (t, text) = (param_str(params, "terminal")?, param_str(params, "text")?);
                 if self.guard(hc, t, params, Stage::Line).await? {
-                    // Typed raw, as a paste, then Enter after one more look at the screen:
-                    // hc's terminal.send may wait up to 60 s before it presses Enter, and
-                    // a prompt can appear meanwhile.
-                    let clean: String = text
-                        .chars()
-                        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
-                        .collect();
-                    let paste = format!("\x1b[200~{clean}\x1b[201~");
-                    hc::type_bytes(&self.socket, t, paste.as_bytes())
-                        .await
-                        .map_err(|e| hc_error(&e))?;
-                    // The agent takes a paste a moment after it arrives: wait (a few reads
-                    // at most) until it shows in the input before pressing Enter, or an
-                    // Enter right behind the paste is read as a newline inside it.
-                    let tail: String = clean
-                        .lines()
-                        .rfind(|l| !l.trim().is_empty())
-                        .unwrap_or("")
-                        .trim()
-                        .chars()
-                        .take(20)
-                        .collect();
-                    for _ in 0..5 {
-                        let read: hc::types::ReadResult = hc
-                            .call(
-                                "terminal.read",
-                                json!({"terminal": t, "lines": SCREEN_READ_LINES}),
-                            )
-                            .await
-                            .map_err(|e| hc_error(&e))?;
-                        if tail.is_empty() || read.text.contains(&tail) {
-                            break;
-                        }
-                        tokio::time::sleep(Duration::from_millis(40)).await;
-                    }
-                    if let Err(e) = self.guard(hc, t, params, Stage::Enter).await {
-                        // Take the paste back out: Ctrl-U clears the input line.
-                        let _ = hc::type_bytes(&self.socket, t, b"\x15").await;
-                        return Err(RpcError::new(e.code, "Not sent — the prompt changed")
-                            .with_data(e.data.unwrap_or(Value::Null)));
-                    }
-                    hc::type_bytes(&self.socket, t, b"\r")
-                        .await
-                        .map_err(|e| hc_error(&e))?;
+                    self.send_line(hc, t, params, text).await?;
                 } else {
                     hc.call::<Value>("terminal.send", json!({"terminal": t, "text": text}))
                         .await
@@ -539,6 +506,101 @@ impl Session {
                 format!("unknown method {other}"),
             )),
         }
+    }
+
+    /// A line into an agent's input: pasted, seen in the box, checked again, submitted with
+    /// Enter, and seen leaving the box. Anything refused or failed after the paste takes the
+    /// paste back out. Never `Ok` while the line is still in the box.
+    async fn send_line(
+        &self,
+        hc: &Hc,
+        t: &str,
+        params: &Value,
+        text: &str,
+    ) -> Result<(), RpcError> {
+        let clean: String = text
+            .chars()
+            .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+            .collect();
+        let paste = format!("\x1b[200~{clean}\x1b[201~");
+        hc::type_bytes(&self.socket, t, paste.as_bytes())
+            .await
+            .map_err(|e| hc_error(&e))?;
+        // The same words as the paste's last line tell where it sits on the screen.
+        let tail: String = clean
+            .lines()
+            .rfind(|l| !l.trim().is_empty())
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(20)
+            .collect();
+        match self.submit(hc, t, params, &tail).await {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                // Ctrl-U clears one line of the box: one press per pasted line, and two
+                // more for luck (on an empty box they do nothing).
+                if e.code != UNCONFIRMED {
+                    let presses = clean.lines().count().max(1) + 2;
+                    let _ = hc::type_bytes(&self.socket, t, &vec![0x15u8; presses]).await;
+                }
+                Err(e)
+            }
+        }
+    }
+
+    async fn submit(&self, hc: &Hc, t: &str, params: &Value, tail: &str) -> Result<(), RpcError> {
+        let cant_check = || RpcError::new(HC_ERROR, "Couldn't check the screen — not sent");
+        // Wait (a few reads at most) until the paste shows in the input: an Enter right
+        // behind it is read as a newline inside it.
+        let mut boxed = None;
+        for _ in 0..5 {
+            let text = self.read_text(hc, t).await.map_err(|_| cant_check())?;
+            boxed = tail_row(&text, tail);
+            if tail.is_empty() || boxed.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+        for attempt in 0..2 {
+            if let Err(e) = self.guard(hc, t, params, Stage::Enter).await {
+                return Err(if e.code == PROMPT_SHOWING || e.code == SCREEN_CHANGED {
+                    RpcError::new(e.code, "Not sent — the prompt changed")
+                        .with_data(e.data.unwrap_or(Value::Null))
+                } else {
+                    cant_check()
+                });
+            }
+            hc::type_bytes(&self.socket, t, b"\r")
+                .await
+                .map_err(|e| hc_error(&e))?;
+            let Some(row) = boxed else {
+                // Collapsed or never seen: nothing to watch for.
+                return Ok(());
+            };
+            // Left the box when the line is no longer on the row it was typed on.
+            for _ in 0..5 {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                let text = self.read_text(hc, t).await.map_err(|_| unsure_sent())?;
+                if tail_row(&text, tail) != Some(row) {
+                    return Ok(());
+                }
+            }
+            if attempt == 1 {
+                return Err(unsure_sent());
+            }
+        }
+        Err(unsure_sent())
+    }
+
+    async fn read_text(&self, hc: &Hc, t: &str) -> Result<String, HcError> {
+        let read: hc::types::ReadResult = hc
+            .call(
+                "terminal.read",
+                json!({"terminal": t, "lines": SCREEN_READ_LINES}),
+            )
+            .await?;
+        Ok(read.text)
     }
 
     /// The check before anything the person types into an agent's own terminal: the
@@ -1491,6 +1553,13 @@ fn unsure_send() -> RpcError {
 
 fn unconfirmed_choice() -> RpcError {
     RpcError::new(UNCONFIRMED, "Couldn't confirm; look again")
+}
+
+fn unsure_sent() -> RpcError {
+    RpcError::new(
+        UNCONFIRMED,
+        "Couldn't tell if it was sent — check the screen",
+    )
 }
 
 fn unconfirmed() -> RpcError {

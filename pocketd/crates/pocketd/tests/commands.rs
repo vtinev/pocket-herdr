@@ -272,7 +272,7 @@ fn a_refused_enter_clears_the_paste() {
     );
     let sent = hc.raw_sent();
     assert_eq!(sent.len(), 2, "paste, then the clear: never an Enter");
-    assert_eq!(sent[1].1, b"\x15");
+    assert_eq!(sent[1].1, b"\x15\x15\x15", "one line plus two");
 }
 
 #[test]
@@ -364,10 +364,108 @@ fn a_message_sends_on_every_idle_and_working_fixture() {
             for (rel, text) in screens.iter().filter(|(r, _)| r.starts_with(kind)) {
                 let before = hc.raw_sent().len();
                 hc.set_screens(&[text]);
-                let r = phone.call("agent.send", json!({"terminal": "t1", "text": "hello"}));
+                let r = phone.call("agent.send", json!({"terminal": "t1", "text": "zq-ping-7"}));
                 assert_eq!(r["result"], json!({}), "{kind} {state} {rel}: {r}");
                 assert_eq!(hc.raw_sent().len(), before + 2, "{rel}: paste and Enter");
             }
         }
     }
+}
+
+const BOXED: &str = "Done.\n\n❯ zq-ping-7\n";
+const SENT: &str = "Done.\n❯ zq-ping-7\n\n● Working\n\n❯ \n";
+
+fn screens_then(first: &str, boxed: usize, last: &str) -> Vec<String> {
+    // The reads of one send, in order: the first guard, then `boxed` more of the paste
+    // still sitting in the input, then what follows.
+    let mut v = vec![first.to_string()];
+    v.extend(std::iter::repeat_n(BOXED.to_string(), boxed));
+    v.push(last.to_string());
+    v
+}
+
+#[test]
+fn a_lost_enter_is_pressed_once_more_after_a_fresh_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    // guard, paste seen, guard before Enter, 5 confirm reads, the guard before the retry.
+    let v = screens_then(IDLE_INPUT, 8, SENT);
+    hc.set_screens(&v.iter().map(String::as_str).collect::<Vec<_>>());
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": "zq-ping-7"}));
+    assert_eq!(r["result"], json!({}), "{r}");
+    let sent = hc.raw_sent();
+    assert_eq!(sent.len(), 3, "paste, Enter, Enter once more");
+    assert_eq!(
+        (sent[1].1.clone(), sent[2].1.clone()),
+        (b"\r".to_vec(), b"\r".to_vec())
+    );
+}
+
+#[test]
+fn a_send_still_in_the_box_is_unconfirmed_not_success() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    hc.set_screens(&[IDLE_INPUT, BOXED]);
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": "zq-ping-7"}));
+    assert_eq!(r["error"]["code"], -32022, "{r}");
+    assert!(
+        r["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("check the screen"),
+        "{r}"
+    );
+    assert_eq!(hc.raw_sent().len(), 3, "one retry, no more");
+}
+
+#[test]
+fn a_refused_multi_line_paste_is_cleared_line_by_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    hc.set_screens(&[IDLE_INPUT, &fixture_screen(BASH_PROMPT)]);
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "t1", "text": "one\ntwo\nthree"}),
+    );
+    assert_eq!(r["error"]["data"]["kind"], "prompt_showing", "{r}");
+    let sent = hc.raw_sent();
+    assert_eq!(
+        sent.last().unwrap().1,
+        vec![0x15u8; 5],
+        "three lines plus two"
+    );
+    assert!(sent.iter().all(|(_, b)| b != b"\r"));
+}
+
+#[test]
+fn a_read_error_after_paste_still_clears_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    hc.set_screens(&[IDLE_INPUT, READ_FAILS]);
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": "zq-ping-7"}));
+    assert!(r["error"].is_object(), "{r}");
+    assert!(
+        r["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Couldn't check the screen"),
+        "{r}"
+    );
+    assert_eq!(hc.raw_sent().last().unwrap().1, vec![0x15u8; 3]);
+}
+
+#[test]
+fn a_guard_that_cannot_read_is_not_the_prompt_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    // guard fine, paste seen, then the guard before Enter cannot read.
+    hc.set_screens(&[IDLE_INPUT, BOXED, READ_FAILS]);
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": "zq-ping-7"}));
+    let m = r["error"]["message"].as_str().unwrap();
+    assert!(
+        m.contains("Couldn't check the screen") && !m.contains("prompt changed"),
+        "{r}"
+    );
+    assert!(hc.raw_sent().iter().all(|(_, b)| b != b"\r"));
+    assert_eq!(hc.raw_sent().last().unwrap().1, vec![0x15u8; 3]);
 }
