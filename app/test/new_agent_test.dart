@@ -1,0 +1,134 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pocket_herdr/data/repositories/agents_repository.dart';
+import 'package:pocket_herdr/data/repositories/launch_repository.dart';
+import 'package:pocket_herdr/data/wire/agent.dart';
+import 'package:pocket_herdr/data/wire/launch.dart';
+import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
+import 'package:pocket_herdr/ui/new_agent/new_agent_screen.dart';
+import 'package:pocket_herdr/ui/new_agent/new_agent_view_model.dart';
+import 'package:pocket_herdr/ui/shell/toast.dart';
+import 'package:pocket_herdr/ui/theme/tokens.dart';
+
+import 'support/chat_fakes.dart';
+import 'support/home_fakes.dart';
+
+class FakeLaunch implements LaunchBackend {
+  final starts = <StartRequest>[];
+
+  @override
+  Future<Kinds> kinds(String machineId) async => const Kinds(
+    agents: [
+      AgentChoice(kind: 'claude', label: 'Claude Code'),
+      AgentChoice(kind: 'codex', label: 'Codex'),
+    ],
+    templates: [TemplateChoice(name: 'reviewer', description: 'Review')],
+  );
+
+  @override
+  Future<String> start(String machineId, StartRequest r) async {
+    starts.add(r);
+    return 't9';
+  }
+}
+
+NewAgentViewModel vm(FakeLaunch launch) => NewAgentViewModel(
+  launch: launch,
+  machines: const [('m1', 'WSL')],
+  agents: [
+    onMachine('m1', agent('t1', cwd: '/w/app/lib', projectRoot: '/w/app')),
+    onMachine('m1', agent('t2', cwd: '/w/site')),
+    onMachine('m1', agent('t3', cwd: '/w/app')),
+  ],
+);
+
+void main() {
+  test('recent_folders_are_the_projects_agents_work_in', () async {
+    final v = vm(FakeLaunch());
+    await v.load();
+    expect(v.recentFolders, ['/w/app', '/w/site']);
+  });
+
+  test('a_template_carries_the_message_and_an_agent_waits_for_it', () async {
+    final launch = FakeLaunch();
+    final v = vm(launch);
+    await v.load();
+    v
+      ..folder = '/w/app'
+      ..choice = const LaunchChoice.agent('claude')
+      ..message = 'fix the build';
+    final started = await v.start();
+    expect(launch.starts.single.kind, 'claude');
+    expect(
+      launch.starts.single.message,
+      isNull,
+      reason: 'sent from the chat once the agent is ready',
+    );
+    expect(started!.terminal, 't9');
+    expect(started.sendWhenReady, 'fix the build');
+
+    v.choice = const LaunchChoice.template('reviewer');
+    final t = await v.start();
+    expect(launch.starts.last.template, 'reviewer');
+    expect(launch.starts.last.message, 'fix the build');
+    expect(t!.sendWhenReady, isNull);
+  });
+
+  testWidgets('start_needs_a_folder_and_an_agent', (tester) async {
+    final launch = FakeLaunch();
+    final v = vm(launch);
+    StartedAgent? started;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.dark(),
+        home: NewAgentScreen(viewModel: v, onStarted: (s) => started = s),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final start = find.byKey(const Key('start-agent'));
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    await tester.tap(find.text('/w/site'));
+    await tester.tap(find.text('Codex'));
+    await tester.pump();
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    expect(launch.starts.single.cwd, '/w/site');
+    expect(launch.starts.single.kind, 'codex');
+    expect(started?.terminal, 't9');
+  });
+
+  test('the_first_message_goes_once_the_new_agent_is_ready', () async {
+    final backend = FakeBackend();
+    final source = FakeSource([
+      onMachine('m1', agent('t9', phase: Phase.needsYou)),
+    ]);
+    final agents = StreamController<List<MachineAgent>>();
+    final v = ChatViewModel(
+      backend: backend,
+      source: _Streamed(source, agents.stream),
+      initial: source.list.single,
+      toasts: Toasts(),
+      sendWhenReady: 'fix the build',
+    )..start();
+    agents.add([onMachine('m1', agent('t9', phase: Phase.needsYou))]);
+    await pumpEventQueue();
+    expect(backend.sent, isEmpty, reason: 'not into a trust prompt');
+    expect(v.draft, 'fix the build', reason: 'visible while it waits');
+    agents.add([onMachine('m1', agent('t9', phase: Phase.idle))]);
+    await pumpEventQueue();
+    agents.add([onMachine('m1', agent('t9', phase: Phase.idle))]);
+    await pumpEventQueue();
+    expect(backend.sent, ['fix the build']);
+    v.dispose();
+  });
+}
+
+class _Streamed extends FakeSource {
+  _Streamed(FakeSource s, this.stream) : super(s.list);
+  final Stream<List<MachineAgent>> stream;
+
+  @override
+  Stream<List<MachineAgent>> get agents => stream;
+}

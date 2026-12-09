@@ -11,11 +11,15 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.viewModel,
     required this.onOpen,
+    this.onNew,
     this.clock = DateTime.now,
   });
 
   final HomeViewModel viewModel;
   final void Function(MachineAgent) onOpen;
+
+  /// Opens New agent; no + without it.
+  final VoidCallback? onNew;
   final DateTime Function() clock;
 
   @override
@@ -27,6 +31,15 @@ class HomeScreen extends StatelessWidget {
         final now = clock();
         return Scaffold(
           appBar: AppBar(title: const Text('Agents')),
+          floatingActionButton: onNew == null
+              ? null
+              : FloatingActionButton(
+                  // One FAB per screen is fine; tabs keep screens alive, so no hero.
+                  heroTag: null,
+                  tooltip: 'New agent',
+                  onPressed: onNew,
+                  child: const Icon(Icons.add_rounded),
+                ),
           body: Column(
             children: [
               Padding(

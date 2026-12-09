@@ -48,6 +48,10 @@ abstract final class PocketTheme {
       onSurface: Tk.text,
       error: Tk.danger,
       secondary: Tk.attention,
+      // Selected chips and segments are a choice, not something needing the person:
+      // accent, never the attention amber the secondary colour would give them.
+      secondaryContainer: Color(0xFF1D3350),
+      onSecondaryContainer: Tk.accentSoft,
     );
     return ThemeData(
       useMaterial3: true,

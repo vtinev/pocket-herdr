@@ -26,7 +26,10 @@ class ChatViewModel extends ChangeNotifier {
     required MachineAgent initial,
     required this.toasts,
     Answerer? answerer,
-  }) : _item = initial {
+    String? sendWhenReady,
+  }) : _item = initial,
+       _sendWhenReady = sendWhenReady {
+    if (sendWhenReady != null) draft = sendWhenReady;
     _answerer = answerer ?? Answerer(source: source, toasts: toasts);
     _answerer.addListener(notifyListeners);
   }
@@ -49,6 +52,9 @@ class ChatViewModel extends ChangeNotifier {
   StreamSubscription<List<MachineAgent>>? _agents;
 
   late final Answerer _answerer;
+
+  /// A new agent's first message: sent once it is idle (past a trust prompt, say).
+  String? _sendWhenReady;
 
   // Older pages the person scrolled to. Kept here so a live update never takes them away.
   List<ChatEvent> _older = const [];
@@ -76,6 +82,13 @@ class ChatViewModel extends ChangeNotifier {
       if (now.isNotEmpty) {
         _item = now.first;
         notifyListeners();
+        if (_sendWhenReady != null &&
+            agent.phase == Phase.idle &&
+            !_item.stale &&
+            !sending) {
+          _sendWhenReady = null;
+          unawaited(send());
+        }
       }
     });
   }

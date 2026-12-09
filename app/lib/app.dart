@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'data/repositories/agents_repository.dart';
 import 'data/repositories/chat_repository.dart';
 import 'data/repositories/files_repository.dart';
+import 'data/repositories/launch_repository.dart';
+import 'data/services/link.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
 import 'ui/chat/chat_screen.dart';
@@ -14,6 +16,8 @@ import 'ui/home/answerer.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
 import 'ui/machines/machines_screen.dart';
+import 'ui/new_agent/new_agent_screen.dart';
+import 'ui/new_agent/new_agent_view_model.dart';
 import 'ui/settings/settings_screen.dart';
 import 'ui/shell/tabs.dart';
 import 'ui/shell/toast.dart';
@@ -29,6 +33,7 @@ class AppServices {
   }) {
     chats = ChatRepository(feed: machines, cache: chatCache);
     files = FilesRepository(feed: machines);
+    launch = LaunchRepository(feed: machines);
     agents = AgentsRepository(feed: machines, cache: cache);
     toasts = Toasts();
     answerer = Answerer(source: agents, toasts: toasts);
@@ -46,6 +51,7 @@ class AppServices {
   final PrefStore prefs;
   late final ChatRepository chats;
   late final FilesRepository files;
+  late final LaunchRepository launch;
   late final AgentsRepository agents;
   late final Toasts toasts;
   late final HomeViewModel home;
@@ -90,6 +96,67 @@ class PocketHerdrApp extends StatelessWidget {
     );
   }
 
+  Future<void> _newAgent(BuildContext context, {String? folder}) async {
+    final ready = [
+      for (final m in services.machines.machines)
+        if (services.machines.linkStates[m.id] == LinkState.ready)
+          (m.id, m.name),
+    ];
+    if (ready.isEmpty) {
+      services.toasts.show('No machine is reachable right now.');
+      return;
+    }
+    final agents = await services.agents.agents.first;
+    if (!context.mounted) return;
+    final nav = Navigator.of(context);
+    final vm = NewAgentViewModel(
+      launch: services.launch,
+      machines: ready,
+      agents: agents,
+      folder: folder,
+    );
+    await nav.push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: newAgentRoute),
+        builder: (_) => NewAgentScreen(
+          viewModel: vm,
+          files: services.files,
+          onStarted: (s) async {
+            // The agent shows up once hc reports it; open its chat then.
+            final item = await services.agents.agents
+                .map(
+                  (all) => all.where(
+                    (a) =>
+                        a.machineId == s.machineId &&
+                        a.agent.terminal == s.terminal,
+                  ),
+                )
+                .firstWhere((m) => m.isNotEmpty)
+                .timeout(const Duration(seconds: 20), onTimeout: () => const [])
+                .then((m) => m.firstOrNull);
+            if (item == null) {
+              services.toasts.show(
+                "Started, but it hasn't shown up yet. It will appear in the list.",
+              );
+              nav.pop();
+              return;
+            }
+            nav.pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => _ChatRoute(
+                  services: services,
+                  item: item,
+                  sendWhenReady: s.sendWhenReady,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    vm.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -114,6 +181,7 @@ class PocketHerdrApp extends StatelessWidget {
             builder: (context) => HomeScreen(
               viewModel: services.home,
               onOpen: (item) => _openChat(context, item),
+              onNew: () => _newAgent(context),
             ),
           ),
           machines: MachinesScreen(repository: services.machines),
@@ -126,10 +194,15 @@ class PocketHerdrApp extends StatelessWidget {
 
 /// Owns the chat view model for as long as the chat is open.
 class _ChatRoute extends StatefulWidget {
-  const _ChatRoute({required this.services, required this.item});
+  const _ChatRoute({
+    required this.services,
+    required this.item,
+    this.sendWhenReady,
+  });
 
   final AppServices services;
   final MachineAgent item;
+  final String? sendWhenReady;
 
   @override
   State<_ChatRoute> createState() => _ChatRouteState();
@@ -143,6 +216,7 @@ class _ChatRouteState extends State<_ChatRoute> {
     initial: widget.item,
     toasts: widget.services.toasts,
     answerer: widget.services.answerer,
+    sendWhenReady: widget.sendWhenReady,
   )..start();
 
   @override

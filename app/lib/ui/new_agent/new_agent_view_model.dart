@@ -1,0 +1,152 @@
+import 'package:flutter/foundation.dart';
+
+import '../../data/repositories/agents_repository.dart';
+import '../../data/repositories/launch_repository.dart';
+import '../../data/services/link.dart';
+import '../../data/wire/launch.dart';
+
+/// An agent kind or a template, picked in New agent.
+@immutable
+class LaunchChoice {
+  const LaunchChoice.agent(String this.kind) : template = null;
+  const LaunchChoice.template(String name) : kind = null, template = name;
+
+  final String? kind;
+  final String? template;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LaunchChoice && other.kind == kind && other.template == template;
+
+  @override
+  int get hashCode => Object.hash(kind, template);
+}
+
+/// What was started, and the first message the chat sends once the agent is ready.
+class StartedAgent {
+  const StartedAgent({
+    required this.machineId,
+    required this.terminal,
+    this.sendWhenReady,
+  });
+
+  final String machineId;
+  final String terminal;
+  final String? sendWhenReady;
+}
+
+class NewAgentViewModel extends ChangeNotifier {
+  NewAgentViewModel({
+    required this.launch,
+    required this.machines,
+    required this.agents,
+    String? machineId,
+    String? folder,
+  }) : machineId = machineId ?? (machines.isEmpty ? null : machines.first.$1) {
+    _folder = folder;
+  }
+
+  final LaunchBackend launch;
+
+  /// Reachable machines, id and name.
+  final List<(String, String)> machines;
+  final List<MachineAgent> agents;
+
+  String? machineId;
+  Kinds? kinds;
+  Object? kindsError;
+  bool starting = false;
+
+  String? _folder;
+  String? get folder => _folder;
+  set folder(String? v) {
+    _folder = v;
+    notifyListeners();
+  }
+
+  LaunchChoice? _choice;
+  LaunchChoice? get choice => _choice;
+  set choice(LaunchChoice? v) {
+    _choice = v;
+    notifyListeners();
+  }
+
+  String message = '';
+
+  String get machineName =>
+      machines.firstWhere((m) => m.$1 == machineId, orElse: () => ('', '')).$2;
+
+  /// Projects the machine's agents work in, most used first.
+  List<String> get recentFolders {
+    final counts = <String, int>{};
+    for (final a in agents.where((a) => a.machineId == machineId)) {
+      final f = a.agent.projectRoot ?? a.agent.cwd;
+      counts[f] = (counts[f] ?? 0) + 1;
+    }
+    return (counts.keys.toList()
+          ..sort((a, b) => counts[b]!.compareTo(counts[a]!)))
+        .take(8)
+        .toList();
+  }
+
+  bool get canStart =>
+      !starting && machineId != null && _folder != null && _choice != null;
+
+  Future<void> load() async {
+    final id = machineId;
+    if (id == null) return;
+    kinds = null;
+    kindsError = null;
+    notifyListeners();
+    try {
+      kinds = await launch.kinds(id);
+    } on Object catch (e) {
+      kindsError = e;
+    }
+    notifyListeners();
+  }
+
+  Future<void> pickMachine(String id) async {
+    machineId = id;
+    _folder = null;
+    _choice = null;
+    await load();
+  }
+
+  /// Starts it; null with [error] set when it could not.
+  Future<StartedAgent?> start() async {
+    if (!canStart) return null;
+    starting = true;
+    error = null;
+    notifyListeners();
+    final text = message.trim().isEmpty ? null : message.trim();
+    final c = _choice!;
+    try {
+      final terminal = await launch.start(
+        machineId!,
+        StartRequest(
+          cwd: _folder!,
+          kind: c.kind,
+          template: c.template,
+          // A template sends its first message itself; an agent gets it from the chat.
+          message: c.template != null ? text : null,
+        ),
+      );
+      return StartedAgent(
+        machineId: machineId!,
+        terminal: terminal,
+        sendWhenReady: c.template != null ? null : text,
+      );
+    } on RpcException catch (e) {
+      error = e.message;
+    } on Object catch (e) {
+      error = e is StateError ? e.message : "Couldn't start it.";
+    } finally {
+      starting = false;
+      notifyListeners();
+    }
+    return null;
+  }
+
+  String? error;
+}

@@ -29,6 +29,19 @@ Widget app(HomeViewModel m, {void Function(MachineAgent)? onOpen}) =>
     );
 
 void main() {
+  testWidgets('plus_starts_a_new_agent', (tester) async {
+    final m = await model([]);
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.dark(),
+        home: HomeScreen(viewModel: m, onOpen: (_) {}, onNew: () => opened++),
+      ),
+    );
+    await tester.tap(find.byTooltip('New agent'));
+    expect(opened, 1);
+  });
+
   testWidgets('renders_needs_you_card_with_command', (tester) async {
     final a = onMachine(
       'a',

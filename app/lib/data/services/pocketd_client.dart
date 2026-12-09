@@ -1,3 +1,4 @@
+import '../wire/launch.dart';
 import '../wire/fs.dart';
 import '../models/slash_command.dart';
 
@@ -217,6 +218,14 @@ class PocketdClient {
             'data': base64,
           }))['path']!
           as String;
+
+  /// The agents installed there and hc's templates.
+  Future<Kinds> kinds() async =>
+      Kinds.fromJson(await _call('agents.kinds', {}));
+
+  /// Starts an agent; returns its terminal.
+  Future<String> start(StartRequest r) async =>
+      (await _call('agent.start', r.toJson()))['terminal']! as String;
 
   Future<FsListing> listFolder(String path) async =>
       FsListing.fromJson(await _call('fs.list', {'path': path}));

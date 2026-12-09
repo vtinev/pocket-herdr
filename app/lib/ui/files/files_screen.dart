@@ -13,12 +13,16 @@ class FilesScreen extends StatefulWidget {
     required this.machineId,
     required this.machineName,
     required this.path,
+    this.onPick,
   });
 
   final FilesBackend files;
   final String machineId;
   final String machineName;
   final String path;
+
+  /// Picking a folder: folders open, files are dimmed, and a button takes this one.
+  final void Function(String path)? onPick;
 
   @override
   State<FilesScreen> createState() => _FilesScreenState();
@@ -46,6 +50,7 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   void _open(FsEntry e) {
+    if (widget.onPick != null && e.kind != FsKind.dir) return;
     final path = widget.path.endsWith('/')
         ? '${widget.path}${e.name}'
         : '${widget.path}/${e.name}';
@@ -57,6 +62,7 @@ class _FilesScreenState extends State<FilesScreen> {
                 machineId: widget.machineId,
                 machineName: widget.machineName,
                 path: path,
+                onPick: widget.onPick,
               )
             : FileViewer(
                 files: widget.files,
@@ -75,7 +81,23 @@ class _FilesScreenState extends State<FilesScreen> {
         .where((e) => _showHidden || !e.hidden)
         .toList();
     final hiddenCount = listing?.entries.where((e) => e.hidden).length ?? 0;
+    final pick = widget.onPick;
     return Scaffold(
+      bottomNavigationBar: pick == null || _error != null
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(Tk.s12),
+                child: FilledButton(
+                  key: const Key('use-folder'),
+                  onPressed: () => pick(listing?.path ?? widget.path),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(Tk.minTouch + 4),
+                  ),
+                  child: const Text('Use this folder'),
+                ),
+              ),
+            ),
       appBar: AppBar(
         title: PathTitle(path: widget.path, machineName: widget.machineName),
         actions: [
@@ -131,7 +153,9 @@ class _FilesScreenState extends State<FilesScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 15,
-                  color: e.hidden ? Tk.muted : Tk.text,
+                  color: e.hidden || (pick != null && !dir)
+                      ? Tk.muted
+                      : Tk.text,
                 ),
               ),
               trailing: e.size == null
