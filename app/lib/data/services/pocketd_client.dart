@@ -233,6 +233,11 @@ class PocketdClient {
   Future<FsFile> readFile(String path) async =>
       FsFile.fromJson(await _call('fs.read', {'path': path}));
 
+  /// One piece of any file, for saving it on the phone.
+  Future<FsChunk> fileChunk(String path, int offset) async => FsChunk.fromJson(
+    await _call('fs.chunk', {'path': path, 'offset': offset}),
+  );
+
   /// The screen plus [lines] of history above it.
   Future<String> readScreen(String terminal, {int lines = 200}) async =>
       (await _call('screen.read', {

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../services/link.dart';
 import '../services/pocketd_client.dart';
 import '../wire/fs.dart';
@@ -7,6 +9,37 @@ import 'agents_repository.dart';
 abstract interface class FilesBackend {
   Future<FsListing> list(String machineId, String path);
   Future<FsFile> read(String machineId, String path);
+  Future<FsChunk> chunk(String machineId, String path, int offset);
+}
+
+/// Copies a file from the machine into [out], piece by piece. False when
+/// [cancelled]; [out] is then deleted, so a half file is never left behind.
+Future<bool> download(
+  FilesBackend files,
+  String machineId,
+  String path,
+  File out, {
+  void Function(int got, int size)? progress,
+  bool Function()? cancelled,
+}) async {
+  final sink = out.openWrite();
+  var got = 0;
+  var ok = false;
+  try {
+    while (true) {
+      final c = await files.chunk(machineId, path, got);
+      sink.add(c.bytes);
+      got += c.bytes.length;
+      progress?.call(got, c.size);
+      if (c.eof || c.bytes.isEmpty) break;
+      if (cancelled?.call() ?? false) return false;
+    }
+    ok = true;
+    return true;
+  } finally {
+    await sink.close();
+    if (!ok && out.existsSync()) await out.delete();
+  }
 }
 
 class FilesRepository implements FilesBackend {
@@ -44,4 +77,8 @@ class FilesRepository implements FilesBackend {
   @override
   Future<FsFile> read(String machineId, String path) =>
       _on(machineId, (c) => c.readFile(path));
+
+  @override
+  Future<FsChunk> chunk(String machineId, String path, int offset) =>
+      _on(machineId, (c) => c.fileChunk(path, offset));
 }

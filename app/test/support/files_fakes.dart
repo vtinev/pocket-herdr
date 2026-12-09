@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:pocket_herdr/data/repositories/files_repository.dart';
 import 'package:pocket_herdr/data/wire/fs.dart';
 
@@ -6,6 +8,24 @@ class FakeFiles implements FilesBackend {
   final dirs = <String, List<FsEntry>>{};
   final files = <String, FsFile>{};
   final reads = <String>[];
+
+  /// Whole files for download, served [piece] bytes at a time.
+  final blobs = <String, Uint8List>{};
+  int piece = 4;
+  final chunkCalls = <int>[];
+
+  @override
+  Future<FsChunk> chunk(String machineId, String path, int offset) async {
+    chunkCalls.add(offset);
+    final b = blobs[path];
+    if (b == null) throw const FsException(FsErrorKind.notFound, 'nope');
+    final end = (offset + piece).clamp(0, b.length);
+    return FsChunk(
+      bytes: Uint8List.sublistView(b, offset, end),
+      size: b.length,
+      eof: end >= b.length,
+    );
+  }
 
   @override
   Future<FsListing> list(String machineId, String path) async {

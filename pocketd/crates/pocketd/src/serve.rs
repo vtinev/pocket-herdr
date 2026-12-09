@@ -334,6 +334,16 @@ impl Session {
             "fs.read" => {
                 crate::fs::read(&crate::fs::resolve(param_str(params, "path")?, &self.home)?)
             }
+            "fs.chunk" => {
+                let offset = params
+                    .get("offset")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| RpcError::new(INVALID_PARAMS, "offset must be a number"))?;
+                crate::fs::chunk(
+                    &crate::fs::resolve(param_str(params, "path")?, &self.home)?,
+                    offset,
+                )
+            }
             "mods.list" => Ok(crate::mods::list(&self.home)),
             "commands.list" => {
                 let t = param_str(params, "terminal")?;

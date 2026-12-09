@@ -107,3 +107,54 @@ fn images_come_back_as_bytes() {
     assert_eq!(r["result"]["image"], true);
     assert_eq!(r["result"]["base64"], "iVBORwAB");
 }
+
+fn unbase64(s: &str) -> Vec<u8> {
+    let alpha = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let mut buf = 0u32;
+    let mut bits = 0;
+    for c in s.bytes().filter(|&c| c != b'=') {
+        buf = buf << 6 | alpha.iter().position(|&a| a == c).unwrap() as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buf >> bits) as u8);
+        }
+    }
+    out
+}
+
+#[test]
+fn any_file_downloads_in_pieces() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path().join("blob.bin");
+    let data: Vec<u8> = (0..2_500_000u32).map(|i| (i % 251) as u8).collect();
+    fs::write(&f, &data).unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    let mut got = Vec::new();
+    loop {
+        let r = phone.call("fs.chunk", json!({"path": f, "offset": got.len()}));
+        let res = &r["result"];
+        assert_eq!(res["size"], 2_500_000, "{r}");
+        let piece = unbase64(res["data"].as_str().unwrap());
+        assert!(piece.len() <= 1024 * 1024);
+        got.extend(piece);
+        if res["eof"] == true {
+            break;
+        }
+    }
+    assert_eq!(got, data);
+}
+
+#[test]
+fn a_folder_or_missing_file_does_not_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("fs.chunk", json!({"path": dir.path(), "offset": 0}));
+    assert_eq!(r["error"]["data"]["kind"], "is_dir", "{r}");
+    let r = phone.call(
+        "fs.chunk",
+        json!({"path": dir.path().join("nope"), "offset": 0}),
+    );
+    assert_eq!(r["error"]["data"]["kind"], "not_found", "{r}");
+}

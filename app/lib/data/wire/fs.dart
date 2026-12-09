@@ -111,3 +111,18 @@ String formatSize(int bytes) {
   }
   return '${v.toStringAsFixed(1)} ${units[i]}';
 }
+
+/// One download piece of a file.
+class FsChunk {
+  const FsChunk({required this.bytes, required this.size, required this.eof});
+
+  factory FsChunk.fromJson(Map<String, Object?> j) => FsChunk(
+    bytes: base64Decode(j['data']! as String),
+    size: j['size']! as int,
+    eof: j['eof']! as bool,
+  );
+
+  final Uint8List bytes;
+  final int size;
+  final bool eof;
+}

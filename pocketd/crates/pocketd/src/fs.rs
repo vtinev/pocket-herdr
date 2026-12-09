@@ -133,6 +133,31 @@ pub fn read(path: &Path) -> Result<Value, RpcError> {
     Ok(out)
 }
 
+/// One download piece.
+pub const CHUNK: u64 = 1024 * 1024;
+
+/// A piece of any file from `offset`, for saving it on the phone: `{data, size, eof}`.
+pub fn chunk(path: &Path, offset: u64) -> Result<Value, RpcError> {
+    use std::io::{Seek, SeekFrom};
+    let meta = fs::metadata(path).map_err(|e| fs_error(&e, path))?;
+    if meta.is_dir() {
+        return Err(
+            RpcError::new(FS_ERROR, format!("{} is a folder", path.display()))
+                .with_data(json!({"kind": "is_dir"})),
+        );
+    }
+    let size = meta.len();
+    let mut file = fs::File::open(path).map_err(|e| fs_error(&e, path))?;
+    file.seek(SeekFrom::Start(offset.min(size)))
+        .map_err(|e| fs_error(&e, path))?;
+    let mut buf = Vec::with_capacity(CHUNK.min(size.saturating_sub(offset)) as usize);
+    file.take(CHUNK)
+        .read_to_end(&mut buf)
+        .map_err(|e| fs_error(&e, path))?;
+    let end = offset + buf.len() as u64;
+    Ok(json!({"data": base64(&buf), "size": size, "eof": buf.is_empty() || end >= size}))
+}
+
 pub fn base64(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);

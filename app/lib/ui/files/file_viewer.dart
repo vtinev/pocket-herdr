@@ -5,6 +5,7 @@ import '../../data/wire/fs.dart';
 import '../chat/widgets/markdown_style.dart';
 import '../theme/tokens.dart';
 import 'files_screen.dart';
+import 'save_sheet.dart';
 
 /// One file: Markdown rendered, pictures zoomable, everything else as text with line
 /// numbers. A folder path shows the folder instead.
@@ -15,9 +16,13 @@ class FileViewer extends StatefulWidget {
     required this.machineId,
     required this.machineName,
     required this.path,
+    this.saveTarget = const DeviceSaveTarget(),
   });
 
   final FilesBackend files;
+
+  /// Where Save to phone puts the file; the device's save dialog outside tests.
+  final SaveTarget saveTarget;
   final String machineId;
   final String machineName;
   final String path;
@@ -60,6 +65,20 @@ class _FileViewerState extends State<FileViewer> {
     return Scaffold(
       appBar: AppBar(
         title: PathTitle(path: widget.path, machineName: widget.machineName),
+        actions: [
+          if (_error == null)
+            IconButton(
+              tooltip: 'Save to phone',
+              icon: const Icon(Icons.download_rounded),
+              onPressed: () => saveToPhone(
+                context,
+                files: widget.files,
+                machineId: widget.machineId,
+                path: widget.path,
+                target: widget.saveTarget,
+              ),
+            ),
+        ],
       ),
       body: switch ((_error, f)) {
         (final FsException e, _) => FsErrorView(
