@@ -1,0 +1,173 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/data/repositories/agents_repository.dart';
+import 'package:pocket_herdr/data/wire/agent.dart';
+import 'package:pocket_herdr/data/wire/ask.dart';
+import 'package:pocket_herdr/ui/home/agent_card.dart' show formatAge;
+import 'package:pocket_herdr/ui/home/home_screen.dart';
+import 'package:pocket_herdr/ui/home/home_view_model.dart';
+import 'package:pocket_herdr/ui/shell/hold_button.dart';
+import 'package:pocket_herdr/ui/shell/toast.dart';
+import 'package:pocket_herdr/ui/theme/tokens.dart';
+
+import 'support/home_fakes.dart';
+
+Future<HomeViewModel> model(List<MachineAgent> list, {Toasts? toasts}) async {
+  final m = HomeViewModel(
+    source: sourceOf(list),
+    prefs: MemoryPrefs(),
+    toasts: toasts ?? Toasts(),
+  );
+  await m.load();
+  return m;
+}
+
+Widget app(HomeViewModel m, {void Function(MachineAgent)? onOpen}) =>
+    MaterialApp(
+      theme: PocketTheme.dark(),
+      home: HomeScreen(viewModel: m, onOpen: onOpen ?? (_) {}),
+    );
+
+void main() {
+  testWidgets('renders_needs_you_card_with_command', (tester) async {
+    final a = onMachine(
+      'a',
+      agent(
+        't1',
+        phase: Phase.needsYou,
+        title: 'Refactor auth',
+        ask: ask(command: 'rm -rf build/', risk: Risk.high),
+      ),
+    );
+    final m = await model([a]);
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    expect(find.text('Agents'), findsOneWidget);
+    expect(find.text('Needs you'), findsWidgets);
+    expect(find.text('Refactor auth'), findsOneWidget);
+    expect(find.text('rm -rf build/'), findsOneWidget);
+    expect(
+      find.byType(HoldButton),
+      findsOneWidget,
+      reason: 'the primary choice of a risky ask is a hold',
+    );
+    expect(find.widgetWithText(OutlinedButton, 'No'), findsOneWidget);
+  });
+
+  testWidgets('a normal ask answers with a tap', (tester) async {
+    final a = onMachine('a', agent('t1', phase: Phase.needsYou, ask: ask()));
+    final src = sourceOf([a]);
+    final m = HomeViewModel(
+      source: src,
+      prefs: MemoryPrefs(),
+      toasts: Toasts(),
+    );
+    await m.load();
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    expect(find.byType(HoldButton), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Yes'));
+    await tester.pump();
+    expect(src.answers, [('t1', '1')]);
+  });
+
+  testWidgets('tapping a card opens its chat', (tester) async {
+    final a = onMachine('a', agent('t1', phase: Phase.working, title: 'Build'));
+    MachineAgent? opened;
+    await tester.pumpWidget(app(await model([a]), onOpen: (x) => opened = x));
+    await tester.pump();
+    await tester.tap(find.text('Build'));
+    expect(opened?.agent.terminal, 't1');
+  });
+
+  testWidgets('a stale card says why and cannot be answered', (tester) async {
+    final a = onMachine(
+      'a',
+      agent('t1', phase: Phase.needsYou, ask: ask()),
+      stale: true,
+      reason: 'Offline',
+    );
+    await tester.pumpWidget(app(await model([a])));
+    await tester.pump();
+    expect(find.text('Offline'), findsWidgets);
+    final yes = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Yes'),
+    );
+    expect(yes.onPressed, isNull);
+  });
+
+  testWidgets('switching the sort shows the sections of that mode', (
+    tester,
+  ) async {
+    final a = onMachine('a', agent('t1', cwd: '/w/zeta'));
+    await tester.pumpWidget(app(await model([a])));
+    await tester.pump();
+    await tester.tap(find.text('Projects'));
+    await tester.pump();
+    expect(find.text('zeta · 1'), findsOneWidget);
+    await tester.tap(find.text('Machines'));
+    await tester.pump();
+    expect(find.text('machine a · 1'), findsOneWidget);
+  });
+
+  testWidgets('the add button is disabled and says why', (tester) async {
+    await tester.pumpWidget(app(await model([])));
+    await tester.pump();
+    final fab = tester.widget<FloatingActionButton>(
+      find.byType(FloatingActionButton),
+    );
+    expect(fab.onPressed, isNull);
+    expect(fab.tooltip, 'Starting agents comes next');
+  });
+
+  testWidgets('long_titles_ellipsize_without_overflow', (tester) async {
+    final long = 'x' * 120;
+    final list = [
+      for (var i = 0; i < 40; i++)
+        onMachine(
+          'm${i % 3}',
+          agent(
+            't$i',
+            title: long,
+            phase: i % 5 == 0
+                ? Phase.needsYou
+                : Phase.values[i % Phase.values.length],
+            cwd: '/w/${'p' * 80}$i',
+            ask: i % 5 == 0
+                ? ask(
+                    command: 'echo ${'long ' * 60}',
+                    risk: i % 10 == 0 ? Risk.high : Risk.normal,
+                  )
+                : null,
+          ),
+          stale: i % 7 == 0,
+          reason: i % 7 == 0 ? 'Offline' : null,
+        ),
+    ];
+    for (final size in const [Size(320, 640), Size(411, 891)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final m = await model(list);
+      await tester.pumpWidget(app(m));
+      await tester.pump();
+      for (final mode in SortMode.values) {
+        m.sortMode = mode;
+        await tester.pump();
+        await tester.drag(
+          find.byType(Scrollable).first,
+          const Offset(0, -3000),
+        );
+        await tester.pump();
+      }
+      expect(tester.takeException(), isNull, reason: '$size');
+    }
+  });
+
+  test('time in phase reads like a person would say it', () {
+    expect(formatAge(const Duration(seconds: 20)), 'now');
+    expect(formatAge(const Duration(minutes: 5)), '5m');
+    expect(formatAge(const Duration(hours: 3, minutes: 10)), '3h');
+    expect(formatAge(const Duration(days: 2)), '2d');
+  });
+}

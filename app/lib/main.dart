@@ -1,4 +1,32 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/app.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:path_provider/path_provider.dart';
 
-void main() => runApp(const PocketHerdrApp());
+import 'app.dart';
+import 'app_info.dart';
+import 'data/repositories/machines_repository.dart';
+import 'data/services/cache_store.dart';
+import 'data/services/machine_store.dart';
+import 'data/services/ssh_link.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final dir = await getApplicationSupportDirectory();
+  final sums = await rootBundle.loadString('assets/pocketd/SHA256SUMS');
+  final services = AppServices(
+    machines: MachinesRepository(
+      store: MachineStore(const FlutterSecretStore()),
+      linkFactory: () => SshLink(
+        version: appVersion,
+        sumsText: sums,
+        loadAsset: (name) async =>
+            (await rootBundle.load('assets/pocketd/$name')).buffer
+                .asUint8List(),
+      ),
+    ),
+    cache: FileCacheStore(dir),
+    prefs: FilePrefStore(dir),
+  );
+  runApp(PocketHerdrApp(services: services));
+  await services.start();
+}

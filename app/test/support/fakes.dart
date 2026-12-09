@@ -12,6 +12,8 @@ class FakeLink implements Link {
   final Map<String, Object? Function(Map<String, Object?>)> handlers = {};
   final _notifications = StreamController<RpcNotification>.broadcast();
 
+  bool get hasListeners => _notifications.hasListener;
+
   void notify(String method, Map<String, Object?> params) =>
       _notifications.add(RpcNotification(method, params));
 

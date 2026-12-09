@@ -1,0 +1,241 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../models/machine_profile.dart';
+import '../services/cache_store.dart';
+import '../services/link.dart';
+import '../services/pocketd_client.dart';
+import '../wire/agent.dart';
+
+/// What the agents list needs to know about machines. [MachinesRepository] is the real one.
+abstract interface class MachineFeed {
+  List<MachineProfile> get machines;
+  Stream<void> get changes;
+  PocketdClient? clientFor(String id);
+  Map<String, LinkState> get linkStates;
+  Stream<Map<String, LinkState>> get links;
+}
+
+/// An agent and where it lives. [stale] means the phone is showing a saved or
+/// out-of-contact copy: it may be shown, never answered.
+class MachineAgent {
+  const MachineAgent({
+    required this.machineId,
+    required this.machineName,
+    required this.agent,
+    required this.stale,
+    this.offlineReason,
+  });
+
+  final String machineId;
+  final String machineName;
+  final Agent agent;
+  final bool stale;
+  final String? offlineReason;
+}
+
+/// What the home list reads and acts on.
+abstract interface class AgentsSource {
+  Stream<List<MachineAgent>> get agents;
+  Future<void> answer(MachineAgent agent, String choiceId);
+}
+
+/// Every machine's agents in one list. Starts from the saved copy, goes live per
+/// machine as its snapshot arrives, and stops listening while the app is in the background.
+class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
+  AgentsRepository({required this.feed, required this.cache});
+
+  final MachineFeed feed;
+  final CacheStore cache;
+
+  final _byMachine = <String, Map<String, Agent>>{};
+  final _live = <String>{};
+  final _subs = <String, StreamSubscription<AgentsChanged>>{};
+  final _starting = <String>{};
+  final _failed = <String>{};
+  final _out = StreamController<List<MachineAgent>>.broadcast();
+  List<MachineAgent> _last = const [];
+  bool _paused = false;
+  bool _saving = false;
+  bool _dirty = false;
+
+  /// The current list first, then every change. Each listener gets its own feed, so
+  /// nothing emitted between "first value" and "subscribed" is lost.
+  @override
+  Stream<List<MachineAgent>> get agents {
+    late final StreamController<List<MachineAgent>> c;
+    StreamSubscription<List<MachineAgent>>? sub;
+    c = StreamController<List<MachineAgent>>(
+      onListen: () {
+        c.add(_last);
+        sub = _out.stream.listen(c.add);
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return c.stream;
+  }
+
+  Future<void> start() async {
+    final saved = await cache.load();
+    for (final m in feed.machines) {
+      _byMachine[m.id] = {
+        for (final a in saved[m.id] ?? const <Agent>[]) a.terminal: a,
+      };
+    }
+    _emit();
+    feed.changes.listen((_) => _sync());
+    feed.links.listen((_) => _sync());
+    WidgetsBinding.instance.addObserver(this);
+    await _sync();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _paused = true;
+      for (final s in _subs.values) {
+        unawaited(s.cancel());
+      }
+      _subs.clear();
+      _live.clear();
+      _emit();
+    } else if (state == AppLifecycleState.resumed && _paused) {
+      _paused = false;
+      unawaited(_sync());
+    }
+  }
+
+  Future<void> _sync() async {
+    final ids = {for (final m in feed.machines) m.id};
+    for (final gone
+        in _byMachine.keys.where((k) => !ids.contains(k)).toList()) {
+      _byMachine.remove(gone);
+      _live.remove(gone);
+      await _subs.remove(gone)?.cancel();
+    }
+    for (final id in ids) {
+      _byMachine.putIfAbsent(id, () => {});
+      if (_paused) continue;
+      final state = feed.linkStates[id];
+      if (state == LinkState.ready) {
+        final client = feed.clientFor(id);
+        if (client != null &&
+            !_subs.containsKey(id) &&
+            !_starting.contains(id)) {
+          unawaited(_subscribe(id, client));
+        }
+      } else if (state == LinkState.attention || state == LinkState.closed) {
+        await _subs.remove(id)?.cancel();
+        _live.remove(id);
+      }
+    }
+    _emit();
+  }
+
+  Future<void> _subscribe(String id, PocketdClient client) async {
+    _starting.add(id);
+    // Listen before asking, so a change that lands right after the snapshot is not lost.
+    final pending = <AgentsChanged>[];
+    var snapshotApplied = false;
+    final sub = client.agentChanges.listen((c) {
+      if (!snapshotApplied) {
+        pending.add(c);
+      } else {
+        _apply(id, c);
+        _emit();
+      }
+    });
+    try {
+      final snapshot = await client.subscribeAgents();
+      if (_paused || !feed.machines.any((m) => m.id == id)) {
+        await sub.cancel();
+        return;
+      }
+      _byMachine[id] = {for (final a in snapshot) a.terminal: a};
+      for (final c in pending) {
+        _apply(id, c);
+      }
+      snapshotApplied = true;
+      _subs[id] = sub;
+      _live.add(id);
+      _failed.remove(id);
+    } on Object {
+      await sub.cancel();
+      _failed.add(id);
+    } finally {
+      _starting.remove(id);
+    }
+    _emit();
+    _scheduleSave();
+  }
+
+  void _apply(String id, AgentsChanged c) {
+    final map = _byMachine.putIfAbsent(id, () => {});
+    for (final a in c.upsert) {
+      map[a.terminal] = a;
+    }
+    c.removed.forEach(map.remove);
+    _scheduleSave();
+  }
+
+  void _emit() {
+    final out = <MachineAgent>[];
+    for (final m in feed.machines) {
+      final live = _live.contains(m.id);
+      final state = feed.linkStates[m.id];
+      final reason = live
+          ? null
+          : switch (state) {
+              LinkState.closed => 'Offline',
+              LinkState.attention => 'Needs your attention',
+              _ when _failed.contains(m.id) => "Couldn't load agents",
+              _ => null,
+            };
+      for (final a in (_byMachine[m.id] ?? const <String, Agent>{}).values) {
+        out.add(
+          MachineAgent(
+            machineId: m.id,
+            machineName: m.name,
+            agent: a,
+            stale: !live,
+            offlineReason: reason,
+          ),
+        );
+      }
+    }
+    _last = out;
+    _out.add(out);
+  }
+
+  /// Saves the live lists. Coalesced: bursts of changes write once.
+  void _scheduleSave() {
+    _dirty = true;
+    if (_saving) return;
+    _saving = true;
+    unawaited(() async {
+      try {
+        while (_dirty) {
+          _dirty = false;
+          await cache.save({
+            for (final e in _byMachine.entries)
+              if (_live.contains(e.key)) e.key: e.value.values.toList(),
+          });
+        }
+      } finally {
+        _saving = false;
+      }
+    }());
+  }
+
+  @override
+  Future<void> answer(MachineAgent agent, String choiceId) async {
+    final ask = agent.agent.ask;
+    final client = feed.clientFor(agent.machineId);
+    if (agent.stale || ask == null || client == null) {
+      throw StateError('This copy is not live, so it cannot answer.');
+    }
+    await client.answer(agent.agent.terminal, ask.id, choiceId);
+  }
+}

@@ -4,6 +4,7 @@ import '../models/machine_profile.dart';
 import '../services/link.dart';
 import '../services/machine_store.dart';
 import '../services/pocketd_client.dart';
+import 'agents_repository.dart';
 
 enum TestStep { connect, install, hello }
 
@@ -33,7 +34,7 @@ class TestProgress {
 }
 
 /// The saved machines, one live link to each, and the form's Test.
-class MachinesRepository {
+class MachinesRepository implements MachineFeed {
   MachinesRepository({required this.store, required this.linkFactory});
 
   final MachineStore store;
@@ -46,18 +47,23 @@ class MachinesRepository {
   final _states = <String, LinkState>{};
   final _linkStates = StreamController<Map<String, LinkState>>.broadcast();
 
+  @override
   /// Saved machines by name.
   List<MachineProfile> get machines =>
       _machines.values.toList()
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
+  @override
   /// Fires when machines are added, changed or removed.
   Stream<void> get changes => _changes.stream;
 
+  @override
   Map<String, LinkState> get linkStates => Map.unmodifiable(_states);
 
+  @override
   Stream<Map<String, LinkState>> get links => _linkStates.stream;
 
+  @override
   PocketdClient? clientFor(String id) => _clients[id];
 
   Future<void> load() async {
@@ -98,6 +104,7 @@ class MachinesRepository {
     try {
       await link.connect(profile);
       _clients[id] = PocketdClient(link);
+      _setState(id, LinkState.ready);
       final seen = link.observedHostKey;
       if (profile.hostKey == null && seen != null) {
         await save(profile.copyWith(hostKey: seen));

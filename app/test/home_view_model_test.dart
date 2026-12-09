@@ -1,0 +1,209 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/data/repositories/agents_repository.dart';
+import 'package:pocket_herdr/data/services/pocketd_client.dart';
+import 'package:pocket_herdr/data/wire/agent.dart';
+import 'package:pocket_herdr/ui/home/home_view_model.dart';
+import 'package:pocket_herdr/ui/shell/toast.dart';
+
+import 'support/home_fakes.dart';
+
+Future<HomeViewModel> vm(
+  List<MachineAgent> list, {
+  MemoryPrefs? prefs,
+  AgentsSource? source,
+  Toasts? toasts,
+}) async {
+  final model = HomeViewModel(
+    source: source ?? sourceOf(list),
+    prefs: prefs ?? MemoryPrefs(),
+    toasts: toasts ?? Toasts(),
+  );
+  await model.load();
+  await Future<void>.delayed(Duration.zero);
+  return model;
+}
+
+List<String> titles(HomeSection s) =>
+    s.items.map((a) => a.agent.terminal).toList();
+
+void main() {
+  test('needs_you_groups_and_orders', () async {
+    final model = await vm([
+      onMachine('a', agent('idle-new', phase: Phase.idle, since: 900)),
+      onMachine(
+        'a',
+        agent('ask-new', phase: Phase.needsYou, since: 800, ask: ask()),
+      ),
+      onMachine('b', agent('work', phase: Phase.working, since: 500)),
+      onMachine(
+        'a',
+        agent(
+          'ask-old',
+          phase: Phase.needsYou,
+          since: 100,
+          ask: ask(id: 'x'),
+        ),
+      ),
+      onMachine('b', agent('done-old', phase: Phase.done, since: 200)),
+    ]);
+    expect(model.sections.map((s) => (s.title, s.count)), [
+      ('Needs you', 2),
+      ('Working', 1),
+      ('Idle', 2),
+    ]);
+    expect(titles(model.sections[0]), [
+      'ask-old',
+      'ask-new',
+    ], reason: 'oldest waiting first');
+    expect(titles(model.sections[2]), [
+      'idle-new',
+      'done-old',
+    ], reason: 'newest first');
+  });
+
+  test('empty sections are omitted', () async {
+    final model = await vm([onMachine('a', agent('w', phase: Phase.working))]);
+    expect(model.sections.map((s) => s.title), ['Working']);
+    expect((await vm([])).sections, isEmpty);
+  });
+
+  test('unknown_sorts_last_in_idle', () async {
+    final model = await vm([
+      onMachine('a', agent('unk', phase: Phase.unknown, since: 9000)),
+      onMachine('a', agent('err', phase: Phase.error, since: 10)),
+      onMachine('a', agent('done', phase: Phase.done, since: 20)),
+      onMachine('a', agent('idle', phase: Phase.idle, since: 30)),
+    ]);
+    expect(titles(model.sections.single), ['idle', 'done', 'err', 'unk']);
+  });
+
+  test('projects_mode_groups_by_project_root_then_cwd', () async {
+    final model = await vm([
+      onMachine(
+        'a',
+        agent(
+          '1',
+          cwd: '/w/app/sub',
+          projectRoot: '/w/app',
+          phase: Phase.working,
+        ),
+      ),
+      onMachine('b', agent('2', cwd: '/x/app/', phase: Phase.idle)),
+      onMachine(
+        'a',
+        agent('3', cwd: '/w/zeta', phase: Phase.needsYou, ask: ask()),
+      ),
+      onMachine('a', agent('4', cwd: '/w/alpha', phase: Phase.idle)),
+    ]);
+    model.sortMode = SortMode.projects;
+    expect(model.sections.map((s) => s.title), [
+      'zeta',
+      'alpha',
+      'app',
+    ], reason: 'needs-you project first, then by name');
+    expect(
+      model.sections.last.count,
+      2,
+      reason: 'project_root and a cwd with the same name group together',
+    );
+  });
+
+  test('machines mode groups by machine name', () async {
+    final model = await vm([
+      onMachine('b', agent('1')),
+      onMachine('a', agent('2')),
+    ]);
+    model.sortMode = SortMode.machines;
+    expect(model.sections.map((s) => s.title), ['machine a', 'machine b']);
+  });
+
+  test('sort_mode_persists', () async {
+    final prefs = MemoryPrefs();
+    final first = await vm([], prefs: prefs);
+    expect(first.sortMode, SortMode.needsYou);
+    first.sortMode = SortMode.machines;
+    await Future<void>.delayed(Duration.zero);
+    final second = await vm([], prefs: prefs);
+    expect(second.sortMode, SortMode.machines);
+  });
+
+  test('answer_prompt_changed_shows_toast_and_clears_card', () async {
+    final a = onMachine('a', agent('t', phase: Phase.needsYou, ask: ask()));
+    final source = FakeSource([a])..answerError = PromptChanged();
+    final toasts = Toasts();
+    final model = await vm([a], source: source, toasts: toasts);
+    expect(model.askFor(a), isNotNull);
+    await model.answer(a, '1');
+    expect(toasts.message, 'Already answered at the desk');
+    expect(model.askFor(a), isNull);
+    expect(model.isAnswering(a), isFalse);
+  });
+
+  test('a prompt that is gone says so', () async {
+    final a = onMachine('a', agent('t', phase: Phase.needsYou, ask: ask()));
+    final toasts = Toasts();
+    final model = await vm(
+      [a],
+      source: FakeSource([a])..answerError = NoPrompt(),
+      toasts: toasts,
+    );
+    await model.answer(a, '1');
+    expect(toasts.message, 'That prompt is gone');
+    expect(model.askFor(a), isNull);
+  });
+
+  test('another failure keeps the card so the person can try again', () async {
+    final a = onMachine('a', agent('t', phase: Phase.needsYou, ask: ask()));
+    final toasts = Toasts();
+    final model = await vm(
+      [a],
+      source: FakeSource([a])..answerError = StateError('x'),
+      toasts: toasts,
+    );
+    await model.answer(a, '1');
+    expect(toasts.message, isNotNull);
+    expect(model.askFor(a), isNotNull);
+    expect(model.isAnswering(a), isFalse);
+  });
+
+  test('a second tap while an answer is in flight sends nothing', () async {
+    final a = onMachine('a', agent('t', phase: Phase.needsYou, ask: ask()));
+    final gate = Completer<void>();
+    final source = FakeSource([a]);
+    final model = await vm([a], source: _GatedSource(source, gate));
+    final first = model.answer(a, '1');
+    expect(model.isAnswering(a), isTrue);
+    await model.answer(a, '2');
+    gate.complete();
+    await first;
+    expect(source.answers, [('t', '1')]);
+  });
+
+  test('an offline machine cannot be answered', () async {
+    final a = onMachine(
+      'a',
+      agent('t', phase: Phase.needsYou, ask: ask()),
+      stale: true,
+      reason: 'Offline',
+    );
+    final source = FakeSource([a]);
+    final model = await vm([a], source: source, toasts: Toasts());
+    await model.answer(a, '1');
+    expect(source.answers, isEmpty);
+  });
+}
+
+class _GatedSource implements AgentsSource {
+  _GatedSource(this.inner, this.gate);
+  final FakeSource inner;
+  final Completer<void> gate;
+  @override
+  Stream<List<MachineAgent>> get agents => inner.agents;
+  @override
+  Future<void> answer(MachineAgent a, String choiceId) async {
+    await gate.future;
+    await inner.answer(a, choiceId);
+  }
+}

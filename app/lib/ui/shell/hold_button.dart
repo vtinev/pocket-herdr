@@ -1,0 +1,131 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/tokens.dart';
+
+/// A button that must be held for 600 ms. For what is risky or cannot be undone.
+/// The fill starts on pointer-down; letting go or sliding off cancels it.
+class HoldButton extends StatefulWidget {
+  const HoldButton({
+    super.key,
+    required this.label,
+    required this.onFire,
+    this.enabled = true,
+    this.color = Tk.danger,
+  });
+
+  static const holdTime = Duration(milliseconds: 600);
+
+  final String label;
+  final VoidCallback onFire;
+  final bool enabled;
+  final Color color;
+
+  @override
+  State<HoldButton> createState() => _HoldButtonState();
+}
+
+class _HoldButtonState extends State<HoldButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _fill;
+  bool _armed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fill = AnimationController(vsync: this, duration: HoldButton.holdTime)
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed) {
+          widget.onFire();
+          _fill.value = 0;
+          _armed = false;
+        }
+      });
+  }
+
+  @override
+  void dispose() {
+    _fill.dispose();
+    super.dispose();
+  }
+
+  void _cancel() {
+    _armed = false;
+    _fill.value = 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.enabled;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: '${widget.label}, hold to confirm',
+      onLongPress: enabled ? widget.onFire : null,
+      child: Listener(
+        onPointerDown: enabled
+            ? (_) {
+                _armed = true;
+                _fill.forward(from: 0);
+              }
+            : null,
+        onPointerUp: (_) => _cancel(),
+        onPointerCancel: (_) => _cancel(),
+        onPointerMove: (e) {
+          if (!_armed) return;
+          final box = context.findRenderObject()! as RenderBox;
+          if (!(Offset.zero & box.size).contains(
+            box.globalToLocal(e.position),
+          )) {
+            _cancel();
+          }
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: Tk.minTouch,
+            minWidth: Tk.minTouch,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(Tk.radiusPill),
+            child: AnimatedBuilder(
+              animation: _fill,
+              builder: (context, _) => DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: enabled ? widget.color : Tk.muted),
+                  borderRadius: BorderRadius.circular(Tk.radiusPill),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(
+                      child: FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: _fill.value,
+                        child: ColoredBox(
+                          color: widget.color.withValues(alpha: 0.35),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: Tk.s16,
+                        vertical: Tk.s12,
+                      ),
+                      child: Text(
+                        'Hold: ${widget.label}',
+                        style: TextStyle(
+                          color: enabled ? widget.color : Tk.muted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

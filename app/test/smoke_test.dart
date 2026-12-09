@@ -1,9 +1,30 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/app.dart';
+import 'package:pocket_herdr/data/repositories/machines_repository.dart';
+import 'package:pocket_herdr/data/services/machine_store.dart';
+
+import 'support/fakes.dart';
+import 'support/home_fakes.dart';
+import 'support/memory_store.dart';
 
 void main() {
   testWidgets('app_starts', (tester) async {
-    await tester.pumpWidget(const PocketHerdrApp());
-    expect(find.text('pocket-herdr'), findsOneWidget);
+    final services = AppServices(
+      machines: MachinesRepository(
+        store: MachineStore(MemorySecretStore()),
+        linkFactory: FakeLink.new,
+      ),
+      cache: MemoryCache(),
+      prefs: MemoryPrefs(),
+    );
+    await tester.runAsync(services.start);
+    await tester.pumpWidget(PocketHerdrApp(services: services));
+    await tester.pump();
+    expect(find.text('Agents'), findsWidgets);
+    expect(find.text('Machines'), findsWidgets);
+    expect(find.text('Settings'), findsWidgets);
+    await tester.tap(find.text('Settings'));
+    await tester.pump();
+    expect(find.text('Version'), findsOneWidget);
   });
 }
