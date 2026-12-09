@@ -34,6 +34,7 @@ class AgentCard extends StatelessWidget {
     required this.answering,
     required this.onAnswer,
     this.onAnswerMany,
+    this.onOpenScreen,
   });
 
   final MachineAgent item;
@@ -45,6 +46,9 @@ class AgentCard extends StatelessWidget {
   final bool answering;
   final ValueChanged<String> onAnswer;
   final ValueChanged<List<String>>? onAnswerMany;
+
+  /// Opens the terminal screen itself: for a prompt the phone could not read.
+  final VoidCallback? onOpenScreen;
 
   /// Only states worth a glance get a dot; done and idle stay quiet.
   static Color? _phaseDot(Phase p) => switch (p) {
@@ -133,6 +137,28 @@ class AgentCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 14),
+                ),
+              ],
+              // Waiting on the person with nothing the phone could read (and not an answer just
+              // given): point at the real screen, where the prompt is.
+              if (needs &&
+                  ask == null &&
+                  a.ask == null &&
+                  !item.stale &&
+                  onOpenScreen != null) ...[
+                const SizedBox(height: Tk.s8),
+                InkWell(
+                  onTap: onOpenScreen,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: Tk.minTouch),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Needs you — open it to answer',
+                        style: TextStyle(color: Tk.muted, fontSize: 13),
+                      ),
+                    ),
+                  ),
                 ),
               ],
               if (ask != null) ...[

@@ -1009,3 +1009,27 @@ fn a_picker_showing_another_question_is_pushed_not_dropped() {
         "Include cheese?"
     );
 }
+
+#[test]
+fn a_cursor_wait_seeing_another_prompt_pushes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let on_1 = question_on(1);
+    let other = fixture_screen(BASH_PROMPT);
+    // hello, the answer's read, then after the arrow a different prompt is on screen.
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_1, &on_1, &other]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"}),
+    );
+    assert_eq!(r["error"]["code"], -32020, "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["down"]})]
+    );
+    let changed = phone.notification("agents.changed");
+    assert_eq!(
+        changed["params"]["upsert"][0]["ask"]["command"],
+        "touch marker.txt && ls -la"
+    );
+}

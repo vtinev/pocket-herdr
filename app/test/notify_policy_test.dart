@@ -41,6 +41,19 @@ void main() {
     expect(s.link, 'pocketherdr://agent/m1/t1');
   });
 
+  test('needs_you_without_a_prompt_still_notifies', () {
+    final blind = onMachine(
+      'm1',
+      agent('t1', phase: Phase.needsYou, title: 'Fix it'),
+    );
+    p.update([working('t1')], t0, foreground: false);
+    final a = p.update([blind], t0, foreground: false);
+    final s = a.single as Show;
+    expect(s.title, 'Fix it needs you');
+    expect(s.body, 'machine m1');
+    expect(s.link, 'pocketherdr://agent/m1/t1');
+  });
+
   test('already_blocked_is_not_announced', () {
     expect(p.update([blocked('t1')], t0, foreground: false), isEmpty);
     expect(p.update([blocked('t1')], t0, foreground: false), isEmpty);

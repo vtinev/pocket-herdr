@@ -16,6 +16,7 @@ import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
 import 'ui/chat/chat_screen.dart';
 import 'ui/chat/chat_view_model.dart';
+import 'ui/chat/widgets/screen_view.dart';
 import 'ui/home/answerer.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
@@ -225,6 +226,22 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
     );
   }
 
+  /// The terminal screen of an agent: where a prompt the phone could not read shows.
+  void _openScreen(BuildContext context, MachineAgent item) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(item.agent.title)),
+          body: ScreenView(
+            read: () =>
+                services.chats.readScreen(item.machineId, item.agent.terminal),
+            paused: item.stale,
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openChat(BuildContext context, MachineAgent item) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -326,6 +343,7 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
             builder: (context) => HomeScreen(
               viewModel: services.home,
               onOpen: (item) => _openChat(context, item),
+              onOpenScreen: (item) => _openScreen(context, item),
               onNew: () => _newAgent(context),
               top: HomeStrips(controller: services.mods),
               info: services.projectInfo,

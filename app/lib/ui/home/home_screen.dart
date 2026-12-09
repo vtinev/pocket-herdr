@@ -15,6 +15,7 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.viewModel,
     required this.onOpen,
+    this.onOpenScreen,
     this.onNew,
     this.top,
     this.info,
@@ -23,6 +24,9 @@ class HomeScreen extends StatelessWidget {
 
   final HomeViewModel viewModel;
   final void Function(MachineAgent) onOpen;
+
+  /// Opens an agent's terminal screen, for a prompt the phone cannot read.
+  final void Function(MachineAgent)? onOpenScreen;
 
   /// Opens New agent; no + without it.
   final VoidCallback? onNew;
@@ -219,6 +223,9 @@ class HomeScreen extends StatelessWidget {
                                     item: item,
                                     now: now,
                                     onOpen: () => onOpen(item),
+                                    onOpenScreen: onOpenScreen == null
+                                        ? null
+                                        : () => onOpenScreen!(item),
                                     ask: viewModel.askFor(item),
                                     answering: viewModel.isAnswering(item),
                                     onAnswer: (choice) =>
