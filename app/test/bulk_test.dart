@@ -161,6 +161,18 @@ void main() {
     expect(toasts.message, 'Allowed 1 · 1 had changed');
   });
 
+  testWidgets('an_agent_ended_meanwhile_is_counted_as_changed', (tester) async {
+    final (m, source, toasts) = await setUp([waiting('t1'), waiting('t2')]);
+    source.refuse['t2'] = const NoPrompt();
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    await tester.tap(find.text('Allow all (2)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
+    await tester.pumpAndSettle();
+    expect(toasts.message, 'Allowed 1 · 1 had changed');
+  });
+
   testWidgets('nothing_is_sent_without_confirm', (tester) async {
     final (m, source, toasts) = await setUp([waiting('t1'), waiting('t2')]);
     await tester.pumpWidget(app(m));

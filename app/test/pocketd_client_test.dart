@@ -19,6 +19,12 @@ void main() {
     client = PocketdClient(link);
   });
 
+  test('an_ended_agent_is_a_gone_prompt', () async {
+    link.handlers['ask.answer'] = (_) =>
+        throw const RpcException(-32040, 'no agent on t1');
+    await expectLater(client.answer('t1', 'a', '1'), throwsA(isA<NoPrompt>()));
+  });
+
   test('maps_prompt_changed_error', () async {
     link.handlers['ask.answer'] = (_) =>
         throw const RpcException(-32020, 'the prompt changed');
