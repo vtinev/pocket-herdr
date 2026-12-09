@@ -19,6 +19,8 @@ dependencies:
   flutter_svg: ^2.5.1
   image_picker: ^1.2.4
   flutter_file_dialog: ^3.3.6
+  flutter_local_notifications: ^23.0.4
+  flutter_foreground_task: ^11.0.3
 dev_dependencies:
   flutter_test:
     sdk: flutter

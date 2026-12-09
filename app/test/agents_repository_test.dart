@@ -107,6 +107,21 @@ void main() {
     expect(link.calls.where((c) => c.$1 == 'agents.subscribe'), hasLength(2));
   });
 
+  test('a_watched_app_keeps_its_feed_in_the_background', () async {
+    final feed = FakeFeed();
+    final link = feed.add('m1', agents: [agent('t1')]);
+    final repo = AgentsRepository(feed: feed, cache: MemoryCache())
+      ..keepAlive = () => true;
+    await repo.start();
+    await settle();
+    repo.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await settle();
+    expect(link.hasListeners, isTrue, reason: 'notifications need it');
+    repo.pauseFeed();
+    await settle();
+    expect(link.hasListeners, isFalse, reason: 'nothing left to watch');
+  });
+
   test('a saved copy never answers anything', () async {
     final feed = FakeFeed()
       ..add(

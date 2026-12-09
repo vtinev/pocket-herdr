@@ -186,12 +186,17 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     }
   }
 
+  /// True while notifications watch agents: then links keep reconnecting in the
+  /// background (behind the watching service) instead of pausing.
+  bool Function()? keepAlive;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       resume();
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
+    } else if ((state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden) &&
+        !(keepAlive?.call() ?? false)) {
       pause();
     }
   }

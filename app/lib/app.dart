@@ -10,6 +10,7 @@ import 'data/repositories/files_repository.dart';
 import 'data/repositories/launch_repository.dart';
 import 'data/repositories/mods_repository.dart';
 import 'data/services/link.dart';
+import 'data/services/notifier.dart';
 import 'data/services/update_check.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
@@ -21,6 +22,8 @@ import 'ui/home/home_view_model.dart';
 import 'ui/machines/machines_screen.dart';
 import 'ui/mods/home_strips.dart';
 import 'ui/mods/mods_controller.dart';
+import 'ui/notify/notify_controller.dart';
+import 'ui/notify/notify_policy.dart';
 import 'ui/files/files_screen.dart';
 import 'ui/new_agent/new_agent_screen.dart';
 import 'ui/projects/projects_screen.dart';
@@ -39,12 +42,28 @@ class AppServices {
     required this.chatCache,
     required this.prefs,
     this.releases,
+    this.notifier,
+    this.notifyTaps,
+    this.launchLink,
   }) {
     chats = ChatRepository(feed: machines, cache: chatCache);
     files = FilesRepository(feed: machines);
     launch = LaunchRepository(feed: machines);
     agents = AgentsRepository(feed: machines, cache: cache);
     projects = ProjectsViewModel(source: agents)..start();
+    if (notifier case final n?) {
+      notify = NotifyController(
+        notifier: n,
+        source: agents,
+        prefs: prefs,
+        // Nothing busy in the background: the links can close until the next open.
+        onIdleInBackground: () {
+          machines.pause();
+          agents.pauseFeed();
+        },
+      );
+      machines.keepAlive = agents.keepAlive = () => notify!.shouldWatch;
+    }
     mods = ModsController(
       backend: ModsRepository(feed: machines),
       prefs: prefs,
@@ -74,6 +93,15 @@ class AppServices {
   late final ThemeController theme = ThemeController(prefs: prefs);
   late final ModsController mods;
 
+  /// Notifications; none in tests.
+  final Notifier? notifier;
+  NotifyController? notify;
+
+  /// Links of tapped notifications, and the one that launched the app.
+  final Stream<String>? notifyTaps;
+  final String? launchLink;
+  final navigatorKey = GlobalKey<NavigatorState>();
+
   /// Where newer releases are looked up; none in tests, so they never touch the network.
   final ReleaseSource? releases;
   late final UpdateChecker? updates = releases == null
@@ -94,6 +122,11 @@ class AppServices {
     await machines.load();
     await home.load();
     await mods.load();
+    if (notify case final n?) {
+      await n.load();
+      n.start();
+      WidgetsBinding.instance.addObserver(n);
+    }
     if (updates case final u?) {
       u.addListener(() => updateDot.value = u.available != null);
       // At most once a day; a failure stays quiet until the person looks in Settings.
@@ -123,10 +156,62 @@ class AppServices {
   }
 }
 
-class PocketHerdrApp extends StatelessWidget {
+class PocketHerdrApp extends StatefulWidget {
   const PocketHerdrApp({super.key, required this.services});
 
   final AppServices services;
+
+  @override
+  State<PocketHerdrApp> createState() => _PocketHerdrAppState();
+}
+
+class _PocketHerdrAppState extends State<PocketHerdrApp> {
+  AppServices get services => widget.services;
+  StreamSubscription<String>? _taps;
+
+  @override
+  void initState() {
+    super.initState();
+    _taps = services.notifyTaps?.listen(_openLink);
+    if (services.launchLink case final l?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openLink(l));
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_taps?.cancel());
+    super.dispose();
+  }
+
+  /// A tapped notification opens that agent's chat, once hc has reported it.
+  Future<void> _openLink(String link) async {
+    final target = parseAgentLink(link);
+    if (target == null) return;
+    final (machine, terminal) = target;
+    final item = await services.agents.agents
+        .map(
+          (all) => all.where(
+            (a) => a.machineId == machine && a.agent.terminal == terminal,
+          ),
+        )
+        .firstWhere((m) => m.isNotEmpty)
+        .timeout(const Duration(seconds: 15), onTimeout: () => const [])
+        .then((m) => m.firstOrNull);
+    final nav = services.navigatorKey.currentState;
+    if (item == null || nav == null) {
+      services.toasts.show("That agent isn't there any more.");
+      return;
+    }
+    nav.popUntil((r) => r.isFirst);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => _ChatRoute(services: services, item: item),
+        ),
+      ),
+    );
+  }
 
   void _openChat(BuildContext context, MachineAgent item) {
     Navigator.of(context).push(
@@ -206,6 +291,7 @@ class PocketHerdrApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ThemedApp(
       controller: services.theme,
+      navigatorKey: services.navigatorKey,
       // Honour the phone's text size, up to a point: past 1.15x a phone-sized layout
       // turns into a few words per line (seen on a phone set to large text).
       builder: (context, child) {
@@ -252,6 +338,7 @@ class PocketHerdrApp extends StatelessWidget {
             theme: services.theme,
             mods: services.mods,
             updates: services.updates,
+            notify: services.notify,
           ),
           settingsDot: services.updateDot,
         ),

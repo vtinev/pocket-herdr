@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -183,6 +185,22 @@ void main() {
       stop,
       reason: 'nothing retries while the app is in the background',
     );
+    await r.dispose();
+  });
+
+  test('a_watched_app_keeps_reconnecting_in_the_background', () async {
+    final links = <DroppingLink>[];
+    final r = MachinesRepository(
+      store: MachineStore(MemorySecretStore()),
+      linkFactory: () => DroppingLink()..also(links),
+      reconnectDelay: (_) => Duration.zero,
+    )..keepAlive = () => true;
+    await r.save(profile);
+    await r.connect('m');
+    r.didChangeAppLifecycleState(AppLifecycleState.paused);
+    links.last.stateCtl.add(LinkState.closed);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(links, hasLength(2), reason: 'watching for asks needs the link');
     await r.dispose();
   });
 

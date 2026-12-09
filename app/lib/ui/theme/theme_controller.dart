@@ -37,12 +37,14 @@ class ThemedApp extends StatefulWidget {
     required this.controller,
     required this.home,
     this.builder,
+    this.navigatorKey,
     this.title = 'pocket-herdr',
   });
 
   final ThemeController controller;
   final Widget home;
   final TransitionBuilder? builder;
+  final GlobalKey<NavigatorState>? navigatorKey;
   final String title;
 
   @override
@@ -75,6 +77,7 @@ class _ThemedAppState extends State<ThemedApp> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: widget.title,
+    navigatorKey: widget.navigatorKey,
     theme: PocketTheme.current(),
     builder: widget.builder,
     home: widget.home,

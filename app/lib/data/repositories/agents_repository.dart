@@ -90,17 +90,26 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
     await _sync();
   }
 
+  /// True while notifications watch agents: the feed then stays live in the
+  /// background.
+  bool Function()? keepAlive;
+
+  /// Stops the live feed; the list stays, marked stale.
+  void pauseFeed() {
+    _paused = true;
+    for (final s in _subs.values) {
+      unawaited(s.cancel());
+    }
+    _subs.clear();
+    _live.clear();
+    _emit();
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      _paused = true;
-      for (final s in _subs.values) {
-        unawaited(s.cancel());
-      }
-      _subs.clear();
-      _live.clear();
-      _emit();
+      if (!(keepAlive?.call() ?? false)) pauseFeed();
     } else if (state == AppLifecycleState.resumed && _paused) {
       _paused = false;
       unawaited(_sync());

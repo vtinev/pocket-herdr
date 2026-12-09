@@ -1,0 +1,146 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../../data/repositories/agents_repository.dart';
+import '../../data/services/cache_store.dart';
+import '../../data/services/notifier.dart';
+import '../../data/wire/agent.dart';
+import 'notify_policy.dart';
+
+/// Settings › Notifications and the watch behind it. While it is on and an agent is
+/// working or needs the person, the app keeps its links open in the background behind
+/// a quiet "Watching N agents" service; once nothing is busy it stops, and the links
+/// close ([onIdleInBackground]).
+class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
+  NotifyController({
+    required this.notifier,
+    required this.source,
+    required this.prefs,
+    this.onIdleInBackground,
+    this.clock = DateTime.now,
+  });
+
+  final Notifier notifier;
+  final AgentsSource source;
+  final PrefStore prefs;
+  final VoidCallback? onIdleInBackground;
+  final DateTime Function() clock;
+
+  static const _enabledKey = 'notify.enabled';
+  static const _finishedKey = 'notify.finished';
+  static const _batteryKey = 'notify.battery_asked';
+
+  bool enabled = false;
+  bool finished = false;
+
+  /// Why it is off after being turned on: the permission was refused.
+  String? refused;
+
+  NotifyPolicy _policy = NotifyPolicy();
+  List<MachineAgent> _last = const [];
+  bool _foreground = true;
+  bool _watching = false;
+  String? _watchText;
+  StreamSubscription<List<MachineAgent>>? _sub;
+
+  /// Busy: an agent is working or needs the person, on a reachable machine.
+  bool get _busy => _last.any(
+    (a) =>
+        !a.stale &&
+        (a.agent.phase == Phase.working || a.agent.phase == Phase.needsYou),
+  );
+
+  /// Whether links should stay open when the app goes to the background.
+  bool get shouldWatch => enabled && _busy;
+
+  Future<void> load() async {
+    enabled = await prefs.read(_enabledKey) == '1';
+    finished = await prefs.read(_finishedKey) == '1';
+    _policy = NotifyPolicy(finished: finished);
+    notifyListeners();
+  }
+
+  void start() {
+    _sub = source.agents.listen((list) {
+      _last = list;
+      unawaited(_apply());
+    });
+  }
+
+  Future<void> setEnabled(bool on) async {
+    refused = null;
+    if (on && !await notifier.requestPermission()) {
+      refused =
+          'Notifications are turned off for pocket-herdr in Android settings.';
+      enabled = false;
+      notifyListeners();
+      return;
+    }
+    enabled = on;
+    _policy = NotifyPolicy(finished: finished);
+    notifyListeners();
+    await prefs.write(_enabledKey, on ? '1' : '0');
+    if (on && await prefs.read(_batteryKey) != '1') {
+      await prefs.write(_batteryKey, '1');
+      await notifier.askBatteryExemption();
+    }
+    await _apply();
+  }
+
+  Future<void> setFinished(bool on) async {
+    finished = on;
+    _policy = NotifyPolicy(finished: on);
+    notifyListeners();
+    await prefs.write(_finishedKey, on ? '1' : '0');
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final fg = state == AppLifecycleState.resumed;
+    if (fg == _foreground) return;
+    _foreground = fg;
+    unawaited(_apply());
+  }
+
+  Future<void> _apply() async {
+    if (!enabled) {
+      if (_watching) await _stop();
+      return;
+    }
+    for (final a in _policy.update(_last, clock(), foreground: _foreground)) {
+      switch (a) {
+        case final Show s:
+          await notifier.show(s);
+        case Cancel(:final key):
+          await notifier.cancel(key);
+      }
+    }
+    if (!_foreground && _busy) {
+      final n = _last
+          .where((a) => !a.stale && a.agent.phase != Phase.idle)
+          .length;
+      final text = 'Watching $n agent${n == 1 ? '' : 's'}';
+      if (!_watching || text != _watchText) {
+        _watching = true;
+        _watchText = text;
+        await notifier.startWatching(text);
+      }
+    } else if (_watching) {
+      await _stop();
+      if (!_foreground) onIdleInBackground?.call();
+    }
+  }
+
+  Future<void> _stop() async {
+    _watching = false;
+    _watchText = null;
+    await notifier.stopWatching();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_sub?.cancel());
+    super.dispose();
+  }
+}

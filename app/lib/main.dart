@@ -7,12 +7,15 @@ import 'data/app_info.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
 import 'data/services/machine_store.dart';
+import 'data/services/notifier.dart';
 import 'data/services/ssh_link.dart';
 import 'data/services/update_check.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final dir = await getApplicationSupportDirectory();
+  final notifier = AndroidNotifier();
+  final launchLink = await notifier.init();
   final sums = await rootBundle.loadString('assets/pocketd/SHA256SUMS');
   final services = AppServices(
     machines: MachinesRepository(
@@ -29,6 +32,9 @@ Future<void> main() async {
     chatCache: FileChatCache(dir),
     prefs: FilePrefStore(dir),
     releases: const GithubReleases(),
+    notifier: notifier,
+    notifyTaps: notifier.taps,
+    launchLink: launchLink,
   );
   // Before the first frame, so the app never flashes the default theme.
   await services.theme.load();

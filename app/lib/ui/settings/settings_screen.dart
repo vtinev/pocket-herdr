@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/app_info.dart';
 import '../../data/services/update_check.dart';
 import '../mods/mods_controller.dart';
+import '../notify/notify_controller.dart';
 import '../mods/mods_settings.dart';
 import '../theme/theme_controller.dart';
 import '../theme/themes.dart';
@@ -15,11 +16,13 @@ class SettingsScreen extends StatelessWidget {
     required this.theme,
     required this.mods,
     this.updates,
+    this.notify,
   });
 
   final ThemeController theme;
   final ModsController mods;
   final UpdateChecker? updates;
+  final NotifyController? notify;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +49,37 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (notify case final n?) ...[
+            const _Section('Notifications'),
+            ListenableBuilder(
+              listenable: n,
+              builder: (context, _) => Column(
+                children: [
+                  SwitchListTile(
+                    key: const Key('notify-asks'),
+                    title: const Text('Notify me when an agent needs me'),
+                    subtitle: Text(
+                      n.refused ??
+                          'Keeps your machines connected while an agent works, '
+                              'shown as "Watching N agents".',
+                      style: TextStyle(
+                        color: n.refused != null ? Tk.danger : Tk.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    value: n.enabled,
+                    onChanged: n.setEnabled,
+                  ),
+                  SwitchListTile(
+                    key: const Key('notify-finished'),
+                    title: const Text('Also when one finishes'),
+                    value: n.finished,
+                    onChanged: n.enabled ? n.setFinished : null,
+                  ),
+                ],
+              ),
+            ),
+          ],
           const _Section('Machines'),
           ListTile(
             leading: const Icon(Icons.extension_outlined),
