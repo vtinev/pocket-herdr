@@ -111,6 +111,18 @@ void main() {
     expect(s.title, contains('finished'));
   });
 
+  test('a_turn_that_ends_as_done_is_announced_as_finished', () {
+    // herdr-core reports a finished, unseen turn as done; idle only once looked at.
+    final q = NotifyPolicy(finished: true);
+    q.update([working('t1')], t0, foreground: false);
+    final a = q.update(
+      [onMachine('m1', agent('t1', phase: Phase.done))],
+      t0,
+      foreground: false,
+    );
+    expect((a.single as Show).title, contains('finished'));
+  });
+
   test('opening_the_app_clears_them_and_nothing_is_announced_while_open', () {
     p.update([working('t1'), working('t2')], t0, foreground: false);
     p.update([blocked('t1'), working('t2')], t0, foreground: false);

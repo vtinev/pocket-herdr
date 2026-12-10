@@ -38,7 +38,7 @@ class NotifyPolicy {
     this.flapGap = const Duration(minutes: 1),
   });
 
-  /// Also announce an agent that finished (working, then idle).
+  /// Also announce an agent that finished (working, then done or idle).
   final bool finished;
   final int burstMax;
   final Duration burstWindow;
@@ -90,7 +90,10 @@ class NotifyPolicy {
         candidates.add(_ask(k, a));
       } else if (was == Phase.needsYou && phase != Phase.needsYou) {
         if (_shown.remove(k)) out.add(Cancel(k));
-      } else if (finished && was == Phase.working && phase == Phase.idle) {
+      } else if (finished &&
+          was == Phase.working &&
+          // herdr-core reports a finished turn nobody has looked at as done.
+          (phase == Phase.idle || phase == Phase.done)) {
         candidates.add(
           Show(
             k,
