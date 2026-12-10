@@ -5,10 +5,11 @@ use crate::HcError;
 use serde_json::{json, Value};
 use std::path::Path;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::UnixStream;
 
-const DATA: u8 = 0;
-const CLOSE: u8 = 2;
+pub(crate) const DATA: u8 = 0;
+pub(crate) const CLOSE: u8 = 2;
 const MAX_FRAME: usize = 1 << 20;
 
 /// The bytes a key sends, for the keys a command's panel needs.
@@ -31,6 +32,20 @@ pub fn key_bytes(key: &str) -> Option<&'static [u8]> {
 /// active, resized the terminal while it was attached, and the agent redrew its menu at that
 /// width and left old lines on screen.
 pub async fn type_bytes(socket: &Path, terminal: &str, bytes: &[u8]) -> Result<(), HcError> {
+    let io = |e: std::io::Error| HcError::Io(e.to_string());
+    let (_read, mut write, channel, _size) = attach(socket, terminal).await?;
+    write_frame(&mut write, channel, DATA, bytes).await?;
+    write_frame(&mut write, channel, CLOSE, &[]).await?;
+    write.flush().await.map_err(io)
+}
+
+/// A framed connection with `terminal` attached at its own size: the read half (buffered,
+/// at the first frame after the attach reply), the write half, the attach's channel and
+/// the `(cols, rows)` it was attached at.
+pub(crate) async fn attach(
+    socket: &Path,
+    terminal: &str,
+) -> Result<(BufReader<OwnedReadHalf>, OwnedWriteHalf, u32, (u16, u16)), HcError> {
     let io = |e: std::io::Error| HcError::Io(e.to_string());
     let stream = UnixStream::connect(socket)
         .await
@@ -65,9 +80,7 @@ pub async fn type_bytes(socket: &Path, terminal: &str, bytes: &[u8]) -> Result<(
         .as_u64()
         .and_then(|c| u32::try_from(c).ok())
         .ok_or_else(|| HcError::Protocol("attach gave no channel".into()))?;
-    write_frame(&mut write, channel, DATA, bytes).await?;
-    write_frame(&mut write, channel, CLOSE, &[]).await?;
-    write.flush().await.map_err(io)
+    Ok((read, write, channel, (cols, rows)))
 }
 
 /// One JSON-RPC call on framed channel 0; its `result`.
@@ -98,7 +111,7 @@ where
     }
 }
 
-async fn write_frame<W: AsyncWriteExt + Unpin>(
+pub(crate) async fn write_frame<W: AsyncWriteExt + Unpin>(
     w: &mut W,
     channel: u32,
     kind: u8,
@@ -116,7 +129,9 @@ async fn write_frame<W: AsyncWriteExt + Unpin>(
         .map_err(|e| HcError::Io(e.to_string()))
 }
 
-async fn read_frame<R: AsyncReadExt + Unpin>(r: &mut R) -> Result<(u32, u8, Vec<u8>), HcError> {
+pub(crate) async fn read_frame<R: AsyncReadExt + Unpin>(
+    r: &mut R,
+) -> Result<(u32, u8, Vec<u8>), HcError> {
     let io = |e: std::io::Error| HcError::Io(e.to_string());
     let mut hdr = [0u8; 9];
     r.read_exact(&mut hdr).await.map_err(io)?;

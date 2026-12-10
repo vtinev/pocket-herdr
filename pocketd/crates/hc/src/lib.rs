@@ -6,6 +6,7 @@ mod path;
 mod raw;
 mod rpc;
 pub mod types;
+pub mod view;
 
 pub use error::HcError;
 pub use path::{socket_path, Env};

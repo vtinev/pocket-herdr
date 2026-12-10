@@ -30,6 +30,12 @@ struct Shared {
     raw: Mutex<Vec<(String, Vec<u8>)>>,
     /// The params of every framed `terminal.attach`.
     attaches: Mutex<Vec<Value>>,
+    /// The `(cols, rows)` `terminal.get` reports.
+    size: Mutex<Option<(u16, u16)>>,
+    /// The write side of every framed attach, in order: what a viewer is sent output on.
+    viewers: Mutex<Vec<UnixStream>>,
+    /// How many framed attaches sent CLOSE on their channel.
+    closes: std::sync::atomic::AtomicUsize,
     /// The params of every `terminal.put` call.
     puts: Mutex<Vec<Value>>,
     /// The params of every `terminal.send` call (which can wait for a desk draft).
@@ -136,6 +142,55 @@ impl FakeHc {
         self.shared.attaches.lock().unwrap().clone()
     }
 
+    /// What `terminal.get` reports from now on (132 x 40 until set).
+    pub fn set_size(&self, cols: u16, rows: u16) {
+        *self.shared.size.lock().unwrap() = Some((cols, rows));
+    }
+
+    /// Send output to the newest framed attach, as hc does to a viewer.
+    pub fn push_data(&self, bytes: &[u8]) {
+        self.push_frame(0, bytes);
+    }
+
+    /// End the newest framed attach the way hc ends a viewer when the terminal ends.
+    pub fn end_view(&self, reason: &str) {
+        let body = json!({"exit_code": 1, "finished_ms": 5, "reason": reason, "signal": null});
+        self.push_frame(2, body.to_string().as_bytes());
+    }
+
+    fn push_frame(&self, kind: u8, payload: &[u8]) {
+        let mut f = Vec::new();
+        f.extend_from_slice(&7u32.to_le_bytes());
+        f.push(kind);
+        f.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        f.extend_from_slice(payload);
+        let viewers = self.shared.viewers.lock().unwrap();
+        viewers
+            .last()
+            .unwrap()
+            .try_clone()
+            .unwrap()
+            .write_all(&f)
+            .unwrap();
+    }
+
+    /// How many framed attaches have sent CLOSE so far.
+    pub fn closes(&self) -> usize {
+        self.shared.closes.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Wait (polling, never a fixed sleep) until `done` holds.
+    pub fn wait_until(&self, done: impl Fn(&FakeHc) -> bool) -> bool {
+        let start = std::time::Instant::now();
+        while !done(self) {
+            if start.elapsed() > WAIT {
+                return false;
+            }
+            thread::yield_now();
+        }
+        true
+    }
+
     /// From now on, every typed Enter appends `line` to `log` (the agent took the message).
     pub fn append_on_enter(&self, log: &Path, line: &str) {
         *self.shared.on_enter.lock().unwrap() = Some((log.to_path_buf(), line.to_string()));
@@ -183,13 +238,15 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
                 let req: Value = serde_json::from_slice(&payload).unwrap();
                 let reply = if req["method"] == "terminal.get" {
                     // Every fake terminal is 132 x 40, as if a desktop viewer sized it.
+                    let (cols, rows) = shared.size.lock().unwrap().unwrap_or((132, 40));
                     json!({"jsonrpc": "2.0", "id": req["id"],
-                        "result": {"address": req["params"]["terminal"], "cols": 132, "rows": 40}})
+                        "result": {"address": req["params"]["terminal"], "cols": cols, "rows": rows}})
                 } else {
                     terminal = req["params"]["terminal"]
                         .as_str()
                         .unwrap_or_default()
                         .into();
+                    shared.viewers.lock().unwrap().push(w.try_clone().unwrap());
                     shared.attaches.lock().unwrap().push(req["params"].clone());
                     json!({"jsonrpc": "2.0", "id": req["id"], "result": {"channel": 7}})
                 };
@@ -209,7 +266,12 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
                 }
                 shared.raw.lock().unwrap().push((terminal.clone(), payload));
             }
-            (7, 2) => return,
+            (7, 2) => {
+                shared
+                    .closes
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                return;
+            }
             _ => {}
         }
     }
@@ -240,6 +302,10 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
                     .unwrap()
                     .push(writer.try_clone().unwrap());
                 json!({"seq": 1, "terminals": *shared.terminals.lock().unwrap()})
+            }
+            "terminal.get" => {
+                let (cols, rows) = shared.size.lock().unwrap().unwrap_or((132, 40));
+                json!({"address": req["params"]["terminal"], "cols": cols, "rows": rows})
             }
             "terminal.list" => json!({"terminals": *shared.terminals.lock().unwrap()}),
             "templates.list" => json!({"templates": [

@@ -66,6 +66,8 @@ struct Session {
     /// for the cursor to settle, or it would send the arrows again.
     unsettled: std::collections::HashSet<(String, String)>,
     subs: HashMap<String, ChatSub>,
+    /// Screen streams by sub; dropping one closes its attach.
+    screens: HashMap<String, crate::screen::Stream>,
     /// terminal address -> the log it was matched to.
     logs: HashMap<String, PathBuf>,
     next_sub: u64,
@@ -100,6 +102,7 @@ pub async fn run(session: &str) -> i32 {
         answered: HashMap::new(),
         unsettled: std::collections::HashSet::new(),
         subs: HashMap::new(),
+        screens: HashMap::new(),
         logs: HashMap::new(),
         next_sub: 1,
     };
@@ -579,6 +582,11 @@ impl Session {
                         .await
                         .map_err(|e| hc_error(&e))?;
                 }
+                Ok(json!({}))
+            }
+            "screen.subscribe" => self.screen_subscribe(params).await,
+            "screen.unsubscribe" => {
+                self.screens.remove(param_str(params, "sub")?);
                 Ok(json!({}))
             }
             "screen.read" => {
@@ -1832,6 +1840,31 @@ impl Session {
         Ok(
             json!({"sub": sub, "events": events, "cursor": cursor, "start": start, "has_older": has_older, "model": model, "waiting": waiting}),
         )
+    }
+
+    /// One stream per terminal: a second subscribe gets the first one's sub.
+    async fn screen_subscribe(&mut self, params: &Value) -> Result<Value, RpcError> {
+        let terminal = param_str(params, "terminal")?;
+        self.screens.retain(|_, s| !s.finished());
+        if let Some(s) = self.screens.values().find(|s| s.terminal == terminal) {
+            let (cols, rows) = *s.size.lock().unwrap();
+            return Ok(json!({"sub": s.sub, "cols": cols, "rows": rows}));
+        }
+        let view = hc::view::View::open(&self.socket, terminal)
+            .await
+            .map_err(|e| hc_error(&e))?;
+        let (cols, rows) = (view.cols, view.rows);
+        let sub = format!("s{}", self.next_sub);
+        self.next_sub += 1;
+        let stream = crate::screen::Stream::start(
+            sub.clone(),
+            terminal.to_string(),
+            view,
+            self.socket.clone(),
+            self.out.clone(),
+        );
+        self.screens.insert(sub.clone(), stream);
+        Ok(json!({"sub": sub, "cols": cols, "rows": rows}))
     }
 
     fn chat_older(&mut self, params: &Value) -> Result<Value, RpcError> {
