@@ -1,0 +1,28 @@
+# Claude sends: screens and log timing
+
+Captured 2026-12-10 from Claude Code 2.1.341 on a labelled scratch terminal in
+`~/ph-test/c`, typed the way pocketd types: a bracketed paste through a framed
+attach, then a separate `\r`. Tool: the owner's scratchpad `sendcap.py` (not kept).
+
+| Case | Message | Paste → Enter | User line in the log after Enter |
+| --- | --- | --- | --- |
+| a | 3 lines, 57 chars | 5 ms | 260 ms |
+| b | 1 line, 1,501 chars | 6 ms | 144 ms |
+| c | ends in two image paths | 4 ms | 144 ms |
+| d | sent while Claude works (queued) | 4 ms | 4,800 ms (when the turn ended) |
+| e | 2 lines, into a resumed 7 MB session | 3 ms | 174 ms |
+
+- Every message arrived once and whole. None of the five cases would have made
+  today's screen check say "couldn't tell": the text left its row within 150 ms.
+  The owner's duplicates are therefore not explained by slow redraws; the send
+  path is made duplicate-proof instead (confirm from the log, retry never
+  re-pastes text the log already has or the box still holds).
+- A long paste is written to the log wrapped as
+  `\n\n<pasted_content id="…">\n…\n</pasted_content id="…">` (`user-lines.jsonl`,
+  second line): matching must strip that wrapper.
+- Image paths stayed as text in the log (1×1 PNGs; real photos may differ).
+- A message sent while Claude works shows above the box as `❯ <text>` with
+  `⎿  Queued · ctrl+enter to send now` under it (`queued.txt`), and reaches the
+  log only when the turn ends.
+- Text waiting in the box before Enter: `in-box.txt`. The box after a send: `after-enter.txt`.
+- `claude --resume <id>` keeps the same session id and log file.
