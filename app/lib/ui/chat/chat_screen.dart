@@ -87,8 +87,6 @@ class ChatScreen extends StatelessWidget {
                           icon: Icons.arrow_back,
                           onPressed: () => Navigator.of(context).maybePop(),
                         ),
-                        const SizedBox(width: Tk.s12),
-                        ProviderLogo(a.kind, size: 16),
                         const SizedBox(width: Tk.s8),
                         Expanded(
                           child: Column(
@@ -104,11 +102,24 @@ class ChatScreen extends StatelessWidget {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              Text(
-                                subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, color: Tk.muted),
+                              // The logo rides with the model, so the title gets the
+                              // whole width.
+                              Row(
+                                children: [
+                                  ProviderLogo(a.kind, size: 12),
+                                  const SizedBox(width: Tk.s4),
+                                  Expanded(
+                                    child: Text(
+                                      subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Tk.muted,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
