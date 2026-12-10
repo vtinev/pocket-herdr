@@ -106,6 +106,25 @@ void main() {
     );
   });
 
+  test('the_app_hanging_up_in_the_background_is_no_last_seen', () async {
+    final feed = FakeFeed()..add('m1', agents: [agent('t1')]);
+    final repo = AgentsRepository(
+      feed: feed,
+      cache: MemoryCache(),
+      clock: () => DateTime(2026, 12, 9, 10),
+    );
+    await repo.start();
+    await settle();
+    repo.pauseFeed();
+    feed.setState('m1', LinkState.closed); // the background grace closes the link
+    await settle();
+    expect(
+      (await repo.agents.first).single.seenAt,
+      isNull,
+      reason: 'the phone hung up, not the machine',
+    );
+  });
+
   test('stops_subscriptions_when_paused', () async {
     final feed = FakeFeed();
     final link = feed.add('m1', agents: [agent('t1')]);
