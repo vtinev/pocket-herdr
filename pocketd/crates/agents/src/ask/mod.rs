@@ -342,7 +342,11 @@ mod tests {
         let b = a
             .replace("❯ 1. Yes", "  1. Yes")
             .replace("   4. No", " ❯ 4. No")
-            + "\n✻ Thinking… (12s · esc to interrupt)\n";
+            // Nothing follows an approval's footer: a timer shows inside the box instead.
+            .replace(
+                " Bash command",
+                " ✻ Thinking… (12s · esc to interrupt)\n Bash command",
+            );
         assert_eq!(
             parse_prompt(AgentKind::Claude, &a).unwrap().ask.id,
             parse_prompt(AgentKind::Claude, &b).unwrap().ask.id
@@ -419,6 +423,33 @@ mod tests {
         );
         let p = parse_prompt(AgentKind::Claude, &with_real).unwrap();
         assert_eq!(p.ask.subject, "Do you want to proceed?");
+    }
+
+    #[test]
+    fn a_numbered_message_in_the_transcript_is_not_an_approval() {
+        // The person's own message, echoed with Claude's `❯`, then the idle input.
+        let text = "● Done.\n\n❯ 1. run the tests\n  2. fix lint\n\n● On it.\n\n────────────\n❯ \n────────────\n  ? for shortcuts\n";
+        assert_eq!(parse_prompt(AgentKind::Claude, text), None);
+    }
+
+    #[test]
+    fn an_approval_quoted_in_tool_output_is_not_an_approval() {
+        let quoted: String = screen("claude/bash-permission/screens/05-blocked.txt")
+            .lines()
+            .map(|l| format!("     {l}\n"))
+            .collect();
+        let text = format!(
+            "● Bash(cat 05-blocked.txt)\n  ⎿{quoted}\n────────────\n❯ \n────────────\n  ? for shortcuts\n"
+        );
+        assert_eq!(parse_prompt(AgentKind::Claude, &text), None);
+        // The real ones still parse.
+        for f in ["bash-permission", "edit-and-todo"] {
+            let p = parse_prompt(
+                AgentKind::Claude,
+                &screen(&format!("claude/{f}/screens/05-blocked.txt")),
+            );
+            assert_eq!(p.map(|p| p.ask.kind), Some(AskKind::Permission), "{f}");
+        }
     }
 
     #[test]
