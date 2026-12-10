@@ -54,6 +54,10 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- The "Watching N agents" status bar icon (flutter_foreground_task reads it by name). -->
+        <meta-data
+            android:name="dev.pocketherdr.STAT_ICON"
+            android:resource="@drawable/ic_stat_crook" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
