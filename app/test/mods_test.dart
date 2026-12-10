@@ -195,4 +195,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Claude Code'), findsOneWidget, reason: 'its page');
   });
+
+  testWidgets('a_fine_home_strip_stays_quiet', (tester) async {
+    final mods = FakeMods()
+      ..mods['m1'] = [modInfo('plan-quotas')]
+      ..outputs['plan-quotas'] = {
+        ...quotas,
+        'strip': {'text': 'Claude 7-Day 20% used', 'tone': 'ok'},
+      };
+    final c = ModsController(
+      backend: mods,
+      prefs: MemoryPrefs(),
+      machines: () => const [('m1', 'WSL')],
+    );
+    await c.load();
+    await c.setEnabled('m1', 'plan-quotas', true);
+    await c.refreshStrips();
+    await show(tester, Scaffold(body: HomeStrips(controller: c)));
+    final t = tester.widget<Text>(find.text('Claude 7-Day 20% used'));
+    expect(t.style!.color, Tk.textSoft, reason: 'only what needs the person is loud');
+  });
 }
