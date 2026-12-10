@@ -53,8 +53,7 @@ Results, 2026-12-10 evening (dev build of the branch, over adb):
 | Folder trust Yes by a hold from the list | Passed first try |
 | Paste never shown, quiet/last seen, wifi → cellular | Not run |
 
-Seen: a folder picked through Browse… is added to New agent's list but not
-selected (Start stays off); a mistyped path opens a "Not found" page with only
+Seen: a mistyped path opens a "Not found" page with only
 Back. Over adb, quote a `~` path inside the device shell
 (`adb shell "input text '~/x'"`), or the device shell turns it into `/`.
 

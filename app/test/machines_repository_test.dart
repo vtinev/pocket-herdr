@@ -119,7 +119,7 @@ void main() {
     );
     expect(
       await next(LinkFailure.hostKeyChanged),
-      "This machine's key changed. Check it before trusting the new one.",
+      'A key changed since the first connection. Check it; to trust the new one, remove this machine and add it again.',
     );
   });
 
