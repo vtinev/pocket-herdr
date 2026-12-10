@@ -209,6 +209,14 @@ impl Mapper for ClaudeMapper {
                 }
                 self.assistant(&v)
             }
+            // A message sent while Claude works, taken inside the running turn: the log has
+            // no user line for it, only this record.
+            Some("attachment") if v["attachment"]["type"] == "queued_command" => user_message(
+                v["uuid"].as_str().unwrap_or_default(),
+                v["attachment"]["prompt"].as_str().unwrap_or_default(),
+            )
+            .into_iter()
+            .collect(),
             _ => Vec::new(),
         }
     }
@@ -390,6 +398,24 @@ mod tests {
         };
         assert!(text.starts_with("Reply with just: ok. filler0"), "{text}");
         assert!(!text.contains("pasted_content"), "{text}");
+    }
+
+    #[test]
+    fn a_message_taken_in_mid_turn_is_the_persons_message() {
+        let line = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../fixtures/claude/sends/queued-mid-turn.jsonl"
+        ))
+        .unwrap();
+        let events = ClaudeMapper::new().map_line(line.trim());
+        assert_eq!(
+            events,
+            [ChatEvent::Message {
+                id: "4a38290b-add3-4c20-b34b-40d9e5f7ab05".to_string(),
+                role: Role::User,
+                text: "Then say done".to_string(),
+            }]
+        );
     }
 
     #[test]

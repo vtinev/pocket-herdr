@@ -26,3 +26,11 @@ attach, then a separate `\r`. Tool: the owner's scratchpad `sendcap.py` (not kep
   log only when the turn ends.
 - Text waiting in the box before Enter: `in-box.txt`. The box after a send: `after-enter.txt`.
 - `claude --resume <id>` keeps the same session id and log file.
+
+## queued-mid-turn.jsonl
+
+Captured 2026-12-10 (Claude Code 2.1.341, `~/ph-test/claude1`): a message sent
+from the phone while a 25 s Bash loop ran. Claude moved the command to the
+background and took the message inside the running turn ("absorbed_mid_turn").
+The log has no user line for it: only `queue-operation` records and this
+`attachment` record of type `queued_command`, whose `prompt` is the text.
