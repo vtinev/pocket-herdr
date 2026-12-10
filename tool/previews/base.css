@@ -1,0 +1,32 @@
+@font-face { font-family: Inter; src: url(../../app/assets/fonts/Inter.ttf); }
+@font-face { font-family: Mono; src: url(../../app/assets/fonts/JetBrainsMono.ttf); }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 2540px; height: 1520px; background: #0e0d0c; overflow: hidden; }
+body { font-family: Inter, sans-serif; color: #EDEBE6; -webkit-font-smoothing: antialiased; }
+.panel {
+  position: absolute; inset: 44px; border-radius: 56px; overflow: hidden;
+  background: radial-gradient(120% 90% at 85% 10%, #22201c 0%, #161513 55%, #131211 100%);
+  border: 2px solid #2b2925;
+}
+.brand { display: flex; align-items: center; gap: 28px; }
+.brand img { width: 92px; height: 92px; border-radius: 24px; border: 2px solid #2f2c27; }
+.brand b { display: block; font-size: 60px; font-weight: 700; letter-spacing: -1.5px; }
+.brand span { display: block; font-size: 28px; color: #F2B544; margin-top: 4px; }
+h1 { font-size: 104px; line-height: 1.02; letter-spacing: -4px; font-weight: 700; }
+h1 em { font-style: normal; color: #F2B544; }
+p.lede { font-size: 36px; line-height: 1.45; color: #C9C5BD; }
+.phone {
+  position: absolute; width: 520px; height: 1127px; border-radius: 72px; padding: 14px;
+  background: #050505; border: 2px solid #34312c;
+  box-shadow: 0 40px 120px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.03) inset;
+}
+.phone img { width: 100%; height: 100%; border-radius: 58px; display: block; }
+.label { position: absolute; font-size: 28px; color: #9A958C; text-align: center; width: 520px; }
+.tiles { display: flex; gap: 22px; }
+.tile { border: 2px solid #2f2c27; background: #1c1b19; border-radius: 28px; padding: 26px 32px 22px; }
+.tile small { display: block; font-size: 22px; letter-spacing: 3px; color: #9A958C; font-weight: 600; }
+.tile strong { display: block; font-size: 52px; letter-spacing: -1.5px; margin-top: 8px; }
+.tile.hot { border-color: #6b5225; background: #241e14; }
+.tile.hot small { color: #F2B544; }
+.url { font-size: 34px; color: #F2B544; font-weight: 600; }
+code, pre { font-family: Mono, monospace; }

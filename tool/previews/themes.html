@@ -1,0 +1,18 @@
+<!doctype html><html><head><link rel="stylesheet" href="base.css"><style>
+.phone { width: 350px; height: 758px; border-radius: 52px; padding: 10px; }
+.phone img { border-radius: 43px; }
+.label { width: 350px; }
+</style></head><body>
+<div class="panel">
+  <div style="position:absolute;left:104px;top:96px">
+    <h1 style="font-size:84px;letter-spacing:-3px">Six themes. <em>One loud colour.</em></h1>
+    <p class="lede" style="margin-top:22px;width:1700px">Whatever the theme, only what needs you stands out. Text and terminal sizes are yours to set.</p>
+  </div>
+  <script>
+    const t = [['dark','Dark'],['light','Light'],['terminal','Terminal'],['nord','Nord'],['gruvbox','Gruvbox'],['catppuccin','Catppuccin']];
+    t.forEach(([id,name],i) => {
+      const x = 116 + i*(350+24);
+      document.write(`<div class="phone" style="left:${x}px;top:420px"><img src="../../docs/images/screens/home-${id}.png" alt=""></div><div class="label" style="left:${x}px;top:1210px">${name}</div>`);
+    });
+  </script>
+</div></body></html>
