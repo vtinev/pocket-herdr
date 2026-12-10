@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/tokens.dart';
@@ -21,6 +22,7 @@ class Composer extends StatefulWidget {
     this.enabled = true,
     this.attachments = const [],
     this.onRemoveAttachment,
+    this.onPaste,
   });
 
   /// Where the text lives: the view model, so a failed send keeps it.
@@ -48,6 +50,10 @@ class Composer extends StatefulWidget {
   final List<Attachment> attachments;
   final ValueChanged<Attachment>? onRemoveAttachment;
 
+  /// An image pasted or sent from the keyboard: its bytes and a file name.
+  /// No image keyboard without it.
+  final ValueChanged<(Uint8List, String)>? onPaste;
+
   /// Something to send and nothing still uploading.
   final bool canSend;
 
@@ -55,7 +61,24 @@ class Composer extends StatefulWidget {
   State<Composer> createState() => _ComposerState();
 }
 
+const _imageTypes = [
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'image/heic',
+];
+
 class _ComposerState extends State<Composer> with WidgetsBindingObserver {
+  void _inserted(KeyboardInsertedContent c) {
+    final bytes = c.data;
+    if (bytes == null || bytes.isEmpty) return;
+    // The clip's id keeps two pastes from landing on one file.
+    final id = c.uri.split('/').last.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
+    final ext = c.mimeType.split('/').last;
+    widget.onPaste?.call((bytes, 'pasted${id.isEmpty ? '' : '-$id'}.$ext'));
+  }
+
   final _controller = TextEditingController();
 
   /// `/compact`, `$review`, `ls | wc -l`, `make && ./run`: a line for a program.
@@ -153,12 +176,17 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
                         minLines: 1,
                         maxLines: 6,
                         // A command types as written: no capital, no "fix".
-                        textCapitalization:
-                            widget.capitalize && !_command
+                        textCapitalization: widget.capitalize && !_command
                             ? TextCapitalization.sentences
                             : TextCapitalization.none,
                         autocorrect: !_command,
                         enableSuggestions: !_command,
+                        contentInsertionConfiguration: widget.onPaste == null
+                            ? null
+                            : ContentInsertionConfiguration(
+                                allowedMimeTypes: _imageTypes,
+                                onContentInserted: _inserted,
+                              ),
                         onChanged: (v) {
                           widget.onChanged(v);
                           setState(() {});

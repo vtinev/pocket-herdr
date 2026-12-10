@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/ui/chat/widgets/composer.dart';
@@ -70,10 +71,19 @@ void main() {
         tester.widget<TextField>(find.byKey(const Key('composer')));
     expect(field().textCapitalization, TextCapitalization.sentences);
     expect(field().autocorrect, isTrue);
-    for (final command in ['/compact', r'$review', 'ls | wc -l', 'make && ./run']) {
+    for (final command in [
+      '/compact',
+      r'$review',
+      'ls | wc -l',
+      'make && ./run',
+    ]) {
       await tester.enterText(find.byKey(const Key('composer')), command);
       await tester.pump();
-      expect(field().textCapitalization, TextCapitalization.none, reason: command);
+      expect(
+        field().textCapitalization,
+        TextCapitalization.none,
+        reason: command,
+      );
       expect(field().autocorrect, isFalse, reason: command);
       expect(field().enableSuggestions, isFalse, reason: command);
     }
@@ -81,5 +91,56 @@ void main() {
     await tester.pump();
     expect(field().textCapitalization, TextCapitalization.sentences);
     expect(field().autocorrect, isTrue);
+  });
+
+  testWidgets('an_image_pasted_from_the_keyboard_is_attached', (tester) async {
+    final pasted = <(Uint8List, String)>[];
+    Widget box({ValueChanged<(Uint8List, String)>? onPaste}) => MaterialApp(
+      theme: PocketTheme.current(),
+      home: Scaffold(
+        body: Composer(
+          draft: () => '',
+          listenable: ChangeNotifier(),
+          onChanged: (_) {},
+          onSend: () {},
+          onStop: () {},
+          canStop: false,
+          sending: false,
+          canSend: false,
+          onPaste: onPaste,
+        ),
+      ),
+    );
+    TextField field() =>
+        tester.widget<TextField>(find.byKey(const Key('composer')));
+
+    await tester.pumpWidget(box());
+    expect(
+      field().contentInsertionConfiguration,
+      isNull,
+      reason: 'no attaching, no image keyboard',
+    );
+
+    await tester.pumpWidget(box(onPaste: pasted.add));
+    final config = field().contentInsertionConfiguration!;
+    expect(config.allowedMimeTypes, containsAll(['image/png', 'image/jpeg']));
+    final bytes = Uint8List.fromList([1, 2, 3]);
+    config.onContentInserted(
+      KeyboardInsertedContent(
+        mimeType: 'image/png',
+        uri: 'content://com.google.android.inputmethod.latin/clip/123',
+        data: bytes,
+      ),
+    );
+    config.onContentInserted(
+      const KeyboardInsertedContent(
+        mimeType: 'image/gif',
+        uri: 'x',
+        data: null,
+      ),
+    );
+    expect(pasted.length, 1, reason: 'nothing without bytes');
+    expect(pasted.single.$1, bytes);
+    expect(pasted.single.$2, endsWith('.png'));
   });
 }

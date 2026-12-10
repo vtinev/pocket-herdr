@@ -94,7 +94,6 @@ Seen on the phone (2026-12-10):
   AskUserQuestion") until the cache is rebuilt.
 
 Board, projects, logos:
-- Rename shows nothing until hc reports the new title.
 - Logos are cached in memory only (fetched again each cold start); a git
   timeout drops branch and counts together.
 - The Projects header takes the logo of its first item when same-named projects

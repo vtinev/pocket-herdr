@@ -507,6 +507,7 @@ class _Chat extends StatelessWidget {
           canSend: vm.canSend,
           attachments: vm.attachments,
           onRemoveAttachment: vm.removeAttachment,
+          onPaste: vm.item.stale ? null : (p) => vm.attach(p.$1, p.$2),
           onAttach: vm.item.stale
               ? null
               : () async {
