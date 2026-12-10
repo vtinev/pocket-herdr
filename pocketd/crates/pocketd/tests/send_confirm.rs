@@ -357,3 +357,18 @@ fn a_collapsed_paste_still_gets_its_enter() {
     assert_eq!(r["result"]["sent"], "seen", "{r}");
     assert_eq!(enters(&hc), 1);
 }
+
+#[test]
+fn a_tail_wrapped_across_two_rows_of_the_box_still_counts_as_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, log) = agent(dir.path());
+    let text = "Reply with just: ok and then stop right there";
+    // The box wrapped the line: no single row holds its last 20 characters.
+    let wrapped = in_box("Reply with just: ok and then stop\n  right there");
+    hc.set_screens(&[&wrapped]);
+    hc.screens_on_enter(&[&screen("after-enter.txt")]);
+    hc.append_on_enter(&log, &user_line("u1", text));
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": text}));
+    assert_eq!(r["result"]["sent"], "seen", "{r}");
+    assert_eq!(enters(&hc), 1);
+}

@@ -17,6 +17,12 @@ class ChatViewModels with WidgetsBindingObserver {
   // if memory shows up on the phone.
   ChatViewModel open(MachineAgent item, {String? sendWhenReady}) {
     final key = '${item.machineId}\n${item.agent.terminal}';
+    // A new agent with its first message: a kept chat for the same address is an older
+    // agent's (hc may reuse addresses), so it goes.
+    final old = _kept[key];
+    if (sendWhenReady != null && old != null && !_open.containsKey(old)) {
+      _kept.remove(key)!.dispose();
+    }
     final vm = _kept[key] ??= _make(item, sendWhenReady);
     final n = _open[vm] = (_open[vm] ?? 0) + 1;
     if (n == 1) vm.start();

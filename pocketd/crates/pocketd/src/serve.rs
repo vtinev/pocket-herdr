@@ -189,6 +189,8 @@ fn forward_events(mut events: EventStream, tx: mpsc::UnboundedSender<Input>) {
 
 fn hc_error(e: &HcError) -> RpcError {
     match e {
+        // hc may still carry it out after the bound: never "not done".
+        HcError::Timeout(_) => unsure("herdr-core did not answer in time — look again"),
         HcError::NotRunning(p) => RpcError::new(HC_NOT_RUNNING, e.to_string())
             .with_data(json!({"socket": p.to_string_lossy()})),
         HcError::Api {
@@ -286,19 +288,28 @@ fn in_input_box(screen: &str, tail: &str) -> bool {
 
 /// Whether `tail` sits in the agent's input: inside the box when the screen draws one
 /// (Claude), else on one of the last rows, where a bare composer line sits.
+/// A line wrapped across rows counts too: rows are joined with all whitespace out (the
+/// box indents its continuation rows and draws a tab as spaces).
 fn in_input(screen: &str, tail: &str) -> bool {
     let rows: Vec<&str> = screen.lines().collect();
-    if box_rules(&rows).is_some() {
-        return in_input_box(screen, tail);
-    }
-    let bottom: Vec<&str> = rows
-        .iter()
-        .rev()
-        .filter(|l| !l.trim().is_empty())
-        .take(INPUT_ROWS)
-        .copied()
-        .collect();
-    bottom.iter().any(|l| l.contains(tail))
+    let region: Vec<&str> = match box_rules(&rows) {
+        Some((top, bottom)) => rows[top + 1..bottom].to_vec(),
+        None => {
+            let mut bottom: Vec<&str> = rows
+                .iter()
+                .rev()
+                .filter(|l| !l.trim().is_empty())
+                .take(INPUT_ROWS)
+                .copied()
+                .collect();
+            bottom.reverse();
+            bottom
+        }
+    };
+    let squeeze = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let wanted = squeeze(tail);
+    region.iter().any(|l| l.contains(tail))
+        || (!wanted.is_empty() && squeeze(&region.concat()).contains(&wanted))
 }
 
 /// Rows at the bottom of a screen without an input box where a composer line may sit.
@@ -710,9 +721,9 @@ impl Session {
             // A shell: typed raw, then Enter. hc's terminal.send can wait 60 s for a desk
             // draft before its Enter.
             let paste = format!("\x1b[200~{}\x1b[201~", typeable(&text));
-            hc::type_bytes(&self.socket, &t, paste.as_bytes())
+            hc::type_bytes_or_untyped(&self.socket, &t, paste.as_bytes())
                 .await
-                .map_err(|e| hc_error(&e))?;
+                .map_err(paste_error)?;
             hc::type_bytes(&self.socket, &t, b"\r")
                 .await
                 .map_err(|_| unsure(UNSURE_SENT))?;
@@ -798,7 +809,7 @@ impl Session {
                 // The first try waits behind the agent's turn: it is there.
                 return Ok(sent("queued"));
             }
-            if !tail.is_empty() && in_input_box(&screen, &tail) {
+            if !tail.is_empty() && in_input(&screen, &tail) {
                 // Typed before and never entered: only its Enter, never the text again.
                 return self
                     .submit(hc, t, params, &tail, &mut entered, &mut watch)
@@ -811,9 +822,9 @@ impl Session {
             }
         }
         let paste = format!("\x1b[200~{clean}\x1b[201~");
-        hc::type_bytes(&self.socket, t, paste.as_bytes())
+        hc::type_bytes_or_untyped(&self.socket, t, paste.as_bytes())
             .await
-            .map_err(|e| hc_error(&e))?;
+            .map_err(|e| with_offset(paste_error(e), from, &file))?;
         match self
             .submit(hc, t, params, &tail, &mut entered, &mut watch)
             .await
@@ -826,7 +837,19 @@ impl Session {
                 // nothing is cleared into it.
                 if !entered {
                     let presses = clean.lines().count().max(1) + 2;
-                    let _ = hc::type_bytes(&self.socket, t, &vec![0x15u8; presses]).await;
+                    let cleared = hc::type_bytes(&self.socket, t, &vec![0x15u8; presses])
+                        .await
+                        .is_ok();
+                    // Still in the input after the clearing: a later send would type it
+                    // twice, so it is unsure, never "not sent".
+                    let still = !tail.is_empty()
+                        && self
+                            .read_text(hc, t)
+                            .await
+                            .is_ok_and(|s| in_input(&s, &tail));
+                    if !cleared || still {
+                        return Err(with_offset(unsure(UNSURE_SENT), from, &file));
+                    }
                 }
                 Err(with_offset(e, from, &file))
             }
@@ -849,19 +872,22 @@ impl Session {
         // highlighted option an Enter would confirm. An agent that collapses a long paste
         // shows its marker instead.
         let mut boxed = None;
+        let mut shown = false;
         let mut collapsed = false;
         for _ in 0..PASTE_READS {
             let text = self.read_text(hc, t).await.map_err(|_| cant_check())?;
             if in_input(&text, tail) {
+                shown = true;
+                // None when the tail wraps across rows: then only the log confirms.
                 boxed = tail_row(&text, tail);
             }
             collapsed = PASTE_MARKERS.iter().any(|m| in_input(&text, m));
-            if tail.is_empty() || boxed.is_some() || collapsed {
+            if tail.is_empty() || shown || collapsed {
                 break;
             }
             tokio::time::sleep(PASTE_WAIT).await;
         }
-        let never_shown = !tail.is_empty() && boxed.is_none() && !collapsed;
+        let never_shown = !tail.is_empty() && !shown && !collapsed;
         for attempt in 0..2 {
             if let Err(e) = self.guard(hc, t, params, Stage::Enter).await {
                 if *entered {
@@ -1607,7 +1633,9 @@ impl Session {
                 .and_then(|p| std::fs::metadata(p).ok())
                 .and_then(|m| m.modified().ok())
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as u64);
+                // To the minute (the card shows no finer): a busy log changes it once a
+                // minute, not on every hc event.
+                .map(|d| d.as_millis() as u64 / 60_000 * 60_000);
             if let Some(ms) = ms {
                 out.insert(a.terminal, ms);
             }
@@ -2081,6 +2109,15 @@ fn unsure(message: &str) -> RpcError {
 }
 
 const UNSURE_SENT: &str = "Couldn't tell if it was sent — check the screen";
+
+/// A paste that failed: unsure once its bytes went out (a re-send would type it twice).
+fn paste_error((e, maybe_typed): (HcError, bool)) -> RpcError {
+    if maybe_typed {
+        unsure(UNSURE_SENT)
+    } else {
+        hc_error(&e)
+    }
+}
 
 fn hello_first() -> RpcError {
     RpcError::new(HELLO_REQUIRED, "send hello first")

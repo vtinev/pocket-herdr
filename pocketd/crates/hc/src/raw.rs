@@ -49,15 +49,22 @@ pub async fn type_bytes_or_untyped(
     bytes: &[u8],
 ) -> Result<(), (HcError, bool)> {
     let io = |e: std::io::Error| (HcError::Io(e.to_string()), true);
+    // Bounded like every hc call: a stalled hc must not freeze pocketd.
+    let bound = crate::rpc::call_timeout();
+    let late = || HcError::Timeout("terminal.attach".into());
     let (mut read, mut write, channel, _size) =
-        attach(socket, terminal).await.map_err(|e| (e, false))?;
+        tokio::time::timeout(bound, attach(socket, terminal))
+            .await
+            .map_err(|_| (late(), false))?
+            .map_err(|e| (e, false))?;
     write_frame(&mut write, channel, DATA, bytes)
         .await
         .map_err(|e| (e, true))?;
     let handled = json!({"jsonrpc": "2.0", "id": 4, "method": "terminal.get",
         "params": {"terminal": terminal}});
-    call(&mut read, &mut write, 4, &handled)
+    tokio::time::timeout(bound, call(&mut read, &mut write, 4, &handled))
         .await
+        .map_err(|_| (late(), true))?
         .map_err(|e| (e, true))?;
     write_frame(&mut write, channel, CLOSE, &[])
         .await

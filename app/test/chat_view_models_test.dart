@@ -101,4 +101,13 @@ void main() {
     chats.didChangeAppLifecycleState(AppLifecycleState.resumed);
     expect(backend.controller.hasListener, isFalse, reason: 'a left chat stays left');
   });
+
+  test('a_new_agent_on_a_reused_address_gets_its_first_message', () async {
+    final old = chats.open(item(Phase.idle));
+    old.draft = 'old words';
+    chats.close(old);
+    final vm = chats.open(item(Phase.needsYou), sendWhenReady: 'fix the build');
+    expect(vm.draft, 'fix the build');
+    chats.close(vm);
+  });
 }

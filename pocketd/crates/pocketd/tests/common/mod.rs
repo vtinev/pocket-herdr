@@ -45,6 +45,8 @@ struct Shared {
     lazy_input: std::sync::atomic::AtomicBool,
     /// Hang up right after taking typed bytes, before answering what follows them.
     drop_after_typing: std::sync::atomic::AtomicBool,
+    /// Framed requests (attach, terminal.get) are never answered.
+    stall_framed: std::sync::atomic::AtomicBool,
     /// herdr-core documents: name -> (version, value); `doc.set` checks the version.
     docs: Mutex<std::collections::HashMap<String, (u64, Value)>>,
     /// The params of every `terminal.put` call.
@@ -247,6 +249,13 @@ impl FakeHc {
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
+    /// From now on framed requests (attach, terminal.get) are never answered.
+    pub fn stall_framed(&self) {
+        self.shared
+            .stall_framed
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// The screens `terminal.read` returns once the next Enter is typed, as `set_screens`.
     pub fn screens_on_enter(&self, screens: &[&str]) {
         *self.shared.screens_on_enter.lock().unwrap() =
@@ -356,6 +365,12 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
                     commit(&terminal, p);
                 }
                 let req: Value = serde_json::from_slice(&payload).unwrap();
+                if shared
+                    .stall_framed
+                    .load(std::sync::atomic::Ordering::SeqCst)
+                {
+                    continue;
+                }
                 let reply = if req["method"] == "terminal.get" {
                     // Every fake terminal is 132 x 40, as if a desktop viewer sized it.
                     let (cols, rows) = shared.size.lock().unwrap().unwrap_or((132, 40));
