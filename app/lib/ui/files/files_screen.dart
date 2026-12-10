@@ -224,7 +224,7 @@ class PathTitle extends StatelessWidget {
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         Text(
-          '$machineName · $parent',
+          trimmed == '/' ? machineName : '$machineName · $parent',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
