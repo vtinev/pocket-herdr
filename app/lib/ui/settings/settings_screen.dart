@@ -69,12 +69,7 @@ class SettingsScreen extends StatelessWidget {
                 _SizeChoice<double?>(
                   key: const Key('terminal-size'),
                   label: 'Terminal text',
-                  choices: {
-                    null: 'Fit width',
-                    9.0: '9',
-                    11.0: '11',
-                    13.0: '13',
-                  },
+                  choices: {null: 'Fit', 9.0: '9', 11.0: '11', 13.0: '13'},
                   selected: Tk.terminalFont,
                   onChanged: theme.setTerminalFont,
                 ),
@@ -170,18 +165,24 @@ class _SizeChoice<T> extends StatelessWidget {
       children: [
         Text(label, style: TextStyle(color: Tk.muted, fontSize: 13)),
         const SizedBox(height: Tk.s8),
-        SegmentedButton<T>(
-          showSelectedIcon: false,
-          segments: [
-            for (final e in choices.entries)
-              ButtonSegment(value: e.key, label: Text(e.value)),
-          ],
-          // A stored value outside the choices selects none rather than crashing.
-          selected: {if (choices.containsKey(selected)) selected},
-          emptySelectionAllowed: true,
-          onSelectionChanged: (s) {
-            if (s.isNotEmpty) onChanged(s.single);
-          },
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<T>(
+            showSelectedIcon: false,
+            segments: [
+              for (final e in choices.entries)
+                ButtonSegment(
+                  value: e.key,
+                  label: Text(e.value, maxLines: 1, softWrap: false),
+                ),
+            ],
+            // A stored value outside the choices selects none rather than crashing.
+            selected: {if (choices.containsKey(selected)) selected},
+            emptySelectionAllowed: true,
+            onSelectionChanged: (s) {
+              if (s.isNotEmpty) onChanged(s.single);
+            },
+          ),
         ),
       ],
     ),
