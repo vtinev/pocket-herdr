@@ -650,6 +650,25 @@ mod tests {
     }
 
     #[test]
+    fn a_long_result_beside_a_whole_diff_does_not_mark_it_cut() {
+        // The phone shows the diff, not the output: only the diff's own cut counts.
+        let mut m = ClaudeMapper::new();
+        m.map_line(&assistant("u5", serde_json::json!({"type": "tool_use", "id": "tu5", "name": "Write", "input": {"file_path": "/w/a.txt", "content": "short"}})));
+        let big = "z".repeat(10_000);
+        let ev = m.map_line(&line(serde_json::json!({"type": "user", "uuid": "u6", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "tu5", "content": big, "is_error": false}]}})));
+        match &ev[0] {
+            ChatEvent::Tool {
+                diff, truncated, ..
+            } => {
+                assert!(diff.is_some());
+                assert!(!*truncated);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
     fn an_answered_call_is_forgotten() {
         let mut m = ClaudeMapper::new();
         m.map_line(&assistant("u8", serde_json::json!({"type": "tool_use", "id": "tu8", "name": "Bash", "input": {"command": "ls"}})));

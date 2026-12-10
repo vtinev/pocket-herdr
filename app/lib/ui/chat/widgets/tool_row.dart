@@ -132,7 +132,10 @@ class _ToolRowState extends State<ToolRow> {
                   Padding(
                     padding: EdgeInsets.only(top: Tk.s8),
                     child: Text(
-                      'Showing the last 4 KB',
+                      // A diff shows its start, an output its end.
+                      t.diff != null
+                          ? 'Showing the first 4 KB'
+                          : 'Showing the last 4 KB',
                       style: TextStyle(color: Tk.muted, fontSize: 12),
                     ),
                   ),

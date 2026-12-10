@@ -757,6 +757,26 @@ void main() {
     expect(find.text('+one'), findsOneWidget);
   });
 
+  testWidgets('a_cut_diff_says_it_shows_the_start', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        tool(
+          'e',
+          kind: ToolKind.edit,
+          title: 'big.txt',
+          diff: '+first line',
+          truncated: true,
+        ),
+      ], cur(1)),
+    );
+    await tester.tap(find.text('big.txt'));
+    await tester.pump();
+    expect(find.text('Showing the first 4 KB'), findsOneWidget);
+    expect(find.text('Showing the last 4 KB'), findsNothing);
+  });
+
   testWidgets('no_chat_agent_shows_screen_view_note', (tester) async {
     final a = Agent(
       terminal: 't1',

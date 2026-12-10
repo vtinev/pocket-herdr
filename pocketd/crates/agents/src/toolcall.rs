@@ -37,6 +37,8 @@ pub(crate) fn tool_event(
         }
         d => (d.clone(), false),
     };
+    // The phone shows a diff in place of the output: only its own cut counts then.
+    let truncated = if diff.is_some() { diff_cut } else { truncated };
     ChatEvent::Tool {
         id: id.to_string(),
         name: call.name.clone(),
@@ -46,6 +48,6 @@ pub(crate) fn tool_event(
         summary,
         diff,
         output_tail,
-        truncated: truncated || diff_cut,
+        truncated,
     }
 }
