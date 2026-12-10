@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.3.0](https://github.com/vtinev/pocket-herdr/compare/v0.2.0...v0.3.0) (2026-12-10)
+
+
+### Features
+
+* **ask:** a tap on a hold button says hold to confirm ([4cd4acb](https://github.com/vtinev/pocket-herdr/commit/4cd4acbedd91e2f31df4c8566290504a523faac8))
+* **chat:** type commands without capitals or autocorrect ([e68e985](https://github.com/vtinev/pocket-herdr/commit/e68e985c83a93b84d28be965f08da8a5c20f22c8))
+* **files:** filter a folder or type a path to open ([bbe25e8](https://github.com/vtinev/pocket-herdr/commit/bbe25e8f0c906295399908a9a9e6564a6e52ee0e))
+* **home:** show quiet working agents and when a machine was last seen ([6a99ad2](https://github.com/vtinev/pocket-herdr/commit/6a99ad240850c2bee3c70256d5a96b2aa3d8996e))
+
+
+### Fixes
+
+* **ask:** a claude approval needs its footer as the last line ([3f3ee8d](https://github.com/vtinev/pocket-herdr/commit/3f3ee8dc04a30f56e507bd1484730a490f465c1a))
+* **ask:** a dropped answer says look again and unavailable choices stay dimmed ([802f4c5](https://github.com/vtinev/pocket-herdr/commit/802f4c5e083a25a64c28ca9e0fc4b3fa294d6058))
+* **ask:** rate wrapped, nested and path-prefixed destructive commands high ([232555e](https://github.com/vtinev/pocket-herdr/commit/232555ed4759878f1dd5d326be0399123a7fb4f4))
+* **chat:** a subagent thread keeps its older pages through live updates ([073a301](https://github.com/vtinev/pocket-herdr/commit/073a301d214e6f734b9c26ddd7bcd49a9aaba468))
+* **chat:** keep drafts, unsure messages and the first message after leaving ([ed7176d](https://github.com/vtinev/pocket-herdr/commit/ed7176d3c559b1feca1c47dd96fe1f978d58705e))
+* **chat:** wide tables scroll sideways and wrap long cells ([f670a85](https://github.com/vtinev/pocket-herdr/commit/f670a853df0742865824463dc4b82d54d6700fde))
+* **keys:** never press keys again that may already have landed ([71dd128](https://github.com/vtinev/pocket-herdr/commit/71dd1289cbeec8f03ebfe8163490c8907e998b00))
+* **link:** a link that stops answering is closed and its calls fail ([7560152](https://github.com/vtinev/pocket-herdr/commit/75601527ed49d32a1418ea8541bfc885c466c95d))
+* **link:** pin the jump host's key and refuse a changed one ([f7387e5](https://github.com/vtinev/pocket-herdr/commit/f7387e5616f9779d8f60463b7d7a38a19c55927d))
+* **pocketd:** time out hc calls and type lines into shells directly ([fad3ebf](https://github.com/vtinev/pocket-herdr/commit/fad3ebfd8a501818f7b78611ae9962acc3d3d138))
+* review findings on sends, timeouts, keepalive and reused addresses ([dc2ec1f](https://github.com/vtinev/pocket-herdr/commit/dc2ec1fb48d224a8065676b36012d150729226b5))
+* **send:** never press enter for a paste that did not show in the input ([fb39a0d](https://github.com/vtinev/pocket-herdr/commit/fb39a0d05dc46f979480fad367ebf978695a3236))
+
+
+### Performance
+
+* **app:** close links and chat streams when the app is in the background ([c27802f](https://github.com/vtinev/pocket-herdr/commit/c27802f862793f0dbf955764158b2ead9430709c))
+* encode caches and photos off the ui isolate and cap huge diffs ([150ef45](https://github.com/vtinev/pocket-herdr/commit/150ef45f2cd29a9b9dccf0cde0c97cd0ef221f30))
+
 ## [0.2.0](https://github.com/vtinev/pocket-herdr/compare/v0.1.1...v0.2.0) (2026-12-10)
 
 
