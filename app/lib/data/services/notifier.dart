@@ -111,6 +111,9 @@ class AndroidNotifier implements Notifier {
       serviceTypes: [ForegroundServiceTypes.specialUse],
       notificationTitle: 'pocket-herdr',
       notificationText: text,
+      notificationIcon: const NotificationIcon(
+        metaDataName: 'dev.pocketherdr.STAT_ICON',
+      ),
     );
   }
 
