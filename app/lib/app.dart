@@ -211,6 +211,8 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
 
   /// After an update, once: what this version added.
   Future<void> _whatsNew() async {
+    // The navigator exists only after the first frame.
+    await WidgetsBinding.instance.endOfFrame;
     final r = await services.updates?.whatsNew();
     final context = services.navigatorKey.currentContext;
     if (r == null || context == null || !context.mounted) return;

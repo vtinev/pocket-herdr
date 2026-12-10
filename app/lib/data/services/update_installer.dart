@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -41,47 +40,41 @@ class AndroidUpdater implements Updater {
     Uri sums, {
     required void Function(double) progress,
   }) async {
-    final dir = Directory('${(await getTemporaryDirectory()).path}/updates');
-    final port = ReceivePort();
-    final done = Completer<String>();
-    port.listen((m) {
-      switch (m) {
-        case double p:
-          progress(p);
-        case ('done', String path):
-          done.complete(path);
-        case ('error', String msg):
-          done.completeError(UpdateException(msg));
-      }
-    });
-    // Network and hashing stay off the UI isolate.
-    await Isolate.spawn(_worker, (port.sendPort, apk, sums, dir.path));
+    final dir = '${(await getTemporaryDirectory()).path}/updates';
+    final port = ReceivePort()
+      ..listen((p) {
+        if (p is double) progress(p);
+      });
     try {
-      return await done.future;
+      // Network and hashing stay off the UI isolate.
+      return await _inIsolate(apk, sums, dir, port.sendPort);
     } finally {
       port.close();
     }
   }
 
-  static Future<void> _worker((SendPort, Uri, Uri, String) args) async {
-    final (send, apk, sums, dir) = args;
+  // Its own function, so the isolate's closure holds only sendable values.
+  static Future<String> _inIsolate(
+    Uri apk,
+    Uri sums,
+    String dir,
+    SendPort send,
+  ) => Isolate.run(() async {
     try {
-      final path = await downloadVerified(
+      return await downloadVerified(
         apk,
         sums,
         dir: Directory(dir),
         progress: send.send,
       );
-      send.send(('done', path));
-    } on UpdateException catch (e) {
-      send.send(('error', e.message));
+    } on UpdateException {
+      rethrow;
     } on Object {
-      send.send((
-        'error',
-        "The download stopped. Check the connection and try again.",
-      ));
+      throw const UpdateException(
+        'The download stopped. Check the connection and try again.',
+      );
     }
-  }
+  });
 
   @override
   Future<bool> install(String path) async {
