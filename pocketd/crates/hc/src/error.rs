@@ -16,6 +16,8 @@ pub enum HcError {
     Io(String),
     /// herdr-core sent something that is not the protocol.
     Protocol(String),
+    /// herdr-core did not answer this method in time.
+    Timeout(String),
     /// The session name is not a safe socket file name.
     InvalidSession(String),
 }
@@ -47,6 +49,7 @@ impl fmt::Display for HcError {
             HcError::Io(e) => write!(f, "i/o error: {e}"),
             HcError::Protocol(e) => write!(f, "protocol error: {e}"),
             HcError::InvalidSession(s) => write!(f, "invalid session name {s:?}"),
+            HcError::Timeout(m) => write!(f, "herdr-core did not answer {m} in time"),
         }
     }
 }

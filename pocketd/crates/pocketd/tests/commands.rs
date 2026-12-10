@@ -561,3 +561,43 @@ fn a_key_lands_even_when_hc_handles_input_late() {
         [("t1".to_string(), b"\x1b[B".to_vec())]
     );
 }
+
+fn shell_terminal() -> Value {
+    json!({
+        "address": "s1", "argv": ["zsh"], "cwd": "/w/p", "created_ms": 1_796_816_000_000u64,
+        "state": "live", "labels": {"pocket-kind": "shell"},
+        "foreground": {"pid": 1, "name": "zsh", "argv": ["zsh"], "cwd": "/w/p"}
+    })
+}
+
+#[test]
+fn a_line_to_a_shell_is_typed_and_entered_never_through_terminal_send() {
+    // hc's terminal.send can wait 60 s for a desk draft before its Enter.
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![shell_terminal()]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let r = phone.call("agent.send", json!({"terminal": "s1", "text": "ls -la"}));
+    assert_eq!(r["result"]["sent"], "trusted", "{r}");
+    assert!(hc.sends().is_empty());
+    let typed: Vec<Vec<u8>> = hc.raw_sent().into_iter().map(|(_, b)| b).collect();
+    assert_eq!(
+        typed,
+        [b"\x1b[200~ls -la\x1b[201~".to_vec(), b"\r".to_vec()]
+    );
+}
+
+#[test]
+fn an_hc_call_that_never_answers_fails_and_pocketd_goes_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/p", "done")]);
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("POCKET_HC_TIMEOUT_MS", "300")]);
+    phone.hello();
+    hc.hold_reads(true);
+    let r = phone.call("screen.read", json!({"terminal": "t1"}));
+    assert_eq!(r["error"]["code"], -32050, "{r}");
+    // Requests that need no hc still answer.
+    let r = phone.call("fs.list", json!({"path": "~"}));
+    assert!(r["result"].is_object(), "{r}");
+    hc.hold_reads(false);
+}

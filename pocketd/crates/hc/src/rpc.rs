@@ -21,6 +21,20 @@ pub struct HcEvent {
     pub params: Value,
 }
 
+/// How long one call may wait for herdr-core: pocketd answers the phone one request at a
+/// time, so a call that never answers must not hold up everything after it. 10 s, or
+/// `POCKET_HC_TIMEOUT_MS` (tests).
+fn call_timeout() -> std::time::Duration {
+    static T: std::sync::OnceLock<std::time::Duration> = std::sync::OnceLock::new();
+    *T.get_or_init(|| {
+        let ms = std::env::var("POCKET_HC_TIMEOUT_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(10_000);
+        std::time::Duration::from_millis(ms)
+    })
+}
+
 type Pending = Mutex<Option<HashMap<u64, oneshot::Sender<Result<Value, HcError>>>>>;
 
 pub struct Hc {
@@ -79,7 +93,13 @@ impl Hc {
             }
             return Err(HcError::Io(e.to_string()));
         }
-        let value = rx.await.map_err(|_| HcError::Closed)??;
+        let Ok(answer) = tokio::time::timeout(call_timeout(), rx).await else {
+            if let Some(map) = self.pending.lock().unwrap().as_mut() {
+                map.remove(&id);
+            }
+            return Err(HcError::Timeout(method.to_string()));
+        };
+        let value = answer.map_err(|_| HcError::Closed)??;
         serde_json::from_value(value).map_err(|e| HcError::Protocol(format!("{method}: {e}")))
     }
 

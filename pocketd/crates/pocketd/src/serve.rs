@@ -691,9 +691,15 @@ impl Session {
             return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
         };
         if !self.guard(hc, &t, params, Stage::Line).await? {
-            hc.call::<Value>("terminal.send", json!({"terminal": t, "text": text}))
+            // A shell: typed raw, then Enter. hc's terminal.send can wait 60 s for a desk
+            // draft before its Enter.
+            let paste = format!("\x1b[200~{}\x1b[201~", typeable(&text));
+            hc::type_bytes(&self.socket, &t, paste.as_bytes())
                 .await
                 .map_err(|e| hc_error(&e))?;
+            hc::type_bytes(&self.socket, &t, b"\r")
+                .await
+                .map_err(|_| unsure_sent())?;
             return Ok(json!({"sent": "trusted"}));
         }
         self.send_line(hc, &t, params, &text, log, retry, since)
@@ -727,10 +733,7 @@ impl Session {
         retry: bool,
         since: Option<u64>,
     ) -> Result<Value, RpcError> {
-        let clean: String = text
-            .chars()
-            .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
-            .collect();
+        let clean = typeable(text);
         // The end of the paste's last line tells where it sits on the screen. Too short
         // to tell from other rows: not watched, and Enter is trusted.
         let last = clean
@@ -2079,6 +2082,13 @@ fn with_offset(e: RpcError, from: Option<u64>, file: &Option<String>) -> RpcErro
         }
         _ => e,
     }
+}
+
+/// Text as it may be pasted: control characters out, except newline and tab.
+fn typeable(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .collect()
 }
 
 fn unsure_sent() -> RpcError {
