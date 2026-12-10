@@ -30,3 +30,11 @@ p.lede { font-size: 36px; line-height: 1.45; color: #C9C5BD; }
 .tile.hot small { color: #F2B544; }
 .url { font-size: 34px; color: #F2B544; font-weight: 600; }
 code, pre { font-family: Mono, monospace; }
+.screen { position: relative; width: 100%; height: 100%; border-radius: 58px; overflow: hidden; }
+.screen img { border-radius: 0; }
+.status { position: absolute; left: 0; right: 0; top: 0; height: 4.7%; display: flex; align-items: center;
+  justify-content: space-between; padding: 0 9% 0 10%; color: #EDEBE6; font-weight: 600; font-size: 22px; }
+.status.dark { color: #1C1A17; }
+.status .cam { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+  border-radius: 50%; background: #050505; }
+.status svg { height: 20px; fill: currentColor; }
