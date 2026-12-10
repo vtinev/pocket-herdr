@@ -41,6 +41,23 @@ screenshot, `adb shell uiautomator dump` for the screen's text and bounds
 - Switch wifi → cellular mid-send: within a minute the card goes stale and the
   message shows "Couldn't tell if it was sent".
 
+Results, 2026-12-10 evening (dev build of the branch, over adb):
+
+| Check | Result |
+| --- | --- |
+| Folder browser filter (`ph` → only `ph-test`) | Passed |
+| Typed path + Go (`/tmp/0phtrust`, `~/ph-test/fix1`) | Passed |
+| Wide table scrolls sideways, cells wrap | Passed |
+| Draft kept after leaving the chat | Passed |
+| Tap on a list card's hold button: "Hold to confirm", chat stays shut | Passed |
+| Folder trust Yes by a hold from the list | Passed first try |
+| Paste never shown, quiet/last seen, wifi → cellular | Not run |
+
+Seen: a folder picked through Browse… is added to New agent's list but not
+selected (Start stays off); a mistyped path opens a "Not found" page with only
+Back. Over adb, quote a `~` path inside the device shell
+(`adb shell "input text '~/x'"`), or the device shell turns it into `/`.
+
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
 1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
    Expect a trust card in the list and the chat; Yes needs a hold (a tap does nothing).
