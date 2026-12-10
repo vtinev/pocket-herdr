@@ -429,7 +429,7 @@ impl Session {
     fn spawn_mod_run(&self, id: &Value, params: &Value) {
         let args = (|| {
             if self.hc.is_none() {
-                return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
+                return Err(hello_first());
             }
             Ok((
                 param_str(params, "name")?.to_string(),
@@ -461,9 +461,7 @@ impl Session {
         if method == "agent.send" {
             return self.send(params).await;
         }
-        let Some(hc) = self.hc.as_ref() else {
-            return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
-        };
+        let hc = connected(&self.hc)?;
         match method {
             "agents.subscribe" => {
                 self.agents_subscribed = true;
@@ -707,9 +705,7 @@ impl Session {
         let retry = params["retry"].as_bool().unwrap_or(false);
         let since = params["since"].as_u64();
         let log = self.log_for(&t);
-        let Some(hc) = self.hc.as_ref() else {
-            return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
-        };
+        let hc = connected(&self.hc)?;
         if !self.guard(hc, &t, params, Stage::Line).await? {
             // A shell: typed raw, then Enter. hc's terminal.send can wait 60 s for a desk
             // draft before its Enter.
@@ -719,7 +715,7 @@ impl Session {
                 .map_err(|e| hc_error(&e))?;
             hc::type_bytes(&self.socket, &t, b"\r")
                 .await
-                .map_err(|_| unsure_sent())?;
+                .map_err(|_| unsure(UNSURE_SENT))?;
             return Ok(json!({"sent": "trusted"}));
         }
         self.send_line(hc, &t, params, &text, log, retry, since)
@@ -794,7 +790,10 @@ impl Session {
             if watch.as_mut().is_some_and(LogWatch::seen) {
                 return Ok(sent("seen"));
             }
-            let screen = self.read_text(hc, t).await.map_err(|_| unsure_sent())?;
+            let screen = self
+                .read_text(hc, t)
+                .await
+                .map_err(|_| unsure(UNSURE_SENT))?;
             if queued(&screen, &tail) {
                 // The first try waits behind the agent's turn: it is there.
                 return Ok(sent("queued"));
@@ -808,7 +807,7 @@ impl Session {
                     .map_err(|e| with_offset(e, from, &file));
             }
             if log.is_some() && from.is_none() {
-                return Err(unsure_sent());
+                return Err(unsure(UNSURE_SENT));
             }
         }
         let paste = format!("\x1b[200~{clean}\x1b[201~");
@@ -867,7 +866,7 @@ impl Session {
             if let Err(e) = self.guard(hc, t, params, Stage::Enter).await {
                 if *entered {
                     // An Enter has gone: whether it landed is not known any more.
-                    return Err(unsure_sent());
+                    return Err(unsure(UNSURE_SENT));
                 }
                 return Err(if e.code == PROMPT_SHOWING || e.code == SCREEN_CHANGED {
                     RpcError::new(e.code, "Not sent — the prompt changed")
@@ -885,7 +884,7 @@ impl Session {
             *entered = true;
             if hc::type_bytes(&self.socket, t, b"\r").await.is_err() {
                 // It may have been half written: not known whether it landed.
-                return Err(unsure_sent());
+                return Err(unsure(UNSURE_SENT));
             }
             if watch.is_none() && boxed.is_none() {
                 // Collapsed or never seen, and no log: nothing to watch for.
@@ -904,7 +903,10 @@ impl Session {
                 if watch.as_mut().is_some_and(LogWatch::seen) {
                     return Ok("seen");
                 }
-                let text = self.read_text(hc, t).await.map_err(|_| unsure_sent())?;
+                let text = self
+                    .read_text(hc, t)
+                    .await
+                    .map_err(|_| unsure(UNSURE_SENT))?;
                 if queued(&text, tail) {
                     return Ok("queued");
                 }
@@ -922,13 +924,13 @@ impl Session {
             if left {
                 // Gone from its row, yet the log never had it: the paste may never have
                 // landed (seen on the owner's phone). With a log, only the log proves a send.
-                return Err(unsure_sent());
+                return Err(unsure(UNSURE_SENT));
             }
             if attempt == 1 || (watch.is_some() && !again) {
-                return Err(unsure_sent());
+                return Err(unsure(UNSURE_SENT));
             }
         }
-        Err(unsure_sent())
+        Err(unsure(UNSURE_SENT))
     }
 
     async fn read_text(&self, hc: &Hc, t: &str) -> Result<String, HcError> {
@@ -1038,16 +1040,14 @@ impl Session {
                 .unsettled
                 .contains(&(t.to_string(), ask_id.to_string()))
             {
-                return Err(unsure_send());
+                return Err(unsure("Couldn't tell if it was sent. Check the desk."));
             }
             return Err(RpcError::new(
                 NO_PROMPT,
                 "already answered; waiting for the agent",
             ));
         }
-        let Some(hc) = self.hc.as_ref() else {
-            return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
-        };
+        let hc = connected(&self.hc)?;
         // What is on screen now, not what the phone saw.
         let read: hc::types::ReadResult = hc
             .call("terminal.read", json!({"terminal": t, "lines": 0}))
@@ -1119,9 +1119,7 @@ impl Session {
             .keys_for
             .get(choice_id)
             .ok_or_else(|| RpcError::new(INVALID_PARAMS, format!("no choice {choice_id}")))?;
-        let Some(hc) = self.hc.as_ref() else {
-            return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
-        };
+        let hc = connected(&self.hc)?;
         let mut keys = keys.clone();
         // A prompt that Enter confirms where the cursor stands (the folder-trust screen): move
         // first, look again, and press Enter only if the cursor is on the row the person chose.
@@ -1145,21 +1143,18 @@ impl Session {
             }
             keys = vec!["enter".to_string()];
         }
-        let hc = self
-            .hc
-            .as_ref()
-            .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+        let hc = connected(&self.hc)?;
         // Marked answered before the send: if hc errors after queueing the key, a second press
         // could land on whatever comes next.
         self.answered
             .insert((t.to_string(), since), ask_id.to_string());
-        if let Err(e) = hc
+        if hc
             .call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
             .await
+            .is_err()
         {
-            let _ = e;
             self.unsettled.insert(key);
-            return Err(unsure_send());
+            return Err(unsure("Couldn't tell if it was sent. Check the desk."));
         }
         if !prompt.ask.tabs.is_empty() || prompt.follows {
             self.follow_tab(kind, t, since, ask_id).await;
@@ -1216,10 +1211,7 @@ impl Session {
             if read > 0 {
                 tokio::time::sleep(CURSOR_WAIT).await;
             }
-            let hc = self
-                .hc
-                .as_ref()
-                .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+            let hc = connected(&self.hc)?;
             let again: hc::types::ReadResult = hc
                 .call("terminal.read", json!({"terminal": t, "lines": 0}))
                 .await
@@ -1230,13 +1222,15 @@ impl Session {
                 _ => {
                     // Another prompt is showing: the phone gets it, and this one is not answered.
                     self.show_screen(t).await;
-                    return Err(unconfirmed_choice());
+                    return Err(unsure("Couldn't confirm; look again"));
                 }
             }
         }
         // The key may still be queued: the next try settles first.
         self.unsettled.insert((t.to_string(), ask_id.to_string()));
-        Err(self.look_again(t, unconfirmed_choice()).await)
+        Err(self
+            .look_again(t, unsure("Couldn't confirm; look again"))
+            .await)
     }
 
     /// Answer a multi-select question: tick or untick only the rows whose box differs from the
@@ -1361,7 +1355,7 @@ impl Session {
                 // second time. The answer stays answered and a retry settles first.
                 if self.send_keys(t, json!(["enter"])).await.is_err() {
                     self.unsettled.insert(key);
-                    return Err(unsure_send());
+                    return Err(unsure("Couldn't tell if it was sent. Check the desk."));
                 }
                 // A tab's Next moves to the next tab while hc's status stays the same.
                 if !prompt.ask.tabs.is_empty() {
@@ -1372,7 +1366,9 @@ impl Session {
         }
         self.answered.remove(&(t.to_string(), since));
         self.unsettled.insert(key);
-        Err(self.look_again(t, unconfirmed()).await)
+        Err(self
+            .look_again(t, unsure("Couldn't confirm the boxes; look again"))
+            .await)
     }
 
     /// Remember what the screen shows now and tell the phone, so a prompt that appeared while
@@ -1419,10 +1415,7 @@ impl Session {
     }
 
     async fn send_keys(&self, t: &str, keys: Value) -> Result<(), RpcError> {
-        let hc = self
-            .hc
-            .as_ref()
-            .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+        let hc = connected(&self.hc)?;
         hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
             .await
             .map_err(|e| hc_error(&e))?;
@@ -1443,10 +1436,7 @@ impl Session {
             if read > 0 {
                 tokio::time::sleep(CURSOR_WAIT).await;
             }
-            let hc = self
-                .hc
-                .as_ref()
-                .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+            let hc = connected(&self.hc)?;
             let again: hc::types::ReadResult = hc
                 .call("terminal.read", json!({"terminal": t, "lines": 0}))
                 .await
@@ -1464,7 +1454,7 @@ impl Session {
                 }
             }
         }
-        Err(unconfirmed())
+        Err(unsure("Couldn't confirm the boxes; look again"))
     }
 
     /// Read until two reads in a row show the cursor on the same row of the same prompt, from
@@ -1479,10 +1469,7 @@ impl Session {
         let mut last = first;
         for _ in 1..CURSOR_READS {
             tokio::time::sleep(CURSOR_WAIT).await;
-            let hc = self
-                .hc
-                .as_ref()
-                .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+            let hc = connected(&self.hc)?;
             let again: hc::types::ReadResult = hc
                 .call("terminal.read", json!({"terminal": t, "lines": 0}))
                 .await
@@ -1517,10 +1504,7 @@ impl Session {
             if read > 0 {
                 tokio::time::sleep(CURSOR_WAIT).await;
             }
-            let hc = self
-                .hc
-                .as_ref()
-                .ok_or_else(|| RpcError::new(HELLO_REQUIRED, "send hello first"))?;
+            let hc = connected(&self.hc)?;
             let again: hc::types::ReadResult = hc
                 .call("terminal.read", json!({"terminal": t, "lines": 0}))
                 .await
@@ -1539,7 +1523,7 @@ impl Session {
                 }
             }
         }
-        Err(unconfirmed_choice())
+        Err(unsure("Couldn't confirm; look again"))
     }
 
     async fn hello(&mut self, params: &Value) -> Result<Value, RpcError> {
@@ -2109,14 +2093,20 @@ fn opt_subagent(params: &Value) -> Result<Option<String>, RpcError> {
     }
 }
 
-/// hc's own word for why the agent is blocked beats what the screen suggests.
-/// The final key's send errored: it may or may not have landed.
-fn unsure_send() -> RpcError {
-    RpcError::new(UNCONFIRMED, "Couldn't tell if it was sent. Check the desk.")
+/// Something may or may not have landed (a key whose send errored, a send the log never
+/// showed): never "not sent", so nothing is typed twice.
+fn unsure(message: &str) -> RpcError {
+    RpcError::new(UNCONFIRMED, message)
 }
 
-fn unconfirmed_choice() -> RpcError {
-    RpcError::new(UNCONFIRMED, "Couldn't confirm; look again")
+const UNSURE_SENT: &str = "Couldn't tell if it was sent — check the screen";
+
+fn hello_first() -> RpcError {
+    RpcError::new(HELLO_REQUIRED, "send hello first")
+}
+
+fn connected(hc: &Option<Hc>) -> Result<&Hc, RpcError> {
+    hc.as_ref().ok_or_else(hello_first)
 }
 
 /// Where an agent works: its program's directory, else where the terminal started.
@@ -2146,17 +2136,7 @@ fn typeable(text: &str) -> String {
         .collect()
 }
 
-fn unsure_sent() -> RpcError {
-    RpcError::new(
-        UNCONFIRMED,
-        "Couldn't tell if it was sent — check the screen",
-    )
-}
-
-fn unconfirmed() -> RpcError {
-    RpcError::new(UNCONFIRMED, "Couldn't confirm the boxes; look again")
-}
-
+/// hc's own word for why the agent is blocked beats what the screen suggests.
 fn ask_kind(t: &Terminal, parsed: AskKind) -> AskKind {
     // A question read off the screen stays one: it is never an approval to allow.
     if parsed == AskKind::Question {
