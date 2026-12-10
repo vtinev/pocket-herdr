@@ -45,7 +45,8 @@ class AndroidNotifier implements Notifier {
   Future<String?> init() async {
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        // The status bar's white crook; the launcher icon shrinks to a blob there.
+        android: AndroidInitializationSettings('@drawable/ic_stat_crook'),
       ),
       onDidReceiveNotificationResponse: (r) {
         if (r.payload case final p?) _taps.add(p);
