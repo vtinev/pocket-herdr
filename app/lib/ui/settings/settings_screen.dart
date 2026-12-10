@@ -5,6 +5,7 @@ import '../../data/services/update_check.dart';
 import '../mods/mods_controller.dart';
 import '../notify/notify_controller.dart';
 import '../mods/mods_settings.dart';
+import '../theme/palette.dart';
 import '../theme/theme_controller.dart';
 import '../theme/themes.dart';
 import '../theme/tokens.dart';
@@ -38,14 +39,27 @@ class SettingsScreen extends StatelessWidget {
                 horizontal: Tk.s16,
                 vertical: Tk.s8,
               ),
-              child: SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: [
-                  for (final t in Themes.all)
-                    ButtonSegment(value: t.id, label: Text(t.name)),
-                ],
-                selected: {theme.palette.id},
-                onSelectionChanged: (s) => theme.select(s.single),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  // Three to a row: each theme shown in its own colours.
+                  final w = (box.maxWidth - 2 * Tk.s12) / 3;
+                  return Wrap(
+                    spacing: Tk.s12,
+                    runSpacing: Tk.s12,
+                    children: [
+                      for (final t in Themes.all)
+                        SizedBox(
+                          width: w,
+                          child: _ThemeTile(
+                            key: Key('theme-${t.id}'),
+                            palette: t,
+                            selected: t.id == theme.palette.id,
+                            onTap: () => theme.select(t.id),
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -137,6 +151,121 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One theme as a small preview: its background, a card with a line of text,
+/// its accent and its attention dot, and its name under it.
+class _ThemeTile extends StatelessWidget {
+  const _ThemeTile({
+    super.key,
+    required this.palette,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Palette palette;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = palette;
+    final r = 14.0 * p.radius;
+    Widget bar(Color c, double f) => FractionallySizedBox(
+      widthFactor: f,
+      child: Container(
+        height: 4,
+        decoration: BoxDecoration(
+          color: c,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: p.name,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(Tk.radiusCard),
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              height: 72,
+              padding: const EdgeInsets.all(Tk.s8),
+              decoration: BoxDecoration(
+                color: p.background,
+                borderRadius: BorderRadius.circular(r + Tk.s8),
+                border: Border.all(
+                  color: selected ? Tk.accent : Tk.line,
+                  width: selected ? 2 : 1,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: Tk.s8),
+                      decoration: BoxDecoration(
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(r),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: bar(p.text, 0.8)),
+                              const SizedBox(width: Tk.s4),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: p.attention,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const SizedBox.square(dimension: 6),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: Tk.s4),
+                          bar(p.muted, 0.55),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    width: 28,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: p.accent,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: Tk.s4),
+            Text(
+              p.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                color: selected ? Tk.text : Tk.textSoft,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
