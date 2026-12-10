@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/vtinev/pocket-herdr/compare/v0.4.0...v0.5.0) (2026-12-10)
+
+
+### Features
+
+* **home:** an agent card names its project's git branch ([fc53d27](https://github.com/vtinev/pocket-herdr/commit/fc53d27d720009de5fa6941364ae636e26fef995))
+* **settings:** themes are preview tiles in their own colours ([e092591](https://github.com/vtinev/pocket-herdr/commit/e09259168a82faff4baa20a8d9c43a70f8e13941))
+* **theme:** nord, gruvbox and catppuccin, each theme with its own terminal colours ([a6bf638](https://github.com/vtinev/pocket-herdr/commit/a6bf638b8d7dc251ea4e195c7d1c796490d36622))
+* **update:** the app updates itself and shows what's new ([c2e1926](https://github.com/vtinev/pocket-herdr/commit/c2e1926a710294b082aa6dffb2580ddae0633732))
+
+
+### Fixes
+
+* **home:** card answer buttons keep the app's font ([47b96c6](https://github.com/vtinev/pocket-herdr/commit/47b96c69cd293c712e7b924f9a77001fd15a5635))
+* **update:** what's new waits for the first frame, the download runs in isolate.run ([1d2b831](https://github.com/vtinev/pocket-herdr/commit/1d2b8310fad5996815ca303f70c72a08cfc42eb5))
+
 ## [0.4.0](https://github.com/vtinev/pocket-herdr/compare/v0.3.0...v0.4.0) (2026-12-10)
 
 
