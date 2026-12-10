@@ -53,6 +53,49 @@ void main() {
     expect(p.text, isNot(p.accent));
   });
 
+  test('every_theme_reads', () {
+    double lum(Color c) {
+      double ch(double v) => v <= 0.03928
+          ? v / 12.92
+          : math.pow((v + 0.055) / 1.055, 2.4) as double;
+      return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+    }
+
+    double ratio(Color a, Color b) {
+      final hi = math.max(lum(a), lum(b)), lo = math.min(lum(a), lum(b));
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    for (final p in Themes.all) {
+      for (final bg in [p.background, p.surface, p.raised, p.sheet]) {
+        final at = '${p.id} on ${bg.toARGB32().toRadixString(16)}';
+        expect(ratio(p.text, bg), greaterThanOrEqualTo(7), reason: at);
+        expect(ratio(p.textSoft, bg), greaterThanOrEqualTo(4.5), reason: at);
+        expect(ratio(p.muted, bg), greaterThanOrEqualTo(4.5), reason: at);
+        expect(ratio(p.attention, bg), greaterThanOrEqualTo(3), reason: at);
+        expect(ratio(p.danger, bg), greaterThanOrEqualTo(3), reason: at);
+      }
+      expect(
+        ratio(p.onAccent, p.accent),
+        greaterThanOrEqualTo(4.5),
+        reason: p.id,
+      );
+    }
+    // Each theme's terminal has its own black, matched to its surfaces.
+    expect(
+      Themes.all.map((t) => t.ansi.first).toSet(),
+      hasLength(Themes.all.length),
+    );
+    expect(Themes.all.map((t) => t.id), [
+      'dark',
+      'light',
+      'terminal',
+      'nord',
+      'gruvbox',
+      'catppuccin',
+    ]);
+  });
+
   test('attention_differs_from_accent_in_every_theme', () {
     for (final t in Themes.all) {
       expect(t.attention, isNot(t.accent), reason: t.id);
@@ -112,6 +155,23 @@ void main() {
         ),
       ),
     );
+    // Every theme is a tile with its name; tapping one chooses it.
+    for (final t in Themes.all) {
+      expect(find.text(t.name), findsOneWidget);
+    }
+    await tester.tap(find.text('Nord'));
+    await tester.pump();
+    expect(c.palette.id, 'nord');
+    expect(
+      tester.getSemantics(find.byKey(const Key('theme-nord'))),
+      matchesSemantics(
+        label: 'Nord',
+        isButton: true,
+        hasSelectedState: true,
+        isSelected: true,
+        hasTapAction: true,
+      ),
+    );
     await tester.tap(find.text('Large'));
     await tester.tap(find.text('11'));
     await tester.pump();
@@ -120,6 +180,7 @@ void main() {
     await tester.tap(find.text('Fit'));
     await tester.pump();
     expect(Tk.terminalFont, isNull);
+    Tk.use(Themes.dark);
   });
 
   testWidgets('theme_switch_keeps_state', (tester) async {
