@@ -44,11 +44,12 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
   String? _watchText;
   StreamSubscription<List<MachineAgent>>? _sub;
 
-  /// Busy: an agent is working or needs the person, on a reachable machine.
+  /// Busy: an agent is working or needs the person, as last known. A stale one counts:
+  /// a link that drops for a moment in the background must keep reconnecting behind the
+  /// service, not close until the app is opened again.
   bool get _busy => _last.any(
     (a) =>
         a.agent.kind != AgentKind.shell &&
-        !a.stale &&
         (a.agent.phase == Phase.working || a.agent.phase == Phase.needsYou),
   );
 

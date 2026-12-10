@@ -113,6 +113,21 @@ void main() {
     expect(c.shouldWatch, isFalse);
   });
 
+  test('a_dropped_link_in_the_background_keeps_watching', () async {
+    // The radio drops for a moment: the agents turn stale. Stopping now would close the
+    // links for good, and nothing would be announced until the app is opened again.
+    await c.setEnabled(true);
+    await feed([busy('t1')]);
+    c.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await pumpEventQueue();
+    await feed([
+      onMachine('m1', agent('t1', phase: Phase.working), stale: true),
+    ]);
+    expect(idled, 0, reason: 'the links keep reconnecting behind the service');
+    expect(c.shouldWatch, isTrue);
+    expect(n.log, isNot(contains('stop')));
+  });
+
   test('coming_back_stops_watching_and_clears', () async {
     await c.setEnabled(true);
     await feed([busy('t1')]);
