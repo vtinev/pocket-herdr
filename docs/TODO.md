@@ -1,6 +1,6 @@
 # What is left
 
-State on 2026-12-10 (afternoon), after the first run on a real phone (Galaxy
+State on 2026-12-10 (evening), after the first run on a real phone (Galaxy
 S24 Ultra, Android 17, driven over adb). Remove a line when it is done; add the
 reason when something is dropped. The step-by-step script and its results are in
 `docs/phone-test.md`; the plan for what follows is
@@ -59,11 +59,13 @@ captured from the real agent:
 
 ## 5. Known gaps (small, deferred)
 
-Code review, 2026-12-10: three safety holes to close before the next release
-after 0.2.0 (a numbered user message or quoted approval read as a permission
-prompt; destructive command forms rated normal risk; Enter after a paste that
-never showed), plus link, battery and cleanup work: all in the plan's phases 1–6.
-
+Left from the 0.3.0 review and phone run:
+- A changed machine or jump host key can only be re-trusted by removing the
+  machine and adding it again (the hint says so); a "trust the new key" action
+  with the fingerprint and a hold is a design decision.
+- The activity refresh can come up to twice as late as intended.
+- Chats kept in memory are never released (one per chat opened per run).
+- A mistyped path in the folder browser opens a "Not found" page with only Back.
 
 Answering and typing (`docs/answering.md`):
 - Pastes under 4 chars: Enter trusted, not confirmed. A collapsed paste is
@@ -108,8 +110,8 @@ Tests:
 
 ## 6. Release
 
-- 0.2.0 is released. Branch `fix/after-phone-run` carries the plan's phases
-  1–3, 5 and 6 (not merged yet); release-please will propose the next version
-  from its commits once it reaches `main`.
+- 0.3.0 is released (2026-12-10). Branch `fix/after-0.3.0` carries the small
+  fixes that followed (key presses and dropped links, stale paste markers,
+  background subagent threads, last seen, cut diff label).
 - Three Dependabot PRs wait: #1 (Actions), #2 (sha2 0.11, cargo), #3
   (cupertino_icons 2.0, pub). Each needs the suites run before merging.
