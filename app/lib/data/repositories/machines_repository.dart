@@ -42,7 +42,13 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     required this.store,
     required this.linkFactory,
     this.reconnectDelay = defaultReconnectDelay,
+    this.backgroundGrace = const Duration(seconds: 30),
   });
+
+  /// How long links stay up in the background (a glance at another app) before they
+  /// close; pocketd then stops everything it does for this phone.
+  final Duration backgroundGrace;
+  Timer? _idle;
 
   /// 2 s, 4 s, 8 s ... up to a minute, with jitter so machines do not retry in step.
   static Duration defaultReconnectDelay(int attempt) {
@@ -182,11 +188,24 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
       t.cancel();
     }
     _timers.clear();
+    _idle?.cancel();
+    _idle = Timer(backgroundGrace, _closeLinks);
+  }
+
+  void _closeLinks() {
+    for (final id in _links.keys.toList()) {
+      unawaited(_stateSubs.remove(id)?.cancel());
+      unawaited(_links.remove(id)!.close());
+      _clients.remove(id);
+      _setState(id, LinkState.closed);
+    }
   }
 
   /// Back in front: machines that are down reconnect at once.
   void resume() {
     _paused = false;
+    _idle?.cancel();
+    _idle = null;
     for (final id in _machines.keys) {
       if (_states[id] == LinkState.closed) {
         _attempts[id] = 0;
@@ -212,6 +231,7 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
 
   Future<void> dispose() async {
     pause();
+    _idle?.cancel();
     for (final s in _stateSubs.values) {
       await s.cancel();
     }

@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/data/models/chat_state.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
@@ -83,5 +85,20 @@ void main() {
     expect(backend.sent, ['fix the build'], reason: 'the half draft stays put');
     expect(vm.draft, 'half');
     chats.close(vm);
+  });
+
+  test('in_the_background_an_open_chat_drops_its_stream_and_keeps_its_page', () async {
+    final vm = chats.open(item(Phase.idle));
+    await pumpEventQueue();
+    backend.controller.add(const ChatState(events: []));
+    await pumpEventQueue();
+    chats.didChangeAppLifecycleState(AppLifecycleState.paused);
+    expect(backend.controller.hasListener, isFalse);
+    expect(vm.state.stale, isFalse, reason: 'the last page stays for the return');
+    chats.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(backend.controller.hasListener, isTrue);
+    chats.close(vm);
+    chats.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(backend.controller.hasListener, isFalse, reason: 'a left chat stays left');
   });
 }
