@@ -340,4 +340,21 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('a_dropped_link_during_a_key_press_is_unsure', (tester) async {
+    final backend = FakeBackend()
+      ..pressError = const LinkError(
+        LinkFailure.closed,
+        'the connection closed',
+      );
+    final toasts = await open(tester, backend);
+    await tester.tap(find.byKey(const Key('key-down')));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      toasts.message,
+      "Couldn't tell if the keys landed — look at the screen",
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
 }

@@ -157,6 +157,10 @@ class _TerminalPaneState extends State<TerminalPane>
       // The keys may have landed: never "not pressed".
       widget.toasts.show(e.message);
       return;
+    } on LinkError {
+      // Dropped mid-call: the keys may have landed.
+      widget.toasts.show(ChatViewModel.unsureKeys);
+      return;
     } on Object catch (e) {
       widget.toasts.show('Not pressed: ${ChatViewModel.reasonOf(e)}');
       return;

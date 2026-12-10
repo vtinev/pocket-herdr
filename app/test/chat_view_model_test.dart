@@ -412,4 +412,11 @@ void main() {
     expect(toasts.message, isNot(contains('Try again')));
     expect(toasts.message, contains('look again'));
   });
+
+  test('a_dropped_link_during_a_panel_key_is_unsure', () async {
+    final (vm, backend, _, toasts) = await make();
+    backend.pressError = const LinkError(LinkFailure.closed, 'gone');
+    await vm.press(['down']);
+    expect(toasts.message, ChatViewModel.unsureKeys);
+  });
 }
