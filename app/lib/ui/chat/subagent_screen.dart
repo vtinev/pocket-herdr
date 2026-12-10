@@ -11,6 +11,7 @@ import 'chat_view_model.dart';
 import 'widgets/chat_item.dart';
 import 'widgets/saved_copy_banner.dart';
 import 'widgets/tool_group.dart';
+import 'older_pages.dart';
 
 /// A subagent's own thread, read only: what it was asked and what it did. There is nobody
 /// to type to and nothing to answer here, so no composer and no ask.
@@ -41,6 +42,7 @@ class _SubagentScreenState extends State<SubagentScreen> {
   Object? _error;
   bool _loadingOlder = false;
   StreamSubscription<ChatState>? _sub;
+  final _older = OlderPages();
 
   @override
   void initState() {
@@ -56,8 +58,9 @@ class _SubagentScreenState extends State<SubagentScreen> {
           subagent: widget.subagent.parentToolId,
         )
         .listen(
+          // A live update keeps the older pages scrolled to.
           (s) => setState(() {
-            _state = s;
+            _state = _older.over(s, wasFile: _state.cursor?.file);
             _error = null;
           }),
           onError: (Object e) => setState(() => _error = e),
@@ -76,13 +79,7 @@ class _SubagentScreenState extends State<SubagentScreen> {
         subagent: widget.subagent.parentToolId,
       );
       if (mounted) {
-        setState(
-          () => _state = _state.prepend(
-            page.events,
-            page.hasOlder,
-            start: page.start,
-          ),
-        );
+        setState(() => _state = _older.add(_state, page));
       }
     } on Object {
       // The next scroll tries again; what is shown stays.
