@@ -95,6 +95,8 @@ const QUESTION_FOOTERS: [&str; 5] = [
 ];
 const CONFIRM_FOOTER: &str = "↑/↓ to navigate · enter to confirm · esc to cancel";
 const SWITCH: &str = "←/→ to switch";
+/// How every approval footer ends, lower-cased.
+const APPROVAL_FOOTER_END: &str = "esc to cancel";
 const TYPE_ELSE: &str = "Type something else";
 const REVIEW_SUBMIT: &str = "Submit answers";
 const TICKED: &str = "[✔] ";
@@ -309,13 +311,20 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
     })
 }
 
+/// Claude's approval box: numbered options with a cursor, then its footer ("… Esc to cancel")
+/// as the last line of the screen, with nothing but blank lines between. A numbered list
+/// anywhere else (the person's own message, an approval quoted in tool output) is not one.
 fn parse_approval(lines: &[&str]) -> Option<Parsed> {
+    let footer = lines.iter().rposition(|l| !l.trim().is_empty())?;
+    let foot = lines[footer].trim().to_lowercase();
     // A question's footer means the question parser had its say; it is never an approval.
-    let last = lines.iter().rev().find(|l| !l.trim().is_empty())?.trim();
-    if is_question_footer(last) {
+    if is_question_footer(lines[footer]) || !foot.ends_with(APPROVAL_FOOTER_END) {
         return None;
     }
-    let (first, last, options) = find_options(lines)?;
+    let (first, last, options) = find_options(&lines[..footer])?;
+    if lines[last + 1..footer].iter().any(|l| !l.trim().is_empty()) {
+        return None;
+    }
     let start = lines[..first]
         .iter()
         .rposition(|l| is_rule(l, '─'))
