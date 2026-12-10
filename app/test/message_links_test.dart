@@ -61,4 +61,25 @@ void main() {
         tester.getRect(find.text(text, findRichText: true)).height;
     expect(rendered('item'), closeTo(rendered('para'), 1));
   });
+
+  testWidgets('a_wide_table_scrolls_sideways_and_wraps_long_cells', (
+    tester,
+  ) async {
+    const md = '| Repo | Task | Checks run |\n|---|---|---|\n'
+        '| dropkeep | slugify() and nine tests for it | ruff format and pytest pass after the change |\n';
+    await tester.pumpWidget(host(md, (_) {}));
+    expect(tester.takeException(), isNull);
+    final scroll = find.ancestor(
+      of: find.byType(Table),
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(scroll, findsOneWidget);
+    expect(
+      tester.widget<SingleChildScrollView>(scroll).scrollDirection,
+      Axis.horizontal,
+    );
+    await tester.drag(scroll, const Offset(-400, 0));
+    await tester.pump();
+    expect(find.textContaining('ruff format'), findsOneWidget);
+  });
 }
