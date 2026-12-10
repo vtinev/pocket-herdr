@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/repositories/agents_repository.dart';
 import '../../data/wire/agent.dart';
 import '../../data/wire/ask.dart';
+import '../../data/repositories/project_info_repository.dart';
+import '../projects/project_logo.dart';
 import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 import 'ask_card.dart';
@@ -38,6 +40,7 @@ class AgentCard extends StatelessWidget {
     required this.onAnswer,
     this.onAnswerMany,
     this.onOpenScreen,
+    this.info,
   });
 
   final MachineAgent item;
@@ -52,6 +55,9 @@ class AgentCard extends StatelessWidget {
 
   /// Opens the terminal screen itself: for a prompt the phone could not read.
   final VoidCallback? onOpenScreen;
+
+  /// The project's git branch, beside its name; none without it.
+  final ProjectInfoBackend? info;
 
   /// Nothing written by a working agent for this long shows as quiet.
   static const _quietAfter = Duration(minutes: 10);
@@ -128,11 +134,21 @@ class AgentCard extends StatelessWidget {
               Padding(
                 // Under the title, past the logo.
                 padding: const EdgeInsets.only(left: 30),
-                child: Text(
-                  '${_projectName(a)} · ${item.machineName} · $age',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Tk.muted, fontSize: 13),
+                child: ProjectInfoBuilder(
+                  backend: info,
+                  machineId: item.machineId,
+                  path: (a.projectRoot ?? a.cwd).replaceAll(RegExp(r'/+$'), ''),
+                  builder: (context, p) => Text(
+                    [
+                      _projectName(a),
+                      ?p?.branchLabel,
+                      item.machineName,
+                      age,
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Tk.muted, fontSize: 13),
+                  ),
                 ),
               ),
               if (item.stale && item.offlineReason != null) ...[
