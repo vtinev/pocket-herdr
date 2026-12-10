@@ -28,24 +28,25 @@ abstract final class Themes {
     ansi: _ansiDark,
   );
 
+  /// Warm paper and an ink accent: the dark theme's look in daylight.
   static const light = Palette(
     id: 'light',
     name: 'Light',
     light: true,
-    background: Color(0xFFF5F6F8),
-    surface: Color(0xFFFFFFFF),
-    raised: Color(0xFFECEEF2),
-    sheet: Color(0xFFFFFFFF),
-    text: Color(0xFF15181D),
-    textSoft: Color(0xFF3A404A),
-    muted: Color(0xFF656D7B),
+    background: Color(0xFFF6F3EE),
+    surface: Color(0xFFFFFDF9),
+    raised: Color(0xFFEEE9E1),
+    sheet: Color(0xFFFFFDF9),
+    text: Color(0xFF1C1A17),
+    textSoft: Color(0xFF3F3A33),
+    muted: Color(0xFF6E675D),
     line: Color(0x1F000000),
     codeBg: Color(0x0F000000),
-    accent: Color(0xFF2F6FD6),
-    onAccent: Color(0xFFFFFFFF),
-    accentSoft: Color(0xFF1F4F9E),
-    selected: Color(0xFFDCE8FB),
-    // Darker than the dark theme's amber so it reads on white.
+    accent: Color(0xFF2B2824),
+    onAccent: Color(0xFFFFFDF9),
+    accentSoft: Color(0xFF4A443C),
+    selected: Color(0xFFE8E1D5),
+    // Darker than the dark theme's amber so it reads on paper.
     attention: Color(0xFFB07400),
     ok: Color(0xFF2E8B57),
     danger: Color(0xFFC93C3C),
