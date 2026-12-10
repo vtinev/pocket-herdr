@@ -193,11 +193,17 @@ class _AskCardState extends State<AskCard> {
     final question = ask.kind == AskKind.question;
     final theme = Theme.of(context);
     // Compact buttons: 36 dp to see, 13 sp text; the touch area stays 48.
-    const compact = ButtonStyle(
-      minimumSize: WidgetStatePropertyAll(Size(48, 36)),
-      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
+    final compact = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(48, 36)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 14),
+      ),
       textStyle: WidgetStatePropertyAll(
-        TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        TextStyle(
+          fontFamily: Tk.fontSans,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       tapTargetSize: MaterialTapTargetSize.padded,
     );

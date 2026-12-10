@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/repositories/agents_repository.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
@@ -424,7 +425,10 @@ void main() {
     // Compact on the card: 36 dp to see, the touch area stays 48.
     final noButton = find.widgetWithText(OutlinedButton, 'No, exit');
     expect(tester.getSize(noButton).height, lessThanOrEqualTo(48));
-    final noBox = find.descendant(of: noButton, matching: find.byType(Material));
+    final noBox = find.descendant(
+      of: noButton,
+      matching: find.byType(Material),
+    );
     expect(tester.getSize(noBox.first).height, 36);
     final hold = find.byType(HoldButton);
     expect(tester.getSize(hold).height, 48);
@@ -432,6 +436,11 @@ void main() {
       find.text('Hold: Yes, I trust this folder'),
     );
     expect(label.style!.fontSize, 13);
+    // The compact style keeps the app's font, not the platform's.
+    final noText = tester.renderObject<RenderParagraph>(
+      find.descendant(of: noButton, matching: find.byType(RichText)),
+    );
+    expect(noText.text.style?.fontFamily, Tk.fontSans);
     expect(
       find.byWidgetPredicate(
         (w) => w is HoldButton && w.label == 'Yes, I trust this folder',
