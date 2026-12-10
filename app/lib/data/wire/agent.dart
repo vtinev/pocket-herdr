@@ -46,6 +46,7 @@ class Agent {
     required this.phaseSinceMs,
     required this.hasChat,
     this.projectRoot,
+    this.workspace,
     this.activity,
     this.activeMs,
     this.ask,
@@ -60,6 +61,7 @@ class Agent {
       title: json['title']! as String,
       cwd: json['cwd']! as String,
       projectRoot: json['project_root'] as String?,
+      workspace: json['workspace'] as String?,
       // A plain terminal is never waiting on the person, whatever a record says.
       phase: kind == AgentKind.shell && phase == Phase.needsYou
           ? Phase.idle
@@ -80,6 +82,21 @@ class Agent {
   final String title;
   final String cwd;
   final String? projectRoot;
+
+  /// herdr-app's workspace this terminal sits in, when it has one.
+  final String? workspace;
+
+  /// The project as herdr-app names it: its workspace, else the folder's name.
+  String get projectName {
+    final w = workspace;
+    if (w != null && w.isNotEmpty) return w;
+    final name = (projectRoot ?? cwd)
+        .replaceAll(RegExp(r'/+$'), '')
+        .split('/')
+        .last;
+    return name.isEmpty ? '/' : name;
+  }
+
   final Phase phase;
   final int phaseSinceMs;
   final String? activity;
@@ -95,6 +112,7 @@ class Agent {
     'title': title,
     'cwd': cwd,
     if (projectRoot != null) 'project_root': projectRoot,
+    if (workspace != null) 'workspace': workspace,
     'phase': phase.wire,
     'phase_since_ms': phaseSinceMs,
     if (activity != null) 'activity': activity,

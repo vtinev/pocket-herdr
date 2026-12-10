@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/wire/mods.dart';
 import 'package:pocket_herdr/ui/mods/blocks.dart';
 import 'package:pocket_herdr/ui/mods/home_strips.dart';
+import 'package:pocket_herdr/ui/mods/mod_icon.dart';
 import 'package:pocket_herdr/ui/mods/mod_page.dart';
 import 'package:pocket_herdr/ui/mods/mods_controller.dart';
 import 'package:pocket_herdr/ui/mods/mods_settings.dart';
@@ -194,6 +195,33 @@ void main() {
     await tester.tap(find.text('Claude 7-Day 82% used'));
     await tester.pumpAndSettle();
     expect(find.text('Claude Code'), findsOneWidget, reason: 'its page');
+  });
+
+  testWidgets('a_mod_shows_its_icon_and_the_puzzle_otherwise', (tester) async {
+    expect(modIcon('gauge'), Icons.speed_rounded);
+    expect(modIcon('no-such-icon'), Icons.extension_outlined);
+    expect(modIcon(null), Icons.extension_outlined);
+
+    final mods = FakeMods()
+      ..mods['m1'] = [
+        modInfo('plan-quotas', icon: 'gauge'),
+        modInfo('plain'),
+      ]
+      ..outputs['plan-quotas'] = quotas;
+    final c = ModsController(
+      backend: mods,
+      prefs: MemoryPrefs(),
+      machines: () => const [('m1', 'WSL')],
+    );
+    await c.load();
+    await show(tester, ModsSettings(controller: c));
+    expect(find.byIcon(Icons.speed_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.extension_outlined), findsOneWidget);
+
+    await c.setEnabled('m1', 'plan-quotas', true);
+    await c.refreshStrips();
+    await show(tester, Scaffold(body: HomeStrips(controller: c)));
+    expect(find.byIcon(Icons.speed_rounded), findsOneWidget);
   });
 
   testWidgets('a_fine_home_strip_stays_quiet', (tester) async {

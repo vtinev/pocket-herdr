@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'data/services/drafts.dart';
 import 'data/repositories/agents_repository.dart';
 import 'data/repositories/chat_repository.dart';
 import 'data/app_info.dart';
@@ -96,6 +97,7 @@ class AppServices {
         toasts: toasts,
         answerer: answerer,
         sendWhenReady: sendWhenReady,
+        drafts: drafts,
       ),
     );
     home = HomeViewModel(
@@ -119,6 +121,9 @@ class AppServices {
   late final ProjectInfoRepository projectInfo;
   late final ProjectsViewModel projects;
   late final ThemeController theme = ThemeController(prefs: prefs);
+
+  /// What was typed to each agent and not sent, across app runs.
+  late final Drafts drafts = Drafts(prefs);
   late final ModsController mods;
 
   /// Notifications; none in tests.

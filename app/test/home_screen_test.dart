@@ -4,6 +4,8 @@ import 'package:pocket_herdr/data/repositories/agents_repository.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/data/wire/ask.dart';
 import 'package:pocket_herdr/ui/home/agent_card.dart' show formatAge;
+import 'package:pocket_herdr/ui/home/ask_card.dart';
+import 'package:pocket_herdr/ui/projects/project_logo.dart';
 import 'package:pocket_herdr/ui/home/home_screen.dart';
 import 'package:pocket_herdr/ui/home/home_view_model.dart';
 import 'package:pocket_herdr/ui/notify/notify_policy.dart';
@@ -99,8 +101,21 @@ void main() {
       findsNWidgets(2),
       reason: 'standing permissions hold even for a normal command',
     );
-    expect(find.widgetWithText(FilledButton, 'Yes'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, 'No'), findsOneWidget);
+    // Long labels stack as tiles: a tap for Yes and No, a hold for the rest.
+    expect(
+      find.descendant(
+        of: find.byType(AskCard),
+        matching: find.widgetWithText(InkWell, 'Yes'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AskCard),
+        matching: find.widgetWithText(InkWell, 'No'),
+      ),
+      findsOneWidget,
+    );
     final high = onMachine(
       'a',
       agent('t1', phase: Phase.needsYou, ask: withChoices(Risk.high)),
@@ -112,7 +127,13 @@ void main() {
       findsNWidgets(3),
       reason: 'every yes holds on a risky command',
     );
-    expect(find.widgetWithText(OutlinedButton, 'No'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AskCard),
+        matching: find.widgetWithText(InkWell, 'No'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
@@ -276,7 +297,85 @@ void main() {
     expect(find.text('build box'), findsNothing);
   });
 
-  testWidgets('idle_agents_fold_away_under_what_needs_attention', (tester) async {
+  testWidgets('a_terminal_sits_in_its_project_like_herdr_app', (tester) async {
+    final m = await model([
+      onMachine(
+        'a',
+        agent('t1', phase: Phase.working, title: 'Fix login', cwd: '/w/app'),
+      ),
+      terminal('t2', title: 'build box'),
+      onMachine(
+        'a',
+        agent(
+          't3',
+          kind: AgentKind.shell,
+          title: 'site shell',
+          cwd: '/w/site',
+          hasChat: false,
+        ),
+      ),
+    ]);
+    m.sortMode = SortMode.projects;
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    expect(
+      find.text('Terminals · 2'),
+      findsNothing,
+      reason: 'no separate list',
+    );
+    expect(find.text('app · 2'), findsOneWidget);
+    expect(
+      find.text('site · 1'),
+      findsOneWidget,
+      reason: 'a shell-only project',
+    );
+    expect(find.text('build box'), findsOneWidget);
+    expect(find.text('site shell'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('build box')).dy,
+      lessThan(tester.getTopLeft(find.text('site · 1')).dy),
+      reason: 'inside its own project',
+    );
+  });
+
+  testWidgets('a_workspace_logo_comes_from_its_own_folder_only', (tester) async {
+    final m = await model([
+      // herdr-app's dropkeep workspace, but the agent works in onescan's folder.
+      onMachine('a', agent('t1', cwd: '/w/onescan', workspace: 'dropkeep')),
+      onMachine('a', agent('t2', cwd: '/w/onescan', workspace: 'onescan')),
+      onMachine(
+        'a',
+        agent(
+          't3',
+          cwd: '/w/dropkeep/sub',
+          projectRoot: '/w/dropkeep',
+          workspace: 'dropkeep',
+        ),
+      ),
+      onMachine('a', agent('t4', cwd: '/home/me', workspace: 'wsl-cleanup')),
+    ]);
+    m.sortMode = SortMode.projects;
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    String? pathOf(String group) {
+      final header = find.ancestor(
+        of: find.text(group),
+        matching: find.byType(ProjectInfoBuilder),
+      );
+      return header.evaluate().isEmpty
+          ? null
+          : tester.widget<ProjectInfoBuilder>(header.first).path;
+    }
+
+    expect(pathOf('dropkeep · 2'), '/w/dropkeep');
+    expect(pathOf('onescan · 1'), '/w/onescan');
+    expect(find.text('wsl-cleanup · 1'), findsOneWidget);
+    expect(pathOf('wsl-cleanup · 1'), isNull, reason: 'no folder of its name');
+  });
+
+  testWidgets('idle_agents_fold_away_under_what_needs_attention', (
+    tester,
+  ) async {
     final m = await model([
       onMachine('a', agent('t1', phase: Phase.working, title: 'Fix login')),
       onMachine('a', agent('t2', phase: Phase.idle, title: 'Old refactor')),

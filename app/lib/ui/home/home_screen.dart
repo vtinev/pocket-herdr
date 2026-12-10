@@ -1,3 +1,5 @@
+import '../../data/wire/agent.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/agents_repository.dart';
@@ -62,16 +64,26 @@ class HomeScreen extends StatelessWidget {
     if (viewModel.sortMode != SortMode.projects || s.items.isEmpty) {
       return title;
     }
-    final first = s.items.first;
-    final root = (first.agent.projectRoot ?? first.agent.cwd).replaceAll(
-      RegExp(r'/+$'),
-      '',
+    // The logo and branch come from the project's own folder: one whose name is the
+    // group's. A workspace's agent may work in another project's folder.
+    String folderOf(MachineAgent a) =>
+        (a.agent.projectRoot ?? a.agent.cwd).replaceAll(RegExp(r'/+$'), '');
+    final own = s.items.where(
+      (a) => folderOf(a).isNotEmpty && folderOf(a).split('/').last == s.title,
     );
-    if (root.isEmpty) return title;
+    if (own.isEmpty) {
+      return Row(
+        children: [
+          ProjectLogo(info: null, name: s.title, size: 24),
+          const SizedBox(width: Tk.s8),
+          Flexible(child: title),
+        ],
+      );
+    }
     return ProjectInfoBuilder(
       backend: info,
-      machineId: first.machineId,
-      path: root,
+      machineId: own.first.machineId,
+      path: folderOf(own.first),
       builder: (context, info) {
         final branch = info?.branchLabel;
         return Row(
@@ -155,6 +167,13 @@ class HomeScreen extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(height: Tk.s8),
         itemBuilder: (context, i) {
           final item = s.items[i];
+          if (item.agent.kind == AgentKind.shell) {
+            return TerminalRow(
+              key: ValueKey('${item.machineId}/${item.agent.terminal}'),
+              item: item,
+              onOpen: () => onOpen(item),
+            );
+          }
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
             child: AgentCard(

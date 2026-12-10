@@ -38,6 +38,9 @@ pub struct Agent {
     pub cwd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_root: Option<String>,
+    /// herdr-app's workspace this terminal sits in, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
     pub phase: Phase,
     pub phase_since_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

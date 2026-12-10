@@ -211,13 +211,17 @@ class HomeViewModel extends ChangeNotifier {
   static bool _isTerminal(MachineAgent a) => a.agent.kind == AgentKind.shell;
 
   void _rebuild() {
-    _terminals = [
-      for (final a in _agents)
-        if (_isTerminal(a)) a,
-    ]..sort(_compare);
+    // Under Needs you terminals are a list of their own; grouped, they sit in
+    // their project or machine, as in herdr-app.
+    _terminals = _mode != SortMode.needsYou
+        ? []
+        : ([
+            for (final a in _agents)
+              if (_isTerminal(a)) a,
+          ]..sort(_compare));
     _sections = switch (_mode) {
       SortMode.needsYou => _byPhase(),
-      SortMode.projects => _grouped((a) => _project(a.agent)),
+      SortMode.projects => _grouped((a) => a.agent.projectName),
       SortMode.machines => _grouped((a) => a.machineName),
     };
     notifyListeners();
@@ -263,7 +267,7 @@ class HomeViewModel extends ChangeNotifier {
 
   List<HomeSection> _grouped(String Function(MachineAgent) keyOf) {
     final groups = <String, List<MachineAgent>>{};
-    for (final a in _listed) {
+    for (final a in _agents) {
       (groups[keyOf(a)] ??= []).add(a);
     }
     final sections = [
@@ -276,11 +280,5 @@ class HomeViewModel extends ChangeNotifier {
       return a.title.toLowerCase().compareTo(b.title.toLowerCase());
     });
     return sections;
-  }
-
-  static String _project(Agent a) {
-    final path = (a.projectRoot ?? a.cwd).replaceAll(RegExp(r'/+$'), '');
-    final name = path.split('/').last;
-    return name.isEmpty ? '/' : name;
   }
 }

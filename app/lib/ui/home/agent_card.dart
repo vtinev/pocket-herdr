@@ -20,14 +20,6 @@ String formatAge(Duration d) {
 String _seenText(Duration d) =>
     d.inMinutes < 1 ? 'just now' : '${formatAge(d)} ago';
 
-String _projectName(Agent a) {
-  final name = (a.projectRoot ?? a.cwd)
-      .replaceAll(RegExp(r'/+$'), '')
-      .split('/')
-      .last;
-  return name.isEmpty ? '/' : name;
-}
-
 /// One agent: kind, title, where it runs, how long it has been in this state, what it is doing.
 class AgentCard extends StatelessWidget {
   const AgentCard({
@@ -140,7 +132,7 @@ class AgentCard extends StatelessWidget {
                   path: (a.projectRoot ?? a.cwd).replaceAll(RegExp(r'/+$'), ''),
                   builder: (context, p) => Text(
                     [
-                      _projectName(a),
+                      a.projectName,
                       ?p?.branchLabel,
                       item.machineName,
                       age,

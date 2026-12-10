@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/wire/mods.dart';
 import '../theme/tokens.dart';
+import 'mod_icon.dart';
 import 'blocks.dart';
 import 'mod_page.dart';
 import 'mods_controller.dart';
@@ -44,7 +45,7 @@ class HomeStrips extends StatelessWidget {
                     child: Row(
                       children: [
                         Icon(
-                          Icons.extension_outlined,
+                          modIcon(s.mod.icon),
                           size: 16,
                           color: _quiet(s.strip.tone),
                         ),

@@ -248,7 +248,7 @@ remembered.
   left the box (`docs/answering.md`).
 - ⋮ menu: Terminal (live screen with a text line and a key row: Esc, Tab,
   arrows, Enter; every key is checked against a fresh screen), Files (at the
-  agent's cwd), Rename, End agent (hold).
+  agent's cwd), End agent (hold); names come from herdr-app, so there is no Rename.
 - Paths and URLs in the chat are links: paths open the file viewer, images the
   photo viewer, URLs the browser.
 

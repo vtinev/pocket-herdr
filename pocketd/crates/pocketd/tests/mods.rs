@@ -226,5 +226,6 @@ fn bundled_plan_quotas_is_written_once() {
     let r = phone.call("mods.list", json!({}));
     let fresh = find(&r, "plan-quotas");
     assert_eq!(fresh["title"], "Plan Quotas");
-    assert_eq!(fresh["version"], "1.0.0");
+    assert_eq!(fresh["version"], "1.1.0");
+    assert_eq!(fresh["icon"], "gauge", "its icon reaches the phone");
 }

@@ -38,6 +38,7 @@ Future<void> main() async {
   );
   // Before the first frame, so the app never flashes the default theme.
   await services.theme.load();
+  await services.drafts.load();
   runApp(PocketHerdrApp(services: services));
   await services.start();
 }

@@ -29,6 +29,22 @@ List<String> titles(HomeSection s) =>
     s.items.map((a) => a.agent.terminal).toList();
 
 void main() {
+  test('projects_are_herdr_app_workspaces', () async {
+    final model = await vm([
+      onMachine('a', agent('t1', cwd: '/home/me', workspace: 'wsl-cleanup')),
+      onMachine('a', agent('t2', cwd: '/w/onescan', workspace: 'dropkeep')),
+      onMachine('a', agent('t3', cwd: '/w/dropkeep')),
+    ]);
+    model.sortMode = SortMode.projects;
+    expect(model.sections.map((s) => s.title), ['dropkeep', 'wsl-cleanup']);
+    expect(titles(model.sections.first), unorderedEquals(['t2', 't3']));
+    expect(
+      agent('t', cwd: '/home/me', workspace: 'wsl-cleanup').projectName,
+      'wsl-cleanup',
+    );
+    expect(agent('t', cwd: '/w/app/').projectName, 'app');
+  });
+
   test('needs_you_groups_and_orders', () async {
     final model = await vm([
       onMachine('a', agent('idle-new', phase: Phase.idle, since: 900)),

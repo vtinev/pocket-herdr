@@ -24,14 +24,6 @@ import 'widgets/chat_item.dart';
 import 'widgets/pending_message.dart';
 import 'widgets/tool_group.dart';
 
-String _project(Agent a) {
-  final name = (a.projectRoot ?? a.cwd)
-      .replaceAll(RegExp(r'/+$'), '')
-      .split('/')
-      .last;
-  return name.isEmpty ? '/' : name;
-}
-
 /// One agent's native chat, or its terminal screen when there is no chat view for it.
 /// The conversation sits in a sheet with a rounded top, under a slim header.
 class ChatScreen extends StatelessWidget {
@@ -49,7 +41,7 @@ class ChatScreen extends StatelessWidget {
         final model = vm.state.model;
         final subtitle = [
           if (model != null) modelLabel(model),
-          _project(a),
+          a.projectName,
           vm.item.machineName,
         ].join(' · ');
         final files = vm.files;
@@ -197,7 +189,7 @@ class ChatScreen extends StatelessWidget {
   }
 }
 
-/// Why Rename and End are dimmed: the agent's machine is not reachable.
+/// Why End is dimmed: the agent's machine is not reachable.
 Widget? _menuReason(ChatViewModel vm) =>
     vm.item.stale ? Text(vm.item.offlineReason ?? 'Offline') : null;
 
@@ -230,16 +222,6 @@ Future<void> _showMenu(BuildContext context, ChatViewModel vm) =>
               ),
             ListTile(
               enabled: !vm.item.stale,
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Rename'),
-              subtitle: _menuReason(vm),
-              onTap: () {
-                Navigator.of(sheet).pop();
-                _rename(context, vm);
-              },
-            ),
-            ListTile(
-              enabled: !vm.item.stale,
               leading: Icon(Icons.stop_circle_outlined, color: Tk.danger),
               title: Text(
                 vm.item.agent.kind == AgentKind.shell
@@ -257,57 +239,6 @@ Future<void> _showMenu(BuildContext context, ChatViewModel vm) =>
         ),
       ),
     );
-
-Future<void> _rename(BuildContext context, ChatViewModel vm) async {
-  final title = await showDialog<String>(
-    context: context,
-    builder: (_) => _RenameDialog(initial: vm.item.agent.title),
-  );
-  if (title != null) await vm.rename(title);
-}
-
-class _RenameDialog extends StatefulWidget {
-  const _RenameDialog({required this.initial});
-
-  final String initial;
-
-  @override
-  State<_RenameDialog> createState() => _RenameDialogState();
-}
-
-class _RenameDialogState extends State<_RenameDialog> {
-  late final _text = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Rename'),
-    content: TextField(
-      controller: _text,
-      autofocus: true,
-      maxLength: 60,
-      maxLines: 1,
-      onChanged: (_) => setState(() {}),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
-      ),
-      TextButton(
-        onPressed: _text.text.trim().isEmpty
-            ? null
-            : () => Navigator.of(context).pop(_text.text.trim()),
-        child: const Text('Save'),
-      ),
-    ],
-  );
-}
 
 Future<void> _confirmEnd(BuildContext context, ChatViewModel vm) =>
     showModalBottomSheet<void>(
@@ -576,6 +507,7 @@ class _Chat extends StatelessWidget {
           canSend: vm.canSend,
           attachments: vm.attachments,
           onRemoveAttachment: vm.removeAttachment,
+          onPaste: vm.item.stale ? null : (p) => vm.attach(p.$1, p.$2),
           onAttach: vm.item.stale
               ? null
               : () async {
