@@ -242,7 +242,6 @@ class ChatViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _answerer.removeListener(notifyListeners);
-    _answerer.removeListener(notifyListeners);
     unawaited(_chat?.cancel());
     unawaited(_agents?.cancel());
     super.dispose();
@@ -574,12 +573,6 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       final page = await backend.loadOlder(machineId, terminal, before);
-      _older = [
-        ...page.events,
-        ..._older.where((e) => !page.events.any((p) => p.key == e.key)),
-      ];
-      _olderStart = page.start;
-      _olderHasOlder = page.hasOlder;
       _older = [
         ...page.events,
         ..._older.where((e) => !page.events.any((p) => p.key == e.key)),
