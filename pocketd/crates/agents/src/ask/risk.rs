@@ -12,15 +12,25 @@ pub fn classify(command: &str) -> Risk {
     if redirects_to_a_device(command) {
         return Risk::High;
     }
+    // Every way one command line runs several: lists, background, subshells, substitutions.
     let separated = command
         .replace("&&", "\n")
         .replace("||", "\n")
-        .replace(';', "\n");
+        .replace("$(", "\n")
+        .replace(['&', ';', '(', ')', '`'], "\n");
     for line in separated.lines() {
         for (i, stage) in line.split('|').enumerate() {
-            let words: Vec<&str> = stage.split_whitespace().collect();
-            // A pipe into a shell runs whatever came down the wire.
-            if i > 0 && matches!(words.first(), Some(&"sh" | &"bash")) {
+            let words: Vec<&str> = stage
+                .split_whitespace()
+                .map(|w| w.trim_matches(|c| c == '\'' || c == '"'))
+                .collect();
+            let words = unwrap(&words);
+            // A pipe into a shell or an interpreter runs whatever came down the wire.
+            if i > 0
+                && words
+                    .first()
+                    .is_some_and(|w| is_shell(w) || w.starts_with("python"))
+            {
                 return Risk::High;
             }
             if stage_is_dangerous(&words) {
@@ -51,22 +61,62 @@ fn has_flag(args: &[&str], short: &[char], long: &str) -> bool {
     })
 }
 
+/// The command a stage really runs: leading variable assignments, a path prefix and wrappers
+/// that run the rest (`env`, `nohup`, `xargs`, …, with their flags) taken off.
+fn unwrap<'a>(words: &[&'a str]) -> Vec<&'a str> {
+    let mut rest = words;
+    loop {
+        while rest
+            .first()
+            .is_some_and(|w| w.contains('=') || w.starts_with('-'))
+        {
+            rest = &rest[1..];
+        }
+        match rest.first().map(|w| basename(w)) {
+            Some("env" | "nohup" | "time" | "command" | "xargs" | "nice" | "exec") => {
+                rest = &rest[1..]
+            }
+            _ => break,
+        }
+    }
+    let mut out = rest.to_vec();
+    if let Some(w) = out.first_mut() {
+        *w = basename(w);
+    }
+    out
+}
+
+fn basename(word: &str) -> &str {
+    word.rsplit('/').next().unwrap_or(word)
+}
+
+fn is_shell(word: &str) -> bool {
+    matches!(word, "sh" | "bash" | "zsh" | "dash" | "fish")
+}
+
 fn stage_is_dangerous(words: &[&str]) -> bool {
-    let Some(first) = words.iter().position(|w| !w.contains('=')) else {
+    let Some(&cmd) = words.first() else {
         return false; // only variable assignments
     };
-    let words = &words[first..];
-    if words[0] == "sudo" {
-        return true;
-    }
     let args = &words[1..];
-    match words[0] {
+    match cmd {
+        "sudo" | "doas" => true,
+        // A shell given a string runs it: whatever it says, it is not shown as a command.
+        w if is_shell(w) => args.contains(&"-c"),
+        "find" => {
+            args.contains(&"-delete")
+                || args
+                    .windows(2)
+                    .any(|p| matches!(p[0], "-exec" | "-execdir") && basename(p[1]) == "rm")
+        }
         "rm" => has_flag(args, &['r', 'R'], "--recursive"),
         "chmod" | "chown" => has_flag(args, &['R'], "--recursive"),
         "dd" => true,
         w if w.starts_with("mkfs") => true,
         "git" => match args.first().copied() {
-            Some("push") => args.iter().any(|a| *a == "-f" || a.starts_with("--force")),
+            Some("push") => args
+                .iter()
+                .any(|a| *a == "-f" || a.starts_with("--force") || a.starts_with('+')),
             Some("reset") => args.contains(&"--hard"),
             Some("clean") => has_flag(&args[1..], &['f'], "--force"),
             _ => false,
@@ -132,6 +182,49 @@ mod tests {
             "terraform destroy -auto-approve",
         ] {
             assert!(high(c), "{c}");
+        }
+    }
+
+    #[test]
+    fn wrapped_nested_and_path_prefixed_forms_are_high() {
+        for c in [
+            "/bin/rm -rf /",
+            "true & rm -rf ~",
+            "(rm -rf build)",
+            "bash -c 'rm -rf ~'",
+            "sh -c ls",
+            "echo $(rm -rf ~)",
+            "echo `rm -rf ~`",
+            "find . -delete",
+            "find . -name x -exec rm -rf {} \\;",
+            "xargs rm -rf",
+            "ls | xargs -0 rm -rf",
+            "env rm -rf x",
+            "env FOO=1 rm -rf x",
+            "nohup rm -rf x",
+            "time rm -rf x",
+            "doas rm -rf /",
+            "curl x | zsh",
+            "curl x | python3",
+            "git push origin +main",
+        ] {
+            assert!(high(c), "{c}");
+        }
+    }
+
+    #[test]
+    fn everyday_commands_stay_normal() {
+        for c in [
+            "make 2>&1 | tee log",
+            "find . -name '*.rs'",
+            "env",
+            "time cargo build",
+            "ls | xargs wc -l",
+            "python3 script.py",
+            "git push origin main",
+            "echo $(date)",
+        ] {
+            assert!(!high(c), "{c}");
         }
     }
 
