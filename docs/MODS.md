@@ -1,71 +1,38 @@
 # Writing a mod
 
-A mod is a folder on a machine. The phone shows what it prints. pocketd lists mods and
-runs them; nothing runs until the person turns the mod on for that machine in Settings.
+A mod adds your own page to pocket-herdr, and optionally a line on the home screen.
+It is a folder on one of your machines with a `mod.json` and a program that prints
+JSON. The program can be anything: Python, a shell script, a compiled binary.
 
-## The folder
+`pocketd` lists the mods on a machine and runs them when the phone asks. Nothing runs
+until you turn the mod on for that machine in **Settings → Mods**.
 
+![A mod page with meters next to the Python script that draws it](images/pocket-herdr-mods.png)
+
+## Your first mod in five minutes
+
+This one shows how full the root disk is.
+
+**1. Make the folder** on the machine (the one you added in the app):
+
+```bash
+mkdir -p ~/.config/pocket-herdr/mods/disk
+cd ~/.config/pocket-herdr/mods/disk
 ```
-~/.config/pocket-herdr/mods/<name>/
-  mod.json
-  collect.py      (any program: Python, a binary, a script with a shebang)
-```
 
-`<name>` is a plain folder name (no `/`, not `.` or `..`).
-
-## mod.json
+**2. Describe it** in `mod.json`:
 
 ```json
-{"name": "disk", "title": "Disk", "icon": "disk", "version": "1.0.0",
- "collect": {"argv": ["python3", "./collect.py"], "timeout_s": 20},
- "places": ["page", "home_strip"]}
+{
+  "name": "disk",
+  "title": "Disk",
+  "version": "1.0.0",
+  "collect": {"argv": ["python3", "./collect.py"], "timeout_s": 20},
+  "places": ["page", "home_strip"]
+}
 ```
 
-- `argv` is a list, never a shell string: `["sh -c 'x'"]` is a program called `sh -c 'x'`
-  and fails. A first item starting with `./` is inside the mod folder. The program runs
-  with the mod folder as its working directory and no stdin.
-- `timeout_s` defaults to 20 and is capped at 60. Output is capped at 1 MiB.
-- `places`: `page` (its own page) and/or `home_strip` (one line on the home screen).
-- `version` is `1.2.3`. A bundled mod is rewritten only when the bundled version is higher.
-
-## What collect prints
-
-One JSON document on stdout: an object `{"strip": {...}, "blocks": [...]}`, or just an
-array of blocks. Blocks are objects with a `type`. Unknown types are skipped.
-`tone` is `muted`, `ok`, `warn` or `bad`.
-
-```json
-{"type": "card",     "title": "Claude Code", "children": [ ...blocks ]}
-{"type": "row",      "children": [ ...blocks ]}
-{"type": "stat",     "label": "Credits left", "value": "$12.40"}
-{"type": "meter",    "label": "5-Hour", "value": 42, "max": 100, "resets_at": 1790000000, "note": "Heading for 80% by reset"}
-{"type": "chart",    "series": [1, 3, 2, 5]}
-{"type": "list",     "items": ["one", "two"]}
-{"type": "text",     "text": "Signed out", "tone": "bad"}
-{"type": "markdown", "text": "**bold** and `code`"}
-{"type": "badge",    "text": "Pro", "tone": "ok"}
-{"type": "button",   "label": "Refresh", "arg": "refresh"}
-{"type": "button",   "label": "Open usage", "url": "https://example.com/usage"}
-{"type": "strip",    "text": "Claude 7-Day 82% used", "tone": "warn"}
-```
-
-`resets_at` is Unix seconds. A button with `arg` runs `collect` again with that string
-added as the last argument. A button can never answer an agent.
-
-If the program fails, times out or prints something that is not JSON, the error shows in
-the mod's own space and nothing else is affected.
-
-## Check it
-
-```
-pocketd mod check ~/.config/pocket-herdr/mods/disk
-```
-
-Runs `collect` once and prints `OK` or the problem. It exits non-zero on a problem.
-
-## A whole mod
-
-`mod.json` as above, and `collect.py`:
+**3. Write the program**, `collect.py`. It prints one JSON document and exits:
 
 ```python
 import json, shutil
@@ -73,8 +40,127 @@ import json, shutil
 used, total, free = shutil.disk_usage("/")
 pct = round(100 * used / total)
 tone = "bad" if pct >= 90 else "warn" if pct >= 75 else "ok"
-blocks = [{"type": "meter", "label": "Root disk", "value": pct, "max": 100},
-          {"type": "stat", "label": "Free", "value": f"{free // 2**30} GiB"},
-          {"type": "button", "label": "Refresh", "arg": "refresh"}]
-print(json.dumps({"strip": {"text": f"Disk {pct}% used", "tone": tone}, "blocks": blocks}))
+
+print(json.dumps({
+    "strip": {"text": f"Disk {pct}% used", "tone": tone},
+    "blocks": [
+        {"type": "meter", "label": "Root disk", "value": pct, "max": 100},
+        {"type": "stat", "label": "Free", "value": f"{free // 2**30} GiB"},
+        {"type": "button", "label": "Refresh", "arg": "refresh"},
+    ],
+}))
 ```
+
+**4. Check it** on the machine:
+
+```bash
+python3 collect.py                          # see what it prints
+~/.pocket-herdr/bin/pocketd-* mod check .   # runs it the way the phone will
+```
+
+`mod check` prints `OK Disk 1.0.0`, or what is wrong, and exits non-zero on a
+problem. (`pocketd` is installed by the app the first time it connects; the file
+name ends in its version.)
+
+**5. Turn it on.** In the app: **Settings → Mods**, find Disk under the machine and
+switch it on. It gets its own page, and its line appears on the home screen.
+
+That's it. Change `collect.py` and pull to refresh; there is nothing to restart.
+
+## The folder
+
+```
+~/.config/pocket-herdr/mods/<name>/
+  mod.json
+  collect.py      (or any program)
+```
+
+`<name>` is a plain folder name: no `/`, not `.` or `..`.
+
+## mod.json
+
+| Key | Required | What it is |
+|---|---|---|
+| `name` | yes | The folder name. |
+| `title` | yes | What the app shows. |
+| `version` | yes | `1.2.3`. A bundled mod is replaced only by a higher bundled version. |
+| `collect.argv` | yes | The program and its arguments, as a list. |
+| `collect.timeout_s` | no | Seconds before it is stopped. Default 20, at most 60. |
+| `places` | yes | `page` (its own page) and/or `home_strip` (one line on the home screen). |
+| `icon` | no | Reserved; not shown yet. |
+
+About `argv`:
+
+- It is a list, never a shell string. `["sh -c 'x'"]` is a program literally called
+  `sh -c 'x'` and fails. Write `["sh", "-c", "x"]` if you need a shell.
+- A first item starting with `./` is a file inside the mod folder.
+- The program runs with the mod folder as its working directory and no stdin.
+- Output is capped at 1 MiB.
+
+## What the program prints
+
+One JSON document on stdout: either an object `{"strip": {...}, "blocks": [...]}`, or
+just an array of blocks. Anything on stderr is ignored unless the program fails.
+
+### The home strip
+
+```json
+{"strip": {"text": "Claude 7-Day 82% used", "tone": "warn"}}
+```
+
+One short line on the home screen, shown only when `places` has `home_strip`. A
+`warn` or `bad` strip draws attention; an `ok` one stays plain text. Keep it under
+about 40 characters so it fits on one line.
+
+### Blocks
+
+Every block is an object with a `type`. Unknown types are skipped, so a mod written
+for a newer app still works on an older one.
+
+| Type | Fields | Shows |
+|---|---|---|
+| `card` | `title`, `children` | A rounded card around other blocks. |
+| `row` | `children` | Blocks side by side. |
+| `stat` | `label`, `value` | A small label over a big value. |
+| `meter` | `label`, `value`, `max`, `resets_at`?, `note`? | A bar with its percentage. Warns from 75%, red from 90%. |
+| `chart` | `series` | A small bar chart of numbers. |
+| `list` | `items` | A bulleted list of strings. |
+| `text` | `text`, `tone`? | A line of text. |
+| `markdown` | `text` | Markdown: bold, code, links, lists. |
+| `badge` | `text`, `tone`? | A small pill, like a plan name. |
+| `button` | `label`, `arg` or `url` | `arg` runs the program again with that string as its last argument; `url` opens a link. |
+
+`tone` is `muted`, `ok`, `warn` or `bad`. `resets_at` is Unix seconds.
+
+```json
+{"type": "card", "title": "Claude Code", "children": [
+  {"type": "badge", "text": "Max", "tone": "ok"},
+  {"type": "meter", "label": "5-Hour", "value": 42, "max": 100, "note": "Heading for 80% by reset"}
+]}
+```
+
+### Buttons
+
+A button with `"arg": "refresh"` runs `collect` again as `python3 ./collect.py refresh`
+and shows the new output. Use it for refreshes or small actions on your own machine.
+A button can never answer an agent: approving what agents do stays with the cards.
+
+### When something goes wrong
+
+If the program fails, times out, or prints something that is not JSON, the error shows
+on the mod's own page with Try again. Nothing else in the app is affected.
+
+## Tips
+
+- **Be quick.** The home strip runs when a machine connects and then at most every five
+  minutes. Cache slow lookups in a file next to the script.
+- **Keep secrets on the machine.** The phone only ever sees what you print.
+- **Test without the phone:** `python3 collect.py | python3 -m json.tool`.
+- **Look at a real one:** [Plan Quotas](../pocketd/mods/plan-quotas/collect.py) reads
+  Claude Code and Codex usage and shows meters, badges and a strip.
+
+## Share your mod
+
+Made something useful? Open a pull request adding it under `pocketd/mods/` (if it is
+broadly useful and has no dependencies beyond Python's standard library), or link it
+in a discussion so others can copy the folder. See [CONTRIBUTING.md](../CONTRIBUTING.md).

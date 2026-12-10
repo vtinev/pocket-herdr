@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/vtinev/pocket-herdr/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.
+  - name: Writing a mod
+    url: https://github.com/vtinev/pocket-herdr/blob/main/docs/MODS.md
+    about: How to add your own pages and home screen lines.

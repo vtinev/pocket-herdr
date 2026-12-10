@@ -1,0 +1,24 @@
+name: An agent's prompt is not read right
+description: An agent shows a question or permission the app misreads, misses, or answers wrongly.
+labels: [agent-support]
+body:
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and its version
+    validations:
+      required: true
+  - type: textarea
+    id: screen
+    attributes:
+      label: What the agent showed
+      description: Paste the prompt as text from the terminal (or `hc read`), or attach a fixture captured with `tool/capture.sh`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: app
+    attributes:
+      label: What the app showed or did
+    validations:
+      required: true

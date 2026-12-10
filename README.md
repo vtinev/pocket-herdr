@@ -1,12 +1,126 @@
+<div align="center">
+
+<img src="docs/brand/icon-512.png" alt="" width="72" height="72">
+
 # pocket-herdr
 
-An Android app for supervising coding agents running under
-[herdr-core](https://herdr.dev) on your machines. One home list of every agent,
-a native chat for each, and safe answers to prompts from the phone.
+**Supervise the coding agents on your machines from your phone.**<br>
+One list of every agent, a native chat for each, and safe answers to their questions in seconds.
 
-- `app/` Flutter app (`dev.pocketherdr.app`).
-- `pocketd/` Rust companion, installed on each machine over SSH by the app.
-- `docs/design.md` the design, `docs/answering.md` how prompts are answered
-  safely, `docs/TODO.md` what is left.
+[![CI](https://github.com/vtinev/pocket-herdr/actions/workflows/ci.yml/badge.svg)](https://github.com/vtinev/pocket-herdr/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/vtinev/pocket-herdr?include_prereleases)](https://github.com/vtinev/pocket-herdr/releases)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+![Android](https://img.shields.io/badge/Android-7%2B-2b3137?logo=android&logoColor=white)
 
-Build: `tool/check.sh`. Licence: Apache-2.0.
+[Get started](#get-started) · [Features](#what-you-can-do) · [Mods](#mods) · [Contributing](#contributing)
+
+</div>
+
+![pocket-herdr: a chat with a coding agent and the agent list with two answers waiting](docs/images/pocket-herdr-hero.png)
+
+pocket-herdr is an Android app for people who let coding agents work on their own machines while they are somewhere else. It works with [herdr-core](https://herdr.dev), which runs the agents in terminals. The app connects over SSH, installs a small companion (`pocketd`) next to herdr-core, and shows you what every agent is doing.
+
+- **Answers come to you.** An agent waiting for a permission or a question sits at the top of the list, with the exact command it wants to run. Tap to answer, or hold for anything risky.
+- **Every agent, one chat.** Claude Code, Codex, Gemini, OpenCode, Antigravity, omp and pi all show up as the same clean chat, with diffs, tool calls and a live terminal when you need it.
+- **Your machines, nothing in between.** The phone talks to your machines over SSH. No account, no cloud relay, no telemetry; the only other request is a daily update check to GitHub.
+- **Early release (0.x).** Agents change their screens often; a new agent version can need a fix before the app reads it right.
+
+## A quick tour
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/pocket-herdr-themes.png" alt="The agent list in six themes: Dark, Light, Terminal, Nord, Gruvbox and Catppuccin"></td>
+    <td width="50%"><img src="docs/images/pocket-herdr-mods.png" alt="A Plan Quotas mod page with usage meters, the Python script that draws it, and the Settings screen"></td>
+  </tr>
+  <tr>
+    <td><strong>Six themes, one loud colour.</strong> Dark, Light and Terminal, plus Nord, Gruvbox and Catppuccin. In every theme only what needs you stands out. Chat and terminal text sizes are yours to set.</td>
+    <td><strong>Mods.</strong> Add your own pages and home screen lines with any script that prints JSON: plan quotas, disk space, CI status, whatever you watch.</td>
+  </tr>
+</table>
+
+## How it works
+
+```mermaid
+flowchart LR
+    P["pocket-herdr<br/>(Android)"] -->|"SSH"| D["pocketd<br/>(installed by the app)"]
+    D -->|"hc socket"| H["herdr-core"]
+    H --> A["Claude Code, Codex,<br/>Gemini, OpenCode, ..."]
+    D -.->|"reads"| L["agent logs<br/>(for the chat)"]
+    D -.->|"runs"| M["your mods"]
+```
+
+The app never runs anything on a machine except `pocketd`, which it installs into `~/.pocket-herdr/bin` after checking its SHA-256. `pocketd` reads the agents' own logs to build the chat and talks to herdr-core for everything else.
+
+## What you can do
+
+| Feature | What it does |
+|---|---|
+| **Needs you first** | Permissions and questions from every agent on every machine, answerable from the list. A risky command needs a hold; "Allow all" shows exactly what it will allow. |
+| **Native chat** | Messages, tool calls, diffs, plans and subagents, rendered the same for every agent. Send messages, attach photos, use slash commands. |
+| **Live terminal** | Open an agent's real terminal when the chat isn't enough, with a keyboard for Esc, Tab and arrows. |
+| **Projects** | Agents grouped by project with their git branch and logo. Browse files and start a new agent in any folder. |
+| **Notifications** | A notification when an agent needs you, with the app in the background. Tap it to land on the answer. |
+| **Honest state** | Offline says offline, stale says stale, and a cached screen never answers anything. |
+| **Updates** | The app updates itself from GitHub releases, checks each download's checksum, and shows what's new. |
+
+## Get started
+
+You need:
+
+- An Android phone (Android 7 or later).
+- A Linux machine (or WSL) with `sshd` and [herdr-core](https://herdr.dev) running your agents.
+
+1. **Install the app.** Download `pocket-herdr-<version>.apk` from the [latest release](https://github.com/vtinev/pocket-herdr/releases/latest) and open it. Later updates install from inside the app (Settings, Updates).
+2. **Add a machine.** In Machines, tap Add and fill in the host, user and port. Let the app make a new SSH key and add the line it shows to `~/.ssh/authorized_keys` on the machine, import a key you have, or use a password. A jump host and a herdr-core session name are optional.
+3. **Test it.** Test checks SSH, finds `hc`, and installs `pocketd`. If anything fails it says what and what to do.
+4. **Watch.** Your agents appear on the Agents tab. Turn on notifications in Settings to hear about the ones that need you.
+
+## Mods
+
+A mod is a folder on a machine with a `mod.json` and any program that prints JSON. The app draws meters, stats, charts, lists and buttons from it, and can put a line on the home screen. Nothing runs until you turn the mod on for that machine.
+
+```
+~/.config/pocket-herdr/mods/disk/
+  mod.json      {"name": "disk", "title": "Disk", "version": "1.0.0",
+                 "collect": {"argv": ["python3", "./collect.py"]},
+                 "places": ["page", "home_strip"]}
+  collect.py    prints {"strip": {...}, "blocks": [...]}
+```
+
+**[Write your first mod in five minutes →](docs/MODS.md)**
+
+pocket-herdr ships one mod, [Plan Quotas](pocketd/mods/plan-quotas), which shows how much of your Claude and Codex plans you have used.
+
+## Build from source
+
+| Part | Where | Stack |
+|---|---|---|
+| App | [`app/`](app) | Flutter (Android) |
+| Companion | [`pocketd/`](pocketd) | Rust, static musl builds for x86_64 and aarch64 |
+| Bundled mods | [`pocketd/mods/`](pocketd/mods) | anything that prints JSON |
+
+```bash
+tool/check.sh            # format, clippy, cargo test, flutter analyze, flutter test
+tool/check.sh --quick    # the fast subset
+tool/dev-apk.sh          # a signed release APK with freshly built pocketd binaries
+tool/previews.sh         # the README images, rendered from the real widgets
+```
+
+You need Flutter (stable), Rust with the `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` targets, and the Android SDK.
+
+## Documentation
+
+- [Writing a mod](docs/MODS.md)
+- [Design](docs/design.md): goals, architecture and the product principles every change follows
+- [Answering safely](docs/answering.md): how prompts are read and answered without surprises
+- [Phone test](docs/phone-test.md): the checklist run on a real phone before a release
+- [What is left](docs/TODO.md)
+- [Changelog](CHANGELOG.md)
+
+## Contributing
+
+Bug reports, agent support, mods and fixes are all welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); security issues go through [SECURITY.md](SECURITY.md).
+
+## License
+
+[Apache-2.0](LICENSE). Bundled fonts are under the SIL Open Font License (see `app/assets/fonts`).
