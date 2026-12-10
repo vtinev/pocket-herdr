@@ -307,11 +307,17 @@ One normalised stream per agent; the only thing the chat renders:
   text, muted, accent, attention, ok, danger, …`), ANSI 16 for the terminal
   view, font (sans | mono), corner radius scale, symbol set (`plain |
   terminal`).
-- Built in: the app's own dark default (palette chosen with a prototype of
-  2-4 options), a light variant, and **Terminal** (mono font, glyphs
-  `● ⎿ ›`, square-ish corners, neutral grey text and surfaces with amber
-  only as the accent and orange for attention; the first all-amber palette
-  read as too yellow).
+- Built in: **Dark**, the default (warm graphite with an ivory accent, from
+  the brand mark, so amber is the only colour at rest), **Light** (warm paper
+  with an ink accent), **Terminal** (mono font, glyphs `● ⎿ ›`, square-ish
+  corners, neutral grey with amber only as the accent and orange for
+  attention; the first all-amber palette read as too yellow), and three from
+  well-known schemes' own palettes: **Nord** (Frost accent, Aurora yellow
+  attention), **Gruvbox** dark (blue accent, yellow attention) and
+  **Catppuccin** Mocha (mauve accent, peach attention). Each has its own
+  ANSI 16. In every theme attention differs from the accent, text is 7:1 and
+  muted text 4.5:1 on every surface (`theme_test.dart`).
+- Settings shows each theme as a small preview tile in its own colours.
 - *(builder's call)* Import a herdr-app theme JSON (`colors.*`, `ansi[]`);
   themes can ship inside mods.
 

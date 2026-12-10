@@ -27,6 +27,8 @@ void main() {
     expect(find.text('Settings'), findsWidgets);
     await tester.tap(find.text('Settings'));
     await tester.pump();
+    // Below the theme tiles: scroll to it.
+    await tester.scrollUntilVisible(find.text('Version'), 200);
     expect(find.text('Version'), findsOneWidget);
   });
 }
