@@ -285,6 +285,7 @@ dependencies = [
  "agents",
  "clap",
  "hc",
+ "libc",
  "serde",
  "serde_json",
  "tempfile",

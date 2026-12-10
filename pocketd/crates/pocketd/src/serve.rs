@@ -1842,14 +1842,11 @@ impl Session {
         )
     }
 
-    /// One stream per terminal: a second subscribe gets the first one's sub.
+    /// Every subscribe is its own stream with its own attach (and so its own full redraw):
+    /// an unsubscribe, or a late one from a pane that is gone, ends only its own.
     async fn screen_subscribe(&mut self, params: &Value) -> Result<Value, RpcError> {
         let terminal = param_str(params, "terminal")?;
         self.screens.retain(|_, s| !s.finished());
-        if let Some(s) = self.screens.values().find(|s| s.terminal == terminal) {
-            let (cols, rows) = *s.size.lock().unwrap();
-            return Ok(json!({"sub": s.sub, "cols": cols, "rows": rows}));
-        }
         let view = hc::view::View::open(&self.socket, terminal)
             .await
             .map_err(|e| hc_error(&e))?;

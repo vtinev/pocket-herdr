@@ -6,6 +6,8 @@ use crate::raw::{attach, read_frame, CLOSE, DATA};
 use crate::HcError;
 use serde_json::Value;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use tokio::net::unix::OwnedWriteHalf;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -27,6 +29,8 @@ pub struct View {
     channel: u32,
     reader: JoinHandle<()>,
     done: bool,
+    /// Output frames taken off the socket, whether or not `next` has given them yet.
+    received: Arc<AtomicU64>,
 }
 
 impl View {
@@ -35,10 +39,15 @@ impl View {
         let (tx, events) = mpsc::channel(64);
         // Frames are read on their own task: `next` can then be dropped half-way (a timer won
         // the race) without losing half a frame.
+        let received = Arc::new(AtomicU64::new(0));
+        let count = received.clone();
         let reader = tokio::spawn(async move {
             loop {
                 let ev = match read_frame(&mut read).await {
-                    Ok((ch, DATA, payload)) if ch == channel => ViewEvent::Data(payload),
+                    Ok((ch, DATA, payload)) if ch == channel => {
+                        count.fetch_add(1, Ordering::SeqCst);
+                        ViewEvent::Data(payload)
+                    }
                     Ok((ch, CLOSE, payload)) if ch == channel => ViewEvent::Closed {
                         reason: serde_json::from_slice::<Value>(&payload)
                             .ok()
@@ -64,7 +73,15 @@ impl View {
             channel,
             reader,
             done: false,
+            received,
         })
+    }
+
+    /// How many output frames have reached this process so far. Compared before and after a
+    /// read of the screen, and with the frames `next` gave, it tells whether output the phone
+    /// has not been sent could be in what was read.
+    pub fn received(&self) -> u64 {
+        self.received.load(Ordering::SeqCst)
     }
 
     /// The next event; `None` once `Closed` was given. Safe to drop half-way.

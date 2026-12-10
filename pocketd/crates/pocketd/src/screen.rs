@@ -3,12 +3,12 @@
 
 use crate::fs::base64;
 use crate::serve::screen_hash;
-use crate::wire_io::Out;
+use crate::wire_io::{Flight, Out};
 use hc::view::{View, ViewEvent};
 use hc::Hc;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::task::JoinHandle;
 
@@ -21,6 +21,8 @@ const QUIET: Duration = Duration::from_millis(150);
 /// More than this much output in one window is a flood.
 const FLOOD_BYTES: usize = 2 * 1024 * 1024;
 const FLOOD_WINDOW: Duration = Duration::from_secs(1);
+/// Screen output queued to the phone but not yet written may not exceed this.
+const IN_FLIGHT_BUDGET: usize = 256 * 1024;
 const SCREEN_READ_LINES: u64 = 200;
 
 #[derive(Debug, PartialEq)]
@@ -93,6 +95,15 @@ impl Pacer {
         out
     }
 
+    /// Forget what is waiting and what was never hashed: a redraw is coming that will say it all.
+    pub fn discard(&mut self) {
+        self.pending.clear();
+        self.pending_since = None;
+        self.window = None;
+        self.hashed = self.seq;
+        self.last_data = None;
+    }
+
     /// When `poll` next has something to do, if nothing more arrives.
     pub fn deadline(&self) -> Option<Instant> {
         if let Some(s) = self.pending_since {
@@ -107,28 +118,14 @@ impl Pacer {
 
 /// A running stream. Dropping it ends the task, which drops the view and so closes the attach.
 pub struct Stream {
-    pub sub: String,
-    pub terminal: String,
-    pub size: Arc<Mutex<(u16, u16)>>,
     task: JoinHandle<()>,
 }
 
 impl Stream {
     pub fn start(sub: String, terminal: String, view: View, socket: PathBuf, out: Out) -> Stream {
-        let size = Arc::new(Mutex::new((view.cols, view.rows)));
-        let task = tokio::spawn(run(
-            view,
-            socket,
-            terminal.clone(),
-            sub.clone(),
-            out,
-            size.clone(),
-        ));
+        let size = (view.cols, view.rows);
         Stream {
-            sub,
-            terminal,
-            size,
-            task,
+            task: tokio::spawn(run(view, socket, terminal, sub, out, size)),
         }
     }
 
@@ -149,21 +146,29 @@ async fn run(
     terminal: String,
     sub: String,
     out: Out,
-    size: Arc<Mutex<(u16, u16)>>,
+    mut size: (u16, u16),
 ) {
     // Reads (the screen to hash, the size) go on a connection of their own.
     let hc = Hc::connect(&socket).await.ok();
     let mut pacer = Pacer::default();
+    let flight = Arc::new(Flight::default());
+    // Output frames this loop has taken from the view: more reached the process than that
+    // while some sit unread in the view's queue.
+    let mut taken = 0u64;
     loop {
+        let mut slow = false;
         for action in pacer.poll(Instant::now()) {
             match action {
-                Action::Data { seq, bytes } => out.notify(
-                    "screen.data",
-                    json!({"sub": sub, "seq": seq, "b64": base64(&bytes)}),
-                ),
+                Action::Data { seq, bytes } => {
+                    let params = json!({"sub": sub, "seq": seq, "b64": base64(&bytes)});
+                    if !out.notify_within(&flight, IN_FLIGHT_BUDGET, "screen.data", params) {
+                        slow = true;
+                        break;
+                    }
+                }
                 Action::Hash { seq } => {
                     let Some(hc) = hc.as_ref() else { continue };
-                    if let Some(v) = resized(hc, &terminal, &size).await {
+                    if let Some(v) = resized(hc, &terminal, &mut size).await {
                         out.notify(
                             "screen.resize",
                             json!({"sub": sub, "cols": v.0, "rows": v.1}),
@@ -172,6 +177,15 @@ async fn run(
                             Ok(fresh) => view = fresh,
                             Err(_) => return closed(&out, &sub, "lost"),
                         }
+                        taken = 0;
+                        // The redraw is yet to come; it is sent and hashed after this.
+                        pacer.discard();
+                        continue;
+                    }
+                    // Output the phone has not been sent must not be in what is hashed.
+                    let before = view.received();
+                    if before != taken {
+                        continue;
                     }
                     let read: Result<hc::types::ReadResult, _> = hc
                         .call(
@@ -180,6 +194,7 @@ async fn run(
                         )
                         .await;
                     match read {
+                        Ok(_) if view.received() != before => {}
                         Ok(r) => out.notify(
                             "screen.hash",
                             json!({"sub": sub, "seq": seq, "hash": screen_hash(&r.text)}),
@@ -188,6 +203,30 @@ async fn run(
                     }
                 }
             }
+        }
+        if slow {
+            // The phone cannot keep up: it starts again from a redraw once what was queued
+            // is written. Until then nothing is sent, and what arrives is let go.
+            out.notify("screen.reset", json!({"sub": sub, "reason": "slow"}));
+            pacer.discard();
+            let drained = flight.drained();
+            tokio::pin!(drained);
+            loop {
+                tokio::select! {
+                    _ = &mut drained => break,
+                    ev = view.next() => match ev {
+                        Some(ViewEvent::Data(_)) => {}
+                        Some(ViewEvent::Closed { reason }) => return closed(&out, &sub, &reason),
+                        None => return,
+                    },
+                }
+            }
+            match View::open(&socket, &terminal).await {
+                Ok(fresh) => view = fresh,
+                Err(_) => return closed(&out, &sub, "lost"),
+            }
+            taken = 0;
+            continue;
         }
         let next = match pacer.deadline() {
             Some(d) => {
@@ -201,12 +240,15 @@ async fn run(
         };
         match next {
             Some(ViewEvent::Data(bytes)) => {
+                taken += 1;
                 if !pacer.push(Instant::now(), &bytes) {
                     out.notify("screen.reset", json!({"sub": sub, "reason": "flood"}));
+                    pacer.discard();
                     match View::open(&socket, &terminal).await {
                         Ok(fresh) => view = fresh,
                         Err(_) => return closed(&out, &sub, "lost"),
                     }
+                    taken = 0;
                 }
             }
             Some(ViewEvent::Closed { reason }) => return closed(&out, &sub, &reason),
@@ -220,18 +262,17 @@ fn closed(out: &Out, sub: &str, reason: &str) {
 }
 
 /// The terminal's size when it differs from the last one told to the phone (and records it).
-async fn resized(hc: &Hc, terminal: &str, size: &Mutex<(u16, u16)>) -> Option<(u16, u16)> {
+async fn resized(hc: &Hc, terminal: &str, size: &mut (u16, u16)) -> Option<(u16, u16)> {
     let facts: Value = hc
         .call("terminal.get", json!({"terminal": terminal}))
         .await
         .ok()?;
     let n = |k: &str| facts[k].as_u64().and_then(|n| u16::try_from(n).ok());
     let now = (n("cols")?, n("rows")?);
-    let mut last = size.lock().unwrap();
-    if *last == now {
+    if *size == now {
         return None;
     }
-    *last = now;
+    *size = now;
     Some(now)
 }
 

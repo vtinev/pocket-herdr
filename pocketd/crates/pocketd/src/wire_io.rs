@@ -1,8 +1,10 @@
 //! Framing for the phone link: newline-delimited JSON-RPC 2.0 on stdout. stderr is the log.
 
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use tokio::io::{AsyncWriteExt, BufWriter};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 
 pub const HELLO_REQUIRED: i64 = -32002;
 pub const METHOD_NOT_FOUND: i64 = -32601;
@@ -46,18 +48,62 @@ impl RpcError {
     }
 }
 
+/// The bytes of one stream's notifications that are queued but not yet written.
+#[derive(Default)]
+pub struct Flight {
+    bytes: AtomicUsize,
+    drained: Notify,
+}
+
+impl Flight {
+    pub fn queued(&self) -> usize {
+        self.bytes.load(Ordering::SeqCst)
+    }
+
+    /// Returns once nothing is queued.
+    pub async fn drained(&self) {
+        loop {
+            let notified = self.drained.notified();
+            tokio::pin!(notified);
+            // Registered before the check, so a release in between is not missed.
+            notified.as_mut().enable();
+            if self.queued() == 0 {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
+
+/// A line on its way out. Its bytes leave the stream's budget when it is dropped: written,
+/// or thrown away with the link.
+pub struct Line {
+    text: String,
+    charge: Option<(Arc<Flight>, usize)>,
+}
+
+impl Drop for Line {
+    fn drop(&mut self) {
+        if let Some((flight, n)) = self.charge.take() {
+            if flight.bytes.fetch_sub(n, Ordering::SeqCst) == n {
+                flight.drained.notify_waiters();
+            }
+        }
+    }
+}
+
 /// Everything pocketd says to the phone goes through here, one line at a time, in order.
 #[derive(Clone)]
-pub struct Out(mpsc::UnboundedSender<String>);
+pub struct Out(mpsc::UnboundedSender<Line>);
 
 impl Out {
     /// Start the writer task. It ends when every `Out` is dropped.
     pub fn spawn_stdout() -> Out {
-        let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+        let (tx, mut rx) = mpsc::unbounded_channel::<Line>();
         tokio::spawn(async move {
             let mut stdout = BufWriter::new(tokio::io::stdout());
             while let Some(line) = rx.recv().await {
-                if stdout.write_all(line.as_bytes()).await.is_err()
+                if stdout.write_all(line.text.as_bytes()).await.is_err()
                     || stdout.write_all(b"\n").await.is_err()
                 {
                     break;
@@ -87,8 +133,32 @@ impl Out {
         self.send(json!({"jsonrpc": "2.0", "method": method, "params": params}));
     }
 
+    /// A notification charged to `flight` until it is written; refused (`false`, nothing
+    /// queued) when that would take the stream past `budget` bytes.
+    pub fn notify_within(
+        &self,
+        flight: &Arc<Flight>,
+        budget: usize,
+        method: &str,
+        params: Value,
+    ) -> bool {
+        let text = json!({"jsonrpc": "2.0", "method": method, "params": params}).to_string();
+        let n = text.len() + 1;
+        if flight.queued() + n > budget {
+            return false;
+        }
+        flight.bytes.fetch_add(n, Ordering::SeqCst);
+        let charge = Some((flight.clone(), n));
+        // A closed channel means the phone is gone and the process is ending.
+        let _ = self.0.send(Line { text, charge });
+        true
+    }
+
     fn send(&self, v: Value) {
         // A closed channel means the phone is gone and the process is ending.
-        let _ = self.0.send(v.to_string());
+        let _ = self.0.send(Line {
+            text: v.to_string(),
+            charge: None,
+        });
     }
 }

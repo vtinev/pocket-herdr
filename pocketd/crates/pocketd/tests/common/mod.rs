@@ -52,6 +52,8 @@ struct Shared {
     enter_fails: std::sync::atomic::AtomicBool,
     /// Whether `terminal.read` answers with an error.
     read_fails: std::sync::atomic::AtomicBool,
+    /// Output to push to the newest viewer, once, just before the next `terminal.read` answers.
+    push_on_read: Mutex<Option<Vec<u8>>>,
     /// A log line written when an Enter is typed, as an agent records a message it took.
     on_enter: Mutex<Option<(PathBuf, String)>>,
 }
@@ -152,6 +154,12 @@ impl FakeHc {
         self.push_frame(0, bytes);
     }
 
+    /// The next `terminal.read` first sends `bytes` to the newest viewer and answers only once
+    /// pocketd has taken them off the socket: output that lands while a screen is being read.
+    pub fn push_during_next_read(&self, bytes: &[u8]) {
+        *self.shared.push_on_read.lock().unwrap() = Some(bytes.to_vec());
+    }
+
     /// End the newest framed attach the way hc ends a viewer when the terminal ends.
     pub fn end_view(&self, reason: &str) {
         let body = json!({"exit_code": 1, "finished_ms": 5, "reason": reason, "signal": null});
@@ -159,19 +167,7 @@ impl FakeHc {
     }
 
     fn push_frame(&self, kind: u8, payload: &[u8]) {
-        let mut f = Vec::new();
-        f.extend_from_slice(&7u32.to_le_bytes());
-        f.push(kind);
-        f.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-        f.extend_from_slice(payload);
-        let viewers = self.shared.viewers.lock().unwrap();
-        viewers
-            .last()
-            .unwrap()
-            .try_clone()
-            .unwrap()
-            .write_all(&f)
-            .unwrap();
+        push_frame_to(&self.shared, kind, payload);
     }
 
     /// How many framed attaches have sent CLOSE so far.
@@ -218,6 +214,50 @@ impl FakeHc {
     }
 }
 
+/// Write one frame on the newest viewer's attach, as hc does.
+fn push_frame_to(shared: &Shared, kind: u8, payload: &[u8]) {
+    let mut f = Vec::new();
+    f.extend_from_slice(&7u32.to_le_bytes());
+    f.push(kind);
+    f.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    f.extend_from_slice(payload);
+    let viewers = shared.viewers.lock().unwrap();
+    viewers
+        .last()
+        .unwrap()
+        .try_clone()
+        .unwrap()
+        .write_all(&f)
+        .unwrap();
+}
+
+/// Bytes written to `s` that the other end has not read yet.
+fn unread_by_peer(s: &UnixStream) -> i32 {
+    use std::os::fd::AsRawFd;
+    let mut n: libc::c_int = 0;
+    // SIOCOUTQ
+    let r = unsafe { libc::ioctl(s.as_raw_fd(), 0x5411, &mut n) };
+    assert_eq!(r, 0);
+    n
+}
+
+/// After the newest viewer's socket has been read empty by pocketd.
+fn wait_viewer_drained(shared: &Shared) {
+    let sock = shared
+        .viewers
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .try_clone()
+        .unwrap();
+    let start = std::time::Instant::now();
+    while unread_by_peer(&sock) != 0 {
+        assert!(start.elapsed() < WAIT, "pocketd never read the output");
+        thread::yield_now();
+    }
+}
+
 /// After `hello {framed: true}`: frames of `channel u32 LE, kind u8, len u32 LE, payload`.
 /// Channel 0 carries JSON-RPC; `terminal.attach` opens channel 7, whose DATA is typed.
 fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Shared>) {
@@ -246,8 +286,6 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
                         .as_str()
                         .unwrap_or_default()
                         .into();
-                    shared.viewers.lock().unwrap().push(w.try_clone().unwrap());
-                    shared.attaches.lock().unwrap().push(req["params"].clone());
                     json!({"jsonrpc": "2.0", "id": req["id"], "result": {"channel": 7}})
                 };
                 let body = serde_json::to_vec(&reply).unwrap();
@@ -257,6 +295,11 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
                 f.extend_from_slice(&(body.len() as u32).to_le_bytes());
                 f.extend_from_slice(&body);
                 w.write_all(&f).unwrap();
+                if req["method"] != "terminal.get" {
+                    // Only now may output be pushed: hc's reply to the attach comes first.
+                    shared.viewers.lock().unwrap().push(w.try_clone().unwrap());
+                    shared.attaches.lock().unwrap().push(req["params"].clone());
+                }
             }
             (7, 0) => {
                 if payload == b"\r" {
@@ -352,6 +395,10 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
                 json!({})
             }
             "terminal.read" => {
+                if let Some(bytes) = shared.push_on_read.lock().unwrap().take() {
+                    push_frame_to(&shared, 0, &bytes);
+                    wait_viewer_drained(&shared);
+                }
                 if shared.read_fails.load(std::sync::atomic::Ordering::SeqCst) {
                     let err = json!({"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32000, "message": "read failed", "data": {"kind": "io"}}});
                     writer.write_all(format!("{err}\n").as_bytes()).unwrap();
@@ -385,6 +432,8 @@ pub struct Phone {
     pub child: Child,
     pub stdin: Option<ChildStdin>,
     lines: Receiver<Value>,
+    /// While set, nothing is read from pocketd's stdout: a phone on a dead radio.
+    stalled: Arc<(Mutex<bool>, std::sync::Condvar)>,
     pub backlog: VecDeque<Value>,
     next_id: u64,
 }
@@ -410,8 +459,14 @@ impl Phone {
             .unwrap();
         let stdout = child.stdout.take().unwrap();
         let (tx, lines) = channel();
+        let stalled = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+        let gate = stalled.clone();
         thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                let (flag, cv) = &*gate;
+                let _held = cv
+                    .wait_while(flag.lock().unwrap(), |stalled| *stalled)
+                    .unwrap();
                 if tx.send(serde_json::from_str(&line).unwrap()).is_err() {
                     break;
                 }
@@ -422,9 +477,17 @@ impl Phone {
             child,
             stdin,
             lines,
+            stalled,
             backlog: VecDeque::new(),
             next_id: 1,
         }
+    }
+
+    /// Stop reading pocketd's output (what is already read stays), or start again.
+    pub fn stall(&self, on: bool) {
+        let (flag, cv) = &*self.stalled;
+        *flag.lock().unwrap() = on;
+        cv.notify_all();
     }
 
     fn recv(&mut self) -> Value {
