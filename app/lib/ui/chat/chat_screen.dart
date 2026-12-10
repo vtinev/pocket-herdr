@@ -124,21 +124,6 @@ class ChatScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                        if (vm.files case final files?)
-                          _RoundButton(
-                            tooltip: 'Files',
-                            icon: Icons.folder_outlined,
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => FilesScreen(
-                                  files: files,
-                                  machineId: vm.machineId,
-                                  machineName: vm.item.machineName,
-                                  path: a.cwd,
-                                ),
-                              ),
-                            ),
-                          ),
                         if (a.hasChat)
                           _RoundButton(
                             tooltip: 'Terminal',
@@ -225,6 +210,24 @@ Future<void> _showMenu(BuildContext context, ChatViewModel vm) =>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (vm.files case final files?)
+              ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: const Text('Files'),
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => FilesScreen(
+                        files: files,
+                        machineId: vm.machineId,
+                        machineName: vm.item.machineName,
+                        path: vm.agent.cwd,
+                      ),
+                    ),
+                  );
+                },
+              ),
             ListTile(
               enabled: !vm.item.stale,
               leading: const Icon(Icons.edit_outlined),
