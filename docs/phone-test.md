@@ -66,9 +66,14 @@ Results, 2026-12-10 night (dev build of `fix/after-0.3.0`, over adb):
 | Big Write: label "Showing the first 4 KB" | Passed |
 | Subagent thread back from the background with its page | Passed |
 | E plain terminal: start, type, output, End (hold) | Passed after a fix: the view showed the bottom of a 120-row screen, so a fresh shell looked blank (ccb580f) |
-| C Codex question | Codex 0.175 asks without a picker (`request_user_input_async`, the turn ends); no card is possible, the chat now shows the question and options (eddc0d4, phone check pending a pocketd update) |
+| C Codex question | Codex 0.175 asks without a picker (`request_user_input_async`, the turn ends); no card is possible. The chat shows the question and options; a typed "Green" was taken (eddc0d4) |
 | New look: warm graphite theme, Idle folded, title wider, sizes in Settings, quiet ok strip | Passed on the phone |
-| B agy, D bulk, F screen keyboard, quiet label, notification icon | Not run |
+| B agy: trust hold, command card, tap Yes runs, "always…" needs a hold (a tap does nothing), multi-select with no Write-in | Passed |
+| D bulk: "Allow all (2)" with three asking, sheet lists both, rm left out with "Needs a hold", Allow 2 runs both, rm denied from its card (even its Yes needs a hold) | Passed |
+| Notification icons: "finished" and "Watching N agents" show the crook in the status bar | Passed after two fixes (6dfb85f, 45617cd) |
+| Light theme: warm paper, ink accent | Passed |
+| F screen keyboard | Partly: on a prompt with a card, keys are refused ("Answer it from its card") and the view goes back to the card, as designed. "The screen changed" needs a prompt with no card; none could be made on demand |
+| Quiet label | Not run (needs a long silent turn; unit tested) |
 
 Seen:
 - The first "No, exit" tap on a fresh trust card did nothing; the second
