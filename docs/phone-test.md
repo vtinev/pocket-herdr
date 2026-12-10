@@ -66,7 +66,9 @@ Results, 2026-12-10 night (dev build of `fix/after-0.3.0`, over adb):
 | Big Write: label "Showing the first 4 KB" | Passed |
 | Subagent thread back from the background with its page | Passed |
 | E plain terminal: start, type, output, End (hold) | Passed after a fix: the view showed the bottom of a 120-row screen, so a fresh shell looked blank (ccb580f) |
-| B agy, C Codex, D bulk, F screen keyboard, quiet label | Not run |
+| C Codex question | Codex 0.175 asks without a picker (`request_user_input_async`, the turn ends); no card is possible, the chat now shows the question and options (eddc0d4, phone check pending a pocketd update) |
+| New look: warm graphite theme, Idle folded, title wider, sizes in Settings, quiet ok strip | Passed on the phone |
+| B agy, D bulk, F screen keyboard, quiet label, notification icon | Not run |
 
 Seen:
 - The first "No, exit" tap on a fresh trust card did nothing; the second
