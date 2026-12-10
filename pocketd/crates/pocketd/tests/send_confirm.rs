@@ -79,7 +79,8 @@ fn image_paths_confirm_by_log() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, mut phone, log) = agent(dir.path());
     // Claude shows a pasted image path as a placeholder in the box.
-    hc.set_screens(&[&in_box("what is this [Image #1]")]);
+    hc.set_screens(&[&in_box("")]);
+    hc.screens_on_paste(&[&in_box("what is this [Image #1]")]);
     hc.screens_on_enter(&[&screen("after-enter.txt")]);
     hc.append_on_enter(&log, &user_line("u1", "what is this [Image #1]"));
     let r = phone.call(
@@ -350,7 +351,8 @@ fn a_collapsed_paste_still_gets_its_enter() {
     let (hc, mut phone, log) = agent(dir.path());
     let collapsed = in_box("[Pasted text #1 +1 lines]");
     assert_ne!(collapsed, screen("in-box.txt"));
-    hc.set_screens(&[&collapsed]);
+    hc.set_screens(&[&in_box("")]);
+    hc.screens_on_paste(&[&collapsed]);
     hc.screens_on_enter(&[&screen("after-enter.txt")]);
     hc.append_on_enter(&log, &user_line("u1", IN_BOX));
     let r = phone.call("agent.send", json!({"terminal": "t1", "text": IN_BOX}));
@@ -371,4 +373,16 @@ fn a_tail_wrapped_across_two_rows_of_the_box_still_counts_as_shown() {
     let r = phone.call("agent.send", json!({"terminal": "t1", "text": text}));
     assert_eq!(r["result"]["sent"], "seen", "{r}");
     assert_eq!(enters(&hc), 1);
+}
+
+#[test]
+fn a_marker_left_in_the_box_does_not_pass_for_a_new_paste() {
+    // An earlier unsure send left "[Pasted text #1]" in the box; the new paste never
+    // showed: that old marker is no proof it landed.
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, _log) = agent(dir.path());
+    hc.set_screens(&[&in_box("[Pasted text #1 +3 lines]")]);
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": IN_BOX}));
+    assert_eq!(r["error"]["code"], -32050, "{r}");
+    assert_eq!(enters(&hc), 0);
 }

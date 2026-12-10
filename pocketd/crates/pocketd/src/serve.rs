@@ -292,7 +292,26 @@ fn in_input_box(screen: &str, tail: &str) -> bool {
 /// box indents its continuation rows and draws a tab as spaces).
 fn in_input(screen: &str, tail: &str) -> bool {
     let rows: Vec<&str> = screen.lines().collect();
-    let region: Vec<&str> = match box_rules(&rows) {
+    let region = input_rows(&rows);
+    let squeeze = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let wanted = squeeze(tail);
+    region.iter().any(|l| l.contains(tail))
+        || (!wanted.is_empty() && squeeze(&region.concat()).contains(&wanted))
+}
+
+/// How many collapsed-paste markers the agent's input shows.
+fn markers(screen: &str) -> usize {
+    let rows: Vec<&str> = screen.lines().collect();
+    let region = input_rows(&rows).concat();
+    PASTE_MARKERS
+        .iter()
+        .map(|m| region.matches(m).count())
+        .sum()
+}
+
+/// The rows of the agent's input: inside the box, else the last non-blank rows.
+fn input_rows<'a>(rows: &[&'a str]) -> Vec<&'a str> {
+    match box_rules(rows) {
         Some((top, bottom)) => rows[top + 1..bottom].to_vec(),
         None => {
             let mut bottom: Vec<&str> = rows
@@ -305,11 +324,7 @@ fn in_input(screen: &str, tail: &str) -> bool {
             bottom.reverse();
             bottom
         }
-    };
-    let squeeze = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
-    let wanted = squeeze(tail);
-    region.iter().any(|l| l.contains(tail))
-        || (!wanted.is_empty() && squeeze(&region.concat()).contains(&wanted))
+    }
 }
 
 /// Rows at the bottom of a screen without an input box where a composer line may sit.
@@ -812,7 +827,7 @@ impl Session {
             if !tail.is_empty() && in_input(&screen, &tail) {
                 // Typed before and never entered: only its Enter, never the text again.
                 return self
-                    .submit(hc, t, params, &tail, &mut entered, &mut watch)
+                    .submit(hc, t, params, &tail, 0, &mut entered, &mut watch)
                     .await
                     .map(sent)
                     .map_err(|e| with_offset(e, from, &file));
@@ -821,12 +836,17 @@ impl Session {
                 return Err(unsure(UNSURE_SENT));
             }
         }
+        // Markers already in the input are an earlier paste's, no proof of this one.
+        let before = match self.read_text(hc, t).await {
+            Ok(s) => markers(&s),
+            Err(_) => usize::MAX,
+        };
         let paste = format!("\x1b[200~{clean}\x1b[201~");
         hc::type_bytes_or_untyped(&self.socket, t, paste.as_bytes())
             .await
             .map_err(|e| with_offset(paste_error(e), from, &file))?;
         match self
-            .submit(hc, t, params, &tail, &mut entered, &mut watch)
+            .submit(hc, t, params, &tail, before, &mut entered, &mut watch)
             .await
         {
             Ok(how) => Ok(sent(how)),
@@ -856,12 +876,14 @@ impl Session {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn submit(
         &self,
         hc: &Hc,
         t: &str,
         params: &Value,
         tail: &str,
+        markers_before: usize,
         entered: &mut bool,
         watch: &mut Option<LogWatch>,
     ) -> Result<&'static str, RpcError> {
@@ -881,7 +903,7 @@ impl Session {
                 // None when the tail wraps across rows: then only the log confirms.
                 boxed = tail_row(&text, tail);
             }
-            collapsed = PASTE_MARKERS.iter().any(|m| in_input(&text, m));
+            collapsed = markers(&text) > markers_before;
             if tail.is_empty() || shown || collapsed {
                 break;
             }

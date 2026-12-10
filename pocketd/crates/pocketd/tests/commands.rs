@@ -390,7 +390,8 @@ fn a_message_sends_on_every_idle_and_working_fixture() {
                 let before = hc.raw_sent().len();
                 // The guard reads the fixture, the paste shows in the input, and after the
                 // guard before Enter the fixture is back: the line left.
-                hc.set_screens(&[text, BOXED, text]);
+                hc.set_screens(&[text]);
+                hc.screens_on_paste(&[BOXED, text]);
                 let r = phone.call("agent.send", json!({"terminal": "t1", "text": "zq-ping-7"}));
                 assert_eq!(r["result"]["sent"], "trusted", "{kind} {state} {rel}: {r}");
                 assert_eq!(hc.raw_sent().len(), before + 2, "{rel}: paste and Enter");
