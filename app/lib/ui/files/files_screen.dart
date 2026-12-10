@@ -54,9 +54,16 @@ class _FilesScreenState extends State<FilesScreen> {
     final path = widget.path.endsWith('/')
         ? '${widget.path}${e.name}'
         : '${widget.path}/${e.name}';
+    _push(path, e.kind);
+  }
+
+  /// The folder above, from the real path (`~` is the home folder, whose parent is not `/`).
+  void _up(String parent) => _push(parent, FsKind.dir);
+
+  void _push(String path, FsKind kind) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => e.kind == FsKind.dir
+        builder: (_) => kind == FsKind.dir
             ? FilesScreen(
                 files: widget.files,
                 machineId: widget.machineId,
@@ -101,7 +108,11 @@ class _FilesScreenState extends State<FilesScreen> {
               ),
             ),
       appBar: AppBar(
-        title: PathTitle(path: widget.path, machineName: widget.machineName),
+        title: PathTitle(
+          path: listing?.path ?? widget.path,
+          machineName: widget.machineName,
+          onUp: listing == null || listing.path == '/' ? null : _up,
+        ),
         actions: [
           if (hiddenCount > 0)
             IconButton(
@@ -179,10 +190,18 @@ class _FilesScreenState extends State<FilesScreen> {
 
 /// The last part of a path, with the machine and the folder above it underneath.
 class PathTitle extends StatelessWidget {
-  const PathTitle({super.key, required this.path, required this.machineName});
+  const PathTitle({
+    super.key,
+    required this.path,
+    required this.machineName,
+    this.onUp,
+  });
 
   final String path;
   final String machineName;
+
+  /// Opens the folder above (named on the second line), when there is one to open.
+  final void Function(String parent)? onUp;
 
   @override
   Widget build(BuildContext context) {
@@ -194,8 +213,9 @@ class PathTitle extends StatelessWidget {
         ? trimmed
         : trimmed.substring(cut + 1);
     final parent = cut <= 0 ? '/' : trimmed.substring(0, cut);
-    return Column(
+    final column = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           name,
@@ -207,9 +227,24 @@ class PathTitle extends StatelessWidget {
           '$machineName · $parent',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12, color: Tk.muted),
+          style: TextStyle(
+            fontSize: 12,
+            color: Tk.muted,
+            decoration: onUp == null ? null : TextDecoration.underline,
+            decorationColor: Tk.muted,
+          ),
         ),
       ],
+    );
+    final up = onUp;
+    if (up == null) return column;
+    // The whole title is the target: the line naming the folder above is too small alone.
+    return InkWell(
+      onTap: () => up(parent),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: Tk.minTouch),
+        child: Align(alignment: Alignment.centerLeft, child: column),
+      ),
     );
   }
 }

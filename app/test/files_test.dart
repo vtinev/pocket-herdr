@@ -71,6 +71,36 @@ void main() {
     expect(picked, '/home/me/x');
   });
 
+  testWidgets('the_folder_above_opens_from_the_title', (tester) async {
+    // Picking starts at home; a folder outside it (/tmp) is reached by going up.
+    files
+      ..resolved['~'] = '/home/me'
+      ..dirs['/home/me'] = [dir('x')]
+      ..dirs['/home'] = [dir('me')]
+      ..dirs['/'] = [dir('home'), dir('tmp')]
+      ..dirs['/tmp'] = [dir('scratch')];
+    String? picked;
+    await show(
+      tester,
+      FilesScreen(
+        files: files,
+        machineId: 'm',
+        machineName: 'WSL',
+        path: '~',
+        onPick: (p) => picked = p,
+      ),
+    );
+    await tester.tap(find.text('WSL · /home'));
+    await tester.pumpAndSettle();
+    expect(find.text('me'), findsOneWidget);
+    await tester.tap(find.text('WSL · /'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('tmp'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('use-folder')));
+    expect(picked, '/tmp');
+  });
+
   testWidgets('code_shows_with_line_numbers', (tester) async {
     files.files['/w/a.rs'] = textFile('/w/a.rs', 'fn main() {}\n// two');
     await show(
