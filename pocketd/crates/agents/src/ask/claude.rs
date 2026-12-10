@@ -26,7 +26,8 @@ const TRUST_FOOTER: &str = "Enter to confirm · Esc to cancel";
 /// Trusting lets the agent read, edit and run things there, so the ask is always high risk.
 fn parse_trust(lines: &[&str]) -> Option<Parsed> {
     let footer = lines.len().checked_sub(1)?;
-    if lines[footer].trim() != TRUST_FOOTER {
+    // The case of the footer's wording differs between versions.
+    if !lines[footer].trim().eq_ignore_ascii_case(TRUST_FOOTER) {
         return None;
     }
     let row_text = |i: usize| lines[i].trim_start().trim_start_matches(CURSORS).trim();

@@ -422,6 +422,19 @@ mod tests {
     }
 
     #[test]
+    fn the_trust_screen_with_a_lower_case_footer_is_still_trust() {
+        let p = parse_prompt(
+            AgentKind::Claude,
+            &screen("claude/bash-permission/screens/08-trust-lowercase-footer.txt"),
+        )
+        .expect("trust prompt");
+        assert_eq!(p.ask.subject, "/work/demo");
+        assert_eq!(p.ask.risk, Risk::High);
+        assert_eq!(p.keys_for["1"], ["esc"]);
+        assert_eq!(p.keys_for["2"], ["down", "enter"]);
+    }
+
+    #[test]
     fn the_trust_keys_follow_the_cursor() {
         let moved = screen("claude/bash-permission/screens/02-blocked.txt")
             .replace("❯ No, exit", "  No, exit")
