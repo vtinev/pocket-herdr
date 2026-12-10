@@ -197,4 +197,32 @@ void main() {
     );
     expect(find.byType(Image), findsOneWidget);
   });
+
+  testWidgets('a_long_folder_filters_as_you_type', (tester) async {
+    files.dirs['/w'] = [dir('src'), file('notes.md', 1), file('Makefile', 1)];
+    await show(
+      tester,
+      FilesScreen(files: files, machineId: 'm', machineName: 'WSL', path: '/w'),
+    );
+    await tester.enterText(find.byKey(const Key('go-or-filter')), 'MA');
+    await tester.pump();
+    expect(find.text('Makefile'), findsOneWidget);
+    expect(find.text('src'), findsNothing);
+    expect(find.text('notes.md'), findsNothing);
+  });
+
+  testWidgets('a_typed_path_opens_that_folder', (tester) async {
+    files.dirs['/w'] = [dir('src')];
+    files.dirs['/etc/nginx'] = [file('nginx.conf', 10)];
+    await show(
+      tester,
+      FilesScreen(files: files, machineId: 'm', machineName: 'WSL', path: '/w'),
+    );
+    await tester.enterText(find.byKey(const Key('go-or-filter')), '/etc/nginx');
+    await tester.pump();
+    expect(find.text('src'), findsOneWidget, reason: 'a path does not filter');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.text('nginx.conf'), findsOneWidget);
+  });
 }
