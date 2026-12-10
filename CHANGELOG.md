@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.6.0](https://github.com/vtinev/pocket-herdr/compare/v0.5.0...v0.6.0) (2026-12-10)
+
+
+### Features
+
+* **chat:** images pasted from the keyboard attach to the message ([523b535](https://github.com/vtinev/pocket-herdr/commit/523b5352f3be2a671ff09d711b17401b0d639825))
+* **mods:** a mod can name an icon, plan quotas shows a gauge ([523b535](https://github.com/vtinev/pocket-herdr/commit/523b5352f3be2a671ff09d711b17401b0d639825))
+
+
+### Fixes
+
+* **chat:** prompt cards show the whole question and every option in full ([523b535](https://github.com/vtinev/pocket-herdr/commit/523b5352f3be2a671ff09d711b17401b0d639825))
+* **chat:** what you type is kept when you leave a chat or the app closes ([523b535](https://github.com/vtinev/pocket-herdr/commit/523b5352f3be2a671ff09d711b17401b0d639825))
+* **home:** a workspace's logo and branch come from its own folder ([523b535](https://github.com/vtinev/pocket-herdr/commit/523b5352f3be2a671ff09d711b17401b0d639825))
+* **home:** projects and names match herdr-app, terminals sit in their project ([523b535](https://github.com/vtinev/pocket-herdr/commit/523b5352f3be2a671ff09d711b17401b0d639825))
+* **pocketd:** names and workspaces match herdr-app, the phone-only rename is gone ([523b535](https://github.com/vtinev/pocket-herdr/commit/523b5352f3be2a671ff09d711b17401b0d639825))
+
 ## [0.5.0](https://github.com/vtinev/pocket-herdr/compare/v0.4.0...v0.5.0) (2026-12-10)
 
 
