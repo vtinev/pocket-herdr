@@ -31,10 +31,17 @@ pub fn key_bytes(key: &str) -> Option<&'static [u8]> {
 /// The attach takes the terminal's own size: any other size, once typing makes this viewer
 /// active, resized the terminal while it was attached, and the agent redrew its menu at that
 /// width and left old lines on screen.
+///
+/// It hangs up only once hc has answered a request sent after the bytes: hc handles one
+/// connection's frames in order, and on a busy terminal it drops typed bytes it has not
+/// handled yet when the client hangs up (seen on the owner's long Claude sessions).
 pub async fn type_bytes(socket: &Path, terminal: &str, bytes: &[u8]) -> Result<(), HcError> {
     let io = |e: std::io::Error| HcError::Io(e.to_string());
-    let (_read, mut write, channel, _size) = attach(socket, terminal).await?;
+    let (mut read, mut write, channel, _size) = attach(socket, terminal).await?;
     write_frame(&mut write, channel, DATA, bytes).await?;
+    let handled = json!({"jsonrpc": "2.0", "id": 4, "method": "terminal.get",
+        "params": {"terminal": terminal}});
+    call(&mut read, &mut write, 4, &handled).await?;
     write_frame(&mut write, channel, CLOSE, &[]).await?;
     write.flush().await.map_err(io)
 }

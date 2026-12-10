@@ -522,3 +522,23 @@ fn a_short_tail_is_not_watched() {
     assert_eq!(r["result"]["sent"], "trusted", "{r}");
     assert_eq!(hc.raw_sent().len(), 2);
 }
+
+/// herdr-core on a busy terminal drops typed bytes it has not handled when the client
+/// hangs up: pocketd waits until they are handled.
+#[test]
+fn a_key_lands_even_when_hc_handles_input_late() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    hc.lazy_input();
+    hc.set_screens(&["Edit file?\n 1. Yes\n 2. No\n"]);
+    let hash = shown_screen(&mut phone);
+    let r = phone.call(
+        "agent.keys",
+        json!({"terminal": "t1", "keys": ["down"], "screen_hash": hash}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.raw_sent_when(|r| !r.is_empty()),
+        [("t1".to_string(), b"\x1b[B".to_vec())]
+    );
+}

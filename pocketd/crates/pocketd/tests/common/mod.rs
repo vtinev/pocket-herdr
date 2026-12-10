@@ -40,6 +40,9 @@ struct Shared {
     reads: Mutex<Vec<(String, u64)>>,
     /// While set, `terminal.read` answers only once it is cleared.
     hold_reads: std::sync::atomic::AtomicBool,
+    /// As herdr-core does on a busy terminal: typed bytes count only once a later request
+    /// on the same connection is handled; a client that hangs up first loses them.
+    lazy_input: std::sync::atomic::AtomicBool,
     /// The params of every `terminal.put` call.
     puts: Mutex<Vec<Value>>,
     /// The params of every `terminal.send` call (which can wait for a desk draft).
@@ -84,6 +87,14 @@ impl FakeHc {
     }
 
     /// Change what hc reports and tell every subscriber something happened.
+    /// Typed bytes count only once a later request on their connection is handled; a
+    /// client that hangs up first loses them (herdr-core on a busy terminal).
+    pub fn lazy_input(&self) {
+        self.shared
+            .lazy_input
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// `(terminal, lines)` of every `terminal.read` so far.
     pub fn reads(&self) -> Vec<(String, u64)> {
         self.shared.reads.lock().unwrap().clone()
@@ -280,6 +291,19 @@ fn wait_viewer_drained(shared: &Shared) {
 fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Shared>) {
     use std::io::Read;
     let mut terminal = String::new();
+    let mut pending: Vec<Vec<u8>> = Vec::new();
+    let commit = |terminal: &str, payload: Vec<u8>| {
+        if payload == b"\r" {
+            if let Some((log, line)) = shared.on_enter.lock().unwrap().as_ref() {
+                append(log, line);
+            }
+        }
+        shared
+            .raw
+            .lock()
+            .unwrap()
+            .push((terminal.to_string(), payload));
+    };
     loop {
         let mut hdr = [0u8; 9];
         if r.read_exact(&mut hdr).is_err() {
@@ -292,6 +316,9 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
         r.read_exact(&mut payload).unwrap();
         match (ch, kind) {
             (0, 0) => {
+                for p in pending.drain(..) {
+                    commit(&terminal, p);
+                }
                 let req: Value = serde_json::from_slice(&payload).unwrap();
                 let reply = if req["method"] == "terminal.get" {
                     // Every fake terminal is 132 x 40, as if a desktop viewer sized it.
@@ -319,12 +346,11 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
                 }
             }
             (7, 0) => {
-                if payload == b"\r" {
-                    if let Some((log, line)) = shared.on_enter.lock().unwrap().as_ref() {
-                        append(log, line);
-                    }
+                if shared.lazy_input.load(std::sync::atomic::Ordering::SeqCst) {
+                    pending.push(payload);
+                } else {
+                    commit(&terminal, payload);
                 }
-                shared.raw.lock().unwrap().push((terminal.clone(), payload));
             }
             (7, 2) => {
                 shared
