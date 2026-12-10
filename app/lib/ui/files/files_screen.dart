@@ -33,6 +33,10 @@ class _FilesScreenState extends State<FilesScreen> {
   FsException? _error;
   bool _showHidden = false;
 
+  /// What is typed above the list: a path (`/…` or `~…`) to open, else a filter.
+  String _typed = '';
+  bool get _isPath => _typed.startsWith('/') || _typed.startsWith('~');
+
   @override
   void initState() {
     super.initState();
@@ -84,8 +88,10 @@ class _FilesScreenState extends State<FilesScreen> {
   @override
   Widget build(BuildContext context) {
     final listing = _listing;
+    final filter = _isPath ? '' : _typed.trim().toLowerCase();
     final entries = listing?.entries
         .where((e) => _showHidden || !e.hidden)
+        .where((e) => e.name.toLowerCase().contains(filter))
         .toList();
     final hiddenCount = listing?.entries.where((e) => e.hidden).length ?? 0;
     final pick = widget.onPick;
@@ -126,65 +132,100 @@ class _FilesScreenState extends State<FilesScreen> {
             ),
         ],
       ),
-      body: switch ((_error, entries)) {
-        (final FsException e, _) => FsErrorView(
-          error: e,
-          machineName: widget.machineName,
-          onRetry: _load,
-        ),
-        (_, null) => const Center(child: CircularProgressIndicator()),
-        (_, final List<FsEntry> list) when list.isEmpty => Center(
-          child: Text(
-            hiddenCount > 0 ? 'Only dotfiles here' : 'Empty folder',
-            style: TextStyle(color: Tk.muted),
-          ),
-        ),
-        (_, final List<FsEntry> list) => ListView.builder(
-          itemCount: list.length + (listing!.truncated ? 1 : 0),
-          itemBuilder: (context, i) {
-            if (i == list.length) {
-              return Padding(
-                padding: EdgeInsets.all(Tk.s16),
-                child: Text(
-                  'Showing the first 2000 entries',
-                  style: TextStyle(color: Tk.muted),
-                ),
-              );
-            }
-            final e = list[i];
-            final dir = e.kind == FsKind.dir;
-            return ListTile(
-              minTileHeight: Tk.minTouch + 8,
-              leading: Icon(
-                dir ? Icons.folder_rounded : Icons.description_outlined,
-                color: dir ? Tk.accent : Tk.muted,
-                size: 22,
-              ),
-              title: Text(
-                e.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: e.hidden || (pick != null && !dir)
-                      ? Tk.muted
-                      : Tk.text,
+      body: Column(
+        children: [
+          if (listing != null && _error == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Tk.s12, Tk.s8, Tk.s12, 0),
+              child: TextField(
+                key: const Key('go-or-filter'),
+                onChanged: (v) => setState(() => _typed = v),
+                textInputAction: TextInputAction.go,
+                onSubmitted: (v) {
+                  if (_isPath) _push(v.trim(), FsKind.dir);
+                },
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  isDense: true,
+                  prefixIcon: Icon(Icons.search_rounded, color: Tk.muted),
+                  hintText: 'Filter, or type a path',
+                  hintStyle: TextStyle(color: Tk.muted),
                 ),
               ),
-              trailing: e.size == null
-                  ? (dir
-                        ? Icon(Icons.chevron_right_rounded, color: Tk.muted)
-                        : null)
-                  : Text(
-                      formatSize(e.size!),
-                      style: TextStyle(color: Tk.muted, fontSize: 12),
-                    ),
-              onTap: () => _open(e),
-            );
-          },
-        ),
-      },
+            ),
+          Expanded(child: _body(listing, entries, hiddenCount, pick)),
+        ],
+      ),
     );
+  }
+
+  Widget _body(
+    FsListing? listing,
+    List<FsEntry>? entries,
+    int hiddenCount,
+    void Function(String path)? pick,
+  ) {
+    return switch ((_error, entries)) {
+      (final FsException e, _) => FsErrorView(
+        error: e,
+        machineName: widget.machineName,
+        onRetry: _load,
+      ),
+      (_, null) => const Center(child: CircularProgressIndicator()),
+      (_, final List<FsEntry> list) when list.isEmpty => Center(
+        child: Text(
+          !_isPath && _typed.trim().isNotEmpty
+              ? 'Nothing matches'
+              : hiddenCount > 0
+              ? 'Only dotfiles here'
+              : 'Empty folder',
+          style: TextStyle(color: Tk.muted),
+        ),
+      ),
+      (_, final List<FsEntry> list) => ListView.builder(
+        itemCount: list.length + (listing!.truncated ? 1 : 0),
+        itemBuilder: (context, i) {
+          if (i == list.length) {
+            return Padding(
+              padding: EdgeInsets.all(Tk.s16),
+              child: Text(
+                'Showing the first 2000 entries',
+                style: TextStyle(color: Tk.muted),
+              ),
+            );
+          }
+          final e = list[i];
+          final dir = e.kind == FsKind.dir;
+          return ListTile(
+            minTileHeight: Tk.minTouch + 8,
+            leading: Icon(
+              dir ? Icons.folder_rounded : Icons.description_outlined,
+              color: dir ? Tk.accent : Tk.muted,
+              size: 22,
+            ),
+            title: Text(
+              e.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                color: e.hidden || (pick != null && !dir) ? Tk.muted : Tk.text,
+              ),
+            ),
+            trailing: e.size == null
+                ? (dir
+                      ? Icon(Icons.chevron_right_rounded, color: Tk.muted)
+                      : null)
+                : Text(
+                    formatSize(e.size!),
+                    style: TextStyle(color: Tk.muted, fontSize: 12),
+                  ),
+            onTap: () => _open(e),
+          );
+        },
+      ),
+    };
   }
 }
 
