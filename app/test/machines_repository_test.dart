@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/models/machine_profile.dart';
 import 'package:pocket_herdr/data/repositories/machines_repository.dart';
@@ -262,6 +263,63 @@ void main() {
     final p = profile.copyWith(jumpHost: 'bastion', jumpHostKey: 'ssh-rsa:01');
     expect(MachineProfile.fromJson(p.toJson()).jumpHostKey, 'ssh-rsa:01');
   });
+
+  test('in_the_background_links_close_after_a_grace_and_come_back_on_return', () {
+    fakeAsync((async) {
+      final links = <ClosingLink>[];
+      final r = MachinesRepository(
+        store: MachineStore(MemorySecretStore()),
+        linkFactory: () => ClosingLink()..also(links),
+        backgroundGrace: const Duration(seconds: 30),
+      );
+      r.save(profile);
+      async.flushMicrotasks();
+      r.connect('m');
+      async.flushMicrotasks();
+      r.didChangeAppLifecycleState(AppLifecycleState.paused);
+      async.elapse(const Duration(seconds: 29));
+      expect(links.single.closed, isFalse, reason: 'a glance away keeps it');
+      async.elapse(const Duration(seconds: 2));
+      expect(links.single.closed, isTrue);
+      expect(r.linkStates['m'], LinkState.closed);
+      r.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      async.flushMicrotasks();
+      expect(links, hasLength(2));
+      expect(r.linkStates['m'], LinkState.ready);
+    });
+  });
+
+  test('a_short_trip_away_keeps_the_link', () {
+    fakeAsync((async) {
+      final links = <ClosingLink>[];
+      final r = MachinesRepository(
+        store: MachineStore(MemorySecretStore()),
+        linkFactory: () => ClosingLink()..also(links),
+        backgroundGrace: const Duration(seconds: 30),
+      );
+      r.save(profile);
+      async.flushMicrotasks();
+      r.connect('m');
+      async.flushMicrotasks();
+      r.didChangeAppLifecycleState(AppLifecycleState.paused);
+      async.elapse(const Duration(seconds: 10));
+      r.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      async.elapse(const Duration(minutes: 1));
+      expect(links.single.closed, isFalse);
+    });
+  });
+}
+
+class ClosingLink extends FakeLink {
+  bool closed = false;
+
+  @override
+  Future<void> connect(MachineProfile profile) async {}
+
+  @override
+  Future<void> close() async => closed = true;
+
+  void also(List<ClosingLink> into) => into.add(this);
 }
 
 extension on DroppingLink {

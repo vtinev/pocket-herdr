@@ -167,6 +167,7 @@ class AppServices {
     machines.changes.listen((_) => _connectChanged());
     _connectChanged();
     WidgetsBinding.instance.addObserver(machines);
+    WidgetsBinding.instance.addObserver(chatViewModels);
     await agents.start();
   }
 

@@ -163,6 +163,17 @@ class ChatViewModel extends ChangeNotifier {
 
   bool _paused = false;
 
+  /// The app went to the background: the chat stream goes, the page stays.
+  void suspend() {
+    unawaited(_chat?.cancel());
+    _chat = null;
+  }
+
+  /// Back in front: the chat stream again, from the page kept.
+  void unsuspend() {
+    if (_chat == null && !_paused) _open();
+  }
+
   /// The chat was left: its stream and events go; the draft, photos, outbox and a
   /// first message still waiting stay, and that message still goes once the agent is
   /// ready.
