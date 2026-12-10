@@ -47,6 +47,7 @@ class _LiveTerminalState extends State<LiveTerminal>
   // onResize stays unset: the phone never resizes the remote.
   var _terminal = Terminal(maxLines: 2000);
   final _scroll = ScrollController();
+  final _rowsScroll = ScrollController();
   final _utf8 = StringBuffer();
   late var _decoder = _newDecoder();
 
@@ -190,8 +191,10 @@ class _LiveTerminalState extends State<LiveTerminal>
 
   double _charWidth = 0;
 
-  /// Narrower than the terminal: keep the cursor's column in view.
+  /// Keep the cursor in view: its row on a screen taller than the view (a fresh shell's
+  /// prompt is at the top), its column on one wider.
   void _followCursor() {
+    _followRow();
     if (!_scroll.hasClients || _scroll.position.maxScrollExtent <= 0) return;
     final x = _terminal.buffer.cursorX * _charWidth;
     final view = _scroll.position.viewportDimension;
@@ -199,6 +202,19 @@ class _LiveTerminalState extends State<LiveTerminal>
     if (x < to) to = x;
     if (x + _charWidth > to + view) to = x + _charWidth - view;
     _scroll.jumpTo(to.clamp(0, _scroll.position.maxScrollExtent));
+  }
+
+  void _followRow() {
+    if (!_rowsScroll.hasClients) return;
+    final p = _rowsScroll.position;
+    final b = _terminal.buffer;
+    if (p.maxScrollExtent <= 0 || b.height == 0) return;
+    final line = (p.maxScrollExtent + p.viewportDimension) / b.height;
+    final y = b.absoluteCursorY * line;
+    // Out of view: bring it to the bottom edge, so what led up to it shows too.
+    final shown = y >= p.pixels && y + line <= p.pixels + p.viewportDimension;
+    if (shown) return;
+    _rowsScroll.jumpTo((y + line - p.viewportDimension).clamp(0, p.maxScrollExtent));
   }
 
   /// Width of one cell per point of font size, measured once.
@@ -222,6 +238,7 @@ class _LiveTerminalState extends State<LiveTerminal>
     WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _scroll.dispose();
+    _rowsScroll.dispose();
     super.dispose();
   }
 
@@ -288,6 +305,7 @@ class _LiveTerminalState extends State<LiveTerminal>
                 final view = TerminalView(
                   _terminal,
                   key: ObjectKey(_terminal),
+                  scrollController: _rowsScroll,
                   readOnly: true,
                   autoResize: false,
                   hardwareKeyboardOnly: true,

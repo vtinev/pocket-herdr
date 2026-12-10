@@ -111,6 +111,20 @@ void main() {
     }
   });
 
+  testWidgets('a_prompt_at_the_top_of_a_tall_screen_is_in_view', (tester) async {
+    // A fresh shell on a 120-row terminal: its prompt is on row 1, the rest is empty.
+    await show(tester);
+    updates.add(const ScreenStart(200, 120));
+    updates.add(ScreenBytes(1, Uint8List.fromList('\$ echo hi\r\nhi\r\n\$ '.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    final scroll = tester
+        .widget<TerminalView>(find.byType(TerminalView))
+        .scrollController!;
+    expect(scroll.position.maxScrollExtent, greaterThan(0), reason: 'taller than the view');
+    expect(scroll.offset, 0, reason: 'the cursor row is at the top');
+  });
+
   testWidgets('resizeChangesBufferNotRemote', (tester) async {
     final link = FakeLink();
     link.handlers['screen.subscribe'] = (_) => {
