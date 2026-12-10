@@ -337,6 +337,9 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const unsureKeys =
+      "Couldn't tell if the keys landed — look at the screen";
+
   /// Presses navigation keys for a command's panel.
   Future<void> press(List<String> keys) async {
     try {
@@ -344,6 +347,9 @@ class ChatViewModel extends ChangeNotifier {
     } on Unconfirmed catch (e) {
       // The keys may have landed: never "not pressed".
       toasts.show(e.message);
+    } on LinkError {
+      // Dropped mid-call: the keys may have landed.
+      toasts.show(unsureKeys);
     } on Object catch (e) {
       toasts.show('Not pressed: ${reasonOf(e)}');
     }
