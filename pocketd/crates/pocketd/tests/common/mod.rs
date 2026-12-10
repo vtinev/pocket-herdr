@@ -46,6 +46,8 @@ struct Shared {
     enter_fails: std::sync::atomic::AtomicBool,
     /// Whether `terminal.read` answers with an error.
     read_fails: std::sync::atomic::AtomicBool,
+    /// A log line written when an Enter is typed, as an agent records a message it took.
+    on_enter: Mutex<Option<(PathBuf, String)>>,
 }
 
 pub struct FakeHc {
@@ -134,9 +136,30 @@ impl FakeHc {
         self.shared.attaches.lock().unwrap().clone()
     }
 
+    /// From now on, every typed Enter appends `line` to `log` (the agent took the message).
+    pub fn append_on_enter(&self, log: &Path, line: &str) {
+        *self.shared.on_enter.lock().unwrap() = Some((log.to_path_buf(), line.to_string()));
+    }
+
     /// Bytes typed straight into terminals, in order.
     pub fn raw_sent(&self) -> Vec<(String, Vec<u8>)> {
         self.shared.raw.lock().unwrap().clone()
+    }
+
+    /// The typed bytes once `done` holds for them: pocketd can answer before this fake
+    /// has read the last frame it wrote. Polled, never slept for a fixed time.
+    pub fn raw_sent_when(
+        &self,
+        done: impl Fn(&[(String, Vec<u8>)]) -> bool,
+    ) -> Vec<(String, Vec<u8>)> {
+        let start = std::time::Instant::now();
+        loop {
+            let raw = self.raw_sent();
+            if done(&raw) || start.elapsed() > WAIT {
+                return raw;
+            }
+            thread::yield_now();
+        }
     }
 }
 
@@ -178,7 +201,14 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
                 f.extend_from_slice(&body);
                 w.write_all(&f).unwrap();
             }
-            (7, 0) => shared.raw.lock().unwrap().push((terminal.clone(), payload)),
+            (7, 0) => {
+                if payload == b"\r" {
+                    if let Some((log, line)) = shared.on_enter.lock().unwrap().as_ref() {
+                        append(log, line);
+                    }
+                }
+                shared.raw.lock().unwrap().push((terminal.clone(), payload));
+            }
             (7, 2) => return,
             _ => {}
         }

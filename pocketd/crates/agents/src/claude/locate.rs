@@ -100,6 +100,13 @@ pub fn session_log(home: &Path, pid: i32, cwd: &str) -> Option<PathBuf> {
     session_log_with(home, &Proc::system(), pid, cwd)
 }
 
+/// Where the session Claude Code runs as `pid` writes its log, whether or not it has
+/// written anything yet (a new session's log appears with its first message).
+pub fn session_log_path(home: &Path, pid: i32, cwd: &str) -> Option<PathBuf> {
+    let (id, file_cwd) = live_session(home, &Proc::system(), pid)?;
+    (file_cwd == cwd).then(|| log_path(home, &file_cwd, &id))
+}
+
 fn session_log_with(home: &Path, proc: &Proc, pid: i32, cwd: &str) -> Option<PathBuf> {
     let (id, file_cwd) = live_session(home, proc, pid)?;
     if file_cwd != cwd {

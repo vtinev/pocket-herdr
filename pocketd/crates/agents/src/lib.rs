@@ -17,7 +17,7 @@ mod wire;
 
 pub use agent::agent_from_terminal;
 pub use log::{read_from, read_lines, LogLine};
-pub use text::{parse_iso_ms, tail_bytes, TOOL_OUTPUT_TAIL};
+pub use text::{parse_iso_ms, same_message, tail_bytes, unwrap_pasted, TOOL_OUTPUT_TAIL};
 pub use wire::*;
 
 use hc::types::Terminal;

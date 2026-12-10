@@ -37,9 +37,88 @@ pub fn parse_iso_ms(s: &str) -> Option<u64> {
     u64::try_from(ms).ok()
 }
 
+/// The text inside Claude Code's wrapper for a long paste
+/// (`<pasted_content id="…">\n…\n</pasted_content id="…">`), or `s` trimmed.
+pub fn unwrap_pasted(s: &str) -> &str {
+    let t = s.trim();
+    let Some(rest) = t.strip_prefix("<pasted_content") else {
+        return t;
+    };
+    let Some(open_end) = rest.find('>') else {
+        return t;
+    };
+    let body = &rest[open_end + 1..];
+    match body.rfind("</pasted_content") {
+        Some(close) => body[..close].trim(),
+        None => t,
+    }
+}
+
+/// Whether `logged` (a user message from an agent's log) is the message `sent`: the
+/// same words, ignoring spacing, Claude's paste wrapper, and photo paths, which an
+/// agent may turn into `[Image #n]`.
+pub fn same_message(sent: &str, logged: &str) -> bool {
+    fn words(s: &str) -> Vec<&str> {
+        let photo = |w: &str| {
+            let l = w.to_ascii_lowercase();
+            (w.starts_with('/') || w.starts_with('~'))
+                && [".png", ".jpg", ".jpeg", ".gif", ".webp"]
+                    .iter()
+                    .any(|e| l.ends_with(e))
+        };
+        let s = unwrap_pasted(s);
+        // `[Image #1]` is two words once split on spaces.
+        let mut out = Vec::new();
+        let mut it = s.split_whitespace().peekable();
+        while let Some(w) = it.next() {
+            if w == "[Image"
+                && it
+                    .peek()
+                    .is_some_and(|n| n.starts_with('#') && n.ends_with(']'))
+            {
+                it.next();
+                continue;
+            }
+            if !photo(w) {
+                out.push(w);
+            }
+        }
+        out
+    }
+    let sent = words(sent);
+    !sent.is_empty() && sent == words(logged)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_message_ignores_the_paste_wrapper_and_spacing() {
+        let logged = "\n\n<pasted_content id=\"b394\">\nReply  with\njust: ok \n</pasted_content id=\"b394\">\n";
+        assert!(same_message("Reply with just: ok", logged));
+        assert!(same_message("a\n\nb", "a b"));
+        assert!(!same_message("yes", "no"));
+        assert!(!same_message("yes", "yes please"));
+    }
+
+    #[test]
+    fn same_message_ignores_photo_paths_and_their_chips() {
+        assert!(same_message(
+            "look at this /home/u/files/t5b/scaled_1.jpg /tmp/b.PNG",
+            "look at this [Image #1] [Image #2]"
+        ));
+        assert!(same_message("look /a/b.jpeg", "look /a/b.jpeg"));
+        assert!(!same_message("/a/b.jpg", "something else"));
+    }
+
+    #[test]
+    fn unwrap_pasted_keeps_only_the_text() {
+        let logged =
+            "\n\n<pasted_content id=\"b394\">\nhello\nthere\n</pasted_content id=\"b394\">\n";
+        assert_eq!(unwrap_pasted(logged), "hello\nthere");
+        assert_eq!(unwrap_pasted("plain"), "plain");
+    }
 
     #[test]
     fn tail_keeps_the_end_and_flags_the_cut() {

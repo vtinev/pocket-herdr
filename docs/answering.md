@@ -57,10 +57,21 @@ Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
    the paste is awaited on screen (at most 5 reads), steps 1–3 run again, then a
    separate Enter. Never `terminal.send`: it can wait up to 60 s for a desk draft
    before its Enter.
-5. After Enter pocketd checks the text left the box; if not, a fresh check and
-   one more Enter; still there gives "Couldn't tell if it was sent — check the
-   screen". A refusal before any Enter clears the paste with Ctrl-U once per
-   line plus two; after an Enter nothing is ever cleared.
+5. After Enter pocketd confirms from the agent's own log: the log it will write
+   to is known before the paste (for Claude the running session's, from
+   `~/.claude/sessions/<pid>.json`, even before its first line), and the user
+   message must appear after the offset it had (same words; spacing, Claude's
+   `<pasted_content>` wrapper and photo paths ignored), within about 5 s. A
+   screen showing it queued behind the turn (`Queued · ctrl+enter to send now`)
+   counts too. Still in its row a second later and not in the log: one more
+   guarded Enter. Without a log, the text leaving its row confirms it (750 ms).
+   Neither: "Couldn't tell if it was sent — check the screen". A refusal before
+   any Enter clears the paste with Ctrl-U once per line plus two; after an
+   Enter nothing is ever cleared.
+6. `agent.send` answers `{"sent": "seen" | "queued" | "trusted", "log_offset"}`.
+   With `retry: true` and `since` (the first answer's `log_offset`) a message the
+   log already has is not typed again, and one still in the input box gets only
+   its Enter: "Send again" can never make a duplicate.
 
 ## Error codes (pocketd → phone)
 

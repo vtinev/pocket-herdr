@@ -5,15 +5,18 @@ use crate::wire_io::*;
 use agents::agy::{AgyLocator, AgyMapper};
 use agents::ask::parse_prompt;
 use agents::chat::{ChatSource, Page};
-use agents::claude::{session_log, subagent_log, ClaudeLocator, ClaudeMapper};
+use agents::claude::{session_log, session_log_path, subagent_log, ClaudeLocator, ClaudeMapper};
 use agents::codex::{CodexLocator, CodexMapper};
 use agents::proc::Proc;
-use agents::{agent_from_terminal, AgentKind, Ask, AskKind, Cursor, Locator, Mapper, Phase};
+use agents::{
+    agent_from_terminal, same_message, AgentKind, Ask, AskKind, ChatEvent, Cursor, Locator, Mapper,
+    Phase, Role,
+};
 use hc::types::Terminal;
 use hc::{Env, EventStream, Hc, HcError};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::mpsc;
@@ -183,6 +186,77 @@ fn tail_row(screen: &str, tail: &str) -> Option<usize> {
     Some(rows.len() - 1 - at)
 }
 
+/// How often a sent line is looked for after its Enter, and for how long: about 5 s in
+/// the agent's log (a slow agent takes a moment), 750 ms on screen when there is no log.
+const CONFIRM_TICK: Duration = Duration::from_millis(150);
+const LOG_CONFIRM_TICKS: usize = 33;
+const SCREEN_CONFIRM_TICKS: usize = 5;
+/// Still in the box this many ticks after Enter, and not in the log: press Enter again.
+const SECOND_ENTER_TICKS: usize = 7;
+
+/// Whether the screen shows the line queued behind the agent's turn: Claude draws
+/// `⎿  Queued · ctrl+enter to send now` under it.
+fn queued(screen: &str, tail: &str) -> bool {
+    let lower = screen.to_lowercase();
+    lower.contains("queued · ") && (tail.is_empty() || screen.contains(tail))
+}
+
+/// Whether `tail` sits in the input box: between the last two rules (`────`) on screen.
+fn in_input_box(screen: &str, tail: &str) -> bool {
+    let rows: Vec<&str> = screen.lines().collect();
+    let rules: Vec<usize> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.trim_start().starts_with("────"))
+        .map(|(i, _)| i)
+        .collect();
+    let [.., top, bottom] = rules[..] else {
+        return false;
+    };
+    rows[top + 1..bottom].iter().any(|l| l.contains(tail))
+}
+
+/// Watches an agent's log, from a byte offset, for the user message just sent.
+struct LogWatch {
+    source: ChatSource,
+    text: String,
+}
+
+impl LogWatch {
+    fn open(path: &Path, kind: AgentKind, from: u64, text: &str) -> Option<LogWatch> {
+        let mapper: Box<dyn Mapper> = match kind {
+            AgentKind::Claude => Box::new(ClaudeMapper::new()),
+            AgentKind::Codex => Box::new(CodexMapper::new()),
+            AgentKind::Agy => Box::new(AgyMapper::new()),
+            _ => return None,
+        };
+        let source = if path.is_file() {
+            let cursor = Cursor {
+                file: path.to_string_lossy().into_owned(),
+                offset: from,
+            };
+            ChatSource::resume(path.to_path_buf(), mapper, &cursor).ok()?
+        } else {
+            // A new session's log appears with its first message: all of it is new.
+            ChatSource::new(path.to_path_buf(), mapper)
+        };
+        Some(LogWatch {
+            source,
+            text: text.to_string(),
+        })
+    }
+
+    fn seen(&mut self) -> bool {
+        let Ok((events, _)) = self.source.poll() else {
+            return false;
+        };
+        events.iter().any(|e| {
+            matches!(e, ChatEvent::Message { role: Role::User, text, .. }
+                if same_message(&self.text, text))
+        })
+    }
+}
+
 /// What `screen.read` reads, and so what a screen hash is over.
 const SCREEN_READ_LINES: u64 = 200;
 
@@ -289,6 +363,9 @@ impl Session {
         if method == "ask.answer" {
             return self.answer(params).await;
         }
+        if method == "agent.send" {
+            return self.send(params).await;
+        }
         let Some(hc) = self.hc.as_ref() else {
             return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
         };
@@ -301,17 +378,6 @@ impl Session {
             "chat.older" => self.chat_older(params),
             "chat.unsubscribe" => {
                 self.subs.remove(param_str(params, "sub")?);
-                Ok(json!({}))
-            }
-            "agent.send" => {
-                let (t, text) = (param_str(params, "terminal")?, param_str(params, "text")?);
-                if self.guard(hc, t, params, Stage::Line).await? {
-                    self.send_line(hc, t, params, text).await?;
-                } else {
-                    hc.call::<Value>("terminal.send", json!({"terminal": t, "text": text}))
-                        .await
-                        .map_err(|e| hc_error(&e))?;
-                }
                 Ok(json!({}))
             }
             "agent.interrupt" => {
@@ -512,21 +578,61 @@ impl Session {
     /// A line into an agent's input: pasted, seen in the box, checked again, submitted with
     /// Enter, and seen leaving the box. Anything refused or failed after the paste takes the
     /// paste back out. Never `Ok` while the line is still in the box.
+    /// `agent.send`: type a line into an agent and say how it is known to have arrived:
+    /// `seen` (its log has it), `queued` (the agent shows it queued behind its turn) or
+    /// `trusted` (no log to watch; the screen showed it leave the box). With `retry`, a
+    /// line its log already has since `since` is not typed again, and a line still in
+    /// the input box gets only its Enter.
+    async fn send(&mut self, params: &Value) -> Result<Value, RpcError> {
+        let t = param_str(params, "terminal")?.to_string();
+        let text = param_str(params, "text")?.to_string();
+        let retry = params["retry"].as_bool().unwrap_or(false);
+        let since = params["since"].as_u64();
+        let log = self.log_for(&t);
+        let Some(hc) = self.hc.as_ref() else {
+            return Err(RpcError::new(HELLO_REQUIRED, "send hello first"));
+        };
+        if !self.guard(hc, &t, params, Stage::Line).await? {
+            hc.call::<Value>("terminal.send", json!({"terminal": t, "text": text}))
+                .await
+                .map_err(|e| hc_error(&e))?;
+            return Ok(json!({"sent": "trusted"}));
+        }
+        self.send_line(hc, &t, params, &text, log, retry, since)
+            .await
+    }
+
+    /// The log a line sent to `t` will show up in, if pocketd can tell: for Claude the
+    /// running session's (even before its first line), else the chat's own.
+    fn log_for(&mut self, t: &str) -> Option<(PathBuf, AgentKind)> {
+        let kind = self.table.agent(t)?.kind;
+        if kind == AgentKind::Claude {
+            let fg = self.table.terminal(t)?.foreground.clone();
+            if let Some(p) = fg.and_then(|f| session_log_path(&self.home, f.pid, &f.cwd)) {
+                return Some((p, kind));
+            }
+        }
+        if !self.logs.contains_key(t) {
+            let _ = self.open_source(t, None, None, true);
+        }
+        self.logs.get(t).map(|p| (p.clone(), kind))
+    }
+
+    #[allow(clippy::too_many_arguments)]
     async fn send_line(
         &self,
         hc: &Hc,
         t: &str,
         params: &Value,
         text: &str,
-    ) -> Result<(), RpcError> {
+        log: Option<(PathBuf, AgentKind)>,
+        retry: bool,
+        since: Option<u64>,
+    ) -> Result<Value, RpcError> {
         let clean: String = text
             .chars()
             .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
             .collect();
-        let paste = format!("\x1b[200~{clean}\x1b[201~");
-        hc::type_bytes(&self.socket, t, paste.as_bytes())
-            .await
-            .map_err(|e| hc_error(&e))?;
         // The end of the paste's last line tells where it sits on the screen. Too short
         // to tell from other rows: not watched, and Enter is trusted.
         let last = clean
@@ -540,9 +646,41 @@ impl Session {
         } else {
             last.chars().skip(skip).collect()
         };
+        let now = log
+            .as_ref()
+            .map(|(p, _)| std::fs::metadata(p).map_or(0, |m| m.len()));
+        let from = if retry { since.or(now) } else { now };
+        let mut watch = match (&log, from) {
+            (Some((p, kind)), Some(from)) => LogWatch::open(p, *kind, from, &clean),
+            _ => None,
+        };
+        let sent = |how: &str| json!({"sent": how, "log_offset": from});
         let mut entered = false;
-        match self.submit(hc, t, params, &tail, &mut entered).await {
-            Ok(()) => Ok(()),
+        if retry {
+            if watch.as_mut().is_some_and(LogWatch::seen) {
+                return Ok(sent("seen"));
+            }
+            let screen = self
+                .read_text(hc, t)
+                .await
+                .map_err(|_| RpcError::new(HC_ERROR, "Couldn't check the screen — not sent"))?;
+            if !tail.is_empty() && in_input_box(&screen, &tail) {
+                // Typed before and never entered: only its Enter, never the text again.
+                return self
+                    .submit(hc, t, params, &tail, &mut entered, &mut watch)
+                    .await
+                    .map(sent);
+            }
+        }
+        let paste = format!("\x1b[200~{clean}\x1b[201~");
+        hc::type_bytes(&self.socket, t, paste.as_bytes())
+            .await
+            .map_err(|e| hc_error(&e))?;
+        match self
+            .submit(hc, t, params, &tail, &mut entered, &mut watch)
+            .await
+        {
+            Ok(how) => Ok(sent(how)),
             Err(e) => {
                 // Ctrl-U clears one line of the box: one press per pasted line, and two
                 // more for luck (on an empty box they do nothing).
@@ -564,7 +702,8 @@ impl Session {
         params: &Value,
         tail: &str,
         entered: &mut bool,
-    ) -> Result<(), RpcError> {
+        watch: &mut Option<LogWatch>,
+    ) -> Result<&'static str, RpcError> {
         let cant_check = || RpcError::new(HC_ERROR, "Couldn't check the screen — not sent");
         // Wait (a few reads at most) until the paste shows in the input: an Enter right
         // behind it is read as a newline inside it.
@@ -595,19 +734,42 @@ impl Session {
                 // It may have been half written: not known whether it landed.
                 return Err(unsure_sent());
             }
-            let Some(row) = boxed else {
-                // Collapsed or never seen: nothing to watch for.
-                return Ok(());
+            if watch.is_none() && boxed.is_none() {
+                // Collapsed or never seen, and no log: nothing to watch for.
+                return Ok("trusted");
+            }
+            // The log is the proof; without one, the line leaving its row is.
+            let ticks = if watch.is_some() {
+                LOG_CONFIRM_TICKS
+            } else {
+                SCREEN_CONFIRM_TICKS
             };
-            // Left the box when the line is no longer on the row it was typed on.
-            for _ in 0..5 {
-                tokio::time::sleep(Duration::from_millis(150)).await;
+            let mut left = false;
+            let mut again = false;
+            for i in 0..ticks {
+                tokio::time::sleep(CONFIRM_TICK).await;
+                if watch.as_mut().is_some_and(LogWatch::seen) {
+                    return Ok("seen");
+                }
                 let text = self.read_text(hc, t).await.map_err(|_| unsure_sent())?;
-                if tail_row(&text, tail) != Some(row) {
-                    return Ok(());
+                if queued(&text, tail) {
+                    return Ok("queued");
+                }
+                if boxed.is_none_or(|row| tail_row(&text, tail) != Some(row)) {
+                    if watch.is_none() {
+                        return Ok("trusted");
+                    }
+                    left = true;
+                } else if watch.is_some() && attempt == 0 && i + 1 >= SECOND_ENTER_TICKS {
+                    // Still in its row a second later and not in the log: the Enter was lost.
+                    again = true;
+                    break;
                 }
             }
-            if attempt == 1 {
+            if left {
+                return Ok("trusted");
+            }
+            if attempt == 1 || (watch.is_some() && !again) {
                 return Err(unsure_sent());
             }
         }

@@ -207,7 +207,7 @@ impl Mapper for ClaudeMapper {
 /// What the person typed. The `<hc from="t7">…</hc>` wrapper herdr-core adds to text it
 /// delivers is not theirs, and harness notices that arrive as user records are not typed.
 fn user_message(id: &str, raw: &str) -> Option<ChatEvent> {
-    let text = strip_hc(raw.trim()).trim();
+    let text = crate::unwrap_pasted(strip_hc(raw.trim()));
     if text.is_empty()
         || text.starts_with("<system-reminder>")
         || text.starts_with("<task-notification")
@@ -330,6 +330,25 @@ mod tests {
             .rev()
             .find(|e| e.key() == ("tool", id))
             .expect("tool event")
+    }
+
+    #[test]
+    fn a_long_paste_shows_without_its_wrapper() {
+        let line = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../fixtures/claude/sends/user-lines.jsonl"
+        ))
+        .unwrap()
+        .lines()
+        .nth(1)
+        .unwrap()
+        .to_string();
+        let events = ClaudeMapper::new().map_line(&line);
+        let ChatEvent::Message { text, .. } = &events[0] else {
+            panic!("{events:?}")
+        };
+        assert!(text.starts_with("Reply with just: ok. filler0"), "{text}");
+        assert!(!text.contains("pasted_content"), "{text}");
     }
 
     #[test]

@@ -132,7 +132,7 @@ fn a_key_for_the_same_screen_is_sent() {
         "agent.send",
         json!({"terminal": "t1", "text": "hi", "screen_hash": hash}),
     );
-    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(r["result"]["sent"], "trusted", "{r}");
     assert_eq!(hc.raw_sent().len(), 3, "the key, the text, its Enter");
 }
 
@@ -245,7 +245,7 @@ fn a_send_never_waits_before_its_enter() {
     let (hc, mut phone) = phone_with(dir.path(), "done");
     hc.set_screens(&[IDLE_INPUT]);
     let r = phone.call("agent.send", json!({"terminal": "t1", "text": "hi"}));
-    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(r["result"]["sent"], "trusted", "{r}");
     // Typed raw, never hc's terminal.send (it may wait 60 s before pressing Enter).
     assert!(hc.sends().is_empty());
     assert_eq!(
@@ -270,7 +270,7 @@ fn a_refused_enter_clears_the_paste() {
         r["error"]["message"].as_str().unwrap().contains("Not sent"),
         "{r}"
     );
-    let sent = hc.raw_sent();
+    let sent = hc.raw_sent_when(|r| r.last().is_some_and(|(_, b)| b[0] == 0x15));
     assert_eq!(sent.len(), 2, "paste, then the clear: never an Enter");
     assert_eq!(sent[1].1, b"\x15\x15\x15", "one line plus two");
 }
@@ -365,7 +365,7 @@ fn a_message_sends_on_every_idle_and_working_fixture() {
                 let before = hc.raw_sent().len();
                 hc.set_screens(&[text]);
                 let r = phone.call("agent.send", json!({"terminal": "t1", "text": "zq-ping-7"}));
-                assert_eq!(r["result"], json!({}), "{kind} {state} {rel}: {r}");
+                assert_eq!(r["result"]["sent"], "trusted", "{kind} {state} {rel}: {r}");
                 assert_eq!(hc.raw_sent().len(), before + 2, "{rel}: paste and Enter");
             }
         }
@@ -392,7 +392,7 @@ fn a_lost_enter_is_pressed_once_more_after_a_fresh_check() {
     let v = screens_then(IDLE_INPUT, 8, SENT);
     hc.set_screens(&v.iter().map(String::as_str).collect::<Vec<_>>());
     let r = phone.call("agent.send", json!({"terminal": "t1", "text": "zq-ping-7"}));
-    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(r["result"]["sent"], "trusted", "{r}");
     let sent = hc.raw_sent();
     assert_eq!(sent.len(), 3, "paste, Enter, Enter once more");
     assert_eq!(
@@ -428,7 +428,7 @@ fn a_refused_multi_line_paste_is_cleared_line_by_line() {
         json!({"terminal": "t1", "text": "one\ntwo\nthree"}),
     );
     assert_eq!(r["error"]["data"]["kind"], "prompt_showing", "{r}");
-    let sent = hc.raw_sent();
+    let sent = hc.raw_sent_when(|r| r.last().is_some_and(|(_, b)| b[0] == 0x15));
     assert_eq!(
         sent.last().unwrap().1,
         vec![0x15u8; 5],
@@ -451,7 +451,13 @@ fn a_read_error_after_paste_still_clears_it() {
             .contains("Couldn't check the screen"),
         "{r}"
     );
-    assert_eq!(hc.raw_sent().last().unwrap().1, vec![0x15u8; 3]);
+    assert_eq!(
+        hc.raw_sent_when(|r| r.last().is_some_and(|(_, b)| b[0] == 0x15))
+            .last()
+            .unwrap()
+            .1,
+        vec![0x15u8; 3]
+    );
 }
 
 #[test]
@@ -466,8 +472,9 @@ fn a_guard_that_cannot_read_is_not_the_prompt_changed() {
         m.contains("Couldn't check the screen") && !m.contains("prompt changed"),
         "{r}"
     );
-    assert!(hc.raw_sent().iter().all(|(_, b)| b != b"\r"));
-    assert_eq!(hc.raw_sent().last().unwrap().1, vec![0x15u8; 3]);
+    let raw = hc.raw_sent_when(|r| r.last().is_some_and(|(_, b)| b[0] == 0x15));
+    assert!(raw.iter().all(|(_, b)| b != b"\r"));
+    assert_eq!(raw.last().unwrap().1, vec![0x15u8; 3]);
 }
 
 #[test]
@@ -504,6 +511,6 @@ fn a_short_tail_is_not_watched() {
     let (hc, mut phone) = phone_with(dir.path(), "done");
     hc.set_screens(&["Done.\n\n❯ ok\n"]);
     let r = phone.call("agent.send", json!({"terminal": "t1", "text": "ok"}));
-    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(r["result"]["sent"], "trusted", "{r}");
     assert_eq!(hc.raw_sent().len(), 2);
 }
