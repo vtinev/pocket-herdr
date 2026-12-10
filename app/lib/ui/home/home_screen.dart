@@ -165,6 +165,7 @@ class HomeScreen extends StatelessWidget {
               onOpenScreen: onOpenScreen == null
                   ? null
                   : () => onOpenScreen!(item),
+              info: info,
               ask: viewModel.askFor(item),
               answering: viewModel.isAnswering(item),
               onAnswer: (choice) => viewModel.answer(item, choice),

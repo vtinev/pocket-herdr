@@ -5,7 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/repositories/project_info_repository.dart';
 import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/wire/project_info.dart';
+import 'package:pocket_herdr/ui/home/home_screen.dart';
+import 'package:pocket_herdr/ui/home/home_view_model.dart';
 import 'package:pocket_herdr/ui/projects/projects_screen.dart';
+import 'package:pocket_herdr/ui/shell/toast.dart';
 import 'package:pocket_herdr/ui/projects/projects_view_model.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pocket_herdr/ui/projects/project_logo.dart';
@@ -140,6 +143,28 @@ void main() {
     );
     expect(find.byType(Image), findsOneWidget);
     expect(find.text('main ↑2'), findsOneWidget);
+  });
+
+  testWidgets('an_agent_card_names_its_branch', (tester) async {
+    final m = HomeViewModel(
+      source: sourceOf([onMachine('m1', agent('t1', cwd: '/w/app'))]),
+      prefs: MemoryPrefs(),
+      toasts: Toasts(),
+    );
+    await m.load();
+    addTearDown(m.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: HomeScreen(
+          viewModel: m,
+          onOpen: (_) {},
+          info: FakeInfo(const ProjectInfo(branch: 'feat/x', ahead: 1)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('app · feat/x ↑1 · '), findsOneWidget);
   });
 
   testWidgets('without_a_logo_the_initial_shows', (tester) async {
