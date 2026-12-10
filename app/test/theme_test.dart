@@ -5,11 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/wire/chat_event.dart';
 import 'package:pocket_herdr/ui/chat/widgets/message_view.dart';
 import 'package:pocket_herdr/ui/chat/widgets/tool_row.dart';
+import 'package:pocket_herdr/ui/mods/mods_controller.dart';
+import 'package:pocket_herdr/ui/settings/settings_screen.dart';
 import 'package:pocket_herdr/ui/theme/theme_controller.dart';
 import 'package:pocket_herdr/ui/theme/themes.dart';
 import 'package:pocket_herdr/ui/theme/tokens.dart';
 
 import 'support/home_fakes.dart';
+import 'support/mods_fakes.dart';
 
 void main() {
   tearDown(() => Tk.use(Themes.dark));
@@ -67,6 +70,56 @@ void main() {
     final again = ThemeController(prefs: prefs);
     await again.load();
     expect(again.palette.id, 'terminal');
+  });
+
+  test('font_sizes_survive_restart', () async {
+    final prefs = MemoryPrefs();
+    final c = ThemeController(prefs: prefs);
+    await c.load();
+    expect(Tk.chatScale, 1);
+    expect(Tk.terminalFont, isNull, reason: 'fit to width by default');
+    await c.setChatScale(1.3);
+    await c.setTerminalFont(12);
+    Tk.chatScale = 1;
+    Tk.terminalFont = null;
+    await ThemeController(prefs: prefs).load();
+    expect(Tk.chatScale, 1.3);
+    expect(Tk.terminalFont, 12);
+    Tk.chatScale = 1;
+    Tk.terminalFont = null;
+  });
+
+  testWidgets('settings_sets_the_text_sizes', (tester) async {
+    final prefs = MemoryPrefs();
+    final c = ThemeController(prefs: prefs);
+    await c.load();
+    addTearDown(() {
+      Tk.chatScale = 1;
+      Tk.terminalFont = null;
+    });
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          theme: c,
+          mods: ModsController(
+            backend: FakeMods(),
+            prefs: prefs,
+            machines: () => const [],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Large'));
+    await tester.tap(find.text('11'));
+    await tester.pump();
+    expect(Tk.chatScale, 1.15);
+    expect(Tk.terminalFont, 11);
+    await tester.tap(find.text('Fit width'));
+    await tester.pump();
+    expect(Tk.terminalFont, isNull);
   });
 
   testWidgets('theme_switch_keeps_state', (tester) async {

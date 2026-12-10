@@ -12,6 +12,12 @@ abstract final class Tk {
 
   static void use(Palette p) => _p = p;
 
+  /// Chat text size, times the phone's own (Settings).
+  static double chatScale = 1;
+
+  /// Terminal font size in points; null fits the terminal's width (Settings).
+  static double? terminalFont;
+
   static Color get background => _p.background;
   static Color get surface => _p.surface;
   static Color get raised => _p.raised;
