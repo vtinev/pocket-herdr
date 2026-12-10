@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/services/link.dart' show LinkError;
 import '../../../data/services/pocketd_client.dart';
 import '../../shell/toast.dart';
 import '../../theme/tokens.dart';
@@ -147,20 +148,30 @@ class _TerminalPaneState extends State<TerminalPane>
   Future<void> _send() async {
     final text = _draft.text.trim();
     if (text.isEmpty || _draft.sending) return;
+    // Out of the box on the tap; a refusal puts it back if nothing new was typed.
+    void giveBack() {
+      if (_draft.text.trim().isEmpty) _draft.text = text;
+    }
+
+    _draft.text = '';
     _draft.sending = true;
     _draft.changed();
     try {
       await widget.send(text, _guard);
-      _draft.text = '';
     } on ScreenChanged {
+      giveBack();
       if (mounted) _lookAgain();
     } on PromptShowing catch (e) {
+      giveBack();
       if (mounted) _promptShowing(e);
+    } on Unconfirmed catch (e) {
+      // It may have gone: never back into the box, where a tap would send it twice.
+      widget.toasts.show(e.message);
+    } on LinkError {
+      widget.toasts.show("Couldn't tell if it was sent — check the screen");
     } on Object catch (e) {
-      // The line stays in the box.
-      widget.toasts.show(
-        e is Unconfirmed ? e.message : 'Not sent: ${ChatViewModel.reasonOf(e)}',
-      );
+      giveBack();
+      widget.toasts.show('Not sent: ${ChatViewModel.reasonOf(e)}');
     } finally {
       _draft.sending = false;
       _draft.changed();

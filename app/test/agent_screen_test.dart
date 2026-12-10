@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/repositories/agents_repository.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/ui/chat/agent_screen_page.dart';
 import 'package:pocket_herdr/ui/shell/toast.dart';
@@ -208,6 +209,45 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(tappable(tester, 'key-enter'), isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('terminalSendClearsAtOnceAndRefillsOnRefusal', (tester) async {
+    final backend = FakeBackend()..screen = 'idle';
+    final toasts = await open(tester, backend);
+    String box() => tester
+        .widget<TextField>(find.byKey(const Key('composer')))
+        .controller!
+        .text;
+    backend
+      ..sendGate = Completer<void>()
+      ..sendError = const ScreenChanged();
+    await tester.enterText(find.byKey(const Key('composer')), 'ls -la');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('send')));
+    await tester.pump();
+    expect(box(), isEmpty, reason: 'cleared on the tap');
+    backend.sendGate!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(box(), 'ls -la', reason: 'refused: back in the box');
+
+    backend
+      ..sendGate = null
+      ..sendError = const Unconfirmed("Couldn't tell if it was sent");
+    await tester.tap(find.byKey(const Key('send')));
+    await tester.pump();
+    await tester.pump();
+    expect(box(), isEmpty, reason: 'it may have gone: never refilled');
+    expect(toasts.message, "Couldn't tell if it was sent");
+
+    backend.sendError = const LinkError(LinkFailure.closed);
+    await tester.enterText(find.byKey(const Key('composer')), 'pwd');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('send')));
+    await tester.pump();
+    await tester.pump();
+    expect(box(), isEmpty, reason: 'a dropped link may have sent it too');
     await tester.pumpWidget(const SizedBox());
   });
 
