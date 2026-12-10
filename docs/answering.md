@@ -59,8 +59,13 @@ Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
    and the attach ends only after hc has answered a request sent after them:
    on a busy terminal hc drops typed bytes it has not handled when the client
    hangs up. A line is pasted raw (control characters except tab and newline removed),
-   the paste is awaited on screen (at most 5 reads), steps 1–3 run again, then a
-   separate Enter. Never `terminal.send`: it can wait up to 60 s for a desk draft
+   the paste is awaited in the input (at most 10 reads, ~1 s: inside the `────`
+   box when there is one, else on the last rows), steps 1–3 run again, then a
+   separate Enter. A paste that never shows there gets no Enter ("The text never
+   showed in the agent's input — not sent", paste cleared, text kept): the keys
+   may have gone into a dialog the phone cannot read. Claude's placeholders for
+   an image path (`[Image #`) and a collapsed paste (`[Pasted text`, assumed, not
+   captured yet) count as shown. Never `terminal.send`: it can wait up to 60 s for a desk draft
    before its Enter.
 5. After Enter pocketd confirms from the agent's own log: the log it will write
    to is known before the paste (for Claude the running session's, from
@@ -123,5 +128,5 @@ has a `NOTES.md`). Measured on scratch terminals, 2026-12-09:
 - On a real phone: everything above.
 - The second Enter and the "Couldn't tell" path on a real agent.
 - agy file-write approvals and multi-question calls; Codex folder trust.
-- A paste an agent collapses to "[Pasted text…]", and pastes under 4 chars:
-  their Enter is trusted, not confirmed.
+- A collapsed paste: the `[Pasted text` marker is assumed, not captured. Pastes
+  under 4 chars: their Enter is trusted, not confirmed.

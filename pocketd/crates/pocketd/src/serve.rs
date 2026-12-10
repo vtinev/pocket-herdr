@@ -218,6 +218,13 @@ const LOG_CONFIRM_TICKS: usize = 33;
 const SCREEN_CONFIRM_TICKS: usize = 5;
 /// Still in the box this many ticks after Enter, and not in the log: press Enter again.
 const SECOND_ENTER_TICKS: usize = 7;
+/// How long a paste may take to show in the input box before it is given up: ~1 s.
+const PASTE_READS: usize = 10;
+const PASTE_WAIT: Duration = Duration::from_millis(100);
+/// What Claude shows in the box in place of pasted text: a long paste it collapsed and an
+/// image path it took. shortcut: the collapse marker is not captured from a real agent yet;
+/// if its wording differs, such a paste is refused as never shown (text kept on the phone).
+const PASTE_MARKERS: [&str; 2] = ["[Pasted text", "[Image #"];
 
 /// Whether the screen shows the line queued behind the agent's turn: Claude draws
 /// `⎿  Queued · ctrl+enter to send now` under it.
@@ -256,6 +263,26 @@ fn in_input_box(screen: &str, tail: &str) -> bool {
     };
     rows[top + 1..bottom].iter().any(|l| l.contains(tail))
 }
+
+/// Whether `tail` sits in the agent's input: inside the box when the screen draws one
+/// (Claude), else on one of the last rows, where a bare composer line sits.
+fn in_input(screen: &str, tail: &str) -> bool {
+    let rows: Vec<&str> = screen.lines().collect();
+    if box_rules(&rows).is_some() {
+        return in_input_box(screen, tail);
+    }
+    let bottom: Vec<&str> = rows
+        .iter()
+        .rev()
+        .filter(|l| !l.trim().is_empty())
+        .take(INPUT_ROWS)
+        .copied()
+        .collect();
+    bottom.iter().any(|l| l.contains(tail))
+}
+
+/// Rows at the bottom of a screen without an input box where a composer line may sit.
+const INPUT_ROWS: usize = 4;
 
 /// Watches an agent's log, from a byte offset, for the user message just sent. It reads
 /// only what the log gained: user messages need no mapper state from before.
@@ -784,17 +811,25 @@ impl Session {
         watch: &mut Option<LogWatch>,
     ) -> Result<&'static str, RpcError> {
         let cant_check = || RpcError::new(HC_ERROR, "Couldn't check the screen — not sent");
-        // Wait (a few reads at most) until the paste shows in the input: an Enter right
-        // behind it is read as a newline inside it.
+        // Wait (a few reads at most) until the paste shows in the input box: an Enter right
+        // behind it is read as a newline inside it. A paste that never shows there gets no
+        // Enter: the keys may have gone into a dialog the phone cannot read, whose
+        // highlighted option an Enter would confirm. An agent that collapses a long paste
+        // shows its marker instead.
         let mut boxed = None;
-        for _ in 0..5 {
+        let mut collapsed = false;
+        for _ in 0..PASTE_READS {
             let text = self.read_text(hc, t).await.map_err(|_| cant_check())?;
-            boxed = tail_row(&text, tail);
-            if tail.is_empty() || boxed.is_some() {
+            if in_input(&text, tail) {
+                boxed = tail_row(&text, tail);
+            }
+            collapsed = PASTE_MARKERS.iter().any(|m| in_input(&text, m));
+            if tail.is_empty() || boxed.is_some() || collapsed {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(40)).await;
+            tokio::time::sleep(PASTE_WAIT).await;
         }
+        let never_shown = !tail.is_empty() && boxed.is_none() && !collapsed;
         for attempt in 0..2 {
             if let Err(e) = self.guard(hc, t, params, Stage::Enter).await {
                 if *entered {
@@ -807,6 +842,12 @@ impl Session {
                 } else {
                     cant_check()
                 });
+            }
+            if never_shown {
+                return Err(RpcError::new(
+                    HC_ERROR,
+                    "The text never showed in the agent's input — not sent",
+                ));
             }
             *entered = true;
             if hc::type_bytes(&self.socket, t, b"\r").await.is_err() {
