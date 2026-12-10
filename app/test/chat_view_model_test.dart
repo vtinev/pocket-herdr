@@ -401,4 +401,15 @@ void main() {
     expect(vm.error, isNull);
     expect(backend.opens, 2);
   });
+
+  test('a_dropped_link_while_answering_says_look_again_not_try_again', () async {
+    final a = onMachine('m1', agent('t1', phase: Phase.needsYou, ask: ask()));
+    final source = FakeSource([a])
+      ..answerError = const LinkError(LinkFailure.closed, 'gone');
+    final toasts = Toasts();
+    final answerer = Answerer(source: source, toasts: toasts);
+    await answerer.answer(a, '1');
+    expect(toasts.message, isNot(contains('Try again')));
+    expect(toasts.message, contains('look again'));
+  });
 }

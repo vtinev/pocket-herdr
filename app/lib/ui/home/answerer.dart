@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../data/repositories/agents_repository.dart';
+import '../../data/services/link.dart' show LinkError;
 import '../../data/services/pocketd_client.dart';
 import '../../data/wire/ask.dart';
 import '../shell/toast.dart';
@@ -73,6 +74,10 @@ class Answerer extends ChangeNotifier {
       _resolved.add(key);
       if (!quiet) toasts.show('That prompt is gone');
       return AnswerOutcome.changed;
+    } on LinkError {
+      // The answer may have landed before the link dropped: never "try again".
+      if (!quiet) toasts.show("Couldn't tell if it was answered — look again");
+      return AnswerOutcome.failed;
     } on Object {
       if (!quiet) toasts.show("Couldn't send the answer. Try again.");
       return AnswerOutcome.failed;
