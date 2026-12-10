@@ -1170,17 +1170,11 @@ impl Session {
             if read > 0 {
                 tokio::time::sleep(CURSOR_WAIT).await;
             }
-            let Some(hc) = self.hc.as_ref() else {
-                break;
-            };
-            let Ok(again) = hc
-                .call::<hc::types::ReadResult>("terminal.read", json!({"terminal": t, "lines": 0}))
-                .await
-            else {
+            let Ok(now) = self.read_prompt(kind, t).await else {
                 break;
             };
             // Still this tab, or a frame half drawn: look again.
-            let Some(next) = parse_prompt(kind, &again.text).filter(|p| p.ask.id != ask_id) else {
+            let Some(next) = now.filter(|p| p.ask.id != ask_id) else {
                 continue;
             };
             let mut ask = next.ask;
@@ -1211,12 +1205,7 @@ impl Session {
             if read > 0 {
                 tokio::time::sleep(CURSOR_WAIT).await;
             }
-            let hc = connected(&self.hc)?;
-            let again: hc::types::ReadResult = hc
-                .call("terminal.read", json!({"terminal": t, "lines": 0}))
-                .await
-                .map_err(|e| hc_error(&e))?;
-            match parse_prompt(kind, &again.text) {
+            match self.read_prompt(kind, t).await? {
                 Some(p) if p.ask.id == ask_id && p.opener.is_none() => return Ok(p),
                 Some(p) if p.ask.id == ask_id => {}
                 _ => {
@@ -1377,20 +1366,14 @@ impl Session {
         let Some(kind) = self.table.agent(t).map(|a| a.kind) else {
             return;
         };
-        let Some(hc) = self.hc.as_ref() else {
-            return;
-        };
-        let Ok(read) = hc
-            .call::<hc::types::ReadResult>("terminal.read", json!({"terminal": t, "lines": 0}))
-            .await
-        else {
+        let Ok(parsed) = self.read_prompt(kind, t).await else {
             return;
         };
         let terminal = self.table.terminal(t).cloned();
         let since = terminal
             .as_ref()
             .map_or(0, |x| x.status_ms.unwrap_or(x.created_ms));
-        let ask = parse_prompt(kind, &read.text).map(|p| {
+        let ask = parsed.map(|p| {
             let mut ask = p.ask;
             if let Some(term) = &terminal {
                 ask.kind = ask_kind(term, ask.kind);
@@ -1412,6 +1395,19 @@ impl Session {
             self.show_screen(t).await;
         }
         e
+    }
+
+    /// The prompt on `t`'s visible screen now, if one shows.
+    async fn read_prompt(
+        &self,
+        kind: AgentKind,
+        t: &str,
+    ) -> Result<Option<agents::ask::ParsedPrompt>, RpcError> {
+        let read: hc::types::ReadResult = connected(&self.hc)?
+            .call("terminal.read", json!({"terminal": t, "lines": 0}))
+            .await
+            .map_err(|e| hc_error(&e))?;
+        Ok(parse_prompt(kind, &read.text))
     }
 
     async fn send_keys(&self, t: &str, keys: Value) -> Result<(), RpcError> {
@@ -1436,12 +1432,7 @@ impl Session {
             if read > 0 {
                 tokio::time::sleep(CURSOR_WAIT).await;
             }
-            let hc = connected(&self.hc)?;
-            let again: hc::types::ReadResult = hc
-                .call("terminal.read", json!({"terminal": t, "lines": 0}))
-                .await
-                .map_err(|e| hc_error(&e))?;
-            match parse_prompt(kind, &again.text) {
+            match self.read_prompt(kind, t).await? {
                 Some(p) if p.ask.id == ask_id && p.multi.as_ref().is_some_and(&done) => {
                     return Ok(p);
                 }
@@ -1469,12 +1460,7 @@ impl Session {
         let mut last = first;
         for _ in 1..CURSOR_READS {
             tokio::time::sleep(CURSOR_WAIT).await;
-            let hc = connected(&self.hc)?;
-            let again: hc::types::ReadResult = hc
-                .call("terminal.read", json!({"terminal": t, "lines": 0}))
-                .await
-                .map_err(|e| hc_error(&e))?;
-            match parse_prompt(kind, &again.text) {
+            match self.read_prompt(kind, t).await? {
                 Some(p) if p.ask.id == ask_id => {
                     if p.cursor_on == last.cursor_on && p.multi == last.multi {
                         return Ok(p);
@@ -1504,12 +1490,7 @@ impl Session {
             if read > 0 {
                 tokio::time::sleep(CURSOR_WAIT).await;
             }
-            let hc = connected(&self.hc)?;
-            let again: hc::types::ReadResult = hc
-                .call("terminal.read", json!({"terminal": t, "lines": 0}))
-                .await
-                .map_err(|e| hc_error(&e))?;
-            match parse_prompt(kind, &again.text) {
+            match self.read_prompt(kind, t).await? {
                 Some(p) if p.ask.id == ask_id && p.cursor_on.as_deref() == Some(choice_id) => {
                     return Ok(());
                 }
