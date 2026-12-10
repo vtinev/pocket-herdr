@@ -87,6 +87,43 @@ void main() {
     expect(find.byType(ChatScreen, skipOffstage: false), findsOneWidget);
   });
 
+  testWidgets('a_thread_drops_its_stream_in_the_background', (tester) async {
+    const sub = ChatSubagent(
+      id: 'toolu_1',
+      parentToolId: 'toolu_1',
+      title: 'Look around',
+    );
+    final (_, backend) = await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([userMsg('u1', 'go'), sub], cur(10)),
+    );
+    backend.threads['toolu_1'] = ChatState(
+      events: [agentMsg('s1', 'found three files')],
+      cursor: cur(5),
+    );
+    await tester.tap(find.textContaining('Subagent: Look around'));
+    await tester.pumpAndSettle();
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await tester.pump();
+    expect(find.text('found three files'), findsOneWidget, reason: 'the page stays');
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await tester.pump();
+    expect(backend.openedThreads, ['toolu_1', 'toolu_1'], reason: 'opened again on return');
+  });
+
   test('a_thread_is_cached_apart_from_its_parent', () async {
     final feed = FakeFeed()..add('m1');
     final link = feed.fakeLinks['m1']!;
