@@ -65,7 +65,8 @@ Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
    showed in the agent's input — not sent", paste cleared, text kept): the keys
    may have gone into a dialog the phone cannot read. Claude's placeholders for
    an image path (`[Image #`) and a collapsed paste (`[Pasted text`, assumed, not
-   captured yet) count as shown. Never `terminal.send`: it can wait up to 60 s for a desk draft
+   captured yet) count as shown, but only a new one: markers already in the box
+   before the paste are an earlier paste's. Never `terminal.send`: it can wait up to 60 s for a desk draft
    before its Enter.
 5. After Enter pocketd confirms from the agent's own log: the log it will write
    to is known before the paste (for Claude the running session's, from

@@ -71,6 +71,7 @@ struct Shared {
     on_enter: Mutex<Option<(PathBuf, String)>>,
     /// The screens `terminal.read` returns once an Enter is typed (the agent took the line).
     screens_on_enter: Mutex<Option<Vec<String>>>,
+    screens_on_paste: Mutex<Option<Vec<String>>>,
 }
 
 pub struct FakeHc {
@@ -257,6 +258,12 @@ impl FakeHc {
     }
 
     /// The screens `terminal.read` returns once the next Enter is typed, as `set_screens`.
+    /// The screens `terminal.read` returns once the next bracketed paste is typed.
+    pub fn screens_on_paste(&self, screens: &[&str]) {
+        *self.shared.screens_on_paste.lock().unwrap() =
+            Some(screens.iter().map(|s| s.to_string()).collect());
+    }
+
     pub fn screens_on_enter(&self, screens: &[&str]) {
         *self.shared.screens_on_enter.lock().unwrap() =
             Some(screens.iter().map(|s| s.to_string()).collect());
@@ -335,6 +342,11 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
     let mut terminal = String::new();
     let mut pending: Vec<Vec<u8>> = Vec::new();
     let commit = |terminal: &str, payload: Vec<u8>| {
+        if payload.starts_with(b"\x1b[200~") {
+            if let Some(next) = shared.screens_on_paste.lock().unwrap().take() {
+                *shared.screens.lock().unwrap() = next.into();
+            }
+        }
         if payload == b"\r" {
             if let Some((log, line)) = shared.on_enter.lock().unwrap().as_ref() {
                 append(log, line);
