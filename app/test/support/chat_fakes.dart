@@ -23,9 +23,10 @@ ChatTool tool(
   String? diff,
   String? out,
   bool truncated = false,
+  String name = 'Bash',
 }) => ChatTool(
   id: id,
-  name: 'Bash',
+  name: name,
   kind: kind,
   title: title,
   status: status,

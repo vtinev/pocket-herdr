@@ -37,6 +37,11 @@ class _ToolRowState extends State<ToolRow> {
     ToolKind.other => 'Used',
   };
 
+  // A question the agent asked: its row says what was picked once answered.
+  static String _verbOf(ChatTool t) => t.name == 'AskUserQuestion'
+      ? (t.status == ToolStatus.running ? 'Asking' : 'Answered')
+      : _verb(t.kind);
+
   @override
   Widget build(BuildContext context) {
     final t = widget.tool;
@@ -69,10 +74,7 @@ class _ToolRowState extends State<ToolRow> {
                 else
                   Icon(_icon(t.kind), size: 16, color: color),
                 const SizedBox(width: Tk.s8),
-                Text(
-                  _verb(t.kind),
-                  style: TextStyle(color: color, fontSize: 14),
-                ),
+                Text(_verbOf(t), style: TextStyle(color: color, fontSize: 14)),
                 const SizedBox(width: Tk.s8),
                 Expanded(
                   child: Text(

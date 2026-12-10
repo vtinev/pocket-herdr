@@ -69,7 +69,7 @@ impl ClaudeMapper {
                 let mut typed = Vec::new();
                 for b in blocks {
                     match b["type"].as_str() {
-                        Some("tool_result") => out.extend(self.tool_result(b)),
+                        Some("tool_result") => out.extend(self.tool_result(b, &v["toolUseResult"])),
                         Some("text") => typed.push(b["text"].as_str().unwrap_or_default()),
                         _ => {}
                     }
@@ -149,7 +149,8 @@ impl ClaudeMapper {
         out
     }
 
-    fn tool_result(&mut self, b: &Value) -> Vec<ChatEvent> {
+    /// `record` is the structured result Claude keeps beside the text (`toolUseResult`).
+    fn tool_result(&mut self, b: &Value, record: &Value) -> Vec<ChatEvent> {
         let Some(id) = b["tool_use_id"].as_str() else {
             return Vec::new();
         };
@@ -170,6 +171,19 @@ impl ClaudeMapper {
         } else {
             ToolStatus::Ok
         };
+        // An answered question shows what was picked, not only that the tool ran.
+        if let Some(title) = (call.name == "AskUserQuestion")
+            .then(|| answers_title(record))
+            .flatten()
+        {
+            let call = ToolCall {
+                name: call.name.clone(),
+                kind: call.kind,
+                title,
+                diff: None,
+            };
+            return vec![tool_event(id, &call, status, Some(&text))];
+        }
         vec![tool_event(id, call, status, Some(&text))]
     }
 }
@@ -262,9 +276,36 @@ fn tool_title(name: &str, input: &Value) -> String {
         "Grep" | "Glob" => pick(&["pattern"]),
         "WebFetch" => pick(&["url"]),
         "WebSearch" => pick(&["query"]),
+        "AskUserQuestion" => input["questions"].as_array().map(|qs| {
+            qs.iter()
+                .filter_map(|q| q["question"].as_str())
+                .collect::<Vec<_>>()
+                .join(" · ")
+        }),
         _ => pick(&["description"]),
-    };
+    }
+    .filter(|t| !t.is_empty());
     title.unwrap_or_else(|| name.to_string())
+}
+
+/// "Colour: Blue · Size: M" from an AskUserQuestion result: each question's short header
+/// (its text when it has none) and the answer, in the order asked.
+fn answers_title(record: &Value) -> Option<String> {
+    let answers = record["answers"].as_object()?;
+    let parts: Vec<String> = record["questions"]
+        .as_array()?
+        .iter()
+        .filter_map(|q| {
+            let text = q["question"].as_str()?;
+            let answer = answers.get(text)?.as_str()?;
+            let name = q["header"]
+                .as_str()
+                .filter(|h| !h.is_empty())
+                .unwrap_or(text);
+            Some(format!("{name}: {answer}"))
+        })
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 fn tool_diff(name: &str, input: &Value) -> Option<String> {
@@ -371,6 +412,35 @@ mod tests {
         assert!(
             !ev.iter().any(|e| matches!(e, ChatEvent::Thinking { .. })),
             "empty thinking is not shown"
+        );
+    }
+
+    #[test]
+    fn an_answered_question_says_what_was_picked() {
+        let ev = map_fixture("ask-question");
+        let titles: Vec<_> = ev
+            .iter()
+            .filter_map(|e| match e {
+                ChatEvent::Tool {
+                    name,
+                    title,
+                    status,
+                    ..
+                } if name == "AskUserQuestion" => Some((*status, title.as_str())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                (ToolStatus::Running, "Which pizza toppings do you want?"),
+                (ToolStatus::Ok, "Toppings: Cheese, Ham"),
+                (
+                    ToolStatus::Running,
+                    "Which colour do you want? · Which size do you want?"
+                ),
+                (ToolStatus::Ok, "Colour: Blue · Size: M"),
+            ]
         );
     }
 

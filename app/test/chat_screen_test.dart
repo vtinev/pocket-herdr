@@ -600,6 +600,23 @@ void main() {
     },
   );
 
+  testWidgets('an_answered_question_says_what_was_picked', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        tool(
+          'q',
+          name: 'AskUserQuestion',
+          kind: ToolKind.other,
+          title: 'Colour: Blue · Size: M',
+        ),
+      ], cur(1)),
+    );
+    expect(find.text('Answered'), findsOneWidget);
+    expect(find.text('Colour: Blue · Size: M'), findsOneWidget);
+  });
+
   testWidgets('a_single_tool_is_not_folded', (tester) async {
     await open(
       tester,
