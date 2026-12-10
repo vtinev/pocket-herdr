@@ -27,6 +27,10 @@ Still to run (`docs/phone-test.md` B–G):
 
 ## 2. Measure (the design asks for it)
 
+- New on the branch, to check on the phone: links close 30 s after the app goes
+  to the background (notifications off), a 15 s ping closes a dead link, and
+  pocketd re-reads agents' log times every 60 s while the list is watched.
+
 - Battery and Doze network behaviour of background watching (design §7.7).
 - Frame budget of the chat and the screen view on the phone, profile build
   (design §7.8).
@@ -78,10 +82,8 @@ Answering and typing (`docs/answering.md`):
 Seen on the phone (2026-12-10):
 - One 2.5 s hold on the trust card sent no key; the next hold worked. Not
   reproduced yet.
-- A tap on a hold button inside a list card opens the chat behind it.
-- The folder browser cannot type or filter a path (`/tmp` had ~2,900 entries).
-- Gboard auto-capitalises a lone "i" in the composer ("for I in"), which changes
-  a typed command.
+- Gboard may still capitalise a lone "i" in plain prose; command-like lines
+  (`/`, `$`, `;`, `|`, `&&`) now type without capitals or autocorrect.
 - Chat rows cached before an update keep their old look ("Answered
   AskUserQuestion") until the cache is rebuilt.
 
@@ -106,9 +108,8 @@ Tests:
 
 ## 6. Release
 
-- `main` carries every feature above, but nothing has been released since
-  0.1.1. release-please's PR #6 proposes **0.2.0** (its `feat` commits bump the
-  minor). After the phone check, the owner decides the number and merges it to
-  tag and build.
+- 0.2.0 is released. Branch `fix/after-phone-run` carries the plan's phases
+  1–3, 5 and 6 (not merged yet); release-please will propose the next version
+  from its commits once it reaches `main`.
 - Three Dependabot PRs wait: #1 (Actions), #2 (sha2 0.11, cargo), #3
   (cupertino_icons 2.0, pub). Each needs the suites run before merging.

@@ -27,6 +27,20 @@ screenshot, `adb shell uiautomator dump` for the screen's text and bounds
 | A6 right after start | Not run |
 | B–G | Not run |
 
+## After the fix branch (`fix/after-phone-run`), also check
+
+- A paste the agent never shows (e.g. a dialog took the keys): "not sent", no
+  Enter, text kept in the box.
+- A tap on a hold button in a list card says "Hold to confirm"; the chat does
+  not open.
+- Folder browser: type `/tmp` and Go; type letters to filter a long folder.
+- A working agent quiet for 10+ minutes shows "quiet Nm"; an offline machine's
+  cards say "last seen … ago".
+- A wide table in a chat scrolls sideways.
+- Leave a chat with a half-typed draft and come back: the draft is there.
+- Switch wifi → cellular mid-send: within ~30 s the card goes stale and the
+  message shows "Couldn't tell if it was sent".
+
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
 1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
    Expect a trust card in the list and the chat; Yes needs a hold (a tap does nothing).
