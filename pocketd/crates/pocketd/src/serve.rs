@@ -825,7 +825,9 @@ impl Session {
                 }
             }
             if left {
-                return Ok("trusted");
+                // Gone from its row, yet the log never had it: the paste may never have
+                // landed (seen on the owner's phone). With a log, only the log proves a send.
+                return Err(unsure_sent());
             }
             if attempt == 1 || (watch.is_some() && !again) {
                 return Err(unsure_sent());

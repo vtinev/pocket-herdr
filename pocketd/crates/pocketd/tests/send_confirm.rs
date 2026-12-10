@@ -277,3 +277,16 @@ fn a_send_reads_the_screen_without_history() {
         "reads with history: {with_history:?}"
     );
 }
+
+/// Seen on the owner's phone: the paste never showed in the box and the log never got
+/// the line. With a log to watch, only the log proves a send: not "trusted", unsure.
+#[test]
+fn a_line_the_log_never_gets_is_unsure_not_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, log) = agent(dir.path());
+    let before = len(&log);
+    hc.set_screens(&[&screen("after-enter.txt")]);
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": IN_BOX}));
+    assert_eq!(r["error"]["code"], -32022, "{r}");
+    assert_eq!(r["error"]["data"]["log_offset"], json!(before), "{r}");
+}

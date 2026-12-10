@@ -53,7 +53,10 @@ Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
 3. A needs-you agent with an unreadable prompt takes keys only with the
    `screen_hash` of the screen the phone showed (16 hex of the last 12 non-blank
    lines), and refuses lines ("Use the keys for this prompt").
-4. A line is pasted raw (control characters except tab and newline removed),
+4. Bytes are typed through a short framed attach at the terminal's own size,
+   and the attach ends only after hc has answered a request sent after them:
+   on a busy terminal hc drops typed bytes it has not handled when the client
+   hangs up. A line is pasted raw (control characters except tab and newline removed),
    the paste is awaited on screen (at most 5 reads), steps 1–3 run again, then a
    separate Enter. Never `terminal.send`: it can wait up to 60 s for a desk draft
    before its Enter.
@@ -65,7 +68,9 @@ Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
    screen showing it queued behind the turn (`Queued · ctrl+enter to send now`)
    counts too. Still in its row a second later and not in the log: one more
    guarded Enter. Without a log, the text leaving its row confirms it (750 ms).
-   Neither: "Couldn't tell if it was sent — check the screen". A refusal before
+   With a log, only the log (or the queued marker) confirms it: the text gone
+   from its row but never in the log is unsure, because the paste may never
+   have landed. Neither: "Couldn't tell if it was sent — check the screen". A refusal before
    any Enter clears the paste with Ctrl-U once per line plus two; after an
    Enter nothing is ever cleared.
 6. `agent.send` answers `{"sent": "seen" | "queued" | "trusted", "log_offset",
