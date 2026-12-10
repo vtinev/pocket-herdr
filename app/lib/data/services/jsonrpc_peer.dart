@@ -20,6 +20,11 @@ class JsonRpcPeer {
   final _closed = Completer<void>();
   int _nextId = 1;
 
+  /// No answer by then and the call fails as a dropped link: it may or may not have run.
+  /// Longer than pocketd's slowest call (a mod may run 60 s); the keepalive catches a
+  /// dead link sooner.
+  static const callTimeout = Duration(seconds: 90);
+
   Stream<RpcNotification> get notifications => _notifications.stream;
 
   /// Completes when the other side hangs up.
@@ -37,6 +42,16 @@ class JsonRpcPeer {
     final id = _nextId++;
     final completer = Completer<Map<String, Object?>>();
     _pending[id] = completer;
+    final timer = Timer(callTimeout, () {
+      if (_pending.remove(id) == null) return;
+      completer.completeError(
+        const LinkError(LinkFailure.closed, 'no answer from the machine'),
+      );
+    });
+    completer.future.then<void>(
+      (_) => timer.cancel(),
+      onError: (Object _) => timer.cancel(),
+    );
     _write(
       jsonEncode({
         'jsonrpc': '2.0',

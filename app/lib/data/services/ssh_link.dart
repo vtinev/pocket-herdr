@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../models/machine_profile.dart';
 import 'installer.dart';
+import 'keep_alive.dart';
 import 'link.dart';
 import 'link_session.dart';
 
@@ -356,7 +357,8 @@ Future<void> _worker(List<Object?> init) async {
           : null,
       onPasswordRequest: auth is PasswordAuth ? () => auth.password : null,
       onVerifyHostKey: pinHostKey ? verify : (_, _) => true,
-      keepAliveInterval: const Duration(seconds: 30),
+      // Our own keepalive below: dartssh2's ping waits for its reply forever.
+      keepAliveInterval: null,
     );
     try {
       await c.authenticated;
@@ -407,9 +409,20 @@ Future<void> _worker(List<Object?> init) async {
       socket = await jumpClient.forwardLocal(profile.host, profile.port);
     }
     client = await open(socket, profile.user, pinHostKey: true);
+    final target = client;
+    final stopKeepAlive = keepAlive(target.ping, () {
+      toMain.send(['closed']);
+      target.close();
+    });
     client.done.then(
-      (_) => toMain.send(['closed']),
-      onError: (Object _) => toMain.send(['closed']),
+      (_) {
+        stopKeepAlive();
+        toMain.send(['closed']);
+      },
+      onError: (Object _) {
+        stopKeepAlive();
+        toMain.send(['closed']);
+      },
     );
     session = await LinkSession.establish(
       host: DartSshHost(client),
