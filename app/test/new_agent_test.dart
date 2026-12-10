@@ -51,6 +51,28 @@ void main() {
     expect(v.recentFolders, ['/w/app', '/w/site']);
   });
 
+  test('folders_started_from_the_phone_come_first_newest_first', () async {
+    final v = NewAgentViewModel(
+      launch: FakeLaunch(),
+      machines: const [('m1', 'WSL')],
+      agents: [
+        for (var i = 0; i < 9; i++)
+          for (var n = 0; n <= i; n++)
+            onMachine('m1', agent('t$i$n', cwd: '/w/busy$i')),
+        onMachine('m1', agent('tn', cwd: '/tmp/new')),
+      ],
+      remembered: const [
+        ('m1', '/tmp/new'),
+        ('m2', '/elsewhere'),
+        ('m1', '/w/old'),
+      ],
+    );
+    // A folder with one agent would fall behind eight busier ones: remembered ones lead.
+    expect(v.recentFolders.take(3), ['/tmp/new', '/w/old', '/w/busy8']);
+    expect(v.recentFolders, hasLength(8));
+    expect(v.recentFolders, isNot(contains('/elsewhere')));
+  });
+
   test('a_template_carries_the_message_and_an_agent_waits_for_it', () async {
     final launch = FakeLaunch();
     final v = vm(launch);

@@ -271,6 +271,7 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
       agents: agents,
       machineId: ready.any((m) => m.$1 == machineId) ? machineId : null,
       folder: folder,
+      remembered: services.projects.remembered,
     );
     await nav.push(
       MaterialPageRoute<void>(

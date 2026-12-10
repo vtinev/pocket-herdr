@@ -48,11 +48,15 @@ class NewAgentViewModel extends ChangeNotifier {
     required this.agents,
     String? machineId,
     String? folder,
+    this.remembered = const [],
   }) : machineId = machineId ?? (machines.isEmpty ? null : machines.first.$1) {
     _folder = folder;
   }
 
   final LaunchBackend launch;
+
+  /// Folders the person picked before, machine and path, newest first.
+  final List<(String, String)> remembered;
 
   /// Reachable machines, id and name.
   final List<(String, String)> machines;
@@ -85,17 +89,21 @@ class NewAgentViewModel extends ChangeNotifier {
   String get machineName =>
       machines.firstWhere((m) => m.$1 == machineId, orElse: () => ('', '')).$2;
 
-  /// Projects the machine's agents work in, most used first.
+  /// Folders picked before on this machine, newest first, then the projects its agents
+  /// work in, most used first.
   List<String> get recentFolders {
     final counts = <String, int>{};
     for (final a in agents.where((a) => a.machineId == machineId)) {
       final f = a.agent.projectRoot ?? a.agent.cwd;
       counts[f] = (counts[f] ?? 0) + 1;
     }
-    return (counts.keys.toList()
-          ..sort((a, b) => counts[b]!.compareTo(counts[a]!)))
-        .take(8)
-        .toList();
+    final used = counts.keys.toList()
+      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    return {
+      for (final (m, p) in remembered)
+        if (m == machineId) p,
+      ...used,
+    }.take(8).toList();
   }
 
   bool get canStart =>

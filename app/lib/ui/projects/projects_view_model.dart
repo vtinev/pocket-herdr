@@ -66,6 +66,9 @@ class ProjectsViewModel extends ChangeNotifier {
 
   /// Newest first.
   List<(String, String)> _opened = [];
+
+  /// Folders opened or started in from the phone, machine and path, newest first.
+  List<(String, String)> get remembered => List.unmodifiable(_opened);
   List<Project> projects = const [];
 
   /// A trailing slash is the same folder.
