@@ -38,7 +38,7 @@ screenshot, `adb shell uiautomator dump` for the screen's text and bounds
   cards say "last seen … ago".
 - A wide table in a chat scrolls sideways.
 - Leave a chat with a half-typed draft and come back: the draft is there.
-- Switch wifi → cellular mid-send: within ~30 s the card goes stale and the
+- Switch wifi → cellular mid-send: within a minute the card goes stale and the
   message shows "Couldn't tell if it was sent".
 
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)

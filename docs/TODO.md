@@ -28,7 +28,7 @@ Still to run (`docs/phone-test.md` B–G):
 ## 2. Measure (the design asks for it)
 
 - New on the branch, to check on the phone: links close 30 s after the app goes
-  to the background (notifications off), a 15 s ping closes a dead link, and
+  to the background (notifications off), a ping unanswered for 45 s closes a dead link, and
   pocketd re-reads agents' log times every 60 s while the list is watched.
 
 - Battery and Doze network behaviour of background watching (design §7.7).

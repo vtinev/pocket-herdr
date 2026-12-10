@@ -24,7 +24,7 @@ pub struct HcEvent {
 /// How long one call may wait for herdr-core: pocketd answers the phone one request at a
 /// time, so a call that never answers must not hold up everything after it. 10 s, or
 /// `POCKET_HC_TIMEOUT_MS` (tests).
-fn call_timeout() -> std::time::Duration {
+pub(crate) fn call_timeout() -> std::time::Duration {
     static T: std::sync::OnceLock<std::time::Duration> = std::sync::OnceLock::new();
     *T.get_or_init(|| {
         let ms = std::env::var("POCKET_HC_TIMEOUT_MS")

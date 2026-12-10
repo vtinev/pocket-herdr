@@ -595,9 +595,53 @@ fn an_hc_call_that_never_answers_fails_and_pocketd_goes_on() {
     phone.hello();
     hc.hold_reads(true);
     let r = phone.call("screen.read", json!({"terminal": "t1"}));
-    assert_eq!(r["error"]["code"], -32050, "{r}");
+    // Unsure, not failed: hc may still carry it out after the bound.
+    assert_eq!(r["error"]["code"], -32022, "{r}");
     // Requests that need no hc still answer.
     let r = phone.call("fs.list", json!({"path": "~"}));
     assert!(r["result"].is_object(), "{r}");
     hc.hold_reads(false);
+}
+
+#[test]
+fn a_retry_into_a_composer_without_a_box_presses_only_enter() {
+    // Codex draws no box: the text still in its composer must not be pasted again.
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    hc.set_screens(&["Done.\n\n› zq-ping-7 still in the composer\n\n  ? for shortcuts\n"]);
+    hc.screens_on_enter(&["Done.\n\n› \n"]);
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "t1", "text": "zq-ping-7 still in the composer", "retry": true}),
+    );
+    assert!(r["result"].is_object(), "{r}");
+    let typed: Vec<Vec<u8>> = hc.raw_sent().into_iter().map(|(_, b)| b).collect();
+    assert_eq!(typed, [b"\r".to_vec()]);
+}
+
+#[test]
+fn a_paste_that_may_have_landed_is_unsure_not_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![shell_terminal()]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    hc.drop_after_typing();
+    let r = phone.call("agent.send", json!({"terminal": "s1", "text": "make test"}));
+    assert_eq!(
+        r["error"]["code"], -32022,
+        "a re-send would type it twice: {r}"
+    );
+}
+
+#[test]
+fn a_stalled_attach_does_not_freeze_pocketd() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![shell_terminal()]);
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("POCKET_HC_TIMEOUT_MS", "300")]);
+    phone.hello();
+    hc.stall_framed();
+    let r = phone.call("agent.send", json!({"terminal": "s1", "text": "make test"}));
+    assert!(r["error"].is_object(), "{r}");
+    let r = phone.call("fs.list", json!({"path": "~"}));
+    assert!(r["result"].is_object(), "{r}");
 }

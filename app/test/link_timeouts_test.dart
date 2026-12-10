@@ -73,4 +73,17 @@ void main() {
       async.elapse(keepAliveInterval * 2);
     });
   });
+
+  test('a_ping_slowed_by_an_upload_on_a_weak_uplink_keeps_the_link', () {
+    fakeAsync((async) {
+      var dead = 0;
+      final stop = keepAlive(
+        () => Future<void>.delayed(const Duration(seconds: 30)),
+        () => dead++,
+      );
+      async.elapse(const Duration(minutes: 3));
+      expect(dead, 0, reason: '2 MB queued ahead of the ping at 0.5 Mbit/s');
+      stop();
+    });
+  });
 }

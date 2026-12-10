@@ -38,12 +38,12 @@ fn touch(log: &Path, ms: u64) {
 fn an_agent_says_when_its_log_last_moved() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, log) = agent(dir.path());
-    touch(&log, 1_796_816_200_000);
+    touch(&log, 1_796_816_220_000);
     let mut phone = Phone::start(dir.path(), &hc.path);
     phone.hello();
     let r = phone.call("agents.subscribe", json!({}));
     assert_eq!(
-        r["result"]["agents"][0]["active_ms"], 1_796_816_200_000u64,
+        r["result"]["agents"][0]["active_ms"], 1_796_816_220_000u64,
         "{r}"
     );
 }
@@ -52,14 +52,14 @@ fn an_agent_says_when_its_log_last_moved() {
 fn a_log_that_moves_is_pushed_while_the_phone_looks() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, log) = agent(dir.path());
-    touch(&log, 1_796_816_200_000);
+    touch(&log, 1_796_816_220_000);
     let mut phone = Phone::start_with(dir.path(), &hc.path, &[("POCKET_ACTIVITY_MS", "50")]);
     phone.hello();
     phone.call("agents.subscribe", json!({}));
-    touch(&log, 1_796_816_300_000);
+    touch(&log, 1_796_816_340_000);
     let n = phone.notification("agents.changed");
     assert_eq!(
-        n["params"]["upsert"][0]["active_ms"], 1_796_816_300_000u64,
+        n["params"]["upsert"][0]["active_ms"], 1_796_816_340_000u64,
         "{n}"
     );
 }
