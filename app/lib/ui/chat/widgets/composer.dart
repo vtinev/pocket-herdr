@@ -57,6 +57,10 @@ class Composer extends StatefulWidget {
 
 class _ComposerState extends State<Composer> with WidgetsBindingObserver {
   final _controller = TextEditingController();
+
+  /// `/compact`, `$review`, `ls | wc -l`, `make && ./run`: a line for a program.
+  static final _commandLike = RegExp(r'^\s*[/$]|[;|]|&&');
+  bool get _command => _commandLike.hasMatch(_controller.text);
   final _focus = FocusNode();
 
   @override
@@ -148,9 +152,13 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
                         focusNode: _focus,
                         minLines: 1,
                         maxLines: 6,
-                        textCapitalization: widget.capitalize
+                        // A command types as written: no capital, no "fix".
+                        textCapitalization:
+                            widget.capitalize && !_command
                             ? TextCapitalization.sentences
                             : TextCapitalization.none,
+                        autocorrect: !_command,
+                        enableSuggestions: !_command,
                         onChanged: (v) {
                           widget.onChanged(v);
                           setState(() {});
