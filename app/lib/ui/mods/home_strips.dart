@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/wire/mods.dart';
 import '../theme/tokens.dart';
 import 'blocks.dart';
 import 'mod_page.dart';
@@ -45,7 +46,7 @@ class HomeStrips extends StatelessWidget {
                         Icon(
                           Icons.extension_outlined,
                           size: 16,
-                          color: toneColor(s.strip.tone),
+                          color: _quiet(s.strip.tone),
                         ),
                         const SizedBox(width: Tk.s8),
                         Expanded(
@@ -55,7 +56,7 @@ class HomeStrips extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 13,
-                              color: toneColor(s.strip.tone),
+                              color: _quiet(s.strip.tone),
                             ),
                           ),
                         ),
@@ -76,3 +77,6 @@ class HomeStrips extends StatelessWidget {
     },
   );
 }
+
+/// At rest a fine strip is plain text: only what needs the person is loud.
+Color _quiet(ModTone t) => t == ModTone.ok ? Tk.textSoft : toneColor(t);
