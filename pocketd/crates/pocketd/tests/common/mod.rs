@@ -65,6 +65,8 @@ struct Shared {
     push_on_read: Mutex<Option<Vec<u8>>>,
     /// A log line written when an Enter is typed, as an agent records a message it took.
     on_enter: Mutex<Option<(PathBuf, String)>>,
+    /// The screens `terminal.read` returns once an Enter is typed (the agent took the line).
+    screens_on_enter: Mutex<Option<Vec<String>>>,
 }
 
 pub struct FakeHc {
@@ -235,6 +237,12 @@ impl FakeHc {
         *self.shared.on_enter.lock().unwrap() = Some((log.to_path_buf(), line.to_string()));
     }
 
+    /// The screens `terminal.read` returns once the next Enter is typed, as `set_screens`.
+    pub fn screens_on_enter(&self, screens: &[&str]) {
+        *self.shared.screens_on_enter.lock().unwrap() =
+            Some(screens.iter().map(|s| s.to_string()).collect());
+    }
+
     /// Bytes typed straight into terminals, in order.
     pub fn raw_sent(&self) -> Vec<(String, Vec<u8>)> {
         self.shared.raw.lock().unwrap().clone()
@@ -311,6 +319,9 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
         if payload == b"\r" {
             if let Some((log, line)) = shared.on_enter.lock().unwrap().as_ref() {
                 append(log, line);
+            }
+            if let Some(next) = shared.screens_on_enter.lock().unwrap().take() {
+                *shared.screens.lock().unwrap() = next.into();
             }
         }
         shared

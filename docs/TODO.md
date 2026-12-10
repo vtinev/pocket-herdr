@@ -62,7 +62,9 @@ never showed), plus link, battery and cleanup work: all in the plan's phases 1â€
 
 
 Answering and typing (`docs/answering.md`):
-- Pastes under 4 chars and collapsed pastes: Enter trusted, not confirmed.
+- Pastes under 4 chars: Enter trusted, not confirmed. A collapsed paste is
+  recognised by an assumed `[Pasted text` marker; if Claude words it otherwise,
+  such a paste is refused (text kept) until captured.
 - The left-the-box check compares row positions; rows appearing under the box
   can misread it.
 - After a failed final Enter, retries say "check the desk" until hc's status

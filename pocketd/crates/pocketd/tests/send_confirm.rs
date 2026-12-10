@@ -45,6 +45,17 @@ fn pastes(hc: &FakeHc) -> usize {
 
 const IN_BOX: &str = "Reply with just: ok\nsitting in the box before enter";
 
+/// The input box holding `shown` (one line) where `in-box.txt` holds `IN_BOX`.
+fn in_box(shown: &str) -> String {
+    let s = screen("in-box.txt");
+    assert!(s.contains("❯\u{a0}Reply with just: ok\n  sitting"));
+    s.replace(
+        // Claude draws a no-break space after its marker in the box.
+        "❯\u{a0}Reply with just: ok\n  sitting in the box before enter",
+        &format!("❯\u{a0}{shown}"),
+    )
+}
+
 fn len(p: &Path) -> u64 {
     std::fs::metadata(p).unwrap().len()
 }
@@ -55,7 +66,7 @@ fn slow_redraw_confirms_by_log() {
     let (hc, mut phone, log) = agent(dir.path());
     let before = len(&log);
     // The text never seems to leave the box, but the agent took it.
-    hc.set_screens(&[&screen("after-enter.txt"), &screen("in-box.txt")]);
+    hc.set_screens(&[&screen("in-box.txt")]);
     hc.append_on_enter(&log, &user_line("u1", IN_BOX));
     let r = phone.call("agent.send", json!({"terminal": "t1", "text": IN_BOX}));
     assert_eq!(r["result"]["sent"], "seen", "{r}");
@@ -67,7 +78,9 @@ fn slow_redraw_confirms_by_log() {
 fn image_paths_confirm_by_log() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, mut phone, log) = agent(dir.path());
-    hc.set_screens(&[&screen("after-enter.txt")]);
+    // Claude shows a pasted image path as a placeholder in the box.
+    hc.set_screens(&[&in_box("what is this [Image #1]")]);
+    hc.screens_on_enter(&[&screen("after-enter.txt")]);
     hc.append_on_enter(&log, &user_line("u1", "what is this [Image #1]"));
     let r = phone.call(
         "agent.send",
@@ -80,7 +93,8 @@ fn image_paths_confirm_by_log() {
 fn busy_agent_is_queued() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, mut phone, _log) = agent(dir.path());
-    hc.set_screens(&[&screen("after-enter.txt"), &screen("queued.txt")]);
+    hc.set_screens(&[&in_box("Reply with just: ok (queued)")]);
+    hc.screens_on_enter(&[&screen("queued.txt")]);
     let r = phone.call(
         "agent.send",
         json!({"terminal": "t1", "text": "Reply with just: ok (queued)"}),
@@ -109,11 +123,8 @@ fn retry_with_text_in_box_presses_enter_only() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, mut phone, log) = agent(dir.path());
     let since = len(&log);
-    hc.set_screens(&[
-        &screen("in-box.txt"),
-        &screen("in-box.txt"),
-        &screen("after-enter.txt"),
-    ]);
+    hc.set_screens(&[&screen("in-box.txt")]);
+    hc.screens_on_enter(&[&screen("after-enter.txt")]);
     hc.append_on_enter(&log, &user_line("u1", IN_BOX));
     let r = phone.call(
         "agent.send",
@@ -249,7 +260,8 @@ fn another_queued_message_does_not_confirm_this_one() {
 fn a_send_says_which_log_its_offset_is_in() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, mut phone, log) = agent(dir.path());
-    hc.set_screens(&[&screen("after-enter.txt")]);
+    hc.set_screens(&[&in_box("fix the tests")]);
+    hc.screens_on_enter(&[&screen("after-enter.txt")]);
     hc.append_on_enter(&log, &user_line("u1", "fix the tests"));
     let r = phone.call(
         "agent.send",
@@ -264,7 +276,8 @@ fn a_send_says_which_log_its_offset_is_in() {
 fn a_send_reads_the_screen_without_history() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, mut phone, log) = agent(dir.path());
-    hc.set_screens(&[&screen("after-enter.txt")]);
+    hc.set_screens(&[&in_box("fix the tests")]);
+    hc.screens_on_enter(&[&screen("after-enter.txt")]);
     hc.append_on_enter(&log, &user_line("u1", "fix the tests"));
     let r = phone.call(
         "agent.send",
@@ -285,8 +298,62 @@ fn a_line_the_log_never_gets_is_unsure_not_sent() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, mut phone, log) = agent(dir.path());
     let before = len(&log);
-    hc.set_screens(&[&screen("after-enter.txt")]);
+    // Seen in the box, entered, gone from the box, and still not in the log.
+    hc.set_screens(&[&screen("in-box.txt")]);
+    hc.screens_on_enter(&[&screen("after-enter.txt")]);
     let r = phone.call("agent.send", json!({"terminal": "t1", "text": IN_BOX}));
     assert_eq!(r["error"]["code"], -32022, "{r}");
     assert_eq!(r["error"]["data"]["log_offset"], json!(before), "{r}");
+}
+
+fn ctrl_u(hc: &FakeHc) -> bool {
+    hc.raw_sent()
+        .iter()
+        .any(|(_, b)| b.iter().all(|&c| c == 0x15))
+}
+
+#[test]
+fn a_paste_that_never_shows_gets_no_enter() {
+    // An unreadable dialog took the keys while hc still says working: an Enter would
+    // confirm whatever it has highlighted.
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, _log) = agent(dir.path());
+    hc.set_screens(&[&screen("after-enter.txt")]);
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": IN_BOX}));
+    assert_eq!(r["error"]["code"], -32050, "{r}");
+    assert!(
+        r["error"]["message"].as_str().unwrap().contains("not sent"),
+        "{r}"
+    );
+    assert_eq!(enters(&hc), 0);
+    assert!(ctrl_u(&hc), "the paste is cleared");
+}
+
+#[test]
+fn the_text_above_the_box_is_not_the_paste() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, _log) = agent(dir.path());
+    let above = format!(
+        "❯ {}\n{}",
+        IN_BOX.replace('\n', "\n  "),
+        screen("after-enter.txt")
+    );
+    hc.set_screens(&[&above]);
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": IN_BOX}));
+    assert_eq!(r["error"]["code"], -32050, "{r}");
+    assert_eq!(enters(&hc), 0);
+}
+
+#[test]
+fn a_collapsed_paste_still_gets_its_enter() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, log) = agent(dir.path());
+    let collapsed = in_box("[Pasted text #1 +1 lines]");
+    assert_ne!(collapsed, screen("in-box.txt"));
+    hc.set_screens(&[&collapsed]);
+    hc.screens_on_enter(&[&screen("after-enter.txt")]);
+    hc.append_on_enter(&log, &user_line("u1", IN_BOX));
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": IN_BOX}));
+    assert_eq!(r["result"]["sent"], "seen", "{r}");
+    assert_eq!(enters(&hc), 1);
 }
