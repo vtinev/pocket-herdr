@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.4.0](https://github.com/vtinev/pocket-herdr/compare/v0.3.0...v0.4.0) (2026-12-10)
+
+
+### Features
+
+* **chat:** files move into More, so the title gets more of the header ([d8877c5](https://github.com/vtinev/pocket-herdr/commit/d8877c57449a27f566c3b6ee5f4ff67c452502bc))
+* **chat:** the title gets the header's width, the logo rides with the model ([2600149](https://github.com/vtinev/pocket-herdr/commit/2600149031612d0e74cb8ad69a89082434874e28))
+* **home:** idle agents fold away under what needs attention ([07bd875](https://github.com/vtinev/pocket-herdr/commit/07bd875a2a237e5e5e6252c002540ac9f65fc32d))
+* **settings:** choose the chat and terminal text sizes ([09c0237](https://github.com/vtinev/pocket-herdr/commit/09c023751618ae44c7584ecba97a3a981d68b266))
+* **theme:** a warm graphite default with an ivory accent, not blue ([856dd43](https://github.com/vtinev/pocket-herdr/commit/856dd43878d474602abd8bc7658cd5312c0b1764))
+* **theme:** light is warm paper with an ink accent, not blue ([17e93bd](https://github.com/vtinev/pocket-herdr/commit/17e93bdff07cf199893abaea1cc734cd8e0a3a19))
+
+
+### Fixes
+
+* **chat:** a cut diff says it shows its start, and only its own cut counts ([7952d7e](https://github.com/vtinev/pocket-herdr/commit/7952d7ec4f99e2ac750cf5e4370a9d7cc91d912b))
+* **chat:** a terminal view keeps the cursor's row in sight ([c17f401](https://github.com/vtinev/pocket-herdr/commit/c17f401c69a11e0a8b2560905b81374adfe90c58))
+* **chat:** show codex's async questions and their options ([caec75f](https://github.com/vtinev/pocket-herdr/commit/caec75f233fae11f9a5a882d568831a74af0d1da))
+* **home:** a fine mod strip is plain text, not green ([fa6dd32](https://github.com/vtinev/pocket-herdr/commit/fa6dd32f939f737c344d926cc06b347bd560ae4a))
+* **home:** compact answer buttons on the cards, the touch area stays 48 dp ([6018d66](https://github.com/vtinev/pocket-herdr/commit/6018d66dd5393a2673736e9e4a3f7fb874dc3703))
+* **home:** the app hanging up in the background is no last seen ([3d15c4a](https://github.com/vtinev/pocket-herdr/commit/3d15c4a311bac2c05cfae4294995883c29cc4505))
+* **keys:** a key press cut off by a dropped link is unsure, not failed ([ef602ee](https://github.com/vtinev/pocket-herdr/commit/ef602ee7501a7307b4492c3e1eb9f34239f150e7))
+* **machines:** a changed key's hint fits the jump host and names the way out ([4c4b611](https://github.com/vtinev/pocket-herdr/commit/4c4b611194f80a80b238ff28fcc4ba1ac3df069a))
+* **notify:** the status bar shows the crook, not a shrunken launcher icon ([4c3e769](https://github.com/vtinev/pocket-herdr/commit/4c3e769e0a6dba8e031beb834ff59a9ee60f3044))
+* **notify:** the watching service shows the crook in the status bar too ([a07ca83](https://github.com/vtinev/pocket-herdr/commit/a07ca83995e297f3600645c505cbbb5416d9c0a9))
+* **send:** a paste marker left in the box is no proof a new paste landed ([84f9e55](https://github.com/vtinev/pocket-herdr/commit/84f9e558ce813bd6ca41843b834b26f4b7f87b25))
+* **settings:** size choices fit on one line and span the width ([aedea5e](https://github.com/vtinev/pocket-herdr/commit/aedea5e6de800dda1d195aa4314eefd6825de246))
+
+
+### Performance
+
+* **chat:** a subagent thread drops its stream in the background ([466b692](https://github.com/vtinev/pocket-herdr/commit/466b692996f2c86842409caaf667d674a400fa1e))
+
 ## [0.3.0](https://github.com/vtinev/pocket-herdr/compare/v0.2.0...v0.3.0) (2026-12-10)
 
 
