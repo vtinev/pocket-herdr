@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/wire/mods.dart';
 import '../theme/tokens.dart';
+import 'mod_icon.dart';
 import 'mod_page.dart';
 import 'mods_controller.dart';
 
@@ -115,7 +116,7 @@ class _MachineModsState extends State<_MachineMods> {
     return ListTile(
       minTileHeight: 60,
       leading: Icon(
-        Icons.extension_outlined,
+        modIcon(m.icon),
         color: broken ? Tk.muted : Tk.accent,
       ),
       title: Text(
