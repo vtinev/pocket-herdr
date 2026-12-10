@@ -14,9 +14,9 @@ import '../../data/services/pocketd_client.dart';
 import '../../data/wire/agent.dart';
 import '../../data/wire/ask.dart';
 import '../../data/wire/chat_event.dart';
-import '../../data/wire/cursor.dart';
 import '../home/answerer.dart';
 import '../shell/toast.dart';
+import 'older_pages.dart';
 
 /// One agent's chat: its events, the draft being typed, and what the person can do.
 /// A photo on its way to, or already beside, the agent.
@@ -121,9 +121,7 @@ class ChatViewModel extends ChangeNotifier {
   String? _sendWhenReady;
 
   // Older pages the person scrolled to. Kept here so a live update never takes them away.
-  List<ChatEvent> _older = const [];
-  Cursor? _olderStart;
-  bool _olderHasOlder = true;
+  final _older = OlderPages();
 
   MachineAgent get item => _item;
   Agent get agent => _item.agent;
@@ -182,9 +180,7 @@ class ChatViewModel extends ChangeNotifier {
     unawaited(_chat?.cancel());
     _chat = null;
     state = const ChatState(stale: true);
-    _older = const [];
-    _olderStart = null;
-    _olderHasOlder = true;
+    _older.clear();
     if (_sendWhenReady == null) unawaited(_agents?.cancel());
   }
 
@@ -194,21 +190,8 @@ class ChatViewModel extends ChangeNotifier {
         .open(machineId, terminal)
         .listen(
           (s) {
-            // Older pages of another log belong to another session.
-            final was = state.cursor?.file;
-            if (was != null && s.cursor != null && s.cursor!.file != was) {
-              _older = const [];
-              _olderStart = null;
-              _olderHasOlder = true;
-            }
             _settleOutbox(s);
-            state = _older.isEmpty
-                ? s
-                : s.prepend(
-                    _older,
-                    _olderHasOlder && s.hasOlder,
-                    start: _olderStart,
-                  );
+            state = _older.over(s, wasFile: state.cursor?.file);
             error = null;
             notifyListeners();
           },
@@ -573,13 +556,7 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       final page = await backend.loadOlder(machineId, terminal, before);
-      _older = [
-        ...page.events,
-        ..._older.where((e) => !page.events.any((p) => p.key == e.key)),
-      ];
-      _olderStart = page.start;
-      _olderHasOlder = page.hasOlder;
-      state = state.prepend(page.events, page.hasOlder, start: page.start);
+      state = _older.add(state, page);
     } on Object catch (e) {
       toasts.show("Couldn't load older messages: ${reasonOf(e)}");
     } finally {
