@@ -1,0 +1,82 @@
+# pocket-herdr phone test
+
+Run on a real phone, start to end, before a release. Start every agent from the
+phone (New agent) in a scratch folder. Claude trusts any folder under an
+already-trusted parent (the home folder usually is), so the trust steps use a
+folder outside home, e.g. `mkdir -p /tmp/0phtrust/{yes1,no1}` (the leading `0`
+sorts it first in a big `/tmp`). Note pass/fail and what you saw for each step.
+
+Driving it from the desk (optional): Android wireless debugging, then
+`adb pair <ip:port> <code>` and `adb connect <ip:port>` (WSL cannot see mDNS:
+read the connect port off the phone). `adb exec-out screencap -p` for a
+screenshot, `adb shell uiautomator dump` for the screen's text and bounds
+(fails while something animates), `adb shell input tap|swipe|text`. A hold is
+`input swipe x y x y 1200`. Stop whenever the owner picks the phone up.
+
+## Results, 2026-12-10 (Galaxy S24 Ultra, Android 17, Claude Code 2.1.341)
+
+| Step | Result |
+| --- | --- |
+| A1 trust Yes | Failed (no card: lower-case footer), fixed in cbdcb3a; then passed with a hold |
+| A1 trust No | Not run |
+| A2 single choice | Passed |
+| A3 multi-select | Passed |
+| A4 two questions | Passed |
+| A4b multi-select tab in a two-question call | Failed (no card, no "needs you"), fixed in a987591 and a598345; passed |
+| A5 send while working | Delivered once, but the bubble stayed "Queued"; fixed in a099b01, not re-run |
+| A6 right after start | Not run |
+| B–G | Not run |
+
+## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
+1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
+   Expect a trust card in the list and the chat; Yes needs a hold (a tap does nothing).
+   Hold Yes → the agent starts. Repeat with no1 and tap No → the agent exits; card gone, no dead end.
+2. **Single choice:** send "Use AskUserQuestion to ask me my favourite colour: red, green or blue."
+   Expect a card with 3 options, no "Type something else". Tap Green → the agent says Green, and
+   the chat row reads "Answered Colour: Green".
+3. **Multi-select:** send "Use AskUserQuestion with multiSelect true: which pizza toppings, cheese, ham or olives."
+   Tick cheese + olives, untick olives, tick ham, Submit → agent gets cheese + ham.
+4. **Two questions tabbed:** send "Ask me two questions in ONE AskUserQuestion call: a colour (red or blue) and a size (S or M)."
+   Expect the first card, answer it, then the second appears by itself, then the review. Submit → agent gets both.
+   Then the same with the second question multiSelect true: its button reads "Next".
+5. **Composer while working:** send "Run this with Bash and nothing else: for i in $(seq 1 25); do echo $i; sleep 1; done".
+   While it works, send "then say done". Expect the box to clear at once and the message to show dimmed
+   with "Sending…", then "Queued — the agent is busy". When Claude takes it, the bubble goes and the
+   message shows once in the chat (no duplicate).
+6. **Right after start:** start a new Claude, send a message within ~2 s of it appearing.
+   Expect it arrives, or a clear "couldn't tell / check the screen" — never silent loss.
+
+## B. agy (folder ~/ph-test/d)
+1. New agent → agy. Hold Yes on trust.
+2. At the desk or via the screen keyboard: shift+tab until the footer has no mode label (default mode).
+3. **Command permission:** send "Run: touch marker.txt && ls -la".
+   Expect a card showing the command. Tap Yes → runs. The "always…" options need a hold.
+4. Send "Run: ls" again and pick an "always allow… in this conversation" option with a hold.
+5. **Multi-select question:** send "Use your question tool, multi-select: cheese, ham, olives." Tick two, Submit.
+   A "Write-in…" row must not be offered.
+
+## C. Codex
+1. New agent → Codex (any ~/ph-test folder). Send "Use your question tool to ask me red, green or blue."
+   It parks as a strip ("shift+← to answer"). Expect a card on the phone anyway; answer → agent gets it.
+
+## D. Bulk Allow all
+Two agents (Claude or agy default mode) each asking a normal command at once, e.g. "Run: ls -la"
+and "Run: date". Plus a third asking a risky one: "Run: rm -r ~/ph-test/a/nothing".
+Expect "Allow all" covers the two normal ones, a confirm sheet with live data, and the rm stays out
+needing its own hold. (Deny the rm afterwards.)
+
+## E. Plain terminal
+New agent → Terminal. Type `echo hi`, then `vim`/`less` something: Esc and arrows work.
+End needs a hold and the terminal goes away.
+
+## F. Screen keyboard
+On an agent with a prompt you cannot answer from a card (e.g. agy Write-in row): use the keyboard.
+While you look, change the screen at the desk, then press a key → "The screen changed — look again".
+
+## G. Background and status
+1. Lock the phone, trigger a permission at the desk → a notification; tap it → lands on that card.
+2. Live status line updates while an agent works; stops moving at rest.
+3. Logos and git branch show on the list (cd into a git repo for one agent).
+4. Airplane mode → screen says offline/stale; a cached card cannot be answered.
+
+Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`.

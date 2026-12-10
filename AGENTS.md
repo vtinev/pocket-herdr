@@ -74,5 +74,5 @@ tool/check.sh [--quick]   # fmt, clippy, cargo test, flutter analyze, flutter te
 
 Design: `docs/design.md`. Answering prompts and typing safely (read before
 touching `ask/` or the answer, keys and send paths): `docs/answering.md`.
-What is left: `docs/TODO.md`. Plans: `docs/superpowers/plans/`. Captured
+What is left: `docs/TODO.md`. Phone test before a release: `docs/phone-test.md`. Plans: `docs/superpowers/plans/`. Captured
 prompt screens and their keys: `fixtures/<agent>/prompts/NOTES.md`.

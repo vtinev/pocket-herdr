@@ -1,24 +1,29 @@
 # What is left
 
-State on 2026-12-10, after milestone 4 plus the follow-ups (questions,
-multi-select, agy and Codex prompts, plain terminals, the screen keyboard).
-Remove a line when it is done; add the reason when something is dropped.
+State on 2026-12-10 (afternoon), after the first run on a real phone (Galaxy
+S24 Ultra, Android 17, driven over adb). Remove a line when it is done; add the
+reason when something is dropped. The step-by-step script and its results are in
+`docs/phone-test.md`; the plan for what follows is
+`docs/superpowers/plans/2026-12-10-after-first-phone-run.md`.
 
-## 1. Try on the phone (owner)
+## 1. Try on the phone
 
-Nothing below has run on a real phone yet. Install the latest dev APK and try:
+Passed on the phone: Claude single choice, multi-select, a two-question call, a
+multi-select tab inside a two-question call, folder trust Yes (hold), a message
+sent while the agent works (queued, delivered once), a message sent from the
+phone into the agent list's own chat.
 
-- Claude questions: single choice, multi-select (tick, untick, Submit), a
-  two-question tabbed call, folder trust (Yes holds, No exits).
+Still to run (`docs/phone-test.md` B–G):
+
+- Claude folder trust No (exits), and a message right after an agent starts.
 - agy: a command permission in default mode (shift+tab out of `auto`), its
   "always…" options holding, a multi-select question.
 - Codex: a question parked as a strip ("shift+← to answer").
 - Bulk "Allow all" with two normal-risk permissions; a risky one stays out.
 - A plain terminal: New agent → Terminal, type, Esc/arrows, End (hold).
 - The screen keyboard on an agent, and "The screen changed — look again".
-- The chat composer while an agent works (the message queues), and right after
-  an agent starts.
-- Notifications in the background, the live status line, logos and branch.
+- Owner's hands: notifications while locked, the live status line, logos and
+  branch, airplane mode (offline and stale).
 
 ## 2. Measure (the design asks for it)
 
@@ -50,6 +55,12 @@ captured from the real agent:
 
 ## 5. Known gaps (small, deferred)
 
+Code review, 2026-12-10: three safety holes to close before the next release
+after 0.2.0 (a numbered user message or quoted approval read as a permission
+prompt; destructive command forms rated normal risk; Enter after a paste that
+never showed), plus link, battery and cleanup work: all in the plan's phases 1–6.
+
+
 Answering and typing (`docs/answering.md`):
 - Pastes under 4 chars and collapsed pastes: Enter trusted, not confirmed.
 - The left-the-box check compares row positions; rows appearing under the box
@@ -61,6 +72,16 @@ Answering and typing (`docs/answering.md`):
   Cancel has no Undo.
 - The arrow-settle rule (two equal reads 400 ms apart) could be fooled if hc
   queues keys longer than that (unverified).
+
+Seen on the phone (2026-12-10):
+- One 2.5 s hold on the trust card sent no key; the next hold worked. Not
+  reproduced yet.
+- A tap on a hold button inside a list card opens the chat behind it.
+- The folder browser cannot type or filter a path (`/tmp` had ~2,900 entries).
+- Gboard auto-capitalises a lone "i" in the composer ("for I in"), which changes
+  a typed command.
+- Chat rows cached before an update keep their old look ("Answered
+  AskUserQuestion") until the cache is rebuilt.
 
 Board, projects, logos:
 - Rename shows nothing until hc reports the new title.
