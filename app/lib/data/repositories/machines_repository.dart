@@ -141,8 +141,17 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
       _attempts[id] = 0;
       _setState(id, LinkState.ready);
       final seen = link.observedHostKey;
-      if (profile.hostKey == null && seen != null) {
-        await save(profile.copyWith(hostKey: seen));
+      final seenJump = profile.jumpHost == null
+          ? null
+          : link.observedJumpHostKey;
+      if ((profile.hostKey == null && seen != null) ||
+          (profile.jumpHostKey == null && seenJump != null)) {
+        await save(
+          profile.copyWith(
+            hostKey: profile.hostKey ?? seen,
+            jumpHostKey: profile.jumpHostKey ?? seenJump,
+          ),
+        );
       }
     } on LinkError catch (e) {
       final attention = _needsAttention(e.kind);

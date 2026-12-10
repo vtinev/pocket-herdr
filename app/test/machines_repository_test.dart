@@ -44,6 +44,11 @@ class ScriptedLink extends FakeLink {
   @override
   String? get observedHostKey => key;
 
+  String? jump;
+
+  @override
+  String? get observedJumpHostKey => jump;
+
   @override
   Future<void> connect(MachineProfile profile) async {
     if (failure != null) throw LinkError(failure!, 'because');
@@ -243,6 +248,19 @@ void main() {
       reason: 'resume reconnects at once, no waiting for the backoff',
     );
     await r.dispose();
+  });
+
+  test('the_first_connect_pins_the_jump_hosts_key_and_keeps_it', () async {
+    final r = repo(() => ScriptedLink(null, key: 'ssh-ed25519:aa')..jump = 'ssh-ed25519:jj');
+    await r.save(profile.copyWith(jumpHost: 'me@bastion'));
+    await r.connect('m');
+    expect(r.machines.single.jumpHostKey, 'ssh-ed25519:jj');
+    expect(r.machines.single.hostKey, 'ssh-ed25519:aa');
+  });
+
+  test('a_jump_host_key_survives_the_profile_json', () {
+    final p = profile.copyWith(jumpHost: 'bastion', jumpHostKey: 'ssh-rsa:01');
+    expect(MachineProfile.fromJson(p.toJson()).jumpHostKey, 'ssh-rsa:01');
   });
 }
 

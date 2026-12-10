@@ -44,6 +44,9 @@ class FakeLink implements Link {
   String? get observedHostKey => null;
 
   @override
+  String? get observedJumpHostKey => null;
+
+  @override
   Future<void> close() async {}
 }
 

@@ -168,6 +168,10 @@ class MachineFormViewModel extends ChangeNotifier {
       hcSession: _hcSession,
       // A key trusted for another address is not trusted for this one.
       hostKey: sameAddress ? e.hostKey : _testHostKey,
+      // Pinned on the first connection; a new jump host is not trusted with the old key.
+      jumpHostKey: e != null && e.jumpHost == _jumpHost.trim()
+          ? e.jumpHostKey
+          : null,
     );
   }
 

@@ -193,4 +193,20 @@ void main() {
     expect(typed('field-host'), 'desk.local');
     expect(typed('field-user'), 'me');
   });
+
+  test('a_new_jump_host_is_not_trusted_with_the_old_ones_key', () async {
+    const pinned = MachineProfile(
+      id: 'm',
+      name: 'Desk',
+      host: 'desk.local',
+      user: 'me',
+      auth: PasswordAuth('pw'),
+      jumpHost: 'me@bastion',
+      jumpHostKey: 'ssh-ed25519:jj',
+    );
+    final same = viewModel(editing: pinned);
+    expect((await same.save())!.jumpHostKey, 'ssh-ed25519:jj');
+    final moved = viewModel(editing: pinned)..jumpHost = 'me@other';
+    expect((await moved.save())!.jumpHostKey, isNull);
+  });
 }
