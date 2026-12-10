@@ -3,23 +3,25 @@ import 'package:material_ui/material_ui.dart';
 import 'palette.dart';
 
 abstract final class Themes {
+  /// The default, from the brand mark: warm graphite and an ivory accent, so the
+  /// amber of something needing the person is the only colour on the screen.
   static const dark = Palette(
     id: 'dark',
     name: 'Dark',
     light: false,
-    background: Color(0xFF121417),
-    surface: Color(0xFF1B1E23),
-    raised: Color(0xFF242830),
-    sheet: Color(0xFF1A1D22),
-    text: Color(0xFFECEEF1),
-    textSoft: Color(0xFFC6CAD1),
-    muted: Color(0xFF9097A3),
+    background: Color(0xFF131312),
+    surface: Color(0xFF1C1B19),
+    raised: Color(0xFF272522),
+    sheet: Color(0xFF1A1917),
+    text: Color(0xFFEDEBE6),
+    textSoft: Color(0xFFC9C5BD),
+    muted: Color(0xFF9A958C),
     line: Color(0x1FFFFFFF),
     codeBg: Color(0x1AFFFFFF),
-    accent: Color(0xFF6FA8FF),
-    onAccent: Color(0xFF0B1220),
-    accentSoft: Color(0xFFA8C9FF),
-    selected: Color(0xFF1D3350),
+    accent: Color(0xFFE6DFD1),
+    onAccent: Color(0xFF1A1917),
+    accentSoft: Color(0xFFD8CCB6),
+    selected: Color(0xFF36332E),
     attention: Color(0xFFF2B544),
     ok: Color(0xFF6CC08B),
     danger: Color(0xFFEF6B6B),
