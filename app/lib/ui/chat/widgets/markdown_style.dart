@@ -105,6 +105,19 @@ MarkdownConfig chatMarkdownConfig({double scale = 1}) {
         marginLeft: 22 * scale,
         marker: (ordered, depth, index) => _bullet(ordered, index, scale),
       ),
+      // A table wider than the phone scrolls sideways; a long cell wraps at a
+      // readable width instead of making its column endless.
+      TableConfig(
+        defaultColumnWidth: MinColumnWidth(
+          const IntrinsicColumnWidth(),
+          FixedColumnWidth(220 * scale),
+        ),
+        border: TableBorder.all(color: Tk.muted.withValues(alpha: 0.5)),
+        wrapper: (table) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: table,
+        ),
+      ),
       // A calm block, no syntax colours: the command matters, not the rainbow.
       PreConfig(builder: (code, _) => _codeBlock(code, scale)),
     ],
