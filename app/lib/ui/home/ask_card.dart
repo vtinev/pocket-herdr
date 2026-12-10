@@ -150,17 +150,19 @@ class _AskCardState extends State<AskCard> {
       (c) => _ticked.contains(c.id) && AskCard.needsHold(c, _high),
     );
     final on = enabled && send != null;
+    // Behind tabs the review page follows: the agent gets nothing until it.
+    final label = ask.tabs.isEmpty ? 'Submit' : 'Next';
     return Padding(
       padding: const EdgeInsets.only(top: Tk.s8),
       child: hold
           ? HoldButton(
-              label: 'Submit',
+              label: label,
               enabled: on,
               onFire: () => send?.call(ids),
             )
           : FilledButton(
               onPressed: on ? () => send(ids) : null,
-              child: const Text('Submit'),
+              child: Text(label),
             ),
     );
   }

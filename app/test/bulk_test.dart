@@ -693,6 +693,27 @@ void main() {
     expect(find.text('Which size?'), findsOneWidget);
   });
 
+  testWidgets('a_multi_select_tab_moves_on_with_next', (tester) async {
+    final sent = <List<String>>[];
+    const tab = Ask(
+      id: 't',
+      kind: AskKind.question,
+      subject: 'Which toppings?',
+      risk: Risk.normal,
+      multi: true,
+      tabs: ['Drink', 'Toppings', 'Submit'],
+      tab: 'Toppings',
+      choices: [Choice(id: '1', label: 'Cheese', primary: false)],
+    );
+    await show(
+      tester,
+      AskCard(ask: tab, enabled: true, onChoose: (_) {}, onSubmit: sent.add),
+    );
+    // The review tab comes next: nothing is submitted to the agent yet.
+    await tester.tap(find.widgetWithText(FilledButton, 'Next'));
+    expect(sent, [<String>[]]);
+  });
+
   test('agy_always_options_need_a_hold_whatever_the_risk', () {
     Choice c(String label) => Choice(id: '1', label: label, primary: false);
     expect(
