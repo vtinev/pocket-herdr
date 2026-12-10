@@ -12,6 +12,7 @@ import 'data/repositories/mods_repository.dart';
 import 'data/services/link.dart';
 import 'data/services/notifier.dart';
 import 'data/services/update_check.dart';
+import 'ui/update/whats_new.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
 import 'ui/chat/agent_screen_page.dart';
@@ -205,6 +206,15 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
     if (services.launchLink case final l?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _openLink(l));
     }
+    unawaited(_whatsNew());
+  }
+
+  /// After an update, once: what this version added.
+  Future<void> _whatsNew() async {
+    final r = await services.updates?.whatsNew();
+    final context = services.navigatorKey.currentContext;
+    if (r == null || context == null || !context.mounted) return;
+    await showWhatsNew(context, r);
   }
 
   @override
