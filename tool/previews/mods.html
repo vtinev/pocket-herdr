@@ -1,0 +1,27 @@
+<!doctype html><html><head><link rel="stylesheet" href="base.css"><style>
+pre { font-size: 27px; line-height: 1.5; color: #C9C5BD; }
+.card { position:absolute; background:#1a1917; border:2px solid #2f2c27; border-radius:32px; padding:34px 40px; }
+.card h3 { font-size:24px; letter-spacing:3px; color:#9A958C; font-weight:600; margin-bottom:18px; }
+.k { color:#E6DFD1; } .s { color:#9CCF6A; } .n { color:#F2B544; } .c { color:#7f7a70; }
+</style></head><body>
+<div class="panel">
+  <div style="position:absolute;left:104px;top:104px;width:1150px">
+    <h1 style="font-size:92px;letter-spacing:-3.5px">Add your own pages<br><em>with any script.</em></h1>
+    <p class="lede" style="margin-top:40px;width:1080px">A mod is a folder on your machine with a program that prints JSON. The phone draws meters, stats, charts and buttons from it, and a line on the home screen when it matters.</p>
+  </div>
+  <div class="card" style="left:104px;top:640px;width:1150px">
+    <h3>~/.config/pocket-herdr/mods/disk/collect.py</h3>
+<pre><span class="k">import</span> json, shutil
+
+used, total, free = shutil.disk_usage(<span class="s">"/"</span>)
+pct = round(<span class="n">100</span> * used / total)
+print(json.dumps({
+  <span class="s">"strip"</span>: {<span class="s">"text"</span>: f<span class="s">"Disk {pct}% used"</span>},
+  <span class="s">"blocks"</span>: [
+    {<span class="s">"type"</span>: <span class="s">"meter"</span>, <span class="s">"label"</span>: <span class="s">"Root disk"</span>, <span class="s">"value"</span>: pct},
+    {<span class="s">"type"</span>: <span class="s">"button"</span>, <span class="s">"label"</span>: <span class="s">"Refresh"</span>, <span class="s">"arg"</span>: <span class="s">"refresh"</span>},
+  ]}))</pre>
+  </div>
+  <div class="phone" style="left:1380px;top:150px;transform:rotate(-3deg)"><img src="../../docs/images/screens/mod.png" alt=""></div>
+  <div class="phone" style="left:1890px;top:110px"><img src="../../docs/images/screens/settings.png" alt=""></div>
+</div></body></html>
