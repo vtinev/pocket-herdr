@@ -43,6 +43,8 @@ struct Shared {
     /// As herdr-core does on a busy terminal: typed bytes count only once a later request
     /// on the same connection is handled; a client that hangs up first loses them.
     lazy_input: std::sync::atomic::AtomicBool,
+    /// herdr-core documents: name -> (version, value); `doc.set` checks the version.
+    docs: Mutex<std::collections::HashMap<String, (u64, Value)>>,
     /// The params of every `terminal.put` call.
     puts: Mutex<Vec<Value>>,
     /// The params of every `terminal.send` call (which can wait for a desk draft).
@@ -93,6 +95,19 @@ impl FakeHc {
         self.shared
             .lazy_input
             .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Put a herdr-core document, as the desk app would.
+    pub fn set_doc(&self, name: &str, value: Value) {
+        let mut docs = self.shared.docs.lock().unwrap();
+        let v = docs.get(name).map_or(0, |d| d.0) + 1;
+        docs.insert(name.to_string(), (v, value));
+    }
+
+    /// A herdr-core document's value now.
+    pub fn doc(&self, name: &str) -> Value {
+        let docs = self.shared.docs.lock().unwrap();
+        docs.get(name).map(|d| d.1.clone()).unwrap_or(Value::Null)
     }
 
     /// `(terminal, lines)` of every `terminal.read` so far.
@@ -394,6 +409,29 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
                 json!({"address": req["params"]["terminal"], "cols": cols, "rows": rows})
             }
             "terminal.list" => json!({"terminals": *shared.terminals.lock().unwrap()}),
+            "doc.get" => {
+                let name = req["params"]["name"].as_str().unwrap_or_default();
+                let docs = shared.docs.lock().unwrap();
+                let (version, value) = docs.get(name).cloned().unwrap_or((0, Value::Null));
+                json!({"value": value, "version": version})
+            }
+            "doc.set" => {
+                let name = req["params"]["name"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+                let want = req["params"]["version"].as_u64();
+                let mut docs = shared.docs.lock().unwrap();
+                let now = docs.get(&name).map_or(0, |d| d.0);
+                if want != Some(now) {
+                    let err = json!({"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32000,
+                        "message": format!("document {name:?} is at version {now}"), "data": {"kind": "conflict"}}});
+                    writer.write_all(format!("{err}\n").as_bytes()).unwrap();
+                    continue;
+                }
+                docs.insert(name, (now + 1, req["params"]["value"].clone()));
+                json!({"version": now + 1})
+            }
             "templates.list" => json!({"templates": [
                 {"name": "reviewer", "description": "Review the diff", "command": "claude"},
                 {"name": "broken", "description": "", "command": "x", "error": "bad file"},

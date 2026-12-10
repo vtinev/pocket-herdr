@@ -535,6 +535,14 @@ impl Session {
                     .call("terminal.run", run)
                     .await
                     .map_err(|e| hc_error(&e))?;
+                // The desk app shows it too.
+                if let Some(t) = r["address"].as_str() {
+                    tokio::spawn(crate::layout::sync(
+                        self.socket.clone(),
+                        self.home.clone(),
+                        vec![(t.to_string(), cwd.to_string_lossy().into_owned())],
+                    ));
+                }
                 Ok(json!({"terminal": r["address"]}))
             }
             "agent.put" => {
@@ -1474,6 +1482,12 @@ impl Session {
             let asks = self.read_asks(&terminals).await;
             self.table.replace(terminals, &asks);
             forward_events(events, self.input.clone());
+            // Sessions the phone started that the desk app does not show yet.
+            tokio::spawn(crate::layout::sync(
+                self.socket.clone(),
+                self.home.clone(),
+                Vec::new(),
+            ));
         }
         let hc = self.hc.as_ref().expect("connected above");
         let core: Value = hc

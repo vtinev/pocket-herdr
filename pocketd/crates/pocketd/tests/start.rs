@@ -120,3 +120,59 @@ fn a_shell_starts_in_the_folder_with_no_program() {
     assert!(bad["error"].is_object(), "{bad}");
     assert_eq!(hc.runs().len(), 1, "a missing folder starts nothing");
 }
+
+/// The desk app shows only the terminals its layout (`herdr-app`) names: a session started
+/// from the phone gets a tab there, in the space on its project folder.
+#[test]
+fn a_started_session_gets_a_tab_on_the_desk() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone(dir.path());
+    let folder = dir.path().to_string_lossy().to_string();
+    hc.set_doc(
+        "herdr-app",
+        json!({"spaces": [{"folder": folder, "id": "spA", "name": "", "tabs": []}]}),
+    );
+    let r = phone.call("agent.start", json!({"kind": "claude", "cwd": dir.path()}));
+    assert_eq!(r["result"]["terminal"], "t9", "{r}");
+    assert!(
+        hc.wait_until(
+            |h| h.doc("herdr-app")["spaces"][0]["tabs"][0]["root"]["children"][0]["content"]
+                ["terminal"]
+                == "t9"
+        ),
+        "{}",
+        hc.doc("herdr-app")
+    );
+}
+
+/// Sessions the phone started before this fix are added too, and only those.
+#[test]
+fn phone_sessions_missing_from_the_desk_are_added_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = dir.path().to_string_lossy().to_string();
+    let mut mine = claude_terminal("t5", &cwd, "idle");
+    mine["labels"] = json!({"pocket-herdr": "1"});
+    let other = claude_terminal("t6", &cwd, "idle");
+    let hc = FakeHc::start(dir.path(), vec![mine, other]);
+    hc.set_doc(
+        "herdr-app",
+        json!({"spaces": [{"folder": cwd, "id": "spA", "name": "", "tabs": []}]}),
+    );
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    assert!(
+        hc.wait_until(|h| h.doc("herdr-app")["spaces"][0]["tabs"]
+            .as_array()
+            .is_some_and(|t| !t.is_empty())),
+        "{}",
+        hc.doc("herdr-app")
+    );
+    let tabs = hc.doc("herdr-app")["spaces"][0]["tabs"].clone();
+    let text = tabs.to_string();
+    assert!(text.contains("\"t5\""), "{text}");
+    assert!(
+        !text.contains("\"t6\""),
+        "a desk terminal is the desk's business: {text}"
+    );
+    assert_eq!(tabs.as_array().unwrap().len(), 1);
+}
