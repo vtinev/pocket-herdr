@@ -153,6 +153,10 @@ class _TerminalPaneState extends State<TerminalPane>
     } on PromptShowing catch (e) {
       if (mounted) _promptShowing(e);
       return;
+    } on Unconfirmed catch (e) {
+      // The keys may have landed: never "not pressed".
+      widget.toasts.show(e.message);
+      return;
     } on Object catch (e) {
       widget.toasts.show('Not pressed: ${ChatViewModel.reasonOf(e)}');
       return;

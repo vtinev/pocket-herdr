@@ -40,6 +40,23 @@ fn commands_list_offers_the_agents_own_skills() {
 }
 
 #[test]
+fn keys_hc_may_have_taken_are_never_pressed_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    hc.drop_after_typing();
+    let r = phone.call(
+        "agent.keys",
+        json!({"terminal": "t1", "keys": ["down", "space"]}),
+    );
+    assert_eq!(r["error"]["code"], -32022, "unsure, look again: {r}");
+    assert_eq!(hc.raw_sent().len(), 1);
+    assert!(
+        hc.keys_sent().is_empty(),
+        "no second press through terminal.keys"
+    );
+}
+
+#[test]
 fn keys_drive_a_panel_when_nothing_is_asked() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, mut phone) = phone_with(dir.path(), "done");

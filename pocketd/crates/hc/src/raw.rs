@@ -36,13 +36,32 @@ pub fn key_bytes(key: &str) -> Option<&'static [u8]> {
 /// connection's frames in order, and on a busy terminal it drops typed bytes it has not
 /// handled yet when the client hangs up (seen on the owner's long Claude sessions).
 pub async fn type_bytes(socket: &Path, terminal: &str, bytes: &[u8]) -> Result<(), HcError> {
-    let io = |e: std::io::Error| HcError::Io(e.to_string());
-    let (mut read, mut write, channel, _size) = attach(socket, terminal).await?;
-    write_frame(&mut write, channel, DATA, bytes).await?;
+    type_bytes_or_untyped(socket, terminal, bytes)
+        .await
+        .map_err(|(e, _)| e)
+}
+
+/// As [`type_bytes`]; a failure also says whether the bytes may have landed (`true` once
+/// they were written): only bytes that surely did not may be typed again another way.
+pub async fn type_bytes_or_untyped(
+    socket: &Path,
+    terminal: &str,
+    bytes: &[u8],
+) -> Result<(), (HcError, bool)> {
+    let io = |e: std::io::Error| (HcError::Io(e.to_string()), true);
+    let (mut read, mut write, channel, _size) =
+        attach(socket, terminal).await.map_err(|e| (e, false))?;
+    write_frame(&mut write, channel, DATA, bytes)
+        .await
+        .map_err(|e| (e, true))?;
     let handled = json!({"jsonrpc": "2.0", "id": 4, "method": "terminal.get",
         "params": {"terminal": terminal}});
-    call(&mut read, &mut write, 4, &handled).await?;
-    write_frame(&mut write, channel, CLOSE, &[]).await?;
+    call(&mut read, &mut write, 4, &handled)
+        .await
+        .map_err(|e| (e, true))?;
+    write_frame(&mut write, channel, CLOSE, &[])
+        .await
+        .map_err(|e| (e, true))?;
     write.flush().await.map_err(io)
 }
 

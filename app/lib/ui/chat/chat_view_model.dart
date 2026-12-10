@@ -328,6 +328,9 @@ class ChatViewModel extends ChangeNotifier {
   Future<void> press(List<String> keys) async {
     try {
       await backend.pressKeys(machineId, terminal, keys);
+    } on Unconfirmed catch (e) {
+      // The keys may have landed: never "not pressed".
+      toasts.show(e.message);
     } on Object catch (e) {
       toasts.show('Not pressed: ${reasonOf(e)}');
     }

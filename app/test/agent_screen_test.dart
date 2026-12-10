@@ -322,4 +322,22 @@ void main() {
     expect(toasts.message, 'Answer it from its card');
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('keys_that_may_have_landed_are_not_called_not_pressed', (
+    tester,
+  ) async {
+    final backend = FakeBackend()
+      ..pressError = const Unconfirmed(
+        "Couldn't tell if the keys landed — look at the screen",
+      );
+    final toasts = await open(tester, backend);
+    await tester.tap(find.byKey(const Key('key-down')));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      toasts.message,
+      "Couldn't tell if the keys landed — look at the screen",
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
 }

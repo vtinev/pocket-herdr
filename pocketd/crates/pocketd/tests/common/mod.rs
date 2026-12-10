@@ -43,6 +43,8 @@ struct Shared {
     /// As herdr-core does on a busy terminal: typed bytes count only once a later request
     /// on the same connection is handled; a client that hangs up first loses them.
     lazy_input: std::sync::atomic::AtomicBool,
+    /// Hang up right after taking typed bytes, before answering what follows them.
+    drop_after_typing: std::sync::atomic::AtomicBool,
     /// herdr-core documents: name -> (version, value); `doc.set` checks the version.
     docs: Mutex<std::collections::HashMap<String, (u64, Value)>>,
     /// The params of every `terminal.put` call.
@@ -237,6 +239,14 @@ impl FakeHc {
         *self.shared.on_enter.lock().unwrap() = Some((log.to_path_buf(), line.to_string()));
     }
 
+    /// From now on hc takes typed bytes, then hangs up before answering anything after
+    /// them: the client cannot tell whether they landed.
+    pub fn drop_after_typing(&self) {
+        self.shared
+            .drop_after_typing
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// The screens `terminal.read` returns once the next Enter is typed, as `set_screens`.
     pub fn screens_on_enter(&self, screens: &[&str]) {
         *self.shared.screens_on_enter.lock().unwrap() =
@@ -376,6 +386,13 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
                     pending.push(payload);
                 } else {
                     commit(&terminal, payload);
+                }
+                if shared
+                    .drop_after_typing
+                    .load(std::sync::atomic::Ordering::SeqCst)
+                {
+                    let _ = w.shutdown(std::net::Shutdown::Both);
+                    return;
                 }
             }
             (7, 2) => {

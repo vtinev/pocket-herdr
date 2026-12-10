@@ -630,8 +630,18 @@ impl Session {
                     .flatten()
                     .copied()
                     .collect();
-                // Typed at once; terminal.keys is the fallback, slow but always there.
-                if hc::type_bytes(&self.socket, t, &bytes).await.is_err() {
+                // Typed at once; terminal.keys is the fallback, slow but always there, and
+                // only for keys that surely did not land: a second arrow moves on, a second
+                // Space toggles back.
+                if let Err((_, maybe_typed)) =
+                    hc::type_bytes_or_untyped(&self.socket, t, &bytes).await
+                {
+                    if maybe_typed {
+                        return Err(RpcError::new(
+                            UNCONFIRMED,
+                            "Couldn't tell if the keys landed — look at the screen",
+                        ));
+                    }
                     // terminal.keys presses after ~3 s of quiet: no gap before an Enter.
                     if keys.iter().any(|k| k == "enter") {
                         return Err(RpcError::new(HC_ERROR, "Couldn't type into the terminal"));
