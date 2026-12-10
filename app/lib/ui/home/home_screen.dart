@@ -89,22 +89,19 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  /// Plain terminals: one quiet line with a count, collapsed; their rows when opened.
-  List<Widget> _terminals() {
-    final list = viewModel.terminals;
-    final open = viewModel.terminalsOpen;
-    return [
+  /// One quiet line with a count that opens and closes what is under it.
+  Widget _fold(Key key, String label, bool open, ValueChanged<bool> set) =>
       SliverToBoxAdapter(
         child: InkWell(
-          key: const Key('terminals-header'),
-          onTap: () => viewModel.terminalsOpen = !open,
+          key: key,
+          onTap: () => set(!open),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s16, Tk.s16, Tk.s8),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
-                    'Terminals · ${list.length}',
+                    label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -121,6 +118,18 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ),
+      );
+
+  /// Plain terminals: one quiet line with a count, collapsed; their rows when opened.
+  List<Widget> _terminals() {
+    final list = viewModel.terminals;
+    final open = viewModel.terminalsOpen;
+    return [
+      _fold(
+        const Key('terminals-header'),
+        'Terminals · ${list.length}',
+        open,
+        (v) => viewModel.terminalsOpen = v,
       ),
       if (open)
         SliverList.builder(
@@ -133,6 +142,37 @@ class HomeScreen extends StatelessWidget {
         ),
     ];
   }
+
+  /// Under Needs you, idle agents fold away while something else is listed.
+  bool _folds(HomeSection s, List<HomeSection> all) =>
+      viewModel.sortMode == SortMode.needsYou &&
+      s.title == 'Idle' &&
+      all.length > 1;
+
+  Widget _cards(BuildContext context, HomeSection s, DateTime now) =>
+      SliverList.separated(
+        itemCount: s.items.length,
+        separatorBuilder: (_, _) => const SizedBox(height: Tk.s8),
+        itemBuilder: (context, i) {
+          final item = s.items[i];
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
+            child: AgentCard(
+              key: ValueKey('${item.machineId}/${item.agent.terminal}'),
+              item: item,
+              now: now,
+              onOpen: () => onOpen(item),
+              onOpenScreen: onOpenScreen == null
+                  ? null
+                  : () => onOpenScreen!(item),
+              ask: viewModel.askFor(item),
+              answering: viewModel.isAnswering(item),
+              onAnswer: (choice) => viewModel.answer(item, choice),
+              onAnswerMany: (ids) => viewModel.answerMany(item, ids),
+            ),
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -194,49 +234,29 @@ class HomeScreen extends StatelessWidget {
                       )
                     : CustomScrollView(
                         slivers: [
-                          for (final s in sections) ...[
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  Tk.s16,
-                                  Tk.s16,
-                                  Tk.s16,
-                                  Tk.s8,
-                                ),
-                                child: _header(context, s),
+                          for (final s in sections)
+                            if (_folds(s, sections)) ...[
+                              _fold(
+                                const Key('idle-header'),
+                                'Idle · ${s.count}',
+                                viewModel.idleOpen,
+                                (v) => viewModel.idleOpen = v,
                               ),
-                            ),
-                            SliverList.separated(
-                              itemCount: s.items.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: Tk.s8),
-                              itemBuilder: (context, i) {
-                                final item = s.items[i];
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: Tk.s16,
+                              if (viewModel.idleOpen) _cards(context, s, now),
+                            ] else ...[
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    Tk.s16,
+                                    Tk.s16,
+                                    Tk.s16,
+                                    Tk.s8,
                                   ),
-                                  child: AgentCard(
-                                    key: ValueKey(
-                                      '${item.machineId}/${item.agent.terminal}',
-                                    ),
-                                    item: item,
-                                    now: now,
-                                    onOpen: () => onOpen(item),
-                                    onOpenScreen: onOpenScreen == null
-                                        ? null
-                                        : () => onOpenScreen!(item),
-                                    ask: viewModel.askFor(item),
-                                    answering: viewModel.isAnswering(item),
-                                    onAnswer: (choice) =>
-                                        viewModel.answer(item, choice),
-                                    onAnswerMany: (ids) =>
-                                        viewModel.answerMany(item, ids),
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
+                                  child: _header(context, s),
+                                ),
+                              ),
+                              _cards(context, s, now),
+                            ],
                           if (viewModel.terminals.isNotEmpty) ..._terminals(),
                           const SliverToBoxAdapter(child: SizedBox(height: 96)),
                         ],
