@@ -54,14 +54,18 @@ class _AskCardState extends State<AskCard> {
   bool get enabled => widget.enabled;
   bool get _high => ask.risk == Risk.high;
 
+  /// Labels too long for a row of buttons are stacked as tiles instead of cut.
+  bool get _long => ask.choices.any((c) => c.label.length > 18);
+
   /// The lines under a label: the description, then why the phone cannot answer it.
   List<Widget> _notes(Choice c) => [
     for (final line in [?c.detail, ?c.unavailable])
-      Text(
-        line,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: Tk.muted, fontSize: 12),
+      Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          line,
+          style: TextStyle(color: Tk.textSoft, fontSize: 13, height: 1.35),
+        ),
       ),
   ];
 
@@ -87,22 +91,48 @@ class _AskCardState extends State<AskCard> {
         ),
       );
     }
+    final on = enabled && reason == null;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Tk.radiusChip),
+      side: BorderSide(color: on && c.primary ? Tk.accentSoft : Tk.line),
+    );
+    // A tile, not a pill: the label and its whole description wrap inside it.
     return Padding(
       padding: const EdgeInsets.only(bottom: Tk.s8),
-      child: OutlinedButton(
-        onPressed: enabled && reason == null
-            ? () => widget.onChoose(c.id)
-            : null,
-        style: OutlinedButton.styleFrom(
-          alignment: Alignment.centerLeft,
-          minimumSize: const Size.fromHeight(36),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(c.label, overflow: TextOverflow.ellipsis),
-            ..._notes(c),
-          ],
+      child: Semantics(
+        button: true,
+        enabled: on,
+        child: Material(
+          color: Colors.transparent,
+          shape: shape,
+          child: InkWell(
+            customBorder: shape,
+            onTap: on ? () => widget.onChoose(c.id) : null,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: Tk.minTouch),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      c.label,
+                      style: TextStyle(
+                        color: on ? Tk.text : Tk.muted,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    ..._notes(c),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -125,7 +155,7 @@ class _AskCardState extends State<AskCard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(c.label, overflow: TextOverflow.ellipsis),
+                  Text(c.label, style: const TextStyle(fontSize: 15)),
                   ..._notes(c),
                 ],
               ),
@@ -227,11 +257,14 @@ class _AskCardState extends State<AskCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (ask.tabs.isNotEmpty) _tabs(),
+              // The whole question: the person can't answer what they can't read.
               Text(
                 ask.subject,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontSize: 15,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               if (ask.command case final command?) ...[
                 const SizedBox(height: Tk.s8),
@@ -253,7 +286,7 @@ class _AskCardState extends State<AskCard> {
               if (ask.multi) ...[
                 for (final c in ask.choices) _box(c),
                 _submit(),
-              ] else if (question)
+              ] else if (question || _long)
                 for (final c in ask.choices) _option(c)
               else
                 Wrap(
@@ -285,16 +318,14 @@ class _AskCardState extends State<AskCard> {
                   ],
                 ),
               // A choice the phone cannot give stays, dimmed, with why.
-              if (!ask.multi && !question)
+              if (!ask.multi && !question && !_long)
                 for (final c in ask.choices)
                   if (c.unavailable case final why?)
                     Padding(
                       padding: const EdgeInsets.only(top: Tk.s8),
                       child: Text(
                         '${c.label}: $why',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Tk.muted, fontSize: 12),
+                        style: TextStyle(color: Tk.muted, fontSize: 13),
                       ),
                     ),
             ],

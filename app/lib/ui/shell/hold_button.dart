@@ -168,7 +168,6 @@ class _HoldButtonState extends State<HoldButton>
                               fontWeight: FontWeight.w600,
                               fontSize: widget.dense ? 13 : null,
                             ),
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],

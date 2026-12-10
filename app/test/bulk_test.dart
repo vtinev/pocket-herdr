@@ -421,15 +421,10 @@ void main() {
         ),
       ),
     );
-    expect(find.widgetWithText(OutlinedButton, 'No, exit'), findsOneWidget);
-    // Compact on the card: 36 dp to see, the touch area stays 48.
-    final noButton = find.widgetWithText(OutlinedButton, 'No, exit');
-    expect(tester.getSize(noButton).height, lessThanOrEqualTo(48));
-    final noBox = find.descendant(
-      of: noButton,
-      matching: find.byType(Material),
-    );
-    expect(tester.getSize(noBox.first).height, 36);
+    // A long label stacks the choices as tiles, nothing cut off.
+    final noButton = find.widgetWithText(InkWell, 'No, exit');
+    expect(noButton, findsOneWidget);
+    expect(tester.getSize(noButton).height, greaterThanOrEqualTo(48));
     final hold = find.byType(HoldButton);
     expect(tester.getSize(hold).height, 48);
     final label = tester.widget<Text>(
@@ -543,6 +538,77 @@ void main() {
     expect(c.toJson().containsKey('detail'), isFalse);
   });
 
+  testWidgets('short_choices_stay_a_compact_row', (tester) async {
+    const ask = Ask(
+      id: 'a',
+      kind: AskKind.permission,
+      subject: 'Run ls?',
+      command: 'ls',
+      risk: Risk.normal,
+      choices: [
+        Choice(id: '1', label: 'Yes', primary: true),
+        Choice(id: '2', label: 'No', primary: false),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          body: AskCard(ask: ask, enabled: true, onChoose: (_) {}),
+        ),
+      ),
+    );
+    // Compact on the card: 36 dp to see, the touch area stays 48.
+    final noButton = find.widgetWithText(OutlinedButton, 'No');
+    expect(tester.getSize(noButton).height, lessThanOrEqualTo(48));
+    final noBox = find.descendant(
+      of: noButton,
+      matching: find.byType(Material),
+    );
+    expect(tester.getSize(noBox.first).height, 36);
+    // The compact style keeps the app's font, not the platform's.
+    final noText = tester.renderObject<RenderParagraph>(
+      find.descendant(of: noButton, matching: find.byType(RichText)),
+    );
+    expect(noText.text.style?.fontFamily, Tk.fontSans);
+  });
+
+  testWidgets('a_question_shows_in_full_with_whole_descriptions', (
+    tester,
+  ) async {
+    final long =
+        'Which of these should the phone do when a rename only '
+        'changes a phone-side label, because hc cannot rename terminals?';
+    final detail =
+        'Names always match herdr-app. The stale rename is ignored '
+        'and cleared so both apps agree.';
+    final ask = Ask(
+      id: 'a',
+      kind: AskKind.question,
+      subject: long,
+      risk: Risk.normal,
+      choices: [
+        Choice(id: '1', label: 'Remove Rename', primary: true, detail: detail),
+        const Choice(id: '2', label: 'Keep it', primary: false),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AskCard(ask: ask, enabled: true, onChoose: (_) {}),
+          ),
+        ),
+      ),
+    );
+    for (final t in [long, detail]) {
+      final p = tester.renderObject<RenderParagraph>(find.text(t));
+      expect(p.didExceedMaxLines, isFalse, reason: t);
+      expect(p.maxLines, isNull, reason: 'never cut: $t');
+    }
+  });
+
   testWidgets('a_risky_choice_is_held_even_on_a_question_card', (tester) async {
     const mislabelled = Ask(
       id: 'q',
@@ -568,7 +634,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.widgetWithText(OutlinedButton, 'No'), findsOneWidget);
+    expect(find.widgetWithText(InkWell, 'No'), findsOneWidget);
   });
 
   testWidgets(

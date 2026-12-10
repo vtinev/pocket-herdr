@@ -4,6 +4,7 @@ import 'package:pocket_herdr/data/repositories/agents_repository.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/data/wire/ask.dart';
 import 'package:pocket_herdr/ui/home/agent_card.dart' show formatAge;
+import 'package:pocket_herdr/ui/home/ask_card.dart';
 import 'package:pocket_herdr/ui/home/home_screen.dart';
 import 'package:pocket_herdr/ui/home/home_view_model.dart';
 import 'package:pocket_herdr/ui/notify/notify_policy.dart';
@@ -99,8 +100,21 @@ void main() {
       findsNWidgets(2),
       reason: 'standing permissions hold even for a normal command',
     );
-    expect(find.widgetWithText(FilledButton, 'Yes'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, 'No'), findsOneWidget);
+    // Long labels stack as tiles: a tap for Yes and No, a hold for the rest.
+    expect(
+      find.descendant(
+        of: find.byType(AskCard),
+        matching: find.widgetWithText(InkWell, 'Yes'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AskCard),
+        matching: find.widgetWithText(InkWell, 'No'),
+      ),
+      findsOneWidget,
+    );
     final high = onMachine(
       'a',
       agent('t1', phase: Phase.needsYou, ask: withChoices(Risk.high)),
@@ -112,7 +126,13 @@ void main() {
       findsNWidgets(3),
       reason: 'every yes holds on a risky command',
     );
-    expect(find.widgetWithText(OutlinedButton, 'No'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AskCard),
+        matching: find.widgetWithText(InkWell, 'No'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
