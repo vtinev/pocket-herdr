@@ -237,21 +237,38 @@ class _AskCardState extends State<AskCard> {
                     if (AskCard.needsHold(c, _high))
                       HoldButton(
                         label: c.label,
-                        enabled: enabled,
+                        enabled: enabled && c.unavailable == null,
                         onFire: () => widget.onChoose(c.id),
                       )
                     else if (c.primary)
                       FilledButton(
-                        onPressed: enabled ? () => widget.onChoose(c.id) : null,
+                        onPressed: enabled && c.unavailable == null
+                            ? () => widget.onChoose(c.id)
+                            : null,
                         child: Text(c.label, overflow: TextOverflow.ellipsis),
                       )
                     else
                       OutlinedButton(
-                        onPressed: enabled ? () => widget.onChoose(c.id) : null,
+                        onPressed: enabled && c.unavailable == null
+                            ? () => widget.onChoose(c.id)
+                            : null,
                         child: Text(c.label, overflow: TextOverflow.ellipsis),
                       ),
                 ],
               ),
+            // A choice the phone cannot give stays, dimmed, with why.
+            if (!ask.multi && !question)
+              for (final c in ask.choices)
+                if (c.unavailable case final why?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Tk.s8),
+                    child: Text(
+                      '${c.label}: $why',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Tk.muted, fontSize: 12),
+                    ),
+                  ),
           ],
         ),
       ),

@@ -738,4 +738,37 @@ void main() {
     expect(AskCard.needsHold(c('Yes, run command'), true), isTrue);
     expect(AskCard.needsHold(c('No, cancel'), true), isFalse);
   });
+
+  testWidgets('a_permission_choice_the_phone_cannot_give_is_dimmed_with_why', (
+    tester,
+  ) async {
+    final chosen = <String>[];
+    const ask = Ask(
+      id: 'p',
+      kind: AskKind.permission,
+      subject: 'Run npm test?',
+      risk: Risk.normal,
+      choices: [
+        Choice(id: '1', label: 'Yes', primary: true),
+        Choice(
+          id: '2',
+          label: 'Tell it what to do',
+          primary: false,
+          unavailable: 'Type it at the desk',
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          body: AskCard(ask: ask, enabled: true, onChoose: chosen.add),
+        ),
+      ),
+    );
+    expect(find.textContaining('Type it at the desk'), findsOneWidget);
+    await tester.tap(find.text('Tell it what to do'));
+    await tester.tap(find.text('Yes'));
+    expect(chosen, ['1']);
+  });
 }
