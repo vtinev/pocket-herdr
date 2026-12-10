@@ -276,6 +276,51 @@ void main() {
     expect(find.text('build box'), findsNothing);
   });
 
+  testWidgets('idle_agents_fold_away_under_what_needs_attention', (tester) async {
+    final m = await model([
+      onMachine('a', agent('t1', phase: Phase.working, title: 'Fix login')),
+      onMachine('a', agent('t2', phase: Phase.idle, title: 'Old refactor')),
+      onMachine('a', agent('t3', phase: Phase.idle, title: 'Docs pass')),
+    ]);
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    expect(find.text('Fix login'), findsOneWidget);
+    expect(find.text('Idle · 2'), findsOneWidget);
+    expect(find.text('Old refactor'), findsNothing, reason: 'folded');
+
+    await tester.tap(find.text('Idle · 2'));
+    await tester.pump();
+    expect(find.text('Old refactor'), findsOneWidget);
+    expect(find.text('Docs pass'), findsOneWidget);
+  });
+
+  testWidgets('idle_agents_show_when_they_are_all_there_is', (tester) async {
+    final m = await model([
+      onMachine('a', agent('t2', phase: Phase.idle, title: 'Old refactor')),
+    ]);
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    expect(find.text('Old refactor'), findsOneWidget);
+  });
+
+  testWidgets('a_working_card_keeps_its_activity_to_one_line', (tester) async {
+    final m = await model([
+      onMachine(
+        'a',
+        agent(
+          't1',
+          phase: Phase.working,
+          title: 'Fix login',
+          activity: 'Reading the session store and the cookie code',
+        ),
+      ),
+    ]);
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    final t = tester.widget<Text>(find.textContaining('Reading the session'));
+    expect(t.maxLines, 1);
+  });
+
   testWidgets('a_terminal_never_needs_you', (tester) async {
     // Even a record that says it does (a wrong or newer pocketd) stays a quiet terminal.
     final wire = Agent.fromJson({

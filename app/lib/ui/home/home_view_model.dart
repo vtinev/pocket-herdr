@@ -79,6 +79,15 @@ class HomeViewModel extends ChangeNotifier {
   List<MachineAgent> _terminals = const [];
 
   bool _terminalsOpen = false;
+  bool _idleOpen = false;
+
+  /// Idle agents under Needs you: folded while something else is listed; not remembered.
+  bool get idleOpen => _idleOpen;
+  set idleOpen(bool v) {
+    if (v == _idleOpen) return;
+    _idleOpen = v;
+    notifyListeners();
+  }
 
   /// Collapsed until asked; not remembered.
   bool get terminalsOpen => _terminalsOpen;

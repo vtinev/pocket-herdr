@@ -149,7 +149,8 @@ class AgentCard extends StatelessWidget {
                 const SizedBox(height: Tk.s4),
                 Text(
                   a.activity!,
-                  maxLines: 2,
+                  // Two lines only for what needs the person; the rest stays quiet.
+                  maxLines: needs ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 14),
                 ),
