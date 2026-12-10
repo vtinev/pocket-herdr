@@ -64,4 +64,36 @@ void main() {
     );
     expect(find.text('Needs you — open it to answer'), findsNothing);
   });
+
+  testWidgets('a_working_agent_quiet_for_hours_reads_as_quiet', (tester) async {
+    final now = DateTime(2026, 12, 9).millisecondsSinceEpoch;
+    final quiet = Agent.fromJson({
+      ...agent('t1', phase: Phase.working, since: now - 5 * 3600000).toJson(),
+      'active_ms': now - 3 * 3600000,
+    });
+    await show(tester, onMachine('a', quiet), taps: []);
+    expect(find.textContaining('quiet 3h'), findsOneWidget);
+    final busy = Agent.fromJson({
+      ...agent('t1', phase: Phase.working, since: now - 5 * 3600000).toJson(),
+      'active_ms': now - 60000,
+    });
+    await show(tester, onMachine('a', busy), taps: []);
+    expect(find.textContaining('quiet'), findsNothing);
+    expect(find.textContaining('5h'), findsOneWidget);
+  });
+
+  testWidgets('a_stale_card_says_when_its_machine_was_last_seen', (
+    tester,
+  ) async {
+    final item = MachineAgent(
+      machineId: 'a',
+      machineName: 'WSL',
+      agent: agent('t1'),
+      stale: true,
+      offlineReason: 'Offline',
+      seenAt: DateTime(2026, 12, 9).subtract(const Duration(minutes: 12)),
+    );
+    await show(tester, item, taps: []);
+    expect(find.text('Offline · last seen 12m ago'), findsOneWidget);
+  });
 }

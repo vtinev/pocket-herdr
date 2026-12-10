@@ -49,6 +49,7 @@ pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
             .as_ref()
             .and_then(|s| s.msg.clone())
             .filter(|m| !m.is_empty()),
+        active_ms: None,
         ask: None,
         has_chat: matches!(kind, AgentKind::Claude | AgentKind::Codex | AgentKind::Agy),
     })
@@ -79,6 +80,7 @@ fn shell(t: &Terminal, phase: Phase) -> Agent {
         phase,
         phase_since_ms: t.finished_ms.or(t.status_ms).unwrap_or(t.created_ms),
         activity: None,
+        active_ms: None,
         ask: None,
         has_chat: false,
     }

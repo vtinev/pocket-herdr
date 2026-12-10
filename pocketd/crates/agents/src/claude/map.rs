@@ -656,7 +656,10 @@ mod tests {
         assert_eq!(m.calls.len(), 1);
         m.map_line(&line(serde_json::json!({"type": "user", "uuid": "u9", "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": "tu8", "content": "a", "is_error": false}]}})));
-        assert!(m.calls.is_empty(), "a long session would keep every call it ever made");
+        assert!(
+            m.calls.is_empty(),
+            "a long session would keep every call it ever made"
+        );
     }
 
     #[test]

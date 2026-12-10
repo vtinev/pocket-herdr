@@ -47,6 +47,7 @@ class Agent {
     required this.hasChat,
     this.projectRoot,
     this.activity,
+    this.activeMs,
     this.ask,
   });
 
@@ -65,6 +66,7 @@ class Agent {
           : phase,
       phaseSinceMs: json['phase_since_ms']! as int,
       activity: json['activity'] as String?,
+      activeMs: json['active_ms'] as int?,
       ask: json['ask'] == null
           ? null
           : Ask.fromJson(json['ask']! as Map<String, Object?>),
@@ -81,6 +83,9 @@ class Agent {
   final Phase phase;
   final int phaseSinceMs;
   final String? activity;
+
+  /// When its log was last written (epoch ms), where pocketd knows it.
+  final int? activeMs;
   final Ask? ask;
   final bool hasChat;
 
@@ -93,6 +98,7 @@ class Agent {
     'phase': phase.wire,
     'phase_since_ms': phaseSinceMs,
     if (activity != null) 'activity': activity,
+    if (activeMs != null) 'active_ms': activeMs,
     if (ask != null) 'ask': ask!.toJson(),
     'has_chat': hasChat,
   };
