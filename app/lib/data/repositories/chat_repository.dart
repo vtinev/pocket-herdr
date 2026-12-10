@@ -2,6 +2,7 @@ import '../models/slash_command.dart';
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../models/chat_state.dart';
@@ -159,7 +160,12 @@ class ChatRepository implements ChatBackend {
     String terminal,
     String name,
     Uint8List bytes,
-  ) => _client(machineId).put(terminal, name, base64Encode(bytes));
+  ) async {
+    final client = _client(machineId);
+    // Up to 8 MB: encoded off the UI isolate.
+    final b64 = await Isolate.run(() => base64Encode(bytes));
+    return client.put(terminal, name, b64);
+  }
 
   @override
   Future<void> pressKeys(

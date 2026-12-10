@@ -26,6 +26,17 @@ pub(crate) fn tool_event(
         }
         _ => (None, None, false),
     };
+    // A diff shows its start: a 1 MB Write would otherwise go to the phone whole.
+    let (diff, diff_cut) = match &call.diff {
+        Some(d) if d.len() > TOOL_OUTPUT_TAIL => {
+            let mut end = TOOL_OUTPUT_TAIL;
+            while !d.is_char_boundary(end) {
+                end -= 1;
+            }
+            (Some(d[..end].to_string()), true)
+        }
+        d => (d.clone(), false),
+    };
     ChatEvent::Tool {
         id: id.to_string(),
         name: call.name.clone(),
@@ -33,8 +44,8 @@ pub(crate) fn tool_event(
         title: call.title.clone(),
         status,
         summary,
-        diff: call.diff.clone(),
+        diff,
         output_tail,
-        truncated,
+        truncated: truncated || diff_cut,
     }
 }

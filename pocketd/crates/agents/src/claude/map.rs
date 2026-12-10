@@ -154,7 +154,8 @@ impl ClaudeMapper {
         let Some(id) = b["tool_use_id"].as_str() else {
             return Vec::new();
         };
-        let Some(call) = self.calls.get(id) else {
+        // Answered: forgotten, or a long session keeps every call it ever made.
+        let Some(call) = self.calls.remove(id) else {
             return Vec::new();
         };
         let text = match &b["content"] {
@@ -184,7 +185,7 @@ impl ClaudeMapper {
             };
             return vec![tool_event(id, &call, status, Some(&text))];
         }
-        vec![tool_event(id, call, status, Some(&text))]
+        vec![tool_event(id, &call, status, Some(&text))]
     }
 }
 
@@ -628,6 +629,34 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn a_huge_write_shows_the_start_of_its_diff_marked_cut() {
+        let mut m = ClaudeMapper::new();
+        let content = format!("first line\n{}", "y".repeat(1_000_000));
+        let ev = m.map_line(&assistant("u7", serde_json::json!({"type": "tool_use", "id": "tu7", "name": "Write", "input": {"file_path": "/w/big.txt", "content": content}})));
+        match last_tool(&ev, "tu7") {
+            ChatEvent::Tool {
+                diff, truncated, ..
+            } => {
+                let diff = diff.as_ref().unwrap();
+                assert!(diff.len() <= 4096, "{}", diff.len());
+                assert!(diff.starts_with("+first line"));
+                assert!(*truncated);
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn an_answered_call_is_forgotten() {
+        let mut m = ClaudeMapper::new();
+        m.map_line(&assistant("u8", serde_json::json!({"type": "tool_use", "id": "tu8", "name": "Bash", "input": {"command": "ls"}})));
+        assert_eq!(m.calls.len(), 1);
+        m.map_line(&line(serde_json::json!({"type": "user", "uuid": "u9", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "tu8", "content": "a", "is_error": false}]}})));
+        assert!(m.calls.is_empty(), "a long session would keep every call it ever made");
     }
 
     #[test]

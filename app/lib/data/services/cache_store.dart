@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import '../models/chat_state.dart';
 import '../repositories/chat_repository.dart';
@@ -29,30 +30,36 @@ class FileCacheStore implements CacheStore {
 
   final File _file;
 
+  // Decoding and encoding run off the UI isolate: the list may be long.
   @override
   Future<Map<String, List<Agent>>> load() async {
+    final file = _file;
     try {
-      final raw =
-          jsonDecode(await _file.readAsString()) as Map<String, Object?>;
-      return {
-        for (final e in raw.entries)
-          e.key: [
-            for (final a in e.value! as List)
-              Agent.fromJson(a as Map<String, Object?>),
-          ],
-      };
+      return await Isolate.run(() async {
+        final raw =
+            jsonDecode(await file.readAsString()) as Map<String, Object?>;
+        return {
+          for (final e in raw.entries)
+            e.key: [
+              for (final a in e.value! as List)
+                Agent.fromJson(a as Map<String, Object?>),
+            ],
+        };
+      });
     } on Object {
       return {}; // missing or damaged: start empty, never fail the app
     }
   }
 
   @override
-  Future<void> save(Map<String, List<Agent>> agents) => _writeAtomic(
+  Future<void> save(Map<String, List<Agent>> agents) async => _writeAtomic(
     _file,
-    jsonEncode({
-      for (final e in agents.entries)
-        e.key: [for (final a in e.value) a.toJson()],
-    }),
+    await Isolate.run(
+      () => jsonEncode({
+        for (final e in agents.entries)
+          e.key: [for (final a in e.value) a.toJson()],
+      }),
+    ),
   );
 }
 
@@ -88,13 +95,17 @@ class FileChatCache implements ChatCache {
     '${_dir.path}/${key.hashCode.toUnsigned(32).toRadixString(16)}-${key.length}.json',
   );
 
+  // A chat cache holds up to 300 events: decoding and encoding run off the UI isolate.
   @override
   Future<ChatState?> load(String key) async {
+    final file = _file(key);
     try {
-      final raw =
-          jsonDecode(await _file(key).readAsString()) as Map<String, Object?>;
-      if (raw['key'] != key) return null;
-      return ChatState.fromJson(raw['state']! as Map<String, Object?>);
+      return await Isolate.run(() async {
+        final raw =
+            jsonDecode(await file.readAsString()) as Map<String, Object?>;
+        if (raw['key'] != key) return null;
+        return ChatState.fromJson(raw['state']! as Map<String, Object?>);
+      });
     } on Object {
       return null;
     }
@@ -105,7 +116,9 @@ class FileChatCache implements ChatCache {
     await _dir.create(recursive: true);
     await _writeAtomic(
       _file(key),
-      jsonEncode({'key': key, 'state': state.toJson()}),
+      await Isolate.run(
+        () => jsonEncode({'key': key, 'state': state.toJson()}),
+      ),
     );
   }
 }
