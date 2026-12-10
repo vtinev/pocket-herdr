@@ -153,3 +153,16 @@ fn a_send_without_a_log_is_trusted_from_the_screen() {
     assert_eq!(r["result"]["sent"], "trusted", "{r}");
     let _: Value = r;
 }
+
+#[test]
+fn an_unsure_send_says_where_the_log_stood() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, log) = agent(dir.path());
+    let before = len(&log);
+    // The text stays in its row and never reaches the log.
+    hc.set_screens(&[&screen("in-box.txt")]);
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": IN_BOX}));
+    assert_eq!(r["error"]["code"], -32022, "{r}");
+    assert_eq!(r["error"]["data"]["log_offset"], json!(before), "{r}");
+    assert_eq!(enters(&hc), 2, "one more Enter after a second");
+}

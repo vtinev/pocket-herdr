@@ -81,16 +81,28 @@ class FakeBackend implements ChatBackend {
     return controller.stream;
   }
 
+  /// When set, `send` waits for it, so a test can look while a send is in flight.
+  Completer<void>? sendGate;
+  SendResult sendResult = const SendResult(SendOutcome.seen, logOffset: 42);
+
+  /// `(retry, since)` of every send.
+  final sendRetries = <(bool, int?)>[];
+
   @override
-  Future<void> send(
+  Future<SendResult> send(
     String machineId,
     String terminal,
     String text, {
     String? screenHash,
+    bool retry = false,
+    int? since,
   }) async {
+    sendRetries.add((retry, since));
+    await sendGate?.future;
     if (sendError != null) throw sendError!;
     sent.add(text);
     sentHashes.add(screenHash);
+    return sendResult;
   }
 
   final sentHashes = <String?>[];

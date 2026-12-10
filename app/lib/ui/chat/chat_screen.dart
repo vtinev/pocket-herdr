@@ -21,6 +21,7 @@ import 'widgets/markdown_style.dart';
 import 'widgets/saved_copy_banner.dart';
 import 'subagent_screen.dart';
 import 'widgets/chat_item.dart';
+import 'widgets/pending_message.dart';
 import 'widgets/tool_group.dart';
 
 String _project(Agent a) {
@@ -131,17 +132,7 @@ class ChatScreen extends StatelessWidget {
                           _RoundButton(
                             tooltip: 'Terminal',
                             icon: Icons.terminal,
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => AgentScreenPage(
-                                  backend: vm.backend,
-                                  source: vm.source,
-                                  item: vm.item,
-                                  toasts: vm.toasts,
-                                  title: 'Terminal',
-                                ),
-                              ),
-                            ),
+                            onPressed: () => openAgentScreen(context, vm),
                           ),
                         _RoundButton(
                           key: const Key('chat-menu'),
@@ -417,6 +408,8 @@ class _Chat extends StatelessWidget {
   Widget build(BuildContext context) {
     final vm = viewModel;
     final items = foldWork(vm.state.events).reversed.toList();
+    // Newest at the bottom: messages on their way come first in this reversed list.
+    final pending = vm.outbox.reversed.toList();
     final ask = vm.pinnedAsk;
     return Column(
       children: [
@@ -446,7 +439,10 @@ class _Chat extends StatelessWidget {
         else if (vm.state.stale)
           SavedCopyBanner(offlineReason: vm.item.offlineReason),
         Expanded(
-          child: items.isEmpty && !vm.state.stale && vm.error == null
+          child: items.isEmpty &&
+                  pending.isEmpty &&
+                  !vm.state.stale &&
+                  vm.error == null
               // A fresh agent has no log yet: quiet, not an error.
               ? Center(
                   child: Text(
@@ -467,8 +463,27 @@ class _Chat extends StatelessWidget {
                       Tk.s16,
                       Tk.s16,
                     ),
-                    itemCount: items.length + (vm.loadingOlder ? 1 : 0),
-                    itemBuilder: (context, i) {
+                    itemCount:
+                        pending.length +
+                        items.length +
+                        (vm.loadingOlder ? 1 : 0),
+                    itemBuilder: (context, at) {
+                      if (at < pending.length) {
+                        final out = pending[at];
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: Tk.s4,
+                          ),
+                          child: PendingMessage(
+                            key: ValueKey('out/${out.id}'),
+                            message: out,
+                            onCheckScreen: () => openAgentScreen(context, vm),
+                            onSendAgain: () => vm.resend(out.id),
+                            onEdit: () => vm.takeBack(out.id),
+                          ),
+                        );
+                      }
+                      final i = at - pending.length;
                       if (i == items.length) {
                         return Padding(
                           padding: EdgeInsets.all(Tk.s12),
@@ -636,3 +651,17 @@ class _WorkingLine extends StatelessWidget {
     );
   }
 }
+
+/// The agent's own terminal screen, where the person can see what a message did.
+void openAgentScreen(BuildContext context, ChatViewModel vm) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AgentScreenPage(
+          backend: vm.backend,
+          source: vm.source,
+          item: vm.item,
+          toasts: vm.toasts,
+          title: 'Terminal',
+        ),
+      ),
+    );

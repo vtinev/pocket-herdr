@@ -56,6 +56,31 @@ void main() {
     );
   });
 
+  test('send says how it arrived, and a retry carries its offset', () async {
+    Map<String, Object?>? asked;
+    link.handlers['agent.send'] = (p) {
+      asked = p;
+      return {'sent': 'queued', 'log_offset': 7};
+    };
+    final r = await client.send('t1', 'hi', retry: true, since: 5);
+    expect(r.outcome, SendOutcome.queued);
+    expect(r.logOffset, 7);
+    expect(asked!['retry'], true);
+    expect(asked!['since'], 5);
+  });
+
+  test('an unsure send keeps the log offset to retry from', () async {
+    link.handlers['agent.send'] = (_) => throw const RpcException(
+      -32022,
+      "Couldn't tell",
+      {'kind': 'unconfirmed', 'log_offset': 9},
+    );
+    await expectLater(
+      client.send('t1', 'hi'),
+      throwsA(isA<Unconfirmed>().having((e) => e.logOffset, 'offset', 9)),
+    );
+  });
+
   test('other rpc errors keep their code', () async {
     link.handlers['agent.send'] = (_) => throw const RpcException(
       -32050,

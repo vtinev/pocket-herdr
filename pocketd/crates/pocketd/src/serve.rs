@@ -669,7 +669,8 @@ impl Session {
                 return self
                     .submit(hc, t, params, &tail, &mut entered, &mut watch)
                     .await
-                    .map(sent);
+                    .map(sent)
+                    .map_err(|e| with_offset(e, from));
             }
         }
         let paste = format!("\x1b[200~{clean}\x1b[201~");
@@ -690,7 +691,7 @@ impl Session {
                     let presses = clean.lines().count().max(1) + 2;
                     let _ = hc::type_bytes(&self.socket, t, &vec![0x15u8; presses]).await;
                 }
-                Err(e)
+                Err(with_offset(e, from))
             }
         }
     }
@@ -1852,6 +1853,17 @@ fn work_dir(t: &hc::types::Terminal) -> &str {
         .map(|f| f.cwd.as_str())
         .filter(|c| !c.is_empty())
         .unwrap_or(&t.cwd)
+}
+
+/// An unsure send carries where the log stood before it, so a retry can ask the log
+/// whether it arrived after all.
+fn with_offset(e: RpcError, from: Option<u64>) -> RpcError {
+    match from {
+        Some(offset) if e.code == UNCONFIRMED => {
+            e.with_data(json!({"kind": "unconfirmed", "log_offset": offset}))
+        }
+        _ => e,
+    }
 }
 
 fn unsure_sent() -> RpcError {

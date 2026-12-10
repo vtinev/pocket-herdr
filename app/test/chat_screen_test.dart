@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/models/chat_state.dart';
 import 'package:pocket_herdr/data/models/slash_command.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
-import 'package:pocket_herdr/data/services/link.dart';
+import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/data/wire/chat_event.dart';
 import 'package:pocket_herdr/ui/shell/hold_button.dart';
 import 'package:pocket_herdr/ui/chat/chat_screen.dart';
@@ -91,6 +91,50 @@ const cost = SlashCommand(
 );
 
 void main() {
+  testWidgets('pendingBubbleShowsSendingThenUnsureActions', (tester) async {
+    final (vm, backend) = await open(
+      tester,
+      a: agent('t1', phase: Phase.idle),
+      state: const ChatState(),
+    );
+    backend.sendGate = Completer<void>();
+    vm.draft = 'deploy it';
+    final done = vm.send();
+    await tester.pump();
+    expect(find.text('deploy it'), findsOneWidget);
+    expect(find.text('Sending…'), findsOneWidget);
+    backend.sendError = const Unconfirmed("Couldn't tell if it was sent");
+    backend.sendGate!.complete();
+    await done;
+    await tester.pump();
+    expect(find.text('Check screen'), findsOneWidget);
+    expect(find.text('Send again'), findsOneWidget);
+  });
+
+  testWidgets('a refused message offers Edit, a queued one says so', (tester) async {
+    final (vm, backend) = await open(
+      tester,
+      a: agent('t1', phase: Phase.idle),
+      state: const ChatState(),
+    );
+    backend.sendGate = Completer<void>();
+    backend.sendError = const PromptShowing('Answer it from its card');
+    vm.draft = 'first';
+    final done = vm.send();
+    vm.draft = 'typed meanwhile';
+    backend.sendGate!.complete();
+    await done;
+    await tester.pump();
+    expect(find.text('Edit'), findsOneWidget);
+    backend.sendGate = null;
+    backend.sendError = null;
+    backend.sendResult = const SendResult(SendOutcome.queued, logOffset: 1);
+    vm.draft = 'second';
+    await vm.send();
+    await tester.pump();
+    expect(find.text('Queued — the agent is busy'), findsOneWidget);
+  });
+
   testWidgets('a_path_in_the_chat_opens_the_file', (tester) async {
     final files = FakeFiles()
       ..files['/home/me/proj/lib/main.dart'] = textFile(

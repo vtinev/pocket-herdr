@@ -20,11 +20,13 @@ abstract interface class ChatCache {
 abstract interface class ChatBackend {
   /// [subagent] opens that subagent's own thread (the tool call that started it).
   Stream<ChatState> open(String machineId, String terminal, {String? subagent});
-  Future<void> send(
+  Future<SendResult> send(
     String machineId,
     String terminal,
     String text, {
     String? screenHash,
+    bool retry = false,
+    int? since,
   });
   Future<void> interrupt(String machineId, String terminal);
   Future<void> rename(String machineId, String terminal, String title);
@@ -91,12 +93,16 @@ class ChatRepository implements ChatBackend {
   }
 
   @override
-  Future<void> send(
+  Future<SendResult> send(
     String machineId,
     String terminal,
     String text, {
     String? screenHash,
-  }) => _client(machineId).send(terminal, text, screenHash: screenHash);
+    bool retry = false,
+    int? since,
+  }) => _client(
+    machineId,
+  ).send(terminal, text, screenHash: screenHash, retry: retry, since: since);
 
   @override
   Future<Screen> readShown(String machineId, String terminal) =>

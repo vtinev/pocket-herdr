@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/models/chat_state.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
@@ -61,7 +64,113 @@ void main() {
       "Couldn't tell if it was sent — check the screen",
       reason: 'pocketd\'s words alone: it does not say "Not sent"',
     );
-    expect(vm.draft, 'ok, run it');
+    expect(vm.draft, isEmpty, reason: 'it may have gone: never refilled');
+  });
+
+  test('sendClearsBoxAndShowsBubbleBeforeAwait', () async {
+    final (vm, backend, _, _) = await make();
+    backend.sendGate = Completer<void>();
+    vm.draft = 'hi';
+    final done = vm.send();
+    expect(vm.draft, isEmpty);
+    expect(vm.outbox.single.state, OutgoingState.sending);
+    expect(vm.outbox.single.text, 'hi');
+    backend.sendGate!.complete();
+    await done;
+  });
+
+  test('echoRemovesBubble', () async {
+    final (vm, backend, _, _) = await make();
+    vm.draft = 'hi';
+    await vm.send();
+    expect(vm.outbox, hasLength(1), reason: 'seen, but no echo yet');
+    backend.controller.add(const ChatState().apply([userMsg('u1', 'hi')], cur(10)));
+    await settle();
+    expect(vm.outbox, isEmpty);
+  });
+
+  test('two identical messages each wait for their own echo', () async {
+    final (vm, backend, _, _) = await make();
+    vm.draft = 'yes';
+    await vm.send();
+    vm.draft = 'yes';
+    await vm.send();
+    backend.controller.add(const ChatState().apply([userMsg('u1', 'yes')], cur(10)));
+    await settle();
+    expect(vm.outbox, hasLength(1));
+  });
+
+  test('refusedPutsTextBack', () async {
+    final (vm, backend, _, _) = await make();
+    backend.sendError = const PromptShowing('Answer it from its card');
+    vm.draft = 'hi';
+    await vm.send();
+    expect(vm.draft, 'hi');
+    expect(vm.outbox, isEmpty, reason: 'back in the box, not twice on screen');
+  });
+
+  test('refusedKeepsNewDraft', () async {
+    final (vm, backend, _, _) = await make();
+    backend.sendGate = Completer<void>();
+    backend.sendError = const PromptShowing('Answer it from its card');
+    vm.draft = 'hi';
+    final done = vm.send();
+    vm.draft = 'x';
+    backend.sendGate!.complete();
+    await done;
+    expect(vm.draft, 'x');
+    expect(vm.outbox.single.state, OutgoingState.refused);
+    expect(vm.outbox.single.text, 'hi');
+    vm.draft = '';
+    vm.takeBack(vm.outbox.single.id);
+    expect(vm.draft, 'hi');
+    expect(vm.outbox, isEmpty);
+  });
+
+  test('unsureNeverRefills', () async {
+    final (vm, backend, _, _) = await make();
+    backend.sendError = const Unconfirmed();
+    vm.draft = 'hi';
+    await vm.send();
+    expect(vm.draft, isEmpty);
+    expect(vm.outbox.single.state, OutgoingState.unsure);
+  });
+
+  test('a dropped link is unsure, not refused', () async {
+    final (vm, backend, _, _) = await make();
+    backend.sendError = const LinkError(LinkFailure.closed);
+    vm.draft = 'hi';
+    await vm.send();
+    expect(vm.draft, isEmpty);
+    expect(vm.outbox.single.state, OutgoingState.unsure);
+  });
+
+  test('resendPassesRetryAndSince', () async {
+    final (vm, backend, _, _) = await make();
+    backend.sendError = const Unconfirmed('unsure', 42);
+    vm.draft = 'hi';
+    await vm.send();
+    backend.sendError = null;
+    await vm.resend(vm.outbox.single.id);
+    expect(backend.sendRetries.last, (true, 42));
+    expect(backend.sent, ['hi']);
+    expect(vm.outbox.single.state, OutgoingState.sending, reason: 'until its echo');
+  });
+
+  test('a queued send says so', () async {
+    final (vm, backend, _, _) = await make();
+    backend.sendResult = const SendResult(SendOutcome.queued, logOffset: 7);
+    vm.draft = 'hi';
+    await vm.send();
+    expect(vm.outbox.single.state, OutgoingState.queued);
+  });
+
+  test('a trusted send without a log leaves no bubble behind', () async {
+    final (vm, backend, _, _) = await make();
+    backend.sendResult = const SendResult(SendOutcome.trusted);
+    vm.draft = 'hi';
+    await vm.send();
+    expect(vm.outbox, isEmpty);
   });
 
   test('rename_failure_says_why', () async {

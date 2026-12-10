@@ -9,6 +9,7 @@ import '../../data/models/slash_command.dart';
 import '../../data/repositories/agents_repository.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/files_repository.dart';
+import '../../data/services/link.dart' show LinkError;
 import '../../data/services/pocketd_client.dart';
 import '../../data/wire/agent.dart';
 import '../../data/wire/ask.dart';
@@ -30,6 +31,48 @@ class Attachment {
 
   bool get uploading => path == null;
 }
+
+/// Where a message the person sent stands, until the agent's own copy shows.
+enum OutgoingState { sending, queued, refused, unsure }
+
+/// A message on its way: shown at once, gone when the agent's log echoes it.
+class Outgoing {
+  Outgoing({
+    required this.id,
+    required this.text,
+    this.typed = '',
+    this.photos = const [],
+  });
+
+  final String id;
+
+  /// What goes to the agent: the typed words, then the photos' paths.
+  final String text;
+
+  /// What the person typed, and the photos with it: what a refusal gives back.
+  final String typed;
+  final List<Attachment> photos;
+  OutgoingState state = OutgoingState.sending;
+
+  /// Why it was refused, in pocketd's words.
+  String? reason;
+
+  /// Where the agent's log stood before it was typed, for "Send again".
+  int? logOffset;
+}
+
+/// The words of a message, as the agent's log may echo it: spacing and photo paths
+/// (which an agent can turn into `[Image #1]`) do not count.
+String _words(String s) => s
+    .split(RegExp(r'\s+'))
+    .where(
+      (w) =>
+          w.isNotEmpty &&
+          !RegExp(r'^\[Image$|^#\d+\]$').hasMatch(w) &&
+          !RegExp(r'^[/~].*\.(png|jpe?g|gif|webp)$', caseSensitive: false)
+              .hasMatch(w),
+    )
+    .join(' ');
 
 class ChatViewModel extends ChangeNotifier {
   ChatViewModel({
@@ -60,6 +103,13 @@ class ChatViewModel extends ChangeNotifier {
   String draft = '';
   bool sending = false;
   bool loadingOlder = false;
+
+  /// Messages sent from here that the agent's log has not echoed yet, oldest first.
+  final List<Outgoing> outbox = [];
+  int _nextOutgoing = 0;
+
+  /// User messages already matched to the outbox, by event key: each echo counts once.
+  final Set<String> _echoed = {};
 
   StreamSubscription<ChatState>? _chat;
   StreamSubscription<List<MachineAgent>>? _agents;
@@ -119,6 +169,7 @@ class ChatViewModel extends ChangeNotifier {
               _olderStart = null;
               _olderHasOlder = true;
             }
+            _settleOutbox(s);
             state = _older.isEmpty
                 ? s
                 : s.prepend(
@@ -272,9 +323,11 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
-  /// Send the draft. It stays in [draft] until the agent has it, and comes back
-  /// (still there) with the reason when it fails. Returns the built-in it ran, if any:
-  /// its panel is on the terminal screen.
+  /// Send the draft: it leaves the box at once and shows as a message on its way,
+  /// until the agent's log echoes it. Refused, it comes back to an empty box (with the
+  /// reason); unsure, it stays out with "Check screen" and "Send again", so nothing is
+  /// ever sent twice. Returns the built-in it ran, if any: its panel is on the terminal
+  /// screen.
   Future<SlashCommand?> send() async {
     if (!canSend) return null;
     final typed = draft.trim();
@@ -284,23 +337,124 @@ class ChatViewModel extends ChangeNotifier {
       for (final a in attachments) a.path!,
     ].where((p) => p.isNotEmpty).toList();
     final text = sent.join(' ');
+    final out = Outgoing(
+      id: 'o${_nextOutgoing++}',
+      text: text,
+      typed: typed,
+      photos: List.of(attachments),
+    );
+    outbox.add(out);
+    draft = '';
+    attachments.clear();
     sending = true;
     notifyListeners();
     try {
       if (_item.stale) {
         throw StateError('${_item.machineName} is not reachable.');
       }
-      await backend.send(machineId, terminal, text);
-      draft = '';
-      attachments.clear();
+      final r = await backend.send(machineId, terminal, text);
+      _arrived(out, r);
       return _panelFor(text);
     } on Object catch (e) {
-      // pocketd's words stand alone when it could not tell: it may have been sent.
-      toasts.show(e is Unconfirmed ? e.message : 'Not sent: ${reasonOf(e)}');
+      _failed(out, e);
       return null;
     } finally {
       sending = false;
       notifyListeners();
+    }
+  }
+
+  /// "Send again" on an unsure message: pocketd types nothing if the log has it, and
+  /// only Enter if it still sits in the agent's box.
+  Future<void> resend(String id) async {
+    final out = outbox.where((o) => o.id == id).firstOrNull;
+    if (out == null || sending) return;
+    out.state = OutgoingState.sending;
+    out.reason = null;
+    sending = true;
+    notifyListeners();
+    try {
+      final r = await backend.send(
+        machineId,
+        terminal,
+        out.text,
+        retry: true,
+        since: out.logOffset,
+      );
+      _arrived(out, r);
+    } on Object catch (e) {
+      _failed(out, e);
+    } finally {
+      sending = false;
+      notifyListeners();
+    }
+  }
+
+  /// Takes a refused or unsure message back into an empty box.
+  void takeBack(String id) {
+    final out = outbox.where((o) => o.id == id).firstOrNull;
+    if (out == null || draft.trim().isNotEmpty || attachments.isNotEmpty) return;
+    outbox.remove(out);
+    _giveBack(out);
+    notifyListeners();
+  }
+
+  void _giveBack(Outgoing out) {
+    draft = out.typed;
+    attachments.addAll(out.photos);
+  }
+
+  void _arrived(Outgoing out, SendResult r) {
+    out.logOffset = r.logOffset ?? out.logOffset;
+    switch (r.outcome) {
+      // Its echo takes its place; until then it stays, now known to be there.
+      case SendOutcome.seen:
+        if (!outbox.contains(out)) return;
+      case SendOutcome.queued:
+        out.state = OutgoingState.queued;
+      // No log will echo it: nothing to wait for.
+      case SendOutcome.trusted:
+        outbox.remove(out);
+    }
+  }
+
+  void _failed(Outgoing out, Object e) {
+    if (e is Unconfirmed || e is LinkError) {
+      // It may have gone: never back into the box, where a tap would send it twice.
+      out.state = OutgoingState.unsure;
+      out.logOffset = e is Unconfirmed ? e.logOffset ?? out.logOffset : out.logOffset;
+      out.reason = e is Unconfirmed ? e.message : "Couldn't tell if it was sent";
+      toasts.show(out.reason!);
+      return;
+    }
+    toasts.show('Not sent: ${reasonOf(e)}');
+    if (draft.trim().isEmpty && attachments.isEmpty) {
+      outbox.remove(out);
+      _giveBack(out);
+    } else {
+      out.state = OutgoingState.refused;
+      out.reason = reasonOf(e);
+    }
+  }
+
+  /// The agent's log echoed a message: the oldest matching one on its way is done.
+  void _settleOutbox(ChatState s) {
+    if (outbox.isEmpty) return;
+    for (final e in s.events) {
+      if (e is! ChatMessage || e.role != Role.user || _echoed.contains(e.key)) {
+        continue;
+      }
+      final words = _words(e.text);
+      final out = outbox
+          .where(
+            (o) =>
+                o.state != OutgoingState.refused && _words(o.text) == words,
+          )
+          .firstOrNull;
+      if (out != null) {
+        _echoed.add(e.key);
+        outbox.remove(out);
+      }
     }
   }
 

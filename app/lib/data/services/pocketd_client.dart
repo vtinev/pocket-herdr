@@ -47,10 +47,37 @@ class Screen {
 /// The keys went but the screen never showed them landing: the prompt is still there, in a
 /// state the person has not seen.
 class Unconfirmed implements Exception {
-  const Unconfirmed([this.message = "Couldn't confirm; look again"]);
+  const Unconfirmed([
+    this.message = "Couldn't confirm; look again",
+    this.logOffset,
+  ]);
+
+  /// For a message: where the agent's log stood before it was typed, so "Send again"
+  /// can ask whether it arrived after all.
+  final int? logOffset;
 
   /// pocketd's words: it says what it could not confirm and what to do next.
   final String message;
+}
+
+/// How a sent line is known to have reached the agent.
+enum SendOutcome {
+  /// Its log has it.
+  seen,
+
+  /// The agent shows it queued behind its turn; the log gets it when the turn ends.
+  queued,
+
+  /// No log to watch: the screen showed it leave the input box.
+  trusted,
+}
+
+class SendResult {
+  const SendResult(this.outcome, {this.logOffset});
+  final SendOutcome outcome;
+
+  /// Where the agent's log stood before the line was typed.
+  final int? logOffset;
 }
 
 /// The agent is not asking anything now. Nothing was pressed.
@@ -138,7 +165,7 @@ class PocketdClient {
         ),
         -32020 => const PromptChanged(),
         -32021 => const NoPrompt(),
-        -32022 => Unconfirmed(e.message),
+        -32022 => Unconfirmed(e.message, (e.data?['log_offset'] as num?)?.toInt()),
         -32023 => const ScreenChanged(),
         -32024 => PromptShowing(e.message),
         -32030 => HcNotRunning(e.data?['socket'] as String?),
@@ -237,12 +264,31 @@ class PocketdClient {
   Future<void> unsubscribeChat(String sub) =>
       _call('chat.unsubscribe', {'sub': sub});
 
-  Future<void> send(String terminal, String text, {String? screenHash}) =>
-      _call('agent.send', {
-        'terminal': terminal,
-        'text': text,
-        'screen_hash': ?screenHash,
-      });
+  /// Types a line into the agent. With [retry], a line the log has had since [since]
+  /// is not typed again, and one still in the input box only gets its Enter.
+  Future<SendResult> send(
+    String terminal,
+    String text, {
+    String? screenHash,
+    bool retry = false,
+    int? since,
+  }) async {
+    final r = await _call('agent.send', {
+      'terminal': terminal,
+      'text': text,
+      'screen_hash': ?screenHash,
+      if (retry) 'retry': true,
+      'since': ?since,
+    });
+    return SendResult(
+      switch (r['sent']) {
+        'seen' => SendOutcome.seen,
+        'queued' => SendOutcome.queued,
+        _ => SendOutcome.trusted,
+      },
+      logOffset: (r['log_offset'] as num?)?.toInt(),
+    );
+  }
 
   Future<void> interrupt(String terminal) =>
       _call('agent.interrupt', {'terminal': terminal});
