@@ -57,6 +57,26 @@ Seen: a mistyped path opens a "Not found" page with only
 Back. Over adb, quote a `~` path inside the device shell
 (`adb shell "input text '~/x'"`), or the device shell turns it into `/`.
 
+Results, 2026-12-10 night (dev build of `fix/after-0.3.0`, over adb):
+
+| Check | Result |
+| --- | --- |
+| A1 trust No: Claude exits, card leaves the list | Passed (first tap once did nothing, see below) |
+| A6 first message from New agent, sent once the agent is ready | Passed, delivered once |
+| Big Write: label "Showing the first 4 KB" | Passed |
+| Subagent thread back from the background with its page | Passed |
+| E plain terminal: start, type, output, End (hold) | Passed after a fix: the view showed the bottom of a 120-row screen, so a fresh shell looked blank (ccb580f) |
+| B agy, C Codex, D bulk, F screen keyboard, quiet label | Not run |
+
+Seen:
+- The first "No, exit" tap on a fresh trust card did nothing; the second
+  worked, and a repeat on another card worked first time. Likely refused as
+  "the prompt changed" while Claude was still drawing (the toast lasts 3 s and
+  was missed). Same shape as the earlier trust hold that sent no key.
+- A big Write's row counts the cut diff: "+192 −0" for a 600-line file.
+- An exited agent's open chat keeps a working composer and no "ended" note.
+- Start on New agent hides behind the keyboard while the first message is typed.
+
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
 1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
    Expect a trust card in the list and the chat; Yes needs a hold (a tap does nothing).

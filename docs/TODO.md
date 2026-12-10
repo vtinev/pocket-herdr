@@ -66,6 +66,10 @@ Left from the 0.3.0 review and phone run:
 - The activity refresh can come up to twice as late as intended.
 - Chats kept in memory are never released (one per chat opened per run).
 - A mistyped path in the folder browser opens a "Not found" page with only Back.
+- A big Write's +/− counts come from the cut 4 KB diff (understated).
+- An exited agent's open chat keeps a live composer and says nothing.
+- A first tap on a fresh prompt card can be refused without a visible reason
+  for long (a 3 s toast); seen twice, not reproduced on demand.
 
 Answering and typing (`docs/answering.md`):
 - Pastes under 4 chars: Enter trusted, not confirmed. A collapsed paste is
