@@ -68,7 +68,7 @@ abstract final class Themes {
     sheet: Color(0xFF111110),
     text: Color(0xFFE4E0D8),
     textSoft: Color(0xFFBDB8AE),
-    muted: Color(0xFF7F7A70),
+    muted: Color(0xFF8E897E),
     line: Color(0x1FFFFFFF),
     codeBg: Color(0x0FFFFFFF),
     accent: Color(0xFFFFB547),
@@ -78,20 +78,95 @@ abstract final class Themes {
     attention: Color(0xFFFF6A3D),
     ok: Color(0xFF9CCF6A),
     danger: Color(0xFFFF5252),
-    ansi: _ansiDark,
+    ansi: _ansiTerminal,
     mono: true,
     radius: 0.25,
     terminal: true,
   );
 
-  static const all = [dark, light, terminal];
+  /// Nord's arctic palette (nordtheme.com): Polar Night surfaces, Snow Storm
+  /// text, Frost for the accent and Aurora yellow for what needs the person.
+  static const nord = Palette(
+    id: 'nord',
+    name: 'Nord',
+    light: false,
+    background: Color(0xFF2E3440),
+    surface: Color(0xFF3B4252),
+    raised: Color(0xFF434C5E),
+    sheet: Color(0xFF353B49),
+    text: Color(0xFFECEFF4),
+    textSoft: Color(0xFFD8DEE9),
+    muted: Color(0xFFB4BCCB),
+    line: Color(0x24ECEFF4),
+    codeBg: Color(0x1AECEFF4),
+    accent: Color(0xFF88C0D0),
+    onAccent: Color(0xFF2E3440),
+    accentSoft: Color(0xFF8FBCBB),
+    selected: Color(0xFF4C566A),
+    attention: Color(0xFFEBCB8B),
+    ok: Color(0xFFA3BE8C),
+    danger: Color(0xFFE0828A),
+    ansi: _ansiNord,
+  );
+
+  /// Gruvbox dark (medium): warm retro browns and cream, its blue for the
+  /// accent and its yellow for what needs the person.
+  static const gruvbox = Palette(
+    id: 'gruvbox',
+    name: 'Gruvbox',
+    light: false,
+    background: Color(0xFF282828),
+    surface: Color(0xFF32302F),
+    raised: Color(0xFF3C3836),
+    sheet: Color(0xFF2E2C2B),
+    text: Color(0xFFEBDBB2),
+    textSoft: Color(0xFFD5C4A1),
+    muted: Color(0xFFB0A391),
+    line: Color(0x24EBDBB2),
+    codeBg: Color(0x1AEBDBB2),
+    accent: Color(0xFF83A598),
+    onAccent: Color(0xFF282828),
+    accentSoft: Color(0xFF8EC07C),
+    selected: Color(0xFF504945),
+    attention: Color(0xFFFABD2F),
+    ok: Color(0xFFB8BB26),
+    danger: Color(0xFFFB4934),
+    ansi: _ansiGruvbox,
+  );
+
+  /// Catppuccin Mocha (catppuccin.com): pastel on a muted indigo base, mauve
+  /// for the accent and peach for what needs the person.
+  static const catppuccin = Palette(
+    id: 'catppuccin',
+    name: 'Catppuccin',
+    light: false,
+    background: Color(0xFF181825),
+    surface: Color(0xFF1E1E2E),
+    raised: Color(0xFF313244),
+    sheet: Color(0xFF1E1E2E),
+    text: Color(0xFFCDD6F4),
+    textSoft: Color(0xFFBAC2DE),
+    muted: Color(0xFFA6ADC8),
+    line: Color(0x24CDD6F4),
+    codeBg: Color(0x1ACDD6F4),
+    accent: Color(0xFFCBA6F7),
+    onAccent: Color(0xFF1E1E2E),
+    accentSoft: Color(0xFFB4BEFE),
+    selected: Color(0xFF45475A),
+    attention: Color(0xFFFAB387),
+    ok: Color(0xFFA6E3A1),
+    danger: Color(0xFFF38BA8),
+    ansi: _ansiCatppuccin,
+  );
+
+  static const all = [dark, light, terminal, nord, gruvbox, catppuccin];
 
   static Palette byId(String? id) =>
       all.firstWhere((t) => t.id == id, orElse: () => dark);
 }
 
 const _ansiDark = [
-  Color(0xFF1B1E23),
+  Color(0xFF272522),
   Color(0xFFEF6B6B),
   Color(0xFF6CC08B),
   Color(0xFFF2B544),
@@ -106,11 +181,11 @@ const _ansiDark = [
   Color(0xFFA8C9FF),
   Color(0xFFDDB6F2),
   Color(0xFF8AE6E6),
-  Color(0xFFECEEF1),
+  Color(0xFFEDEBE6),
 ];
 
 const _ansiLight = [
-  Color(0xFF15181D),
+  Color(0xFF1C1A17),
   Color(0xFFC93C3C),
   Color(0xFF2E8B57),
   Color(0xFFB07400),
@@ -126,4 +201,84 @@ const _ansiLight = [
   Color(0xFFA35BC2),
   Color(0xFF1FA3A3),
   Color(0xFF8A919C),
+];
+
+/// Near-black and warm grey, like the theme; colours stay readable on black.
+const _ansiTerminal = [
+  Color(0xFF1C1C1A),
+  Color(0xFFFF5F5F),
+  Color(0xFF9CCF6A),
+  Color(0xFFFFB547),
+  Color(0xFF7AA6DA),
+  Color(0xFFC397D8),
+  Color(0xFF70C0B1),
+  Color(0xFFBDB8AE),
+  Color(0xFF5E5A53),
+  Color(0xFFFF8787),
+  Color(0xFFB5E08A),
+  Color(0xFFFFD08A),
+  Color(0xFFA2C4EC),
+  Color(0xFFD9B8E8),
+  Color(0xFF96D7CB),
+  Color(0xFFE4E0D8),
+];
+
+/// Nord's own terminal colours.
+const _ansiNord = [
+  Color(0xFF3B4252),
+  Color(0xFFBF616A),
+  Color(0xFFA3BE8C),
+  Color(0xFFEBCB8B),
+  Color(0xFF81A1C1),
+  Color(0xFFB48EAD),
+  Color(0xFF88C0D0),
+  Color(0xFFE5E9F0),
+  Color(0xFF4C566A),
+  Color(0xFFBF616A),
+  Color(0xFFA3BE8C),
+  Color(0xFFEBCB8B),
+  Color(0xFF81A1C1),
+  Color(0xFFB48EAD),
+  Color(0xFF8FBCBB),
+  Color(0xFFECEFF4),
+];
+
+/// Gruvbox dark's own terminal colours.
+const _ansiGruvbox = [
+  Color(0xFF282828),
+  Color(0xFFCC241D),
+  Color(0xFF98971A),
+  Color(0xFFD79921),
+  Color(0xFF458588),
+  Color(0xFFB16286),
+  Color(0xFF689D6A),
+  Color(0xFFA89984),
+  Color(0xFF928374),
+  Color(0xFFFB4934),
+  Color(0xFFB8BB26),
+  Color(0xFFFABD2F),
+  Color(0xFF83A598),
+  Color(0xFFD3869B),
+  Color(0xFF8EC07C),
+  Color(0xFFEBDBB2),
+];
+
+/// Catppuccin Mocha's own terminal colours.
+const _ansiCatppuccin = [
+  Color(0xFF45475A),
+  Color(0xFFF38BA8),
+  Color(0xFFA6E3A1),
+  Color(0xFFF9E2AF),
+  Color(0xFF89B4FA),
+  Color(0xFFF5C2E7),
+  Color(0xFF94E2D5),
+  Color(0xFFBAC2DE),
+  Color(0xFF585B70),
+  Color(0xFFF38BA8),
+  Color(0xFFA6E3A1),
+  Color(0xFFF9E2AF),
+  Color(0xFF89B4FA),
+  Color(0xFFF5C2E7),
+  Color(0xFF94E2D5),
+  Color(0xFFA6ADC8),
 ];
