@@ -205,7 +205,9 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
       if (live) {
         _seenAt.remove(m.id);
         _wasLive.add(m.id);
-      } else if (_wasLive.remove(m.id)) {
+      } else if (_wasLive.remove(m.id) && !_paused) {
+        // Only the machine dropping counts: the app's own hang-up in the
+        // background says nothing about it.
         _seenAt[m.id] = clock();
       }
       final state = feed.linkStates[m.id];
