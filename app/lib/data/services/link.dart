@@ -58,5 +58,8 @@ abstract interface class Link {
   /// The host key seen on the last connect (`type:hex`), for the caller to remember.
   String? get observedHostKey;
 
+  /// The jump host's key seen on the last connect, if it hopped through one.
+  String? get observedJumpHostKey;
+
   Future<void> close();
 }

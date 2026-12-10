@@ -114,6 +114,7 @@ class SshLink implements Link {
   ReceivePort? _inbox;
   SendPort? _toWorker;
   String? _hostKey;
+  String? _jumpHostKey;
 
   @override
   Stream<LinkState> get states => _states.stream;
@@ -123,6 +124,9 @@ class SshLink implements Link {
 
   @override
   String? get observedHostKey => _hostKey;
+
+  @override
+  String? get observedJumpHostKey => _jumpHostKey;
 
   @override
   Future<void> connect(MachineProfile profile) async {
@@ -138,6 +142,7 @@ class SshLink implements Link {
           _toWorker = msg[1]! as SendPort;
         case 'hostkey':
           _hostKey = msg[1] as String?;
+          _jumpHostKey = msg[2] as String?;
         case 'ready':
           _states.add(LinkState.ready);
           ready.complete();
@@ -334,19 +339,30 @@ Future<void> _worker(List<Object?> init) async {
     }
   });
 
+  // Both keys are trusted on first use and checked before any sign-in after that: a
+  // jump host carries the same password, so an unchecked one could take it.
   String? seenKey;
-  var keyMismatch = false;
+  String? seenJumpKey;
+  String? keyMismatch; // who presented a different key
   FutureOr<bool> verify(String type, Uint8List fingerprint) {
     seenKey = '$type:${_hex(fingerprint)}';
     if (profile.hostKey == null || profile.hostKey == seenKey) return true;
-    keyMismatch = true;
+    keyMismatch = 'the machine';
+    return false;
+  }
+
+  FutureOr<bool> verifyJump(String type, Uint8List fingerprint) {
+    seenJumpKey = '$type:${_hex(fingerprint)}';
+    final pinned = profile.jumpHostKey;
+    if (pinned == null || pinned == seenJumpKey) return true;
+    keyMismatch = 'the jump host';
     return false;
   }
 
   Future<SSHClient> open(
     SSHSocket socket,
     String user, {
-    required bool pinHostKey,
+    required SSHHostkeyVerifyHandler verifyKey,
   }) async {
     final auth = profile.auth;
     final c = SSHClient(
@@ -356,7 +372,7 @@ Future<void> _worker(List<Object?> init) async {
           ? SSHKeyPair.fromPem(auth.privateKeyPem, auth.passphrase)
           : null,
       onPasswordRequest: auth is PasswordAuth ? () => auth.password : null,
-      onVerifyHostKey: pinHostKey ? verify : (_, _) => true,
+      onVerifyHostKey: verifyKey,
       // Our own keepalive below: dartssh2's ping waits for its reply forever.
       keepAliveInterval: null,
     );
@@ -365,10 +381,10 @@ Future<void> _worker(List<Object?> init) async {
     } on SSHAuthFailError catch (e) {
       throw LinkError(LinkFailure.authFailed, e.message);
     } catch (e) {
-      throw keyMismatch
-          ? const LinkError(
+      throw keyMismatch != null
+          ? LinkError(
               LinkFailure.hostKeyChanged,
-              'the machine presented a different host key',
+              '$keyMismatch presented a different host key',
             )
           : LinkError(LinkFailure.unreachable, '$e');
     }
@@ -393,7 +409,7 @@ Future<void> _worker(List<Object?> init) async {
     if (jump == null) {
       socket = await dial(profile.host, profile.port);
     } else {
-      // `[user@]host[:port]`. The jump host's own key is not pinned in this version.
+      // `[user@]host[:port]`.
       final userAndHost = jump.contains('@')
           ? jump.split('@')
           : [profile.user, jump];
@@ -404,11 +420,11 @@ Future<void> _worker(List<Object?> init) async {
       final jumpClient = await open(
         await dial(hostAndPort[0], jumpPort),
         userAndHost[0],
-        pinHostKey: false,
+        verifyKey: verifyJump,
       );
       socket = await jumpClient.forwardLocal(profile.host, profile.port);
     }
-    client = await open(socket, profile.user, pinHostKey: true);
+    client = await open(socket, profile.user, verifyKey: verify);
     final target = client;
     final stopKeepAlive = keepAlive(target.ping, () {
       toMain.send(['closed']);
@@ -448,7 +464,7 @@ Future<void> _worker(List<Object?> init) async {
       ]),
     );
     session.peer.closed.then((_) => toMain.send(['closed']));
-    toMain.send(['hostkey', seenKey]);
+    toMain.send(['hostkey', seenKey, seenJumpKey]);
     toMain.send(['ready']);
   } on LinkError catch (e) {
     toMain.send(['failed', e.kind.name, e.detail]);

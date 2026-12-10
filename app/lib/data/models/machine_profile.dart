@@ -50,6 +50,7 @@ class MachineProfile {
     this.jumpHost,
     this.hcSession = 'default',
     this.hostKey,
+    this.jumpHostKey,
   });
 
   factory MachineProfile.fromJson(Map<String, Object?> json) {
@@ -66,6 +67,7 @@ class MachineProfile {
       jumpHost: json['jump_host'] as String?,
       hcSession: json['hc_session']! as String,
       hostKey: json['host_key'] as String?,
+      jumpHostKey: json['jump_host_key'] as String?,
     );
   }
 
@@ -83,6 +85,9 @@ class MachineProfile {
   /// The host key trusted on first use, as `type:hex`. `null` until the first connection.
   final String? hostKey;
 
+  /// The jump host's key, trusted on first use like [hostKey].
+  final String? jumpHostKey;
+
   MachineProfile copyWith({
     String? name,
     String? host,
@@ -92,6 +97,7 @@ class MachineProfile {
     String? jumpHost,
     String? hcSession,
     String? hostKey,
+    String? jumpHostKey,
   }) => MachineProfile(
     id: id,
     name: name ?? this.name,
@@ -102,6 +108,7 @@ class MachineProfile {
     jumpHost: jumpHost ?? this.jumpHost,
     hcSession: hcSession ?? this.hcSession,
     hostKey: hostKey ?? this.hostKey,
+    jumpHostKey: jumpHostKey ?? this.jumpHostKey,
   );
 
   Map<String, Object?> toJson() => {
@@ -115,5 +122,6 @@ class MachineProfile {
     if (jumpHost != null) 'jump_host': jumpHost,
     'hc_session': hcSession,
     if (hostKey != null) 'host_key': hostKey,
+    if (jumpHostKey != null) 'jump_host_key': jumpHostKey,
   };
 }
