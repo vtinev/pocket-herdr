@@ -83,6 +83,16 @@ void main() {
     expect(find1(t, 0xF08DA), isNotNull, reason: 'the Material icon is there');
   });
 
+  testWidgets('theTerminalBackgroundIsOpaqueAndDark', (tester) async {
+    // xterm draws its background with withOpacity(1): a translucent tint turns white.
+    await show(tester);
+    updates.add(const ScreenStart(60, 30));
+    await tester.pump();
+    final bg = tester.widget<TerminalView>(find.byType(TerminalView)).theme.background;
+    expect(bg.a, 1.0, reason: 'opaque, so xterm draws exactly this');
+    expect(bg.computeLuminance(), lessThan(0.2), reason: 'dark on the dark theme');
+  });
+
   testWidgets('claudeFixtureRendersAtTerminalWidth', (tester) async {
     await show(tester);
     updates.add(const ScreenStart(200, 120));

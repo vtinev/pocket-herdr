@@ -231,7 +231,9 @@ class _LiveTerminalState extends State<LiveTerminal>
       cursor: Tk.accent,
       selection: Tk.accent.withValues(alpha: 0.3),
       foreground: Tk.text,
-      background: Tk.codeBg,
+      // Opaque: xterm draws its background with withOpacity(1), which would turn the
+      // translucent code tint into solid white.
+      background: Color.alphaBlend(Tk.codeBg, Tk.surface),
       black: a[0],
       red: a[1],
       green: a[2],
@@ -250,7 +252,7 @@ class _LiveTerminalState extends State<LiveTerminal>
       brightWhite: a[15],
       searchHitBackground: Tk.accent,
       searchHitBackgroundCurrent: Tk.accentSoft,
-      searchHitForeground: Tk.codeBg,
+      searchHitForeground: Color.alphaBlend(Tk.codeBg, Tk.surface),
     );
   }
 
