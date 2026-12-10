@@ -87,6 +87,7 @@ class FakeFeed implements MachineFeed {
     setState(id, LinkState.ready);
     return link;
   }
+
   @override
   Map<String, LinkState> get linkStates => Map.of(_states);
   @override
@@ -100,6 +101,7 @@ Agent agent(
   String title = 'Fix the thing',
   String cwd = '/home/me/proj',
   String? projectRoot,
+  String? workspace,
   Ask? ask,
   AgentKind kind = AgentKind.claude,
   String? activity,
@@ -110,6 +112,7 @@ Agent agent(
   title: title,
   cwd: cwd,
   projectRoot: projectRoot,
+  workspace: workspace,
   phase: phase,
   phaseSinceMs: since,
   hasChat: hasChat,

@@ -518,17 +518,6 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
-  /// Sets the agent's title. The new title shows when hc reports it back.
-  Future<bool> rename(String title) async {
-    try {
-      await backend.rename(machineId, terminal, title);
-      return true;
-    } on Object catch (e) {
-      toasts.show("Couldn't rename: ${reasonOf(e)}");
-      return false;
-    }
-  }
-
   /// Ends the agent's program. True when the agent is gone afterwards, including
   /// when it was already gone, so the screen can leave.
   Future<bool> end() async {

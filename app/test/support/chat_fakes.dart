@@ -51,9 +51,7 @@ class FakeBackend implements ChatBackend {
   final sent = <String>[];
   Object? sendError;
   int interrupts = 0;
-  final renames = <(String, String, String)>[];
   final ends = <(String, String)>[];
-  Object? renameError;
   Object? endError;
 
   /// When set, `end` waits for it, so a test can act while an end is in flight.
@@ -178,12 +176,6 @@ class FakeBackend implements ChatBackend {
   @override
   Future<void> interrupt(String machineId, String terminal) async =>
       interrupts++;
-  @override
-  Future<void> rename(String machineId, String terminal, String title) async {
-    if (renameError != null) throw renameError!;
-    renames.add((machineId, terminal, title));
-  }
-
   @override
   Future<void> end(String machineId, String terminal) async {
     await endGate?.future;

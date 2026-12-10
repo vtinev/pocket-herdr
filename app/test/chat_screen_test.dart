@@ -979,57 +979,24 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('the_menu_renames_the_agent', (tester) async {
-      final (_, backend) = await open(tester, a: agent);
-      await openMenu(tester);
-      await tester.tap(find.text('Rename'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(TextField),
-        ),
-        'Fix login',
-      );
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
-      expect(backend.renames, [('m1', 't1', 'Fix login')]);
-    });
-
-    testWidgets('rename_with_nothing_typed_cannot_be_saved', (tester) async {
+    testWidgets('names_come_from_herdr_so_there_is_no_rename', (tester) async {
       await open(tester, a: agent);
       await openMenu(tester);
-      await tester.tap(find.text('Rename'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(TextField),
-        ),
-        '   ',
-      );
-      await tester.pump();
-      final save = tester.widget<TextButton>(
-        find.widgetWithText(TextButton, 'Save'),
-      );
-      expect(save.onPressed, isNull);
+      expect(find.text('Rename'), findsNothing);
     });
 
-    testWidgets('rename_and_end_are_dimmed_when_offline', (tester) async {
+    testWidgets('end_is_dimmed_when_offline', (tester) async {
       final (_, backend) = await open(tester, a: agent, stale: true);
       await openMenu(tester);
-      final rename = find.widgetWithText(ListTile, 'Rename');
       final end = find.widgetWithText(ListTile, 'End agent');
-      expect(tester.widget<ListTile>(rename).enabled, isFalse);
       expect(tester.widget<ListTile>(end).enabled, isFalse);
       expect(
-        find.descendant(of: rename, matching: find.text('Offline')),
+        find.descendant(of: end, matching: find.text('Offline')),
         findsOneWidget,
       );
-      await tester.tap(rename);
+      await tester.tap(end);
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(backend.renames, isEmpty);
+      expect(backend.ends, isEmpty);
     });
 
     testWidgets('ending_needs_a_hold', (tester) async {

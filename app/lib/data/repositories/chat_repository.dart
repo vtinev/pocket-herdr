@@ -31,7 +31,6 @@ abstract interface class ChatBackend {
     String? sinceFile,
   });
   Future<void> interrupt(String machineId, String terminal);
-  Future<void> rename(String machineId, String terminal, String title);
   Future<void> end(String machineId, String terminal);
   Future<OlderPage> loadOlder(
     String machineId,
@@ -126,10 +125,6 @@ class ChatRepository implements ChatBackend {
   @override
   Future<void> interrupt(String machineId, String terminal) =>
       _client(machineId).interrupt(terminal);
-
-  @override
-  Future<void> rename(String machineId, String terminal, String title) =>
-      _client(machineId).rename(terminal, title);
 
   @override
   Future<void> end(String machineId, String terminal) =>

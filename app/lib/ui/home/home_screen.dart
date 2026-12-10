@@ -1,3 +1,5 @@
+import '../../data/wire/agent.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/agents_repository.dart';
@@ -155,6 +157,13 @@ class HomeScreen extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(height: Tk.s8),
         itemBuilder: (context, i) {
           final item = s.items[i];
+          if (item.agent.kind == AgentKind.shell) {
+            return TerminalRow(
+              key: ValueKey('${item.machineId}/${item.agent.terminal}'),
+              item: item,
+              onOpen: () => onOpen(item),
+            );
+          }
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
             child: AgentCard(

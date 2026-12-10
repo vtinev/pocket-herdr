@@ -276,7 +276,50 @@ void main() {
     expect(find.text('build box'), findsNothing);
   });
 
-  testWidgets('idle_agents_fold_away_under_what_needs_attention', (tester) async {
+  testWidgets('a_terminal_sits_in_its_project_like_herdr_app', (tester) async {
+    final m = await model([
+      onMachine(
+        'a',
+        agent('t1', phase: Phase.working, title: 'Fix login', cwd: '/w/app'),
+      ),
+      terminal('t2', title: 'build box'),
+      onMachine(
+        'a',
+        agent(
+          't3',
+          kind: AgentKind.shell,
+          title: 'site shell',
+          cwd: '/w/site',
+          hasChat: false,
+        ),
+      ),
+    ]);
+    m.sortMode = SortMode.projects;
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    expect(
+      find.text('Terminals · 2'),
+      findsNothing,
+      reason: 'no separate list',
+    );
+    expect(find.text('app · 2'), findsOneWidget);
+    expect(
+      find.text('site · 1'),
+      findsOneWidget,
+      reason: 'a shell-only project',
+    );
+    expect(find.text('build box'), findsOneWidget);
+    expect(find.text('site shell'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('build box')).dy,
+      lessThan(tester.getTopLeft(find.text('site · 1')).dy),
+      reason: 'inside its own project',
+    );
+  });
+
+  testWidgets('idle_agents_fold_away_under_what_needs_attention', (
+    tester,
+  ) async {
     final m = await model([
       onMachine('a', agent('t1', phase: Phase.working, title: 'Fix login')),
       onMachine('a', agent('t2', phase: Phase.idle, title: 'Old refactor')),
