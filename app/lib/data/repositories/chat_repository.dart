@@ -50,6 +50,9 @@ abstract interface class ChatBackend {
   /// The screen and its hash, to send keys or a line back against.
   Future<Screen> readShown(String machineId, String terminal);
 
+  /// A terminal's screen drawn live; subscribes when listened to, stops when cancelled.
+  Stream<ScreenUpdate> screen(String machineId, String terminal);
+
   /// Puts a file beside the agent and returns where it landed.
   Future<String> put(
     String machineId,
@@ -110,6 +113,10 @@ class ChatRepository implements ChatBackend {
     since: since,
     sinceFile: sinceFile,
   );
+
+  @override
+  Stream<ScreenUpdate> screen(String machineId, String terminal) =>
+      _client(machineId).screen(terminal);
 
   @override
   Future<Screen> readShown(String machineId, String terminal) =>

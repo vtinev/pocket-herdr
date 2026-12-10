@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/repositories/agents_repository.dart';
@@ -11,6 +12,7 @@ import 'package:pocket_herdr/ui/theme/tokens.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/home_fakes.dart';
+import 'support/terminal_text.dart';
 
 class _Live extends FakeSource {
   _Live(super.list);
@@ -58,11 +60,31 @@ Future<Toasts> open(
   return toasts;
 }
 
+Future<void> settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump();
+  await tester.pump();
+}
+
+bool tappable(WidgetTester tester, String key) =>
+    tester
+        .widget<InkWell>(
+          find.descendant(
+            of: find.byKey(Key(key)),
+            matching: find.byType(InkWell),
+          ),
+        )
+        .onTap !=
+    null;
+
+bool composerOn(WidgetTester tester) =>
+    tester.widget<TextField>(find.byKey(const Key('composer'))).enabled ?? true;
+
 void main() {
   testWidgets('the_agent_screen_view_has_a_keyboard', (tester) async {
-    final backend = FakeBackend()..screen = 'Run ls?\n 1. Yes\n 2. No';
+    final backend = FakeBackend()..screenText = 'Run ls?\n 1. Yes\n 2. No';
     await open(tester, backend);
-    expect(find.textContaining('Run ls?'), findsOneWidget);
+    expect(shown(tester), contains('Run ls?'));
     await tester.enterText(find.byKey(const Key('composer')), 'y');
     await tester.pump();
     await tester.tap(find.byKey(const Key('send')));
@@ -81,28 +103,35 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a_changed_screen_refreshes_and_says_look_again', (tester) async {
-    final backend = FakeBackend()..screen = 'Edit a.dart?';
+  testWidgets('a_changed_screen_drops_the_hash_and_says_look_again', (
+    tester,
+  ) async {
+    final backend = FakeBackend()..screenText = 'Edit a.dart?';
     final toasts = await open(tester, backend);
-    backend
-      ..pressError = const ScreenChanged()
-      ..screen = 'Run rm -rf build?'
-      ..screenHash = 'h2';
-    final reads = backend.screenReads;
+    backend.pressError = const ScreenChanged();
     await tester.tap(find.byKey(const Key('key-enter')));
     await tester.pump();
     await tester.pump();
     expect(backend.keys, isEmpty);
     expect(toasts.message, 'The screen changed — look again');
-    expect(backend.screenReads, greaterThan(reads), reason: 'looked again');
-    expect(find.textContaining('rm -rf build'), findsOneWidget);
+    expect(tappable(tester, 'key-enter'), isFalse, reason: 'no hash yet');
+    expect(backend.screenSubs, 1, reason: 'the stream keeps it current');
+    backend
+      ..pressError = null
+      ..showScreen('\x1b[2J\x1b[HRun rm -rf build?', hash: 'h2');
+    await settle(tester);
+    expect(shown(tester), contains('rm -rf build'));
+    expect(tappable(tester, 'key-enter'), isTrue);
+    await tester.tap(find.byKey(const Key('key-enter')));
+    await tester.pump();
+    expect(backend.keyHashes, ['h2']);
     await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('enter_is_dimmed_while_offline', (tester) async {
     final backend = FakeBackend();
     await open(tester, backend, stale: true);
-    expect(backend.screenReads, 0, reason: 'no reads while the link is down');
+    expect(backend.screenSubs, 0, reason: 'no stream while the link is down');
     final enter = tester.widget<InkWell>(
       find.descendant(
         of: find.byKey(const Key('key-enter')),
@@ -117,31 +146,15 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  bool tappable(WidgetTester tester, String key) =>
-      tester
-          .widget<InkWell>(
-            find.descendant(
-              of: find.byKey(Key(key)),
-              matching: find.byType(InkWell),
-            ),
-          )
-          .onTap !=
-      null;
-
-  bool composerOn(WidgetTester tester) =>
-      tester.widget<TextField>(find.byKey(const Key('composer'))).enabled ??
-      true;
-
-  testWidgets('the_composer_waits_for_the_first_read', (tester) async {
-    final backend = FakeBackend()..readGate = Completer<void>();
+  testWidgets('the_composer_waits_for_the_first_hash', (tester) async {
+    final backend = FakeBackend()..autoScreen = false;
     await open(tester, backend);
     expect(composerOn(tester), isFalse);
     for (final k in ['key-esc', 'key-tab', 'key-down', 'key-enter']) {
       expect(tappable(tester, k), isFalse, reason: k);
     }
-    backend.readGate!.complete();
-    await tester.pump();
-    await tester.pump();
+    backend.showScreen('hello');
+    await settle(tester);
     expect(composerOn(tester), isTrue);
     for (final k in ['key-esc', 'key-tab', 'key-down', 'key-enter']) {
       expect(tappable(tester, k), isTrue, reason: k);
@@ -149,10 +162,29 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('enterWaitsForHash', (tester) async {
+    final backend = FakeBackend()..autoScreen = false;
+    await open(tester, backend);
+    backend.screenCtrl
+      ..add(const ScreenStart(80, 24))
+      ..add(ScreenBytes(1, Uint8List.fromList('Run ls?'.codeUnits)));
+    await settle(tester);
+    expect(shown(tester), contains('Run ls?'), reason: 'drawn, but no hash');
+    expect(tappable(tester, 'key-enter'), isFalse);
+    backend.screenCtrl.add(const ScreenHash(1, 'h1'));
+    await settle(tester);
+    expect(tappable(tester, 'key-enter'), isTrue);
+    backend.screenCtrl.add(const ScreenReset('lagged'));
+    await settle(tester);
+    expect(tappable(tester, 'key-enter'), isFalse, reason: 'a reset drops it');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the_screen_page_notices_going_offline', (tester) async {
     final backend = FakeBackend();
     await open(tester, backend);
     expect(tappable(tester, 'key-enter'), isTrue);
+    expect(backend.screenSubs, 1);
     live.ctrl.add([
       onMachine(
         'm1',
@@ -161,29 +193,27 @@ void main() {
         reason: 'Offline',
       ),
     ]);
-    await tester.pump();
-    await tester.pump();
-    final reads = backend.screenReads;
+    await settle(tester);
     await tester.pump(const Duration(seconds: 10));
     expect(composerOn(tester), isFalse);
     expect(tappable(tester, 'key-down'), isFalse);
     expect(tappable(tester, 'key-enter'), isFalse);
-    expect(find.textContaining('Offline'), findsOneWidget);
-    expect(backend.screenReads, reads, reason: 'no reads while offline');
-    // Back: nothing is allowed until a fresh read has painted.
-    backend.readGate = Completer<void>();
+    expect(find.text('Offline — showing the last screen'), findsOneWidget);
+    expect(find.textContaining('Offline. Typing is off'), findsOneWidget);
+    expect(backend.screenCancels, 1, reason: 'no stream while offline');
+    // Back: nothing is allowed until a hash arrives on the new stream.
+    backend.autoScreen = false;
     live.ctrl.add([onMachine('m1', agent('t1', title: 'Fix login'))]);
-    await tester.pump();
-    await tester.pump();
+    await settle(tester);
+    expect(backend.screenSubs, 2);
     expect(tappable(tester, 'key-enter'), isFalse);
-    backend.readGate!.complete();
-    await tester.pump();
-    await tester.pump();
+    backend.showScreen('back');
+    await settle(tester);
     expect(tappable(tester, 'key-enter'), isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('resume_needs_a_fresh_read_before_enter', (tester) async {
+  testWidgets('resume_needs_a_fresh_hash_before_enter', (tester) async {
     final backend = FakeBackend();
     await open(tester, backend);
     expect(tappable(tester, 'key-enter'), isTrue);
@@ -194,7 +224,9 @@ void main() {
     ]) {
       tester.binding.handleAppLifecycleStateChanged(s);
     }
-    backend.readGate = Completer<void>();
+    await settle(tester);
+    expect(backend.screenCancels, 1, reason: 'nobody looks: no stream');
+    backend.autoScreen = false;
     for (final s in [
       AppLifecycleState.hidden,
       AppLifecycleState.inactive,
@@ -202,18 +234,18 @@ void main() {
     ]) {
       tester.binding.handleAppLifecycleStateChanged(s);
     }
-    await tester.pump();
-    expect(tappable(tester, 'key-enter'), isFalse, reason: 'not yet read');
+    await settle(tester);
+    expect(backend.screenSubs, 2, reason: 'a fresh stream, a full redraw');
+    expect(tappable(tester, 'key-enter'), isFalse, reason: 'no hash yet');
     expect(tappable(tester, 'key-down'), isFalse);
-    backend.readGate!.complete();
-    await tester.pump();
-    await tester.pump();
+    backend.showScreen('again');
+    await settle(tester);
     expect(tappable(tester, 'key-enter'), isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('terminalSendClearsAtOnceAndRefillsOnRefusal', (tester) async {
-    final backend = FakeBackend()..screen = 'idle';
+    final backend = FakeBackend()..screenText = 'idle';
     final toasts = await open(tester, backend);
     String box() => tester
         .widget<TextField>(find.byKey(const Key('composer')))
@@ -231,6 +263,9 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(box(), 'ls -la', reason: 'refused: back in the box');
+    // The screen moved on: the stream brings the next hash, and typing is back.
+    backend.showScreen('idle', hash: 'h2');
+    await settle(tester);
 
     backend
       ..sendGate = null

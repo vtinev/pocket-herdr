@@ -23,6 +23,7 @@ import 'package:pocket_herdr/ui/home/home_view_model.dart';
 import 'package:pocket_herdr/data/repositories/agents_repository.dart';
 
 import 'support/home_fakes.dart';
+import 'support/terminal_text.dart';
 
 ChatEvent fixture(String name) => ChatEvent.fromJson(
   jsonDecode(File('../fixtures/wire/$name.json').readAsStringSync())
@@ -111,7 +112,9 @@ void main() {
     expect(find.text('Send again'), findsOneWidget);
   });
 
-  testWidgets('a refused message offers Edit, a queued one says so', (tester) async {
+  testWidgets('a refused message offers Edit, a queued one says so', (
+    tester,
+  ) async {
     final (vm, backend) = await open(
       tester,
       a: agent('t1', phase: Phase.idle),
@@ -268,7 +271,7 @@ void main() {
       state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
     );
     backend.commands = const [caveman, cost];
-    backend.screen = 'Total cost: \$1.20';
+    backend.screenText = 'Total cost: \$1.20';
     await tester.enterText(find.byKey(const Key('composer')), '/cost');
     await tester.pump();
     await tester.pump();
@@ -276,18 +279,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(backend.sent, ['/cost']);
     expect(find.byKey(const Key('command-panel')), findsOneWidget);
-    expect(find.textContaining('Total cost'), findsOneWidget);
-    final reads = backend.screenReads;
+    expect(shown(tester), contains('Total cost'));
+    expect(backend.screenSubs, 1);
     await tester.tap(find.byKey(const Key('key-esc')));
     await tester.pump();
     expect(backend.keys, [
       ['esc'],
     ]);
-    expect(
-      backend.screenReads,
-      greaterThan(reads),
-      reason: 'the screen is read again at once, not at the next poll',
-    );
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(backend.screenCancels, 1, reason: 'closed: nobody looks');
   });
 
   testWidgets('a_skill_goes_to_the_chat_without_a_panel', (tester) async {
@@ -616,10 +617,11 @@ void main() {
       hasChat: false,
     );
     final (_, backend) = await open(tester, a: a);
-    backend.screen = 'PROMPT> ';
-    await tester.pump(const Duration(seconds: 3));
+    backend.showScreen('PROMPT> ');
+    await tester.pump();
+    await tester.pump();
     expect(find.text('No chat view for this agent yet'), findsOneWidget);
-    expect(find.textContaining('PROMPT>'), findsOneWidget);
+    expect(shown(tester), contains('PROMPT>'));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -634,8 +636,9 @@ void main() {
       hasChat: false,
     );
     final (_, backend) = await open(tester, a: a);
-    backend.screen = 'PROMPT> ';
-    await tester.pump(const Duration(seconds: 3));
+    backend.showScreen('PROMPT> ');
+    await tester.pump();
+    await tester.pump();
     await tester.enterText(find.byKey(const Key('composer')), 'help');
     await tester.pump();
     await tester.tap(find.byKey(const Key('send')));
@@ -656,7 +659,7 @@ void main() {
       title: 'build box',
       hasChat: false,
     );
-    final backend = FakeBackend()..screen = r'me@box:~/app$ ';
+    final backend = FakeBackend()..screenText = r'me@box:~/app$ ';
     final item = onMachine('m1', shell);
     final vm = ChatViewModel(
       backend: backend,
@@ -689,8 +692,9 @@ void main() {
         home: ChatScreen(viewModel: vm),
       ),
     );
-    await tester.pump(const Duration(seconds: 3));
-    expect(find.textContaining(r'me@box:~/app$'), findsOneWidget);
+    await tester.pump();
+    await tester.pump();
+    expect(shown(tester), contains(r'me@box:~/app$'));
     expect(backend.opens, 0, reason: 'no chat is opened for a terminal');
     expect(find.text('No chat view for this agent yet'), findsNothing);
     // Typing goes to the terminal, as a line.

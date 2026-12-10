@@ -64,7 +64,7 @@ class _AgentScreenPageState extends State<AgentScreenPage> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.title ?? _item.agent.title)),
       body: TerminalPane(
-        read: () => backend.readShown(id, t),
+        updates: () => backend.screen(id, t),
         send: (text, hash) => backend.send(id, t, text, screenHash: hash),
         press: (key, hash) => backend.pressKeys(id, t, [key], screenHash: hash),
         stop: () => backend.interrupt(id, t),

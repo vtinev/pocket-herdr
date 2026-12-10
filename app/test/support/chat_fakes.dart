@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:pocket_herdr/data/models/slash_command.dart';
@@ -57,7 +58,7 @@ class FakeBackend implements ChatBackend {
   /// When set, `end` waits for it, so a test can act while an end is in flight.
   Completer<void>? endGate;
   OlderPage? older;
-  String screen = 'screen text';
+  String screenText = 'screen text';
 
   int opens = 0;
 
@@ -120,11 +121,54 @@ class FakeBackend implements ChatBackend {
   /// Thrown by the next key or line, as pocketd does for a screen that moved on.
   Object? pressError;
 
+  /// Every screen stream is fed by this: push [ScreenUpdate]s to move a view on. A new
+  /// stream first gets the start, [screenText] as bytes and [screenHash], unless [autoScreen]
+  /// is off.
+  final screenCtrl = StreamController<ScreenUpdate>.broadcast();
+  bool autoScreen = true;
+  int screenSubs = 0;
+  int screenCancels = 0;
+  int _screenSeq = 0;
+
+  /// Draws [text] as the next frame and hashes it with [hash] (or [screenHash]).
+  void showScreen(String text, {String? hash}) {
+    screenCtrl
+      ..add(ScreenBytes(++_screenSeq, _bytes(text)))
+      ..add(ScreenHash(_screenSeq, hash ?? screenHash));
+  }
+
+  Uint8List _bytes(String text) =>
+      Uint8List.fromList(utf8.encode(text.replaceAll('\n', '\r\n')));
+
+  @override
+  Stream<ScreenUpdate> screen(String machineId, String terminal) {
+    late final StreamController<ScreenUpdate> out;
+    StreamSubscription<ScreenUpdate>? fwd;
+    out = StreamController<ScreenUpdate>(
+      onListen: () {
+        screenSubs++;
+        _screenSeq = 0;
+        if (autoScreen) {
+          out
+            ..add(const ScreenStart(80, 24))
+            ..add(ScreenBytes(++_screenSeq, _bytes(screenText)))
+            ..add(ScreenHash(_screenSeq, screenHash));
+        }
+        fwd = screenCtrl.stream.listen(out.add);
+      },
+      onCancel: () async {
+        screenCancels++;
+        await fwd?.cancel();
+      },
+    );
+    return out.stream;
+  }
+
   @override
   Future<Screen> readShown(String machineId, String terminal) async {
     screenReads++;
     await readGate?.future;
-    return Screen(screen, screenHash);
+    return Screen(screenText, screenHash);
   }
 
   @override
@@ -157,7 +201,7 @@ class FakeBackend implements ChatBackend {
     int lines = 200,
   }) async {
     screenReads++;
-    return screen;
+    return screenText;
   }
 
   int screenReads = 0;

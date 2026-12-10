@@ -1,23 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/models/slash_command.dart';
+import '../../../data/services/pocketd_client.dart' show ScreenUpdate;
 import '../../theme/tokens.dart';
 import 'key_row.dart';
-import 'screen_view.dart';
+import 'live_terminal.dart';
 
 /// A built-in command answers on the terminal (a server list, a model picker): this shows
-/// that screen live, with the keys to move through it. It reads only while it is open.
+/// that screen live, with the keys to move through it. It streams only while it is open.
 Future<void> showCommandPanel(
   BuildContext context, {
   required SlashCommand command,
-  required Future<String> Function() read,
+  required Stream<ScreenUpdate> updates,
   required Future<void> Function(List<String> keys) press,
 }) {
-  final refresh = ScreenRefresh();
-  Future<void> tap(String key) async {
-    await press([key]);
-    refresh.now();
-  }
+  Future<void> tap(String key) => press([key]);
 
   return showModalBottomSheet<void>(
     context: context,
@@ -65,10 +62,10 @@ Future<void> showCommandPanel(
               ),
             ),
             Flexible(
-              child: ScreenView(
-                read: read,
-                refresh: refresh,
-                every: const Duration(seconds: 1),
+              child: LiveTerminal(
+                updates: updates,
+                paused: false,
+                onHash: (_) {},
               ),
             ),
             KeyRow(onPress: tap),
@@ -76,5 +73,5 @@ Future<void> showCommandPanel(
         ),
       ),
     ),
-  ).whenComplete(refresh.dispose);
+  );
 }

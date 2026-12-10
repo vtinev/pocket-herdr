@@ -155,7 +155,7 @@ class ChatScreen extends StatelessWidget {
                             : a.hasChat
                             ? _Chat(viewModel: vm)
                             : TerminalPane(
-                                read: () => vm.backend.readShown(
+                                updates: () => vm.backend.screen(
                                   vm.machineId,
                                   vm.terminal,
                                 ),
@@ -372,7 +372,7 @@ class _Shell extends StatelessWidget {
   Widget build(BuildContext context) {
     final vm = viewModel;
     return TerminalPane(
-      read: () => vm.backend.readShown(vm.machineId, vm.terminal),
+      updates: () => vm.backend.screen(vm.machineId, vm.terminal),
       send: (text, _) => vm.backend.send(vm.machineId, vm.terminal, text),
       press: (key, _) => vm.backend.pressKeys(vm.machineId, vm.terminal, [key]),
       stop: vm.stop,
@@ -439,7 +439,8 @@ class _Chat extends StatelessWidget {
         else if (vm.state.stale)
           SavedCopyBanner(offlineReason: vm.item.offlineReason),
         Expanded(
-          child: items.isEmpty &&
+          child:
+              items.isEmpty &&
                   pending.isEmpty &&
                   !vm.state.stale &&
                   vm.error == null
@@ -471,9 +472,7 @@ class _Chat extends StatelessWidget {
                       if (at < pending.length) {
                         final out = pending[at];
                         return Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: Tk.s4,
-                          ),
+                          padding: const EdgeInsets.symmetric(vertical: Tk.s4),
                           child: PendingMessage(
                             key: ValueKey('out/${out.id}'),
                             message: out,
@@ -546,8 +545,7 @@ class _Chat extends StatelessWidget {
               await showCommandPanel(
                 context,
                 command: panel,
-                read: () =>
-                    vm.backend.readScreen(vm.machineId, vm.terminal, lines: 0),
+                updates: vm.backend.screen(vm.machineId, vm.terminal),
                 press: vm.press,
               );
             }
