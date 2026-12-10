@@ -545,7 +545,9 @@ class _Chat extends StatelessWidget {
               await showCommandPanel(
                 context,
                 command: panel,
-                updates: vm.backend.screen(vm.machineId, vm.terminal),
+                updates: () => vm.backend.screen(vm.machineId, vm.terminal),
+                stale: () => vm.item.stale,
+                listenable: vm,
                 press: vm.press,
               );
             }

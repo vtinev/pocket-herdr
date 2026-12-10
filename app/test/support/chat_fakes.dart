@@ -121,6 +121,9 @@ class FakeBackend implements ChatBackend {
   /// Thrown by the next key or line, as pocketd does for a screen that moved on.
   Object? pressError;
 
+  /// Holds keys until completed, to let the screen move on meanwhile.
+  Completer<void>? pressGate;
+
   /// Every screen stream is fed by this: push [ScreenUpdate]s to move a view on. A new
   /// stream first gets the start, [screenText] as bytes and [screenHash], unless [autoScreen]
   /// is off.
@@ -245,6 +248,7 @@ class FakeBackend implements ChatBackend {
     List<String> keys, {
     String? screenHash,
   }) async {
+    await pressGate?.future;
     if (pressError != null) throw pressError!;
     this.keys.add(keys);
     keyHashes.add(screenHash);

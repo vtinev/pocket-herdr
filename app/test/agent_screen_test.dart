@@ -128,6 +128,32 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('aRefusalKeepsANewerHash', (tester) async {
+    final backend = FakeBackend()..screenText = 'Edit a.dart?';
+    await open(tester, backend);
+    backend
+      ..pressGate = Completer<void>()
+      ..pressError = const ScreenChanged();
+    await tester.tap(find.byKey(const Key('key-enter')));
+    await tester.pump();
+    backend.showScreen('\x1b[2J\x1b[HRun rm -rf build?', hash: 'h2');
+    await settle(tester);
+    backend.pressGate!.complete();
+    await settle(tester);
+    expect(
+      tappable(tester, 'key-enter'),
+      isTrue,
+      reason: 'the refusal was for h1; h2 is the screen now',
+    );
+    backend
+      ..pressGate = null
+      ..pressError = null;
+    await tester.tap(find.byKey(const Key('key-enter')));
+    await tester.pump();
+    expect(backend.keyHashes, ['h2']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('enter_is_dimmed_while_offline', (tester) async {
     final backend = FakeBackend();
     await open(tester, backend, stale: true);

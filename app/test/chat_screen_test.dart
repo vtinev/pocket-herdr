@@ -40,12 +40,21 @@ Future<HomeViewModel> homeModel(List<MachineAgent> list) async {
   return m;
 }
 
+class _Live extends FakeSource {
+  _Live(super.list);
+  final ctrl = StreamController<List<MachineAgent>>.broadcast();
+
+  @override
+  Stream<List<MachineAgent>> get agents => ctrl.stream;
+}
+
 Future<(ChatViewModel, FakeBackend)> open(
   WidgetTester tester, {
   required Agent a,
   ChatState? state,
   bool stale = false,
   FakeFiles? files,
+  FakeSource? source,
 }) async {
   tester.view.physicalSize = const Size(411, 891);
   tester.view.devicePixelRatio = 1;
@@ -60,7 +69,7 @@ Future<(ChatViewModel, FakeBackend)> open(
   final vm = ChatViewModel(
     backend: backend,
     files: files,
-    source: FakeSource([item]),
+    source: source ?? FakeSource([item]),
     initial: item,
     toasts: Toasts(),
   )..start();
@@ -289,6 +298,101 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(backend.screenCancels, 1, reason: 'closed: nobody looks');
+  });
+
+  Future<(FakeBackend, _Live, MachineAgent)> panel(WidgetTester tester) async {
+    final a = agent('t1');
+    final item = onMachine('m1', a);
+    final live = _Live([item]);
+    final (_, backend) = await open(
+      tester,
+      a: a,
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+      source: live,
+    );
+    backend.commands = const [caveman, cost];
+    await tester.enterText(find.byKey(const Key('composer')), '/cost');
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('send')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('command-panel')), findsOneWidget);
+    expect(backend.screenSubs, 1);
+    return (backend, live, item);
+  }
+
+  bool keysOn(WidgetTester tester) =>
+      tester
+          .widget<InkWell>(
+            find.descendant(
+              of: find.byKey(const Key('key-esc')),
+              matching: find.byType(InkWell),
+            ),
+          )
+          .onTap !=
+      null;
+
+  testWidgets('commandPanelPausesWhenStale', (tester) async {
+    final (backend, live, item) = await panel(tester);
+    expect(keysOn(tester), isTrue);
+    live.ctrl.add([
+      onMachine('m1', item.agent, stale: true, reason: 'Offline'),
+    ]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Offline — showing the last screen'), findsOneWidget);
+    expect(keysOn(tester), isFalse, reason: 'a dead screen answers nothing');
+    expect(
+      backend.screenCancels,
+      1,
+      reason: 'no stream while the link is down',
+    );
+    live.ctrl.add([item]);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(
+      backend.screenSubs,
+      2,
+      reason: 'subscribed again for a fresh redraw',
+    );
+    expect(find.text('Offline — showing the last screen'), findsNothing);
+    expect(keysOn(tester), isTrue, reason: 'a hash arrived on the new stream');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('commandPanelStopsInBackground', (tester) async {
+    final (backend, _, _) = await panel(tester);
+    final b = tester.binding;
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      b.handleAppLifecycleStateChanged(s);
+    }
+    expect(backend.screenCancels, 1, reason: 'nobody looks: no stream');
+    backend.autoScreen = false;
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      b.handleAppLifecycleStateChanged(s);
+    }
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(backend.screenSubs, 2, reason: 'a fresh stream, a full redraw');
+    expect(keysOn(tester), isFalse, reason: 'no hash on the new stream yet');
+    backend.showScreen('again');
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(keysOn(tester), isTrue);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a_skill_goes_to_the_chat_without_a_panel', (tester) async {

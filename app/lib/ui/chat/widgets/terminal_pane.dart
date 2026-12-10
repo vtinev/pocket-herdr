@@ -131,9 +131,11 @@ class _TerminalPaneState extends State<TerminalPane>
     }
   }
 
-  void _lookAgain() {
+  /// Only the hash the refused key or line carried goes: a newer one that arrived while
+  /// it was in flight is the screen now, and an idle prompt never sends another.
+  void _lookAgain(String? refused) {
     widget.toasts.show('The screen changed — look again');
-    setState(() => _hash = null);
+    if (_hash == refused) setState(() => _hash = null);
   }
 
   void _promptShowing(PromptShowing e) {
@@ -142,10 +144,11 @@ class _TerminalPaneState extends State<TerminalPane>
   }
 
   Future<void> _press(String key) async {
+    final used = _guard;
     try {
-      await widget.press(key, _guard);
+      await widget.press(key, used);
     } on ScreenChanged {
-      if (mounted) _lookAgain();
+      if (mounted) _lookAgain(used);
       return;
     } on PromptShowing catch (e) {
       if (mounted) _promptShowing(e);
@@ -164,14 +167,15 @@ class _TerminalPaneState extends State<TerminalPane>
       if (_draft.text.trim().isEmpty) _draft.text = text;
     }
 
+    final used = _guard;
     _draft.text = '';
     _draft.sending = true;
     _draft.changed();
     try {
-      await widget.send(text, _guard);
+      await widget.send(text, used);
     } on ScreenChanged {
       giveBack();
-      if (mounted) _lookAgain();
+      if (mounted) _lookAgain(used);
     } on PromptShowing catch (e) {
       giveBack();
       if (mounted) _promptShowing(e);

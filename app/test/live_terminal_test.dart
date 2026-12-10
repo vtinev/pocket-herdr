@@ -145,11 +145,15 @@ void main() {
     await tester.pump();
     updates.add(const ScreenHash(5, 'h5'));
     await tester.pump();
-    expect(hashes, isEmpty, reason: 'bytes 4-5 are not applied yet');
+    expect(
+      hashes.whereType<String>(),
+      isEmpty,
+      reason: 'bytes 4-5 are not applied yet',
+    );
     updates.add(ScreenBytes(5, Uint8List.fromList('de'.codeUnits)));
     await tester.pump();
     await tester.pump();
-    expect(hashes, ['h5']);
+    expect(hashes.whereType<String>(), ['h5']);
   });
 
   testWidgets('resetDropsHash', (tester) async {
@@ -159,10 +163,70 @@ void main() {
     updates.add(const ScreenHash(1, 'h1'));
     await tester.pump();
     await tester.pump();
-    expect(hashes, ['h1']);
+    expect(hashes.whereType<String>(), ['h1']);
     updates.add(const ScreenReset('lagged'));
     await tester.pump();
     expect(hashes.last, isNull);
+  });
+
+  testWidgets('newStreamStartsCountingAgain', (tester) async {
+    await show(tester);
+    updates.add(const ScreenStart(60, 30));
+    updates.add(ScreenBytes(5000, Uint8List.fromList('abc'.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    final next = StreamController<ScreenUpdate>();
+    addTearDown(next.close);
+    updates = next;
+    await show(tester);
+    hashes.clear();
+    next.add(const ScreenStart(60, 30));
+    next.add(const ScreenHash(1, 'h1'));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      hashes.whereType<String>(),
+      isEmpty,
+      reason: 'seq 1 of the new stream is not drawn yet',
+    );
+    next.add(ScreenBytes(1, Uint8List.fromList('x'.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    expect(hashes.last, 'h1');
+  });
+
+  testWidgets('resetGivesAFreshTerminal', (tester) async {
+    await show(tester);
+    updates.add(const ScreenStart(60, 30));
+    updates.add(ScreenBytes(1, Uint8List.fromList('\x1b[41mAB'.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    expect(terminalOf(tester).buffer.lines[0].getBackground(0), isNot(0));
+    updates.add(const ScreenReset('slow'));
+    await tester.pump();
+    updates.add(ScreenBytes(1, Uint8List.fromList('\x1b[H\x1b[2J'.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    final t = terminalOf(tester);
+    expect((t.viewWidth, t.viewHeight), (60, 30));
+    expect(t.buffer.lines[0].getBackground(0), 0);
+    expect(t.buffer.lines[0].getBackground(1), 0);
+  });
+
+  testWidgets('resetSaysTooFast', (tester) async {
+    await show(tester);
+    updates.add(const ScreenStart(60, 30));
+    await tester.pump();
+    const note = 'Too fast to show — showing the latest screen';
+    expect(find.text(note), findsNothing);
+    updates.add(const ScreenReset('slow'));
+    await tester.pump();
+    expect(find.text(note), findsOneWidget);
+    updates.add(ScreenBytes(1, Uint8List.fromList('abc'.codeUnits)));
+    updates.add(const ScreenHash(1, 'h1'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(note), findsNothing, reason: 'a hash arrived');
   });
 
   testWidgets('pausedDimsAndSaysOffline', (tester) async {

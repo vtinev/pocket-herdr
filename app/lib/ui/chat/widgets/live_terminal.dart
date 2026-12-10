@@ -42,16 +42,18 @@ class LiveTerminal extends StatefulWidget {
   State<LiveTerminal> createState() => _LiveTerminalState();
 }
 
-class _LiveTerminalState extends State<LiveTerminal> {
+class _LiveTerminalState extends State<LiveTerminal>
+    with WidgetsBindingObserver {
   // onResize stays unset: the phone never resizes the remote.
-  final _terminal = Terminal(maxLines: 2000);
+  var _terminal = Terminal(maxLines: 2000);
   final _scroll = ScrollController();
   final _utf8 = StringBuffer();
-  late final _decoder = const Utf8Decoder(allowMalformed: true)
-      .startChunkedConversion(StringConversionSink.fromStringSink(_utf8));
+  late var _decoder = _newDecoder();
 
   StreamSubscription<ScreenUpdate>? _sub;
   var _cols = 80;
+  var _rows = 24;
+  var _tooFast = false;
   var _wrote = 0;
   var _queuedSeq = 0;
   var _pending = <List<int>>[];
@@ -62,6 +64,7 @@ class _LiveTerminalState extends State<LiveTerminal> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _listen();
     if (widget.paused) widget.onHash(null);
   }
@@ -71,12 +74,47 @@ class _LiveTerminalState extends State<LiveTerminal> {
     super.didUpdateWidget(old);
     if (old.updates != widget.updates) {
       _sub?.cancel();
+      // The last screen stays (dimmed, if paused) until the new stream's start.
+      _startClean(keepScreen: true);
       _listen();
     }
     if (widget.paused && !old.paused) {
       _hash = null;
       widget.onHash(null);
     }
+  }
+
+  ByteConversionSink _newDecoder() =>
+      const Utf8Decoder(allowMalformed: true)
+          .startChunkedConversion(StringConversionSink.fromStringSink(_utf8));
+
+  /// A new stream, a start or a reset: nothing of the old screen carries over (colours,
+  /// margins and modes survive a redraw otherwise, and its counters would mislead).
+  void _startClean({bool keepScreen = false}) {
+    if (!keepScreen) {
+      _terminal = Terminal(maxLines: 2000)..resize(_cols, _rows);
+    }
+    _utf8.clear();
+    _decoder = _newDecoder();
+    _wrote = 0;
+    _queuedSeq = 0;
+    _pending = [];
+    _hash = null;
+    widget.onHash(null);
+  }
+
+  /// No frames run in the background, so the owner's rebuild would come too late to
+  /// stop the stream: stop listening at once. The owner hands over a new stream on resume.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.hidden &&
+        state != AppLifecycleState.paused &&
+        state != AppLifecycleState.detached) {
+      return;
+    }
+    _sub?.cancel();
+    _sub = null;
+    _drop();
   }
 
   void _listen() {
@@ -91,8 +129,15 @@ class _LiveTerminalState extends State<LiveTerminal> {
   void _on(ScreenUpdate u) {
     switch (u) {
       case ScreenStart(:final cols, :final rows):
+        _cols = cols;
+        _rows = rows;
+        setState(() {
+          _tooFast = false;
+          _startClean();
+        });
       case ScreenResized(:final cols, :final rows):
         _cols = cols;
+        _rows = rows;
         setState(() => _terminal.resize(cols, rows));
       case ScreenBytes(:final seq, :final bytes):
         _pending.add(bytes);
@@ -102,8 +147,10 @@ class _LiveTerminalState extends State<LiveTerminal> {
         _hash = u;
         _flushHash();
       case ScreenReset():
-        _hash = null;
-        widget.onHash(null);
+        setState(() {
+          _tooFast = true;
+          _startClean();
+        });
       case ScreenClosed():
         _hash = null;
         widget.onHash(null);
@@ -137,6 +184,7 @@ class _LiveTerminalState extends State<LiveTerminal> {
     final h = _hash;
     if (h == null || h.seq > _wrote || widget.paused) return;
     _hash = null;
+    if (_tooFast) setState(() => _tooFast = false);
     widget.onHash(h.hash);
   }
 
@@ -171,6 +219,7 @@ class _LiveTerminalState extends State<LiveTerminal> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _scroll.dispose();
     super.dispose();
@@ -217,6 +266,14 @@ class _LiveTerminalState extends State<LiveTerminal> {
               style: TextStyle(color: Tk.muted, fontSize: 13),
             ),
           ),
+        if (_tooFast && !widget.paused)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Tk.s4),
+            child: Text(
+              'Too fast to show — showing the latest screen',
+              style: TextStyle(color: Tk.muted, fontSize: 13),
+            ),
+          ),
         Expanded(
           child: Opacity(
             opacity: widget.paused ? 0.5 : 1,
@@ -228,6 +285,7 @@ class _LiveTerminalState extends State<LiveTerminal> {
                 _charWidth = size * _ratio;
                 final view = TerminalView(
                   _terminal,
+                  key: ObjectKey(_terminal),
                   readOnly: true,
                   autoResize: false,
                   hardwareKeyboardOnly: true,
