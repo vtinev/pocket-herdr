@@ -192,7 +192,11 @@ void main() {
       files: files,
       state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
     );
-    await tester.tap(find.byTooltip('Files'));
+    // In More, so the title gets the header's width.
+    expect(find.byTooltip('Files'), findsNothing);
+    await tester.tap(find.byKey(const Key('chat-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Files'));
     await tester.pumpAndSettle();
     expect(find.text('Empty folder'), findsOneWidget);
   });
