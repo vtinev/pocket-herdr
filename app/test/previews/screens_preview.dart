@@ -219,6 +219,9 @@ Future<void> setUpPhone(WidgetTester tester) async {
   );
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 2.75;
+  // Android's status bar: the frame draws it, the app lays out below it.
+  tester.view.padding = const FakeViewPadding(top: 110);
+  tester.view.viewPadding = const FakeViewPadding(top: 110);
   addTearDown(tester.view.reset);
 }
 

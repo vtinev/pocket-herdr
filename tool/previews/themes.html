@@ -1,6 +1,6 @@
-<!doctype html><html><head><link rel="stylesheet" href="base.css"><style>
+<!doctype html><html><head><link rel="stylesheet" href="base.css"><script src="frame.js"></script><style>
 .phone { width: 350px; height: 758px; border-radius: 52px; padding: 10px; }
-.phone img { border-radius: 43px; }
+.screen { border-radius: 43px; } .status { font-size: 15px; } .status svg { height: 14px; } .status .cam { width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; }
 .label { width: 350px; }
 </style></head><body>
 <div class="panel">
@@ -12,7 +12,8 @@
     const t = [['dark','Dark'],['light','Light'],['terminal','Terminal'],['nord','Nord'],['gruvbox','Gruvbox'],['catppuccin','Catppuccin']];
     t.forEach(([id,name],i) => {
       const x = 116 + i*(350+24);
-      document.write(`<div class="phone" style="left:${x}px;top:420px"><img src="../../docs/images/screens/home-${id}.png" alt=""></div><div class="label" style="left:${x}px;top:1210px">${name}</div>`);
+      phone(`home-${id}`, `left:${x}px;top:420px`, id === 'light');
+      document.write(`<div class="label" style="left:${x}px;top:1210px">${name}</div>`);
     });
   </script>
 </div></body></html>
