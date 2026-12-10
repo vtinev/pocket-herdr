@@ -114,4 +114,44 @@ void main() {
       await g2.up();
     },
   );
+
+  testWidgets('a_tap_says_hold_and_never_reaches_the_card_under_it', (
+    tester,
+  ) async {
+    var opened = 0;
+    var fired = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: InkWell(
+            onTap: () => opened++,
+            child: Center(
+              child: HoldButton(label: 'Run it', onFire: () => fired++),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(HoldButton));
+    await tester.pump();
+    expect(opened, 0, reason: 'a slip on the button does not open the chat');
+    expect(fired, 0);
+    expect(find.text('Hold to confirm'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Hold: Run it'), findsOneWidget);
+  });
+
+  testWidgets('a_full_hold_fires_without_the_tap_hint', (tester) async {
+    var fired = 0;
+    await tester.pumpWidget(host(() => fired++));
+    final g = await tester.startGesture(
+      tester.getCenter(find.byType(HoldButton)),
+    );
+    await tester.pump(); // the first frame starts the fill
+    await tester.pump(const Duration(milliseconds: 700));
+    await g.up();
+    await tester.pump();
+    expect(fired, 1);
+    expect(find.text('Hold to confirm'), findsNothing);
+  });
 }
