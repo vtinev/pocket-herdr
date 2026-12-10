@@ -421,6 +421,17 @@ void main() {
       ),
     );
     expect(find.widgetWithText(OutlinedButton, 'No, exit'), findsOneWidget);
+    // Compact on the card: 36 dp to see, the touch area stays 48.
+    final noButton = find.widgetWithText(OutlinedButton, 'No, exit');
+    expect(tester.getSize(noButton).height, lessThanOrEqualTo(48));
+    final noBox = find.descendant(of: noButton, matching: find.byType(Material));
+    expect(tester.getSize(noBox.first).height, 36);
+    final hold = find.byType(HoldButton);
+    expect(tester.getSize(hold).height, 48);
+    final label = tester.widget<Text>(
+      find.text('Hold: Yes, I trust this folder'),
+    );
+    expect(label.style!.fontSize, 13);
     expect(
       find.byWidgetPredicate(
         (w) => w is HoldButton && w.label == 'Yes, I trust this folder',

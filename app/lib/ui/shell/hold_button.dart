@@ -13,6 +13,7 @@ class HoldButton extends StatefulWidget {
     required this.onFire,
     this.enabled = true,
     this.color,
+    this.dense = false,
   });
 
   static const holdTime = Duration(milliseconds: 600);
@@ -23,6 +24,9 @@ class HoldButton extends StatefulWidget {
 
   /// Danger by default: a hold guards what is risky.
   final Color? color;
+
+  /// On a card: 36 dp to see and 13 sp text; the touch area stays 48.
+  final bool dense;
 
   @override
   State<HoldButton> createState() => _HoldButtonState();
@@ -114,55 +118,61 @@ class _HoldButtonState extends State<HoldButton>
               _cancel();
             }
           },
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: Tk.minTouch,
-              minWidth: Tk.minTouch,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: widget.dense ? (Tk.minTouch - 36) / 2 : 0,
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(Tk.radiusPill),
-              child: AnimatedBuilder(
-                animation: _fill,
-                builder: (context, _) => DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: enabled ? (widget.color ?? Tk.danger) : Tk.muted,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: widget.dense ? 36 : Tk.minTouch,
+                minWidth: Tk.minTouch,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(Tk.radiusPill),
+                child: AnimatedBuilder(
+                  animation: _fill,
+                  builder: (context, _) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: enabled ? (widget.color ?? Tk.danger) : Tk.muted,
+                      ),
+                      borderRadius: BorderRadius.circular(Tk.radiusPill),
                     ),
-                    borderRadius: BorderRadius.circular(Tk.radiusPill),
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Positioned.fill(
-                        child: FractionallySizedBox(
-                          alignment: Alignment.centerLeft,
-                          widthFactor: _fill.value,
-                          child: ColoredBox(
-                            color: (widget.color ?? Tk.danger).withValues(
-                              alpha: 0.35,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Positioned.fill(
+                          child: FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: _fill.value,
+                            child: ColoredBox(
+                              color: (widget.color ?? Tk.danger).withValues(
+                                alpha: 0.35,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: Tk.s16,
-                          vertical: Tk.s12,
-                        ),
-                        child: Text(
-                          _hint != null
-                              ? 'Hold to confirm'
-                              : 'Hold: ${widget.label}',
-                          style: TextStyle(
-                            color: enabled
-                                ? (widget.color ?? Tk.danger)
-                                : Tk.muted,
-                            fontWeight: FontWeight.w600,
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: widget.dense ? 14 : Tk.s16,
+                            vertical: widget.dense ? Tk.s8 : Tk.s12,
                           ),
-                          overflow: TextOverflow.ellipsis,
+                          child: Text(
+                            _hint != null
+                                ? 'Hold to confirm'
+                                : 'Hold: ${widget.label}',
+                            style: TextStyle(
+                              color: enabled
+                                  ? (widget.color ?? Tk.danger)
+                                  : Tk.muted,
+                              fontWeight: FontWeight.w600,
+                              fontSize: widget.dense ? 13 : null,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

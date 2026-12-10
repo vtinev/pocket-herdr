@@ -77,6 +77,7 @@ class _AskCardState extends State<AskCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             HoldButton(
+              dense: true,
               label: c.label,
               enabled: enabled && reason == null,
               onFire: () => widget.onChoose(c.id),
@@ -94,7 +95,7 @@ class _AskCardState extends State<AskCard> {
             : null,
         style: OutlinedButton.styleFrom(
           alignment: Alignment.centerLeft,
-          minimumSize: const Size.fromHeight(Tk.minTouch),
+          minimumSize: const Size.fromHeight(36),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,6 +157,7 @@ class _AskCardState extends State<AskCard> {
       padding: const EdgeInsets.only(top: Tk.s8),
       child: hold
           ? HoldButton(
+              dense: true,
               label: label,
               enabled: on,
               onFire: () => send?.call(ids),
@@ -189,87 +191,108 @@ class _AskCardState extends State<AskCard> {
   @override
   Widget build(BuildContext context) {
     final question = ask.kind == AskKind.question;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Tk.raised,
-        borderRadius: BorderRadius.circular(Tk.radiusChip),
+    final theme = Theme.of(context);
+    // Compact buttons: 36 dp to see, 13 sp text; the touch area stays 48.
+    const compact = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(48, 36)),
+      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
+      textStyle: WidgetStatePropertyAll(
+        TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(Tk.s12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (ask.tabs.isNotEmpty) _tabs(),
-            Text(
-              ask.subject,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            if (ask.command case final command?) ...[
-              const SizedBox(height: Tk.s8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 120),
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    command,
-                    style: TextStyle(
-                      fontFamily: Tk.fontMono,
-                      fontSize: 13,
-                      color: Tk.text,
+      tapTargetSize: MaterialTapTargetSize.padded,
+    );
+    return Theme(
+      data: theme.copyWith(
+        filledButtonTheme: FilledButtonThemeData(
+          style: compact.merge(theme.filledButtonTheme.style),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: compact.merge(theme.outlinedButtonTheme.style),
+        ),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Tk.raised,
+          borderRadius: BorderRadius.circular(Tk.radiusChip),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(Tk.s12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (ask.tabs.isNotEmpty) _tabs(),
+              Text(
+                ask.subject,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              if (ask.command case final command?) ...[
+                const SizedBox(height: Tk.s8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 120),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      command,
+                      style: TextStyle(
+                        fontFamily: Tk.fontMono,
+                        fontSize: 13,
+                        color: Tk.text,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-            const SizedBox(height: Tk.s12),
-            if (ask.multi) ...[
-              for (final c in ask.choices) _box(c),
-              _submit(),
-            ] else if (question)
-              for (final c in ask.choices) _option(c)
-            else
-              Wrap(
-                spacing: Tk.s8,
-                runSpacing: Tk.s8,
-                children: [
-                  for (final c in ask.choices)
-                    if (AskCard.needsHold(c, _high))
-                      HoldButton(
-                        label: c.label,
-                        enabled: enabled && c.unavailable == null,
-                        onFire: () => widget.onChoose(c.id),
-                      )
-                    else if (c.primary)
-                      FilledButton(
-                        onPressed: enabled && c.unavailable == null
-                            ? () => widget.onChoose(c.id)
-                            : null,
-                        child: Text(c.label, overflow: TextOverflow.ellipsis),
-                      )
-                    else
-                      OutlinedButton(
-                        onPressed: enabled && c.unavailable == null
-                            ? () => widget.onChoose(c.id)
-                            : null,
-                        child: Text(c.label, overflow: TextOverflow.ellipsis),
+              ],
+              const SizedBox(height: Tk.s12),
+              if (ask.multi) ...[
+                for (final c in ask.choices) _box(c),
+                _submit(),
+              ] else if (question)
+                for (final c in ask.choices) _option(c)
+              else
+                Wrap(
+                  spacing: Tk.s8,
+                  runSpacing: Tk.s8,
+                  children: [
+                    for (final c in ask.choices)
+                      if (AskCard.needsHold(c, _high))
+                        HoldButton(
+                          dense: true,
+                          label: c.label,
+                          enabled: enabled && c.unavailable == null,
+                          onFire: () => widget.onChoose(c.id),
+                        )
+                      else if (c.primary)
+                        FilledButton(
+                          onPressed: enabled && c.unavailable == null
+                              ? () => widget.onChoose(c.id)
+                              : null,
+                          child: Text(c.label, overflow: TextOverflow.ellipsis),
+                        )
+                      else
+                        OutlinedButton(
+                          onPressed: enabled && c.unavailable == null
+                              ? () => widget.onChoose(c.id)
+                              : null,
+                          child: Text(c.label, overflow: TextOverflow.ellipsis),
+                        ),
+                  ],
+                ),
+              // A choice the phone cannot give stays, dimmed, with why.
+              if (!ask.multi && !question)
+                for (final c in ask.choices)
+                  if (c.unavailable case final why?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Tk.s8),
+                      child: Text(
+                        '${c.label}: $why',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Tk.muted, fontSize: 12),
                       ),
-                ],
-              ),
-            // A choice the phone cannot give stays, dimmed, with why.
-            if (!ask.multi && !question)
-              for (final c in ask.choices)
-                if (c.unavailable case final why?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Tk.s8),
-                    child: Text(
-                      '${c.label}: $why',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Tk.muted, fontSize: 12),
                     ),
-                  ),
-          ],
+            ],
+          ),
         ),
       ),
     );
