@@ -384,7 +384,16 @@ Future<void> _worker(List<Object?> init) async {
       session: profile.hcSession,
     );
     session.peer.notifications.listen(
-      (n) => toMain.send(['notify', n.method, n.params]),
+      (n) => toMain.send([
+        'notify',
+        n.method,
+        // Screen bytes arrive as base64: decode them here, not on the UI isolate.
+        if (n.method == 'screen.data' && n.params['b64'] is String)
+          {...n.params, 'bytes': base64Decode(n.params['b64']! as String)}
+            ..remove('b64')
+        else
+          n.params,
+      ]),
     );
     session.peer.closed.then((_) => toMain.send(['closed']));
     toMain.send(['hostkey', seenKey]);

@@ -21,6 +21,7 @@ dependencies:
   flutter_file_dialog: ^3.3.6
   flutter_local_notifications: ^23.0.4
   flutter_foreground_task: ^11.0.3
+  xterm: 4.0.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -38,3 +39,6 @@ flutter:
     - family: JetBrains Mono
       fonts:
         - asset: assets/fonts/JetBrainsMono.ttf
+    - family: Symbols Nerd Font Mono
+      fonts:
+        - asset: assets/fonts/SymbolsNerdFontMono-Regular.ttf

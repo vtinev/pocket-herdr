@@ -5,6 +5,8 @@ import '../wire/fs.dart';
 import '../models/slash_command.dart';
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import '../wire/agent.dart';
 import '../wire/chat_event.dart';
@@ -147,6 +149,50 @@ class OlderPage {
   final List<ChatEvent> events;
   final Cursor start;
   final bool hasOlder;
+}
+
+/// What a viewed terminal's screen stream says, in order.
+sealed class ScreenUpdate {
+  const ScreenUpdate();
+}
+
+/// The terminal's size when the view began: the emulator takes it before any bytes.
+class ScreenStart extends ScreenUpdate {
+  const ScreenStart(this.cols, this.rows);
+  final int cols;
+  final int rows;
+}
+
+/// Raw terminal output up to [seq] (a running count of frames).
+class ScreenBytes extends ScreenUpdate {
+  const ScreenBytes(this.seq, this.bytes);
+  final int seq;
+  final Uint8List bytes;
+}
+
+class ScreenResized extends ScreenUpdate {
+  const ScreenResized(this.cols, this.rows);
+  final int cols;
+  final int rows;
+}
+
+/// The hash pocketd gives the screen as it stood after frame [seq].
+class ScreenHash extends ScreenUpdate {
+  const ScreenHash(this.seq, this.hash);
+  final int seq;
+  final String hash;
+}
+
+/// pocketd started the picture over (a full redraw follows).
+class ScreenReset extends ScreenUpdate {
+  const ScreenReset(this.reason);
+  final String reason;
+}
+
+/// The terminal ended, or pocketd stopped streaming it.
+class ScreenClosed extends ScreenUpdate {
+  const ScreenClosed(this.reason);
+  final String reason;
 }
 
 /// The phone's view of one machine's pocketd.
@@ -405,5 +451,86 @@ class PocketdClient {
   Future<Screen> readShown(String terminal) async {
     final r = await _call('screen.read', {'terminal': terminal, 'lines': 200});
     return Screen(r['text']! as String, r['screen_hash'] as String?);
+  }
+
+  /// A terminal's screen as it is drawn, live: subscribes when listened to, unsubscribes
+  /// when cancelled. Notifications that beat the reply are held until the sub is known.
+  Stream<ScreenUpdate> screen(String terminal) {
+    StreamSubscription<RpcNotification>? notes;
+    String? sub;
+    var cancelled = false;
+    final held = <RpcNotification>[];
+    late final StreamController<ScreenUpdate> out;
+
+    ScreenUpdate? parse(RpcNotification n) {
+      final p = n.params;
+      return switch (n.method) {
+        'screen.data' => ScreenBytes(
+          (p['seq']! as num).toInt(),
+          // The link decodes the base64 off the UI isolate; this is the test link's way.
+          p['bytes'] as Uint8List? ?? base64Decode(p['b64']! as String),
+        ),
+        'screen.resize' => ScreenResized(
+          (p['cols']! as num).toInt(),
+          (p['rows']! as num).toInt(),
+        ),
+        'screen.hash' => ScreenHash(
+          (p['seq']! as num).toInt(),
+          p['hash']! as String,
+        ),
+        'screen.reset' => ScreenReset((p['reason'] as String?) ?? ''),
+        'screen.closed' => ScreenClosed((p['reason'] as String?) ?? ''),
+        _ => null,
+      };
+    }
+
+    void route(RpcNotification n) {
+      if (n.params['sub'] != sub) return;
+      final u = parse(n);
+      if (u != null && !out.isClosed) out.add(u);
+    }
+
+    out = StreamController<ScreenUpdate>(
+      onListen: () async {
+        notes = _link.notifications
+            .where((n) => n.method.startsWith('screen.'))
+            .listen((n) => sub == null ? held.add(n) : route(n));
+        try {
+          final r = await _call('screen.subscribe', {'terminal': terminal});
+          sub = r['sub']! as String;
+          if (cancelled) {
+            unawaited(
+              _call('screen.unsubscribe', {
+                'sub': sub!,
+              }).catchError((_) => <String, Object?>{}),
+            );
+            return;
+          }
+          out.add(
+            ScreenStart(
+              (r['cols']! as num).toInt(),
+              (r['rows']! as num).toInt(),
+            ),
+          );
+          held.forEach(route);
+          held.clear();
+        } on Object catch (e) {
+          if (!out.isClosed) out.addError(e);
+        }
+      },
+      onCancel: () async {
+        cancelled = true;
+        await notes?.cancel();
+        final s = sub;
+        if (s != null) {
+          try {
+            await _call('screen.unsubscribe', {'sub': s});
+          } on Object {
+            // The link is gone: so is the subscription.
+          }
+        }
+      },
+    );
+    return out.stream;
   }
 }

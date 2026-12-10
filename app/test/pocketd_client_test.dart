@@ -141,4 +141,48 @@ void main() {
     });
     expect((await next).removed, ['t2']);
   });
+
+  test(
+    'screen subscribes on listen, routes by sub, unsubscribes on cancel',
+    () async {
+      link.handlers['screen.subscribe'] = (p) => {
+        'sub': 'v1',
+        'cols': 60,
+        'rows': 30,
+      };
+      link.handlers['screen.unsubscribe'] = (_) => {};
+      final got = <ScreenUpdate>[];
+      final sub = client.screen('t1').listen(got.add);
+      await pumpEventQueue();
+      expect(link.calls.first.$1, 'screen.subscribe');
+      expect(link.calls.first.$2, {'terminal': 't1'});
+      link.notify('screen.data', {'sub': 'other', 'seq': 1, 'b64': 'eA=='});
+      link.notify('screen.data', {'sub': 'v1', 'seq': 2, 'b64': 'aGk='});
+      link.notify('screen.resize', {'sub': 'v1', 'cols': 90, 'rows': 20});
+      link.notify('screen.hash', {'sub': 'v1', 'seq': 2, 'hash': 'abc'});
+      link.notify('screen.reset', {'sub': 'v1', 'reason': 'lagged'});
+      link.notify('screen.closed', {'sub': 'v1', 'reason': 'killed'});
+      await pumpEventQueue();
+      expect(got[0], isA<ScreenStart>().having((s) => s.cols, 'cols', 60));
+      expect(
+        got[1],
+        isA<ScreenBytes>().having((b) => b.seq, 'seq', 2).having(
+          (b) => b.bytes,
+          'bytes',
+          [104, 105],
+        ),
+      );
+      expect(got[2], isA<ScreenResized>().having((s) => s.rows, 'rows', 20));
+      expect(got[3], isA<ScreenHash>().having((s) => s.hash, 'hash', 'abc'));
+      expect(got[4], isA<ScreenReset>().having((s) => s.reason, 'r', 'lagged'));
+      expect(
+        got[5],
+        isA<ScreenClosed>().having((s) => s.reason, 'r', 'killed'),
+      );
+      expect(got, hasLength(6));
+      await sub.cancel();
+      expect(link.calls.last.$1, 'screen.unsubscribe');
+      expect(link.calls.last.$2['sub'], 'v1');
+    },
+  );
 }

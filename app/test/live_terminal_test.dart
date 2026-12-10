@@ -1,0 +1,182 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/data/services/pocketd_client.dart';
+import 'package:pocket_herdr/ui/chat/widgets/live_terminal.dart';
+import 'package:xterm/xterm.dart';
+
+import 'support/fakes.dart';
+
+Uint8List fixture(String name) =>
+    File('../fixtures/hc/attach/$name').readAsBytesSync();
+
+Terminal terminalOf(WidgetTester tester) =>
+    tester.widget<TerminalView>(find.byType(TerminalView)).terminal;
+
+/// The first buffer cell on the visible screen holding [codePoint], as (x, y).
+(int, int)? find1(Terminal t, int codePoint) {
+  final b = t.buffer;
+  for (var y = 0; y < b.lines.length; y++) {
+    final line = b.lines[y];
+    for (var x = 0; x < t.viewWidth; x++) {
+      if (line.getCodePoint(x) == codePoint) return (x, y);
+    }
+  }
+  return null;
+}
+
+void main() {
+  late StreamController<ScreenUpdate> updates;
+  late List<String?> hashes;
+
+  setUp(() {
+    updates = StreamController<ScreenUpdate>();
+    hashes = [];
+  });
+  tearDown(() {
+    unawaited(
+      updates.close(),
+    ); // never listened to in the client test: do not await
+  });
+
+  Future<void> show(
+    WidgetTester tester, {
+    bool paused = false,
+    String? note,
+    double width = 400,
+  }) => tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: MediaQueryData(size: Size(width, 800)),
+        child: Center(
+          child: SizedBox(
+            width: width,
+            height: 800,
+            child: LiveTerminal(
+              updates: updates.stream,
+              paused: paused,
+              note: note,
+              onHash: hashes.add,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  testWidgets('promptFixtureRendersIconsAndColours', (tester) async {
+    await show(tester);
+    updates.add(const ScreenStart(60, 30));
+    updates.add(ScreenBytes(1, fixture('zsh-live.raw')));
+    await tester.pump();
+    await tester.pump();
+    final t = terminalOf(tester);
+    final at = find1(t, 0xE0B6);
+    expect(at, isNotNull, reason: 'the powerline cap U+E0B6 is in the buffer');
+    final fg = t.buffer.lines[at!.$2].getForeground(at.$1);
+    expect(fg & CellColor.typeMask, CellColor.rgb);
+    expect(fg & CellColor.valueMask, 0xD65D0E);
+    expect(find1(t, 0xF08DA), isNotNull, reason: 'the Material icon is there');
+  });
+
+  testWidgets('claudeFixtureRendersAtTerminalWidth', (tester) async {
+    await show(tester);
+    updates.add(const ScreenStart(200, 120));
+    updates.add(ScreenBytes(1, fixture('claude-attach.raw')));
+    await tester.pump();
+    await tester.pump();
+    final t = terminalOf(tester);
+    expect(t.viewWidth, 200);
+    expect(t.viewHeight, 120);
+    for (var y = 0; y < t.buffer.lines.length; y++) {
+      expect(
+        t.buffer.lines[y].isWrapped,
+        isFalse,
+        reason: 'line $y wrapped at the phone width',
+      );
+    }
+  });
+
+  testWidgets('resizeChangesBufferNotRemote', (tester) async {
+    final link = FakeLink();
+    link.handlers['screen.subscribe'] = (_) => {
+      'sub': 's1',
+      'cols': 80,
+      'rows': 24,
+    };
+    link.handlers['screen.unsubscribe'] = (_) => {};
+    final client = PocketdClient(link);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(size: Size(400, 800)),
+          child: SizedBox(
+            width: 400,
+            height: 800,
+            child: LiveTerminal(
+              updates: client.screen('t1'),
+              paused: false,
+              onHash: hashes.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    link.notify('screen.resize', {'sub': 's1', 'cols': 100, 'rows': 30});
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    final t = terminalOf(tester);
+    expect((t.viewWidth, t.viewHeight), (100, 30));
+    expect(link.calls.map((c) => c.$1), ['screen.subscribe']);
+  });
+
+  testWidgets('hashOnlyAfterItsBytes', (tester) async {
+    await show(tester);
+    updates.add(const ScreenStart(60, 30));
+    updates.add(ScreenBytes(3, Uint8List.fromList('abc'.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    updates.add(const ScreenHash(5, 'h5'));
+    await tester.pump();
+    expect(hashes, isEmpty, reason: 'bytes 4-5 are not applied yet');
+    updates.add(ScreenBytes(5, Uint8List.fromList('de'.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    expect(hashes, ['h5']);
+  });
+
+  testWidgets('resetDropsHash', (tester) async {
+    await show(tester);
+    updates.add(const ScreenStart(60, 30));
+    updates.add(ScreenBytes(1, Uint8List.fromList('abc'.codeUnits)));
+    updates.add(const ScreenHash(1, 'h1'));
+    await tester.pump();
+    await tester.pump();
+    expect(hashes, ['h1']);
+    updates.add(const ScreenReset('lagged'));
+    await tester.pump();
+    expect(hashes.last, isNull);
+  });
+
+  testWidgets('pausedDimsAndSaysOffline', (tester) async {
+    await show(tester, paused: true);
+    updates.add(const ScreenStart(60, 30));
+    await tester.pump();
+    expect(find.text('Offline — showing the last screen'), findsOneWidget);
+    expect(hashes.last, isNull);
+    final dim = tester.widget<Opacity>(
+      find.descendant(
+        of: find.byType(LiveTerminal),
+        matching: find.byType(Opacity),
+      ),
+    );
+    expect(dim.opacity, lessThan(1));
+  });
+}
