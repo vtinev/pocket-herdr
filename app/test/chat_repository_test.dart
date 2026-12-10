@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/models/chat_state.dart';
@@ -24,6 +25,21 @@ Map<String, Object?> window(
 };
 
 void main() {
+  test('a_photo_goes_to_the_agent_as_base64', () async {
+    final feed = FakeFeed()..add('m1');
+    final link = feed.fakeLinks['m1']!;
+    link.handlers['agent.put'] = (p) => {'path': '/files/t1/${p['name']}'};
+    final repo = ChatRepository(feed: feed, cache: MemoryChatCache());
+    final path = await repo.put(
+      'm1',
+      't1',
+      'shot.jpg',
+      Uint8List.fromList([1, 2, 3]),
+    );
+    expect(path, '/files/t1/shot.jpg');
+    expect(link.calls.single.$2['data'], 'AQID');
+  });
+
   test('the_chat_knows_its_model_and_follows_a_switch', () async {
     final feed = FakeFeed()..add('m1');
     final link = feed.fakeLinks['m1']!;
