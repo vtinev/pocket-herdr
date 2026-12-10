@@ -10,4 +10,12 @@ void main() {
         .readAsStringSync();
     expect(main, contains('android.permission.INTERNET'));
   });
+
+  test('the_app_can_hand_its_update_to_the_installer', () {
+    final main = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
+    expect(main, contains('android.permission.REQUEST_INSTALL_PACKAGES'));
+    expect(main, contains('.UpdateFileProvider'));
+    expect(main, contains('android:exported="false"'));
+  });
 }
