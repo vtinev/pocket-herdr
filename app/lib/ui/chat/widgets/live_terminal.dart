@@ -300,7 +300,9 @@ class _LiveTerminalState extends State<LiveTerminal>
               builder: (context, box) {
                 final fit = box.maxWidth / (_cols * _ratio);
                 // Whole quarter points, so the columns never spill by rounding.
-                final size = math.max(_minFont, (fit * 4).floorToDouble() / 4);
+                final size =
+                    Tk.terminalFont ??
+                    math.max(_minFont, (fit * 4).floorToDouble() / 4);
                 _charWidth = size * _ratio;
                 final view = TerminalView(
                   _terminal,

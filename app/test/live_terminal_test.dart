@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/ui/theme/tokens.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/ui/chat/widgets/live_terminal.dart';
 import 'package:xterm/xterm.dart';
@@ -123,6 +124,17 @@ void main() {
         .scrollController!;
     expect(scroll.position.maxScrollExtent, greaterThan(0), reason: 'taller than the view');
     expect(scroll.offset, 0, reason: 'the cursor row is at the top');
+  });
+
+  testWidgets('a_set_terminal_font_overrides_the_fit', (tester) async {
+    Tk.terminalFont = 12;
+    addTearDown(() => Tk.terminalFont = null);
+    await show(tester);
+    updates.add(const ScreenStart(200, 120));
+    await tester.pump();
+    await tester.pump();
+    final view = tester.widget<TerminalView>(find.byType(TerminalView));
+    expect(view.textStyle.fontSize, 12);
   });
 
   testWidgets('resizeChangesBufferNotRemote', (tester) async {

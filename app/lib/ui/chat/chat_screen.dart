@@ -164,7 +164,17 @@ class ChatScreen extends StatelessWidget {
                         child: a.kind == AgentKind.shell
                             ? _Shell(viewModel: vm)
                             : a.hasChat
-                            ? _Chat(viewModel: vm)
+                            ? MediaQuery(
+                                // The chat text size from Settings, on top of the
+                                // phone's own.
+                                data: MediaQuery.of(context).copyWith(
+                                  textScaler: TextScaler.linear(
+                                    MediaQuery.textScalerOf(context).scale(1) *
+                                        Tk.chatScale,
+                                  ),
+                                ),
+                                child: _Chat(viewModel: vm),
+                              )
                             : TerminalPane(
                                 updates: () => vm.backend.screen(
                                   vm.machineId,

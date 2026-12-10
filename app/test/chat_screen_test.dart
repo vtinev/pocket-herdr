@@ -101,6 +101,20 @@ const cost = SlashCommand(
 );
 
 void main() {
+  testWidgets('the_chat_text_size_setting_scales_the_chat', (tester) async {
+    Tk.chatScale = 1.4;
+    addTearDown(() => Tk.chatScale = 1);
+    await open(
+      tester,
+      a: agent('t1', phase: Phase.idle),
+      state: const ChatState(),
+    );
+    final scaler = MediaQuery.textScalerOf(
+      tester.element(find.text('No messages yet')),
+    );
+    expect(scaler.scale(10), closeTo(14, 0.01));
+  });
+
   testWidgets('pendingBubbleShowsSendingThenUnsureActions', (tester) async {
     final (vm, backend) = await open(
       tester,

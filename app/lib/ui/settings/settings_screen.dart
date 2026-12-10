@@ -49,6 +49,38 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+          ListenableBuilder(
+            listenable: theme,
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _SizeChoice<double>(
+                  key: const Key('chat-size'),
+                  label: 'Chat text',
+                  choices: {
+                    0.9: 'Small',
+                    1.0: 'Default',
+                    1.15: 'Large',
+                    1.3: 'Larger',
+                  },
+                  selected: Tk.chatScale,
+                  onChanged: theme.setChatScale,
+                ),
+                _SizeChoice<double?>(
+                  key: const Key('terminal-size'),
+                  label: 'Terminal text',
+                  choices: {
+                    null: 'Fit width',
+                    9.0: '9',
+                    11.0: '11',
+                    13.0: '13',
+                  },
+                  selected: Tk.terminalFont,
+                  onChanged: theme.setTerminalFont,
+                ),
+              ],
+            ),
+          ),
           if (notify case final n?) ...[
             const _Section('Notifications'),
             ListenableBuilder(
@@ -113,6 +145,47 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A label over a row of fixed choices.
+class _SizeChoice<T> extends StatelessWidget {
+  const _SizeChoice({
+    super.key,
+    required this.label,
+    required this.choices,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final String label;
+  final Map<T, String> choices;
+  final T selected;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s12, Tk.s16, Tk.s4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(color: Tk.muted, fontSize: 13)),
+        const SizedBox(height: Tk.s8),
+        SegmentedButton<T>(
+          showSelectedIcon: false,
+          segments: [
+            for (final e in choices.entries)
+              ButtonSegment(value: e.key, label: Text(e.value)),
+          ],
+          // A stored value outside the choices selects none rather than crashing.
+          selected: {if (choices.containsKey(selected)) selected},
+          emptySelectionAllowed: true,
+          onSelectionChanged: (s) {
+            if (s.isNotEmpty) onChanged(s.single);
+          },
+        ),
+      ],
+    ),
+  );
 }
 
 class _Section extends StatelessWidget {

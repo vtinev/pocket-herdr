@@ -13,11 +13,28 @@ class ThemeController extends ChangeNotifier {
   Palette palette = Themes.dark;
 
   static const _key = 'theme';
+  static const _chatKey = 'chat_scale';
+  static const _termKey = 'terminal_font';
 
   Future<void> load() async {
     palette = Themes.byId(await prefs.read(_key));
     Tk.use(palette);
+    Tk.chatScale = double.tryParse(await prefs.read(_chatKey) ?? '') ?? 1;
+    Tk.terminalFont = double.tryParse(await prefs.read(_termKey) ?? '');
     notifyListeners();
+  }
+
+  Future<void> setChatScale(double v) async {
+    Tk.chatScale = v;
+    notifyListeners();
+    await prefs.write(_chatKey, '$v');
+  }
+
+  /// Null fits the terminal's width.
+  Future<void> setTerminalFont(double? v) async {
+    Tk.terminalFont = v;
+    notifyListeners();
+    await prefs.write(_termKey, v == null ? '' : '$v');
   }
 
   Future<void> select(String id) async {
