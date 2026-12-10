@@ -58,6 +58,20 @@ impl AgentTable {
         changes
     }
 
+    /// Sets when each agent's log last moved; returns the agents that changed by it.
+    pub fn set_active(&mut self, active: &HashMap<String, u64>) -> Vec<Agent> {
+        let mut changed = Vec::new();
+        for (t, (agent, json)) in self.agents.iter_mut() {
+            let now = active.get(t).copied();
+            if agent.active_ms != now {
+                agent.active_ms = now;
+                *json = serde_json::to_string(&*agent).expect("an agent serialises");
+                changed.push(agent.clone());
+            }
+        }
+        changed
+    }
+
     pub fn agents(&self) -> Vec<Agent> {
         self.order
             .iter()

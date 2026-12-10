@@ -15,6 +15,9 @@ String formatAge(Duration d) {
   return '${d.inDays}d';
 }
 
+String _seenText(Duration d) =>
+    d.inMinutes < 1 ? 'just now' : '${formatAge(d)} ago';
+
 String _projectName(Agent a) {
   final name = (a.projectRoot ?? a.cwd)
       .replaceAll(RegExp(r'/+$'), '')
@@ -50,6 +53,9 @@ class AgentCard extends StatelessWidget {
   /// Opens the terminal screen itself: for a prompt the phone could not read.
   final VoidCallback? onOpenScreen;
 
+  /// Nothing written by a working agent for this long shows as quiet.
+  static const _quietAfter = Duration(minutes: 10);
+
   /// Only states worth a glance get a dot; done and idle stay quiet.
   static Color? _phaseDot(Phase p) => switch (p) {
     Phase.needsYou => Tk.attention,
@@ -62,9 +68,16 @@ class AgentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = item.agent;
     final since = DateTime.fromMillisecondsSinceEpoch(a.phaseSinceMs);
-    final age = formatAge(
-      now.difference(since).isNegative ? Duration.zero : now.difference(since),
-    );
+    Duration ago(DateTime t) =>
+        now.difference(t).isNegative ? Duration.zero : now.difference(t);
+    // "Working" for hours with nothing written for a while reads as quiet.
+    final quiet = a.phase == Phase.working && a.activeMs != null
+        ? ago(DateTime.fromMillisecondsSinceEpoch(a.activeMs!))
+        : null;
+    final age = quiet != null && quiet >= _quietAfter
+        ? 'quiet ${formatAge(quiet)}'
+        : formatAge(ago(since));
+    final seen = item.seenAt;
     final needs = a.phase == Phase.needsYou;
     final card = Material(
       color: Tk.surface,
@@ -125,7 +138,9 @@ class AgentCard extends StatelessWidget {
               if (item.stale && item.offlineReason != null) ...[
                 const SizedBox(height: Tk.s4),
                 Text(
-                  item.offlineReason!,
+                  seen == null
+                      ? item.offlineReason!
+                      : '${item.offlineReason!} · last seen ${_seenText(ago(seen))}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: Tk.attention, fontSize: 13),

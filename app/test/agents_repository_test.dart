@@ -85,6 +85,27 @@ void main() {
     );
   });
 
+  test('a_machine_that_drops_says_when_it_was_last_seen', () async {
+    var now = DateTime(2026, 12, 9, 10);
+    final feed = FakeFeed()..add('m1', agents: [agent('t1')]);
+    final repo = AgentsRepository(
+      feed: feed,
+      cache: MemoryCache(),
+      clock: () => now,
+    );
+    await repo.start();
+    await settle();
+    expect((await repo.agents.first).single.seenAt, isNull, reason: 'live');
+    now = DateTime(2026, 12, 9, 10, 5);
+    feed.setState('m1', LinkState.closed);
+    await settle();
+    expect(
+      (await repo.agents.first).single.seenAt,
+      DateTime(2026, 12, 9, 10, 5),
+      reason: 'when it stopped being live (a quiet live feed still counts)',
+    );
+  });
+
   test('stops_subscriptions_when_paused', () async {
     final feed = FakeFeed();
     final link = feed.add('m1', agents: [agent('t1')]);

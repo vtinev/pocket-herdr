@@ -122,13 +122,23 @@ pub async fn run(session: &str) -> i32 {
         logs: HashMap::new(),
         next_sub: 1,
     };
+    let activity_poll = activity_poll();
+    let mut activity_seen = tokio::time::Instant::now();
     loop {
+        // While the phone watches the list, a log that moved updates its agent's time.
+        if session.agents_subscribed && activity_seen.elapsed() >= activity_poll {
+            activity_seen = tokio::time::Instant::now();
+            session.refresh().await;
+        }
         // Watch the logs on a timer only while some chat is open.
-        let next = if session.subs.is_empty() && !session.ask_pending() {
+        let chats = !session.subs.is_empty() || session.ask_pending();
+        let next = if !chats && !session.agents_subscribed {
             rx.recv().await
         } else {
-            match tokio::time::timeout(CHAT_POLL, rx.recv()).await {
+            let wait = if chats { CHAT_POLL } else { activity_poll };
+            match tokio::time::timeout(wait, rx.recv()).await {
                 Ok(next) => next,
+                Err(_) if !chats => continue,
                 Err(_) => {
                     if session.ask_pending() {
                         // Refresh reads the screen again and polls the chats too.
@@ -216,6 +226,16 @@ fn tail_row(screen: &str, tail: &str) -> Option<usize> {
 const CONFIRM_TICK: Duration = Duration::from_millis(150);
 const LOG_CONFIRM_TICKS: usize = 33;
 const SCREEN_CONFIRM_TICKS: usize = 5;
+/// How often the agents' log times are looked at while the phone watches the list: 60 s,
+/// or `POCKET_ACTIVITY_MS` (tests).
+fn activity_poll() -> Duration {
+    let ms = std::env::var("POCKET_ACTIVITY_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(60_000);
+    Duration::from_millis(ms)
+}
+
 /// Still in the box this many ticks after Enter, and not in the log: press Enter again.
 const SECOND_ENTER_TICKS: usize = 7;
 /// How long a paste may take to show in the input box before it is given up: ~1 s.
@@ -1539,6 +1559,8 @@ impl Session {
             self.hc = Some(hc);
             let asks = self.read_asks(&terminals).await;
             self.table.replace(terminals, &asks);
+            let active = self.log_times();
+            self.table.set_active(&active);
             forward_events(events, self.input.clone());
             // Sessions the phone started that the desk app does not show yet.
             tokio::spawn(crate::layout::sync(
@@ -1572,7 +1594,12 @@ impl Session {
         {
             Ok(list) => {
                 let asks = self.read_asks(&list.terminals).await;
-                let changes = self.table.replace(list.terminals, &asks);
+                let mut changes = self.table.replace(list.terminals, &asks);
+                let active = self.log_times();
+                for a in self.table.set_active(&active) {
+                    changes.upsert.retain(|u| u.terminal != a.terminal);
+                    changes.upsert.push(a);
+                }
                 let table = &self.table;
                 self.answered.retain(|(t, since), _| {
                     table
@@ -1593,6 +1620,34 @@ impl Session {
             Err(e) => eprintln!("pocketd: terminal.list failed: {e}"),
         }
         self.poll_chats().await;
+    }
+
+    /// When each agent's log was last written, for the logs pocketd knows without a
+    /// search: a Claude agent's from its session file, others' once their chat was open.
+    // shortcut: Codex and agy agents get a time only after their chat was opened once;
+    // find their logs here too if a card without one misleads.
+    fn log_times(&self) -> HashMap<String, u64> {
+        let mut out = HashMap::new();
+        for a in self.table.agents() {
+            let path = match a.kind {
+                AgentKind::Claude => self
+                    .table
+                    .terminal(&a.terminal)
+                    .and_then(|t| t.foreground.as_ref())
+                    .and_then(|f| session_log_path(&self.home, f.pid, &f.cwd)),
+                _ => None,
+            }
+            .or_else(|| self.logs.get(&a.terminal).cloned());
+            let ms = path
+                .and_then(|p| std::fs::metadata(p).ok())
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64);
+            if let Some(ms) = ms {
+                out.insert(a.terminal, ms);
+            }
+        }
+        out
     }
 
     /// A blocked agent shows no prompt yet and is still being looked at.

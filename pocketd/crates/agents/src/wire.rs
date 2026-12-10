@@ -42,6 +42,9 @@ pub struct Agent {
     pub phase_since_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<String>,
+    /// When its log was last written (epoch ms), where pocketd knows the log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<Ask>,
     pub has_chat: bool,

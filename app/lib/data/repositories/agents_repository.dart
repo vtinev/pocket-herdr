@@ -26,6 +26,7 @@ class MachineAgent {
     required this.agent,
     required this.stale,
     this.offlineReason,
+    this.seenAt,
   });
 
   final String machineId;
@@ -33,6 +34,9 @@ class MachineAgent {
   final Agent agent;
   final bool stale;
   final String? offlineReason;
+
+  /// When its machine stopped being live, if that happened while the app watched.
+  final DateTime? seenAt;
 }
 
 /// What the home list reads and acts on.
@@ -45,7 +49,17 @@ abstract interface class AgentsSource {
 /// Every machine's agents in one list. Starts from the saved copy, goes live per
 /// machine as its snapshot arrives, and stops listening while the app is in the background.
 class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
-  AgentsRepository({required this.feed, required this.cache});
+  AgentsRepository({
+    required this.feed,
+    required this.cache,
+    this.clock = DateTime.now,
+  });
+
+  final DateTime Function() clock;
+
+  /// When each machine stopped being live; gone while it is live again.
+  final _seenAt = <String, DateTime>{};
+  final _wasLive = <String>{};
 
   final MachineFeed feed;
   final CacheStore cache;
@@ -188,6 +202,12 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
     final out = <MachineAgent>[];
     for (final m in feed.machines) {
       final live = _live.contains(m.id);
+      if (live) {
+        _seenAt.remove(m.id);
+        _wasLive.add(m.id);
+      } else if (_wasLive.remove(m.id)) {
+        _seenAt[m.id] = clock();
+      }
       final state = feed.linkStates[m.id];
       final reason = live
           ? null
@@ -205,6 +225,7 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
             agent: a,
             stale: !live,
             offlineReason: reason,
+            seenAt: live ? null : _seenAt[m.id],
           ),
         );
       }
