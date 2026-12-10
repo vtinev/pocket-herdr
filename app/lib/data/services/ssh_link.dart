@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../models/machine_profile.dart';
@@ -82,6 +83,8 @@ class SshLink implements Link {
     required this.version,
     required this.sumsText,
     required this.loadAsset,
+    @visibleForTesting this.worker = _worker,
+    @visibleForTesting this.workerExtra,
   });
 
   /// A link that installs the pocketd bundled in the APK.
@@ -95,6 +98,12 @@ class SshLink implements Link {
   final String version;
   final String sumsText;
   final Future<Uint8List> Function(String assetName) loadAsset;
+
+  /// The isolate's entry point: the SSH worker, or a test's stand-in.
+  final Future<void> Function(List<Object?> init) worker;
+
+  /// Passed to a test's worker as the fifth item of its init list.
+  final Object? workerExtra;
 
   final _states = StreamController<LinkState>.broadcast();
   final _notifications = StreamController<RpcNotification>.broadcast();
@@ -177,11 +186,12 @@ class SshLink implements Link {
           _states.add(LinkState.closed);
       }
     });
-    _isolate = await Isolate.spawn(_worker, <Object?>[
+    _isolate = await Isolate.spawn(worker, <Object?>[
       inbox.sendPort,
       jsonEncode(profile.toJson()),
       version,
       sumsText,
+      workerExtra,
     ]);
     return ready.future;
   }
@@ -211,12 +221,33 @@ class SshLink implements Link {
     _calls.clear();
   }
 
+  /// How long a closing worker gets to shut its SSH connection down before it is killed.
+  static const closeGrace = Duration(seconds: 2);
+
   @override
   Future<void> close() async {
-    _toWorker?.send(['close']);
+    final to = _toWorker;
+    final isolate = _isolate;
     _toWorker = null;
-    _isolate?.kill();
     _isolate = null;
+    if (to != null && isolate != null) {
+      // The worker closes SSH and exits by itself. Killed at once, it never got to: the
+      // connection stayed open on the machine, pocketd and all, until TCP gave up on it
+      // (about two hours), and every reconnect left one more behind.
+      final exited = ReceivePort();
+      final kill = Timer(closeGrace, () {
+        isolate.kill(priority: Isolate.immediate);
+        exited.close();
+      });
+      isolate.addOnExitListener(exited.sendPort);
+      exited.first.then((_) {
+        kill.cancel();
+        exited.close();
+      }, onError: (Object _) {});
+      to.send(['close']);
+    } else {
+      isolate?.kill();
+    }
     _inbox?.close();
     _inbox = null;
     _failPending();
@@ -289,8 +320,16 @@ Future<void> _worker(List<Object?> init) async {
               },
             );
       case 'close':
-        client?.close();
         inbox.close();
+        unawaited(() async {
+          client?.close();
+          try {
+            await client?.done;
+          } on Object {
+            // Closed with an error is closed.
+          }
+          Isolate.exit();
+        }());
     }
   });
 
