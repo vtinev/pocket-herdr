@@ -127,13 +127,21 @@ fn a_key_for_the_same_screen_is_sent() {
         json!({"terminal": "t1", "keys": ["down"], "screen_hash": hash}),
     );
     assert_eq!(r["result"], json!({}), "{r}");
-    assert_eq!(hc.raw_sent(), [("t1".to_string(), b"\x1b[B".to_vec())]);
+    // The fake records a typed frame on its own thread, after pocketd has answered.
+    assert_eq!(
+        hc.raw_sent_when(|r| !r.is_empty()),
+        [("t1".to_string(), b"\x1b[B".to_vec())]
+    );
     let r = phone.call(
         "agent.send",
         json!({"terminal": "t1", "text": "hi", "screen_hash": hash}),
     );
     assert_eq!(r["result"]["sent"], "trusted", "{r}");
-    assert_eq!(hc.raw_sent().len(), 3, "the key, the text, its Enter");
+    assert_eq!(
+        hc.raw_sent_when(|r| r.len() >= 3).len(),
+        3,
+        "the key, the text, its Enter"
+    );
 }
 
 #[test]

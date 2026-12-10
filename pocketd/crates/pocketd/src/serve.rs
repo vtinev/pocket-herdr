@@ -26,7 +26,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// How often, and how many times, the cursor is looked for after the arrow of a trust answer.
 const CURSOR_READS: u32 = 5;
 const CURSOR_WAIT: Duration = Duration::from_millis(400);
-const CHAT_POLL: Duration = Duration::from_secs(1);
+/// How often open chats look at their logs: new output reaches the phone this soon.
+const CHAT_POLL: Duration = Duration::from_millis(250);
 /// Screen lines read for the live part: enough to reach back to the prompt.
 const LIVE_READ_LINES: u64 = 120;
 const DEFAULT_WINDOW: usize = 300;
@@ -36,6 +37,11 @@ enum Input {
     Eof,
     Hc,
     HcClosed,
+    /// A chat's live screen read, done off the session loop.
+    Live {
+        sub: String,
+        text: Option<String>,
+    },
 }
 
 struct ChatSub {
@@ -47,6 +53,8 @@ struct ChatSub {
     source: Option<ChatSource>,
     /// The live part of the screen last sent (`chat.live`): sent again only when it changes.
     live: Option<String>,
+    /// A live read is out (off the session loop): no second one until it is back.
+    live_reading: bool,
 }
 
 struct Session {
@@ -122,6 +130,7 @@ pub async fn run(session: &str) -> i32 {
         match next {
             Some(Input::Line(line)) => session.handle(&line).await,
             Some(Input::Hc) => session.refresh().await,
+            Some(Input::Live { sub, text }) => session.live_read(&sub, text),
             Some(Input::HcClosed) => {
                 eprintln!("pocketd: herdr-core closed the connection");
                 return 1;
@@ -282,8 +291,9 @@ impl LogWatch {
     }
 }
 
-/// What `screen.read` reads, and so what a screen hash is over.
-const SCREEN_READ_LINES: u64 = 200;
+/// What `screen.read` reads, and so what a screen hash is over: the visible screen only.
+/// herdr-core holds a read that asks for history after new output for ~2.5 s.
+const SCREEN_READ_LINES: u64 = 0;
 
 /// A 16-character hash of the last lines that show something, trailing space ignored:
 /// the same for the same screen, whatever blank rows surround it. FNV-1a, so it is
@@ -1646,46 +1656,75 @@ impl Session {
 
     /// While an open chat's agent works, what its screen shows that the log does not
     /// have yet; `null` once it stops. Read on the chat timer, sent only on change.
+    /// The live part of each open chat whose agent is working. The read asks for history
+    /// (to reach back to the prompt), which herdr-core holds for ~2.5 s after new output, and
+    /// a working agent always has new output: it runs on its own connection, off this loop,
+    /// and comes back as `Input::Live`.
     async fn poll_live(&mut self) {
         let ids: Vec<String> = self.subs.keys().cloned().collect();
         for id in ids {
-            let (terminal, last) = {
+            let (terminal, reading) = {
                 let sub = &self.subs[&id];
                 // The screen is the agent's own, not a subagent thread's.
                 if sub.subagent.is_some() {
                     continue;
                 }
-                (sub.terminal.clone(), sub.live.clone())
+                (sub.terminal.clone(), sub.live_reading)
             };
-            let live = match (self.table.agent(&terminal), self.hc.as_ref()) {
-                (Some(a), Some(hc))
-                    if a.phase == Phase::Working && agents::live::has_live(a.kind) =>
-                {
-                    let kind = a.kind;
-                    match hc
-                        .call::<hc::types::ReadResult>(
-                            "terminal.read",
-                            json!({"terminal": terminal, "lines": LIVE_READ_LINES}),
-                        )
-                        .await
-                    {
-                        Ok(r) => agents::live::live_text(kind, &r.text),
-                        Err(e) => {
-                            // Old text would stay up as if it were current.
-                            eprintln!("pocketd: reading the screen of {terminal} failed: {e}");
-                            None
-                        }
+            match self.table.agent(&terminal) {
+                Some(a) if a.phase == Phase::Working && agents::live::has_live(a.kind) => {
+                    if reading {
+                        continue;
                     }
+                    if let Some(sub) = self.subs.get_mut(&id) {
+                        sub.live_reading = true;
+                    }
+                    let (kind, socket, input) = (a.kind, self.socket.clone(), self.input.clone());
+                    tokio::spawn(async move {
+                        let text = match Hc::connect(&socket).await {
+                            Ok(hc) => match hc
+                                .call::<hc::types::ReadResult>(
+                                    "terminal.read",
+                                    json!({"terminal": terminal, "lines": LIVE_READ_LINES}),
+                                )
+                                .await
+                            {
+                                Ok(r) => agents::live::live_text(kind, &r.text),
+                                Err(e) => {
+                                    // Old text would stay up as if it were current.
+                                    eprintln!(
+                                        "pocketd: reading the screen of {terminal} failed: {e}"
+                                    );
+                                    None
+                                }
+                            },
+                            Err(_) => None,
+                        };
+                        let _ = input.send(Input::Live { sub: id, text });
+                    });
                 }
-                _ => None,
-            };
-            if live != last {
-                if let Some(sub) = self.subs.get_mut(&id) {
-                    sub.live = live.clone();
-                }
-                self.out
-                    .notify("chat.live", json!({"sub": id, "text": live}));
+                _ => self.live_read(&id, None),
             }
+        }
+    }
+
+    /// A live part read (or `None`: the agent is not working): sent when it changed.
+    fn live_read(&mut self, id: &str, text: Option<String>) {
+        let working = self.subs.get(id).is_some_and(|s| {
+            self.table
+                .agent(&s.terminal)
+                .is_some_and(|a| a.phase == Phase::Working)
+        });
+        let Some(sub) = self.subs.get_mut(id) else {
+            return;
+        };
+        sub.live_reading = false;
+        // A read that comes back after the turn ended is old.
+        let text = if working { text } else { None };
+        if text != sub.live {
+            sub.live = text.clone();
+            self.out
+                .notify("chat.live", json!({"sub": id, "text": text}));
         }
     }
 
@@ -1835,6 +1874,7 @@ impl Session {
                 subagent,
                 source,
                 live: None,
+                live_reading: false,
             },
         );
         Ok(

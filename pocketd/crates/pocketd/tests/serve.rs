@@ -574,3 +574,27 @@ fn another_hc_refusal_is_not_classified_as_gone() {
     assert_eq!(r["error"]["code"], -32050);
     assert_eq!(r["error"]["data"]["kind"], "unavailable");
 }
+
+/// herdr-core holds a read that asks for history after new output for ~2.5 s, and a working
+/// agent always has new output: the live read must not hold up anything else.
+#[test]
+fn a_slow_live_read_holds_up_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/agy";
+    let user = json!({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT",
+        "status": "DONE", "created_at": "2026-12-09T11:34:00Z", "content": "count"})
+    .to_string();
+    agy_log(dir.path(), cwd, &[&user]);
+    let hc = FakeHc::start(dir.path(), vec![agy_terminal("t1", cwd, "working")]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    phone.call("agents.subscribe", json!({}));
+    let before = hc.reads().len();
+    hc.hold_reads(true);
+    phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert!(hc.wait_until(|h| h.reads().len() > before), "no live read");
+    // The live read hangs; the session still answers.
+    let r = phone.call("fs.list", json!({"path": dir.path().to_str().unwrap()}));
+    hc.hold_reads(false);
+    assert!(r["result"]["entries"].is_array(), "{r}");
+}

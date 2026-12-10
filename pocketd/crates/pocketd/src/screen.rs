@@ -23,7 +23,8 @@ const FLOOD_BYTES: usize = 2 * 1024 * 1024;
 const FLOOD_WINDOW: Duration = Duration::from_secs(1);
 /// Screen output queued to the phone but not yet written may not exceed this.
 const IN_FLIGHT_BUDGET: usize = 256 * 1024;
-const SCREEN_READ_LINES: u64 = 200;
+/// The same as `screen.read`'s, so the hashes match: the visible screen only.
+const SCREEN_READ_LINES: u64 = 0;
 
 #[derive(Debug, PartialEq)]
 pub enum Action {

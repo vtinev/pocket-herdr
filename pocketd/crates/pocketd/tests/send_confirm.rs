@@ -257,3 +257,23 @@ fn a_send_says_which_log_its_offset_is_in() {
     );
     assert_eq!(r["result"]["log_file"], log.to_str().unwrap(), "{r}");
 }
+
+/// herdr-core holds a read that asks for history after new output for ~2.5 s: a send
+/// reads the visible screen only.
+#[test]
+fn a_send_reads_the_screen_without_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, log) = agent(dir.path());
+    hc.set_screens(&[&screen("after-enter.txt")]);
+    hc.append_on_enter(&log, &user_line("u1", "fix the tests"));
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "t1", "text": "fix the tests"}),
+    );
+    assert_eq!(r["result"]["sent"], "seen", "{r}");
+    let with_history: Vec<_> = hc.reads().into_iter().filter(|(_, l)| *l > 0).collect();
+    assert!(
+        with_history.is_empty(),
+        "reads with history: {with_history:?}"
+    );
+}

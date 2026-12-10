@@ -36,6 +36,10 @@ struct Shared {
     viewers: Mutex<Vec<UnixStream>>,
     /// How many framed attaches sent CLOSE on their channel.
     closes: std::sync::atomic::AtomicUsize,
+    /// `(terminal, lines)` of every `terminal.read`, in order.
+    reads: Mutex<Vec<(String, u64)>>,
+    /// While set, `terminal.read` answers only once it is cleared.
+    hold_reads: std::sync::atomic::AtomicBool,
     /// The params of every `terminal.put` call.
     puts: Mutex<Vec<Value>>,
     /// The params of every `terminal.send` call (which can wait for a desk draft).
@@ -80,6 +84,19 @@ impl FakeHc {
     }
 
     /// Change what hc reports and tell every subscriber something happened.
+    /// `(terminal, lines)` of every `terminal.read` so far.
+    pub fn reads(&self) -> Vec<(String, u64)> {
+        self.shared.reads.lock().unwrap().clone()
+    }
+
+    /// Hold every `terminal.read` (as herdr-core does for ~2.5 s when history is asked for
+    /// after new output) until `hold_reads(false)`.
+    pub fn hold_reads(&self, on: bool) {
+        self.shared
+            .hold_reads
+            .store(on, std::sync::atomic::Ordering::SeqCst);
+    }
+
     pub fn set_terminals(&self, terminals: Vec<Value>) {
         *self.shared.terminals.lock().unwrap() = terminals;
         let line = format!(
@@ -395,6 +412,13 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
                 json!({})
             }
             "terminal.read" => {
+                shared.reads.lock().unwrap().push((
+                    req["params"]["terminal"].as_str().unwrap_or("").to_string(),
+                    req["params"]["lines"].as_u64().unwrap_or(0),
+                ));
+                while shared.hold_reads.load(std::sync::atomic::Ordering::SeqCst) {
+                    std::thread::yield_now();
+                }
                 if let Some(bytes) = shared.push_on_read.lock().unwrap().take() {
                     push_frame_to(&shared, 0, &bytes);
                     wait_viewer_drained(&shared);
