@@ -17,6 +17,7 @@ import 'data/services/cache_store.dart';
 import 'ui/chat/agent_screen_page.dart';
 import 'ui/chat/chat_screen.dart';
 import 'ui/chat/chat_view_model.dart';
+import 'ui/chat/chat_view_models.dart';
 import 'ui/home/answerer.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
@@ -85,6 +86,17 @@ class AppServices {
     );
     toasts = Toasts();
     answerer = Answerer(source: agents, toasts: toasts);
+    chatViewModels = ChatViewModels(
+      (item, sendWhenReady) => ChatViewModel(
+        backend: chats,
+        files: files,
+        source: agents,
+        initial: item,
+        toasts: toasts,
+        answerer: answerer,
+        sendWhenReady: sendWhenReady,
+      ),
+    );
     home = HomeViewModel(
       source: agents,
       prefs: prefs,
@@ -98,6 +110,9 @@ class AppServices {
   final ChatCache chatCache;
   final PrefStore prefs;
   late final ChatRepository chats;
+
+  /// Each agent's chat, kept when it is left: draft, photos, outbox, first message.
+  late final ChatViewModels chatViewModels;
   late final FilesRepository files;
   late final LaunchRepository launch;
   late final ProjectInfoRepository projectInfo;
@@ -386,7 +401,7 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
   }
 }
 
-/// Owns the chat view model for as long as the chat is open.
+/// Holds an agent's kept chat view model while the chat is open.
 class _ChatRoute extends StatefulWidget {
   const _ChatRoute({
     required this.services,
@@ -403,19 +418,14 @@ class _ChatRoute extends StatefulWidget {
 }
 
 class _ChatRouteState extends State<_ChatRoute> {
-  late final ChatViewModel _vm = ChatViewModel(
-    backend: widget.services.chats,
-    files: widget.services.files,
-    source: widget.services.agents,
-    initial: widget.item,
-    toasts: widget.services.toasts,
-    answerer: widget.services.answerer,
+  late final ChatViewModel _vm = widget.services.chatViewModels.open(
+    widget.item,
     sendWhenReady: widget.sendWhenReady,
-  )..start();
+  );
 
   @override
   void dispose() {
-    _vm.dispose();
+    widget.services.chatViewModels.close(_vm);
     super.dispose();
   }
 

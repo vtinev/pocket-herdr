@@ -138,6 +138,9 @@ class ChatViewModel extends ChangeNotifier {
   bool get canStop => agent.phase == Phase.working && !_item.stale;
 
   void start() {
+    _paused = false;
+    unawaited(_chat?.cancel());
+    unawaited(_agents?.cancel());
     _open();
     _agents = source.agents.listen((all) {
       final now = all.where(
@@ -150,11 +153,28 @@ class ChatViewModel extends ChangeNotifier {
             agent.phase == Phase.idle &&
             !_item.stale &&
             !sending) {
-          _sendWhenReady = null;
           unawaited(send());
         }
+        // Left while a first message waited: nothing more to watch once it went.
+        if (_paused && _sendWhenReady == null) unawaited(_agents?.cancel());
       }
     });
+  }
+
+  bool _paused = false;
+
+  /// The chat was left: its stream and events go; the draft, photos, outbox and a
+  /// first message still waiting stay, and that message still goes once the agent is
+  /// ready.
+  void pause() {
+    _paused = true;
+    unawaited(_chat?.cancel());
+    _chat = null;
+    state = const ChatState(stale: true);
+    _older = const [];
+    _olderStart = null;
+    _olderHasOlder = true;
+    if (_sendWhenReady == null) unawaited(_agents?.cancel());
   }
 
   void _open() {
@@ -342,6 +362,8 @@ class ChatViewModel extends ChangeNotifier {
   /// ever sent twice. Returns the built-in it ran, if any: its panel is on the terminal
   /// screen.
   Future<SlashCommand?> send() async {
+    // Sent by hand or on its own (or emptied): a later draft never goes without a tap.
+    _sendWhenReady = null;
     if (!canSend) return null;
     final typed = draft.trim();
     // The agent reads a photo by its path, after what the person wrote.
