@@ -28,6 +28,9 @@ const CURSOR_READS: u32 = 5;
 const CURSOR_WAIT: Duration = Duration::from_millis(400);
 /// How often open chats look at their logs: new output reaches the phone this soon.
 const CHAT_POLL: Duration = Duration::from_millis(250);
+/// Reads of a blocked agent's screen, one per poll tick, before pocketd stops looking for a
+/// prompt that is still being drawn (about 5 s).
+const ASK_LOOKS: u32 = 20;
 /// Screen lines read for the live part: enough to reach back to the prompt.
 const LIVE_READ_LINES: u64 = 120;
 const DEFAULT_WINDOW: usize = 300;
@@ -67,6 +70,10 @@ struct Session {
     agents_subscribed: bool,
     /// Blocked terminal -> (its status time, the prompt read then): read again only when it changes.
     asks: HashMap<String, (u64, Option<Ask>)>,
+    /// How often each blocked agent's screen was read for its status time without finding
+    /// a prompt: the dialog may still be drawing, so it is read again on the poll tick, up
+    /// to [`ASK_LOOKS`] times.
+    ask_looks: HashMap<String, (u64, u32)>,
     /// (terminal, status time) -> the prompt answered then: one answer per prompt. Another
     /// prompt under the same status (the next tab of a question) may be answered.
     answered: HashMap<(String, u64), String>,
@@ -107,6 +114,7 @@ pub async fn run(session: &str) -> i32 {
         table: AgentTable::default(),
         agents_subscribed: false,
         asks: HashMap::new(),
+        ask_looks: HashMap::new(),
         answered: HashMap::new(),
         unsettled: std::collections::HashSet::new(),
         subs: HashMap::new(),
@@ -116,13 +124,18 @@ pub async fn run(session: &str) -> i32 {
     };
     loop {
         // Watch the logs on a timer only while some chat is open.
-        let next = if session.subs.is_empty() {
+        let next = if session.subs.is_empty() && !session.ask_pending() {
             rx.recv().await
         } else {
             match tokio::time::timeout(CHAT_POLL, rx.recv()).await {
                 Ok(next) => next,
                 Err(_) => {
-                    session.poll_chats().await;
+                    if session.ask_pending() {
+                        // Refresh reads the screen again and polls the chats too.
+                        session.refresh().await;
+                    } else {
+                        session.poll_chats().await;
+                    }
                     continue;
                 }
             }
@@ -1510,8 +1523,21 @@ impl Session {
         self.poll_chats().await;
     }
 
+    /// A blocked agent shows no prompt yet and is still being looked at.
+    fn ask_pending(&self) -> bool {
+        self.asks.iter().any(|(t, (since, ask))| {
+            ask.is_none()
+                && self
+                    .ask_looks
+                    .get(t)
+                    .is_some_and(|(s, n)| s == since && *n < ASK_LOOKS)
+        })
+    }
+
     /// The prompt each blocked agent is showing. A screen is read when the agent first blocks
     /// and again whenever its status changes while it stays blocked, never on every event.
+    /// A read that finds no prompt is repeated on the poll tick ([`ASK_LOOKS`] at most): the
+    /// agent can block before its dialog is drawn (seen with a two-question form).
     async fn read_asks(&mut self, terminals: &[Terminal]) -> HashMap<String, Ask> {
         let Some(hc) = self.hc.as_ref() else {
             return HashMap::new();
@@ -1526,9 +1552,16 @@ impl Session {
                 continue;
             }
             let since = t.status_ms.unwrap_or(t.created_ms);
+            let looks = match self.ask_looks.get(&t.address) {
+                Some((s, n)) if *s == since => *n,
+                _ => 0,
+            };
             let ask = match self.asks.get(&t.address) {
-                Some((seen, ask)) if *seen == since => ask.clone(),
+                Some((seen, ask)) if *seen == since && (ask.is_some() || looks >= ASK_LOOKS) => {
+                    ask.clone()
+                }
                 _ => {
+                    self.ask_looks.insert(t.address.clone(), (since, looks + 1));
                     let screen: Result<hc::types::ReadResult, _> = hc
                         .call("terminal.read", json!({"terminal": t.address, "lines": 0}))
                         .await;
@@ -1551,6 +1584,8 @@ impl Session {
             }
         }
         self.asks = cache;
+        let asks_now = &self.asks;
+        self.ask_looks.retain(|t, _| asks_now.contains_key(t));
         asks
     }
 

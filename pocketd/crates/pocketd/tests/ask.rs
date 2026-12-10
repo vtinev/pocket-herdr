@@ -1033,3 +1033,20 @@ fn a_cursor_wait_seeing_another_prompt_pushes_it() {
         "touch marker.txt && ls -la"
     );
 }
+
+/// Seen on the owner's phone: the agent blocked before its dialog was drawn, the one read
+/// found nothing, and no card ever came while typing was refused ("Answer it from its card").
+/// pocketd keeps looking while a blocked agent shows no prompt yet.
+#[test]
+fn a_prompt_drawn_after_the_agent_blocks_still_reaches_the_phone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone) = blocked_agent(dir.path(), &[WORKING, BASH_PROMPT]);
+    assert_eq!(
+        ask_of(&mut phone),
+        Value::Null,
+        "not drawn yet at the first read"
+    );
+    let changed = phone.notification("agents.changed");
+    let ask = &changed["params"]["upsert"][0]["ask"];
+    assert_eq!(ask["command"], "touch marker.txt && ls -la", "{changed}");
+}
