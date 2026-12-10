@@ -67,16 +67,6 @@ class _SshChannel implements RemoteChannel {
   Future<void> close() async => _session.close();
 }
 
-/// Link kinds where retrying the same thing cannot help: the person has to act.
-const _needsAttention = {
-  LinkFailure.authFailed,
-  LinkFailure.hostKeyChanged,
-  LinkFailure.unsupportedArch,
-  LinkFailure.hcMissing,
-  LinkFailure.versionMismatch,
-  LinkFailure.installFailed,
-};
-
 /// One machine over SSH. Everything slow (the network, crypto, the JSON from pocketd)
 /// runs in its own isolate so the UI thread never waits for it.
 class SshLink implements Link {
@@ -149,7 +139,7 @@ class SshLink implements Link {
         case 'failed':
           final kind = LinkFailure.values.byName(msg[1]! as String);
           _states.add(
-            _needsAttention.contains(kind)
+            linkNeedsAttention.contains(kind)
                 ? LinkState.attention
                 : LinkState.closed,
           );

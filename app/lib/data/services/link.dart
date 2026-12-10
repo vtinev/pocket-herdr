@@ -15,6 +15,16 @@ enum LinkFailure {
   closed,
 }
 
+/// Failures where retrying the same thing cannot help: the person has to act.
+const linkNeedsAttention = {
+  LinkFailure.authFailed,
+  LinkFailure.hostKeyChanged,
+  LinkFailure.unsupportedArch,
+  LinkFailure.hcMissing,
+  LinkFailure.versionMismatch,
+  LinkFailure.installFailed,
+};
+
 class LinkError implements Exception {
   const LinkError(this.kind, [this.detail = '']);
 

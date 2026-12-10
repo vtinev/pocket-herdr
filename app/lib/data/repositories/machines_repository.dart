@@ -247,14 +247,7 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     _linkStates.add(linkStates);
   }
 
-  static bool _needsAttention(LinkFailure f) => const {
-    LinkFailure.authFailed,
-    LinkFailure.hostKeyChanged,
-    LinkFailure.unsupportedArch,
-    LinkFailure.hcMissing,
-    LinkFailure.versionMismatch,
-    LinkFailure.installFailed,
-  }.contains(f);
+  static bool _needsAttention(LinkFailure f) => linkNeedsAttention.contains(f);
 
   /// Try a machine on a throwaway link, reporting each step. The link is always closed.
   Stream<TestProgress> test(MachineProfile profile) async* {
