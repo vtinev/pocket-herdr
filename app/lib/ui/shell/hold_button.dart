@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/tokens.dart';
@@ -31,12 +33,19 @@ class _HoldButtonState extends State<HoldButton>
   late final AnimationController _fill;
   bool _armed = false;
 
+  /// A tap (too short a hold) shows how to use it for a moment.
+  Timer? _hint;
+
+  /// The hold just fired: the release that ends it is not a tap.
+  bool _fired = false;
+
   @override
   void initState() {
     super.initState();
     _fill = AnimationController(vsync: this, duration: HoldButton.holdTime)
       ..addStatusListener((s) {
         if (s == AnimationStatus.completed) {
+          _fired = true;
           if (widget.enabled) {
             widget.onFire();
           }
@@ -58,6 +67,7 @@ class _HoldButtonState extends State<HoldButton>
 
   @override
   void dispose() {
+    _hint?.cancel();
     _fill.dispose();
     super.dispose();
   }
@@ -76,71 +86,84 @@ class _HoldButtonState extends State<HoldButton>
       enabled: enabled,
       label: '${widget.label}, hold to confirm',
       onLongPress: enabled ? widget.onFire : null,
-      child: Listener(
-        onPointerDown: enabled
-            ? (_) {
-                _armed = true;
-                _fill.forward(from: 0);
-              }
-            : null,
-        onPointerUp: (_) => _cancel(),
-        onPointerCancel: (_) => _cancel(),
-        onPointerMove: (e) {
-          if (!_armed) return;
-          final box = context.findRenderObject()! as RenderBox;
-          if (!(Offset.zero & box.size).contains(
-            box.globalToLocal(e.position),
-          )) {
-            _cancel();
-          }
-        },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: Tk.minTouch,
-            minWidth: Tk.minTouch,
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(Tk.radiusPill),
-            child: AnimatedBuilder(
-              animation: _fill,
-              builder: (context, _) => DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: enabled ? (widget.color ?? Tk.danger) : Tk.muted,
+      // A tap is taken here, never by the card under it: it says how to confirm.
+      child: GestureDetector(
+        onTap: () => setState(() {
+          if (_fired) return;
+          _hint?.cancel();
+          _hint = Timer(const Duration(seconds: 2), () {
+            if (mounted) setState(() => _hint = null);
+          });
+        }),
+        child: Listener(
+          onPointerDown: enabled
+              ? (_) {
+                  _fired = false;
+                  _armed = true;
+                  _fill.forward(from: 0);
+                }
+              : null,
+          onPointerUp: (_) => _cancel(),
+          onPointerCancel: (_) => _cancel(),
+          onPointerMove: (e) {
+            if (!_armed) return;
+            final box = context.findRenderObject()! as RenderBox;
+            if (!(Offset.zero & box.size).contains(
+              box.globalToLocal(e.position),
+            )) {
+              _cancel();
+            }
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: Tk.minTouch,
+              minWidth: Tk.minTouch,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(Tk.radiusPill),
+              child: AnimatedBuilder(
+                animation: _fill,
+                builder: (context, _) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: enabled ? (widget.color ?? Tk.danger) : Tk.muted,
+                    ),
+                    borderRadius: BorderRadius.circular(Tk.radiusPill),
                   ),
-                  borderRadius: BorderRadius.circular(Tk.radiusPill),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Positioned.fill(
-                      child: FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: _fill.value,
-                        child: ColoredBox(
-                          color: (widget.color ?? Tk.danger).withValues(
-                            alpha: 0.35,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Positioned.fill(
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: _fill.value,
+                          child: ColoredBox(
+                            color: (widget.color ?? Tk.danger).withValues(
+                              alpha: 0.35,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: Tk.s16,
-                        vertical: Tk.s12,
-                      ),
-                      child: Text(
-                        'Hold: ${widget.label}',
-                        style: TextStyle(
-                          color: enabled
-                              ? (widget.color ?? Tk.danger)
-                              : Tk.muted,
-                          fontWeight: FontWeight.w600,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: Tk.s16,
+                          vertical: Tk.s12,
                         ),
-                        overflow: TextOverflow.ellipsis,
+                        child: Text(
+                          _hint != null
+                              ? 'Hold to confirm'
+                              : 'Hold: ${widget.label}',
+                          style: TextStyle(
+                            color: enabled
+                                ? (widget.color ?? Tk.danger)
+                                : Tk.muted,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
