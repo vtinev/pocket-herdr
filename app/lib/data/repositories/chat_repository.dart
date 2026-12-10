@@ -192,6 +192,9 @@ class _Session {
   PocketdClient? _client;
   String? _sub;
   bool _busy = false;
+
+  /// The link changed while a subscribe was in flight: look again when it ends.
+  bool _again = false;
   bool _closed = false;
 
   Future<void> start() async {
@@ -211,7 +214,11 @@ class _Session {
   }
 
   Future<void> _attempt() async {
-    if (_closed || _busy) return;
+    if (_closed) return;
+    if (_busy) {
+      _again = true;
+      return;
+    }
     final ready = repo.feed.linkStates[machineId] == LinkState.ready;
     final client = repo.feed.clientFor(machineId);
     if (!ready || client == null) {
@@ -284,6 +291,12 @@ class _Session {
       if (!_closed) out.addError(e);
     } finally {
       _busy = false;
+      // A reconnect during the subscribe (say, after a new pocketd was uploaded) left
+      // this chat on a connection that went quiet: follow the link as it is now.
+      if (_again) {
+        _again = false;
+        unawaited(_attempt());
+      }
     }
   }
 

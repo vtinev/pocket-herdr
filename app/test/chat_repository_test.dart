@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/models/chat_state.dart';
 import 'package:pocket_herdr/data/repositories/chat_repository.dart';
@@ -153,6 +155,44 @@ void main() {
     final subs = link.calls.where((c) => c.$1 == 'chat.subscribe').toList();
     expect(subs, hasLength(2));
     expect(subs.last.$2['cursor'], cur(30).toJson());
+    expect(states.last.stale, isFalse);
+    await sub.cancel();
+  });
+
+  test('a reconnect during the first subscribe is followed, not lost', () async {
+    // The app uploads a new pocketd on first connect and reconnects: the chat must
+    // end up on the new connection, not on the old one that went quiet.
+    final feed = FakeFeed()..add('m1');
+    final old = feed.fakeLinks['m1']!;
+    final gate = Completer<void>();
+    old.handlers['chat.subscribe'] = (_) async {
+      await gate.future;
+      return window([agentMsg('m1', 'a')], 20);
+    };
+    final repo = ChatRepository(feed: feed, cache: MemoryChatCache());
+    final states = <ChatState>[];
+    final sub = repo.open('m1', 't1').listen(states.add);
+    await settle();
+    final fresh = feed.reconnect('m1');
+    fresh.handlers['chat.subscribe'] = (_) =>
+        window([agentMsg('m1', 'a')], 20, sub: 's9');
+    await settle();
+    gate.complete();
+    for (var i = 0; i < 5; i++) {
+      await settle();
+    }
+    expect(
+      fresh.calls.where((c) => c.$1 == 'chat.subscribe'),
+      hasLength(1),
+      reason: 'subscribed again on the new connection',
+    );
+    fresh.notify('chat.events', {
+      'sub': 's9',
+      'events': [agentMsg('m2', 'b').toJson()],
+      'cursor': cur(30).toJson(),
+    });
+    await settle();
+    expect(states.last.events.length, 2, reason: 'live updates arrive');
     expect(states.last.stale, isFalse);
     await sub.cancel();
   });

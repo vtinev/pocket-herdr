@@ -73,8 +73,20 @@ class FakeFeed implements MachineFeed {
   @override
   Stream<void> get changes => _changeCtl.stream;
   @override
-  PocketdClient? clientFor(String id) =>
-      fakeLinks[id] == null ? null : PocketdClient(fakeLinks[id]!);
+  PocketdClient? clientFor(String id) => fakeLinks[id] == null
+      ? null
+      : _clients[fakeLinks[id]!] ??= PocketdClient(fakeLinks[id]!);
+
+  /// One client per link, as the real feed keeps one per connection.
+  final _clients = Expando<PocketdClient>();
+
+  /// The link reconnects: a new connection (and client) for the same machine.
+  FakeLink reconnect(String id) {
+    final link = FakeLink()..handlers.addAll(fakeLinks[id]!.handlers);
+    fakeLinks[id] = link;
+    setState(id, LinkState.ready);
+    return link;
+  }
   @override
   Map<String, LinkState> get linkStates => Map.of(_states);
   @override

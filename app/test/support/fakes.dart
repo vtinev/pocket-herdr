@@ -25,7 +25,10 @@ class FakeLink implements Link {
     calls.add((method, params));
     final handler = handlers[method];
     if (handler == null) throw StateError('no script for $method');
-    return (handler(params) as Map<String, Object?>?) ?? <String, Object?>{};
+    // A handler may answer later (a Future), to hold a call in flight.
+    final r = handler(params);
+    final v = r is Future ? await r : r;
+    return (v as Map<String, Object?>?) ?? <String, Object?>{};
   }
 
   @override
