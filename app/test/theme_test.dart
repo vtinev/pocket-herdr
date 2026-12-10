@@ -117,7 +117,7 @@ void main() {
     await tester.pump();
     expect(Tk.chatScale, 1.15);
     expect(Tk.terminalFont, 11);
-    await tester.tap(find.text('Fit width'));
+    await tester.tap(find.text('Fit'));
     await tester.pump();
     expect(Tk.terminalFont, isNull);
   });
