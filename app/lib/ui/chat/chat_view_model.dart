@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../data/services/drafts.dart';
 import '../../data/wire/fs.dart' show formatSize;
 
 import '../../data/models/chat_state.dart';
@@ -84,9 +85,14 @@ class ChatViewModel extends ChangeNotifier {
     required this.toasts,
     Answerer? answerer,
     String? sendWhenReady,
+    Drafts? drafts,
   }) : _item = initial,
-       _sendWhenReady = sendWhenReady {
-    if (sendWhenReady != null) draft = sendWhenReady;
+       _sendWhenReady = sendWhenReady,
+       _drafts = drafts {
+    _draft =
+        sendWhenReady ??
+        drafts?[Drafts.keyOf(initial.machineId, initial.agent.terminal)] ??
+        '';
     _answerer = answerer ?? Answerer(source: source, toasts: toasts);
     _answerer.addListener(notifyListeners);
   }
@@ -101,7 +107,15 @@ class ChatViewModel extends ChangeNotifier {
   MachineAgent _item;
   ChatState state = const ChatState(stale: true);
   Object? error;
-  String draft = '';
+  final Drafts? _drafts;
+  String _draft = '';
+
+  /// The text in the box; kept in [Drafts] so it outlives the app.
+  String get draft => _draft;
+  set draft(String text) {
+    _draft = text;
+    _drafts?[Drafts.keyOf(machineId, terminal)] = text;
+  }
   bool sending = false;
   bool loadingOlder = false;
 
@@ -163,6 +177,7 @@ class ChatViewModel extends ChangeNotifier {
 
   /// The app went to the background: the chat stream goes, the page stays.
   void suspend() {
+    _drafts?.save();
     unawaited(_chat?.cancel());
     _chat = null;
   }
@@ -176,6 +191,7 @@ class ChatViewModel extends ChangeNotifier {
   /// first message still waiting stay, and that message still goes once the agent is
   /// ready.
   void pause() {
+    _drafts?.save();
     _paused = true;
     unawaited(_chat?.cancel());
     _chat = null;
