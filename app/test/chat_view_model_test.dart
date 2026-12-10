@@ -157,6 +157,58 @@ void main() {
     expect(vm.outbox.single.state, OutgoingState.sending, reason: 'until its echo');
   });
 
+  test('a retry after a dropped link asks the log from the chat\'s cursor', () async {
+    final (vm, backend, _, _) = await make();
+    backend.controller.add(
+      const ChatState().apply([userMsg('u0', 'earlier')], cur(120, 's.jsonl')),
+    );
+    await settle();
+    backend.sendError = const LinkError(LinkFailure.closed);
+    vm.draft = 'hi';
+    await vm.send();
+    backend.sendError = null;
+    await vm.resend(vm.outbox.single.id);
+    expect(backend.sendRetries.last, (true, 120));
+    expect(backend.sendSinceFiles.last, 's.jsonl');
+  });
+
+  test('a refused retry stays unsure, never back in the box', () async {
+    final (vm, backend, _, _) = await make();
+    backend.sendError = const Unconfirmed();
+    vm.draft = 'hi';
+    await vm.send();
+    backend.sendError = const PromptShowing('Answer it from its card');
+    await vm.resend(vm.outbox.single.id);
+    expect(vm.draft, isEmpty, reason: 'the first try may have landed');
+    expect(vm.outbox.single.state, OutgoingState.unsure);
+    expect(vm.outbox.single.reason, 'Answer it from its card');
+  });
+
+  test('an old message with the same words is not this one\'s echo', () async {
+    final (vm, backend, _, _) = await make();
+    final before = const ChatState().apply([userMsg('u1', 'yes')], cur(10));
+    backend.controller.add(before);
+    await settle();
+    vm.draft = 'yes';
+    await vm.send();
+    backend.controller.add(before.apply([], cur(11)));
+    await settle();
+    expect(vm.outbox, hasLength(1));
+    backend.controller.add(before.apply([userMsg('u2', 'yes')], cur(20)));
+    await settle();
+    expect(vm.outbox, isEmpty);
+  });
+
+  test('leaving the chat while a send is out does not throw', () async {
+    final (vm, backend, _, _) = await make();
+    backend.sendGate = Completer<void>();
+    vm.draft = 'hi';
+    final done = vm.send();
+    vm.dispose();
+    backend.sendGate!.complete();
+    await done;
+  });
+
   test('a queued send says so', () async {
     final (vm, backend, _, _) = await make();
     backend.sendResult = const SendResult(SendOutcome.queued, logOffset: 7);

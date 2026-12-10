@@ -27,6 +27,7 @@ abstract interface class ChatBackend {
     String? screenHash,
     bool retry = false,
     int? since,
+    String? sinceFile,
   });
   Future<void> interrupt(String machineId, String terminal);
   Future<void> rename(String machineId, String terminal, String title);
@@ -100,9 +101,15 @@ class ChatRepository implements ChatBackend {
     String? screenHash,
     bool retry = false,
     int? since,
-  }) => _client(
-    machineId,
-  ).send(terminal, text, screenHash: screenHash, retry: retry, since: since);
+    String? sinceFile,
+  }) => _client(machineId).send(
+    terminal,
+    text,
+    screenHash: screenHash,
+    retry: retry,
+    since: since,
+    sinceFile: sinceFile,
+  );
 
   @override
   Future<Screen> readShown(String machineId, String terminal) =>

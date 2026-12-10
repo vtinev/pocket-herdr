@@ -9,8 +9,8 @@ use agents::claude::{session_log, session_log_path, subagent_log, ClaudeLocator,
 use agents::codex::{CodexLocator, CodexMapper};
 use agents::proc::Proc;
 use agents::{
-    agent_from_terminal, same_message, AgentKind, Ask, AskKind, ChatEvent, Cursor, Locator, Mapper,
-    Phase, Role,
+    agent_from_terminal, read_lines, same_message, AgentKind, Ask, AskKind, ChatEvent, Cursor,
+    Locator, Mapper, Phase, Role,
 };
 use hc::types::Terminal;
 use hc::{Env, EventStream, Hc, HcError};
@@ -197,28 +197,47 @@ const SECOND_ENTER_TICKS: usize = 7;
 /// Whether the screen shows the line queued behind the agent's turn: Claude draws
 /// `⎿  Queued · ctrl+enter to send now` under it.
 fn queued(screen: &str, tail: &str) -> bool {
-    let lower = screen.to_lowercase();
-    lower.contains("queued · ") && (tail.is_empty() || screen.contains(tail))
+    // Its own marker: on the row right after the message's last line, above the box,
+    // and the message no longer in the box (another queued message says nothing).
+    if tail.is_empty() || in_input_box(screen, tail) {
+        return false;
+    }
+    let rows: Vec<&str> = screen.lines().collect();
+    let top = box_rules(&rows).map_or(rows.len(), |(top, _)| top);
+    rows[..top]
+        .windows(2)
+        .any(|w| w[0].contains(tail) && w[1].to_lowercase().contains("queued · "))
 }
 
-/// Whether `tail` sits in the input box: between the last two rules (`────`) on screen.
-fn in_input_box(screen: &str, tail: &str) -> bool {
-    let rows: Vec<&str> = screen.lines().collect();
+/// The rows of the input box's top and bottom rules (`────`): the last two on screen.
+fn box_rules(rows: &[&str]) -> Option<(usize, usize)> {
     let rules: Vec<usize> = rows
         .iter()
         .enumerate()
         .filter(|(_, l)| l.trim_start().starts_with("────"))
         .map(|(i, _)| i)
         .collect();
-    let [.., top, bottom] = rules[..] else {
+    match rules[..] {
+        [.., top, bottom] => Some((top, bottom)),
+        _ => None,
+    }
+}
+
+/// Whether `tail` sits in the input box: between the last two rules (`────`) on screen.
+fn in_input_box(screen: &str, tail: &str) -> bool {
+    let rows: Vec<&str> = screen.lines().collect();
+    let Some((top, bottom)) = box_rules(&rows) else {
         return false;
     };
     rows[top + 1..bottom].iter().any(|l| l.contains(tail))
 }
 
-/// Watches an agent's log, from a byte offset, for the user message just sent.
+/// Watches an agent's log, from a byte offset, for the user message just sent. It reads
+/// only what the log gained: user messages need no mapper state from before.
 struct LogWatch {
-    source: ChatSource,
+    path: PathBuf,
+    mapper: Box<dyn Mapper>,
+    offset: u64,
     text: String,
 }
 
@@ -230,29 +249,32 @@ impl LogWatch {
             AgentKind::Agy => Box::new(AgyMapper::new()),
             _ => return None,
         };
-        let source = if path.is_file() {
-            let cursor = Cursor {
-                file: path.to_string_lossy().into_owned(),
-                offset: from,
-            };
-            ChatSource::resume(path.to_path_buf(), mapper, &cursor).ok()?
-        } else {
-            // A new session's log appears with its first message: all of it is new.
-            ChatSource::new(path.to_path_buf(), mapper)
-        };
         Some(LogWatch {
-            source,
+            path: path.to_path_buf(),
+            mapper,
+            offset: from,
             text: text.to_string(),
         })
     }
 
     fn seen(&mut self) -> bool {
-        let Ok((events, _)) = self.source.poll() else {
+        // Not there yet (a new session's log appears with its first message), or
+        // shorter than where it stood: replaced, and nothing in it can be told apart.
+        match std::fs::metadata(&self.path) {
+            Ok(m) if m.len() >= self.offset => {}
+            _ => return false,
+        }
+        let Ok((lines, end)) = read_lines(&self.path, self.offset) else {
             return false;
         };
-        events.iter().any(|e| {
-            matches!(e, ChatEvent::Message { role: Role::User, text, .. }
-                if same_message(&self.text, text))
+        self.offset = end;
+        let mapper = &mut self.mapper;
+        let text = &self.text;
+        lines.iter().any(|l| {
+            mapper.map_line(&l.text).iter().any(|e| {
+                matches!(e, ChatEvent::Message { role: Role::User, text: t, .. }
+                    if same_message(text, t))
+            })
         })
     }
 }
@@ -649,28 +671,45 @@ impl Session {
         let now = log
             .as_ref()
             .map(|(p, _)| std::fs::metadata(p).map_or(0, |m| m.len()));
-        let from = if retry { since.or(now) } else { now };
+        let file = log.as_ref().map(|(p, _)| p.to_string_lossy().into_owned());
+        // A retry asks the log from where it stood before the first try. Without that
+        // offset, or with one into another file or past its end, nothing in the log can
+        // say whether the first try landed.
+        let from = if retry {
+            since.filter(|&s| {
+                now.is_some_and(|n| s <= n)
+                    && params["since_file"]
+                        .as_str()
+                        .is_none_or(|f| Some(f) == file.as_deref())
+            })
+        } else {
+            now
+        };
         let mut watch = match (&log, from) {
             (Some((p, kind)), Some(from)) => LogWatch::open(p, *kind, from, &clean),
             _ => None,
         };
-        let sent = |how: &str| json!({"sent": how, "log_offset": from});
+        let sent = |how: &str| json!({"sent": how, "log_offset": from, "log_file": file});
         let mut entered = false;
         if retry {
             if watch.as_mut().is_some_and(LogWatch::seen) {
                 return Ok(sent("seen"));
             }
-            let screen = self
-                .read_text(hc, t)
-                .await
-                .map_err(|_| RpcError::new(HC_ERROR, "Couldn't check the screen — not sent"))?;
+            let screen = self.read_text(hc, t).await.map_err(|_| unsure_sent())?;
+            if queued(&screen, &tail) {
+                // The first try waits behind the agent's turn: it is there.
+                return Ok(sent("queued"));
+            }
             if !tail.is_empty() && in_input_box(&screen, &tail) {
                 // Typed before and never entered: only its Enter, never the text again.
                 return self
                     .submit(hc, t, params, &tail, &mut entered, &mut watch)
                     .await
                     .map(sent)
-                    .map_err(|e| with_offset(e, from));
+                    .map_err(|e| with_offset(e, from, &file));
+            }
+            if log.is_some() && from.is_none() {
+                return Err(unsure_sent());
             }
         }
         let paste = format!("\x1b[200~{clean}\x1b[201~");
@@ -691,7 +730,7 @@ impl Session {
                     let presses = clean.lines().count().max(1) + 2;
                     let _ = hc::type_bytes(&self.socket, t, &vec![0x15u8; presses]).await;
                 }
-                Err(with_offset(e, from))
+                Err(with_offset(e, from, &file))
             }
         }
     }
@@ -1857,10 +1896,10 @@ fn work_dir(t: &hc::types::Terminal) -> &str {
 
 /// An unsure send carries where the log stood before it, so a retry can ask the log
 /// whether it arrived after all.
-fn with_offset(e: RpcError, from: Option<u64>) -> RpcError {
+fn with_offset(e: RpcError, from: Option<u64>, file: &Option<String>) -> RpcError {
     match from {
         Some(offset) if e.code == UNCONFIRMED => {
-            e.with_data(json!({"kind": "unconfirmed", "log_offset": offset}))
+            e.with_data(json!({"kind": "unconfirmed", "log_offset": offset, "log_file": file}))
         }
         _ => e,
     }

@@ -57,8 +57,9 @@ class Outgoing {
   /// Why it was refused, in pocketd's words.
   String? reason;
 
-  /// Where the agent's log stood before it was typed, for "Send again".
+  /// Where the agent's log stood before it was typed, for "Send again", and which log.
   int? logOffset;
+  String? logFile;
 }
 
 /// The words of a message, as the agent's log may echo it: spacing and photo paths
@@ -198,8 +199,17 @@ class ChatViewModel extends ChangeNotifier {
   /// Why the chat could not open, in words for the person.
   String? get errorText => error == null ? null : reasonOf(error!);
 
+  bool _disposed = false;
+
+  /// A send can answer after the chat was left: nobody is listening any more.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     _answerer.removeListener(notifyListeners);
     _answerer.removeListener(notifyListeners);
     unawaited(_chat?.cancel());
@@ -343,6 +353,14 @@ class ChatViewModel extends ChangeNotifier {
       typed: typed,
       photos: List.of(attachments),
     );
+    // Before the answer comes (it may never, on a dropped link): the chat's own end of
+    // the log is at or before where this message will land.
+    out.logOffset = state.cursor?.offset;
+    out.logFile = state.cursor?.file;
+    // Messages already in the chat are not this one's echo, whatever their words.
+    for (final e in state.events) {
+      if (e is ChatMessage && e.role == Role.user) _echoed.add(e.key);
+    }
     outbox.add(out);
     draft = '';
     attachments.clear();
@@ -380,10 +398,14 @@ class ChatViewModel extends ChangeNotifier {
         out.text,
         retry: true,
         since: out.logOffset,
+        sinceFile: out.logFile,
       );
       _arrived(out, r);
     } on Object catch (e) {
-      _failed(out, e);
+      // The first try may have landed: a retry is never given back to the box.
+      out.state = OutgoingState.unsure;
+      out.reason = e is Unconfirmed ? e.message : reasonOf(e);
+      toasts.show(out.reason!);
     } finally {
       sending = false;
       notifyListeners();
@@ -405,7 +427,10 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   void _arrived(Outgoing out, SendResult r) {
-    out.logOffset = r.logOffset ?? out.logOffset;
+    if (r.logOffset != null) {
+      out.logOffset = r.logOffset;
+      out.logFile = r.logFile;
+    }
     switch (r.outcome) {
       // Its echo takes its place; until then it stays, now known to be there.
       case SendOutcome.seen:
@@ -422,7 +447,10 @@ class ChatViewModel extends ChangeNotifier {
     if (e is Unconfirmed || e is LinkError) {
       // It may have gone: never back into the box, where a tap would send it twice.
       out.state = OutgoingState.unsure;
-      out.logOffset = e is Unconfirmed ? e.logOffset ?? out.logOffset : out.logOffset;
+      if (e is Unconfirmed && e.logOffset != null) {
+        out.logOffset = e.logOffset;
+        out.logFile = e.logFile;
+      }
       out.reason = e is Unconfirmed ? e.message : "Couldn't tell if it was sent";
       toasts.show(out.reason!);
       return;

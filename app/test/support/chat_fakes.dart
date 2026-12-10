@@ -87,6 +87,7 @@ class FakeBackend implements ChatBackend {
 
   /// `(retry, since)` of every send.
   final sendRetries = <(bool, int?)>[];
+  final sendSinceFiles = <String?>[];
 
   @override
   Future<SendResult> send(
@@ -96,8 +97,10 @@ class FakeBackend implements ChatBackend {
     String? screenHash,
     bool retry = false,
     int? since,
+    String? sinceFile,
   }) async {
     sendRetries.add((retry, since));
+    sendSinceFiles.add(sinceFile);
     await sendGate?.future;
     if (sendError != null) throw sendError!;
     sent.add(text);

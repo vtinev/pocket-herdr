@@ -166,3 +166,94 @@ fn an_unsure_send_says_where_the_log_stood() {
     assert_eq!(r["error"]["data"]["log_offset"], json!(before), "{r}");
     assert_eq!(enters(&hc), 2, "one more Enter after a second");
 }
+
+#[test]
+fn retry_while_queued_types_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, log) = agent(dir.path());
+    let since = len(&log);
+    hc.set_screens(&[&screen("queued.txt")]);
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "t1", "text": "Reply with just: ok (queued)",
+               "retry": true, "since": since, "since_file": log.to_str().unwrap()}),
+    );
+    assert_eq!(r["result"]["sent"], "queued", "{r}");
+    assert_eq!((pastes(&hc), enters(&hc)), (0, 0));
+}
+
+#[test]
+fn retry_without_since_types_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, log) = agent(dir.path());
+    append(&log, &user_line("u1", "fix the tests"));
+    hc.set_screens(&[&screen("after-enter.txt")]);
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "t1", "text": "fix the tests", "retry": true}),
+    );
+    assert_eq!(r["error"]["code"], -32022, "{r}");
+    assert_eq!(pastes(&hc), 0, "it may have landed: never typed again");
+}
+
+#[test]
+fn retry_since_in_another_file_types_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, _log) = agent(dir.path());
+    hc.set_screens(&[&screen("after-enter.txt")]);
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "t1", "text": "fix the tests", "retry": true,
+               "since": 3, "since_file": "/elsewhere/old.jsonl"}),
+    );
+    assert_eq!(r["error"]["code"], -32022, "{r}");
+    assert_eq!(pastes(&hc), 0);
+}
+
+#[test]
+fn retry_since_past_the_end_is_unsure() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, log) = agent(dir.path());
+    append(&log, &user_line("u1", "yes"));
+    let since = len(&log) + 10_000;
+    hc.set_screens(&[&screen("after-enter.txt")]);
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "t1", "text": "yes", "retry": true,
+               "since": since, "since_file": log.to_str().unwrap()}),
+    );
+    assert_eq!(
+        r["error"]["code"], -32022,
+        "an old 'yes' is not this one: {r}"
+    );
+    assert_eq!(pastes(&hc), 0);
+}
+
+#[test]
+fn another_queued_message_does_not_confirm_this_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, _log) = agent(dir.path());
+    let s = screen("queued.txt").replace(
+        "Press up to edit queued messages",
+        "please also update the changelog",
+    );
+    hc.set_screens(&[&s]);
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "t1", "text": "please also update the changelog"}),
+    );
+    assert_ne!(r["result"]["sent"], "queued", "still in the box: {r}");
+}
+
+#[test]
+fn a_send_says_which_log_its_offset_is_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, log) = agent(dir.path());
+    hc.set_screens(&[&screen("after-enter.txt")]);
+    hc.append_on_enter(&log, &user_line("u1", "fix the tests"));
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "t1", "text": "fix the tests"}),
+    );
+    assert_eq!(r["result"]["log_file"], log.to_str().unwrap(), "{r}");
+}

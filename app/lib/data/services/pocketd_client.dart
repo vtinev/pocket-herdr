@@ -50,7 +50,11 @@ class Unconfirmed implements Exception {
   const Unconfirmed([
     this.message = "Couldn't confirm; look again",
     this.logOffset,
+    this.logFile,
   ]);
+
+  /// The log [logOffset] is into.
+  final String? logFile;
 
   /// For a message: where the agent's log stood before it was typed, so "Send again"
   /// can ask whether it arrived after all.
@@ -73,7 +77,8 @@ enum SendOutcome {
 }
 
 class SendResult {
-  const SendResult(this.outcome, {this.logOffset});
+  const SendResult(this.outcome, {this.logOffset, this.logFile});
+  final String? logFile;
   final SendOutcome outcome;
 
   /// Where the agent's log stood before the line was typed.
@@ -165,7 +170,11 @@ class PocketdClient {
         ),
         -32020 => const PromptChanged(),
         -32021 => const NoPrompt(),
-        -32022 => Unconfirmed(e.message, (e.data?['log_offset'] as num?)?.toInt()),
+        -32022 => Unconfirmed(
+          e.message,
+          (e.data?['log_offset'] as num?)?.toInt(),
+          e.data?['log_file'] as String?,
+        ),
         -32023 => const ScreenChanged(),
         -32024 => PromptShowing(e.message),
         -32030 => HcNotRunning(e.data?['socket'] as String?),
@@ -272,6 +281,7 @@ class PocketdClient {
     String? screenHash,
     bool retry = false,
     int? since,
+    String? sinceFile,
   }) async {
     final r = await _call('agent.send', {
       'terminal': terminal,
@@ -279,6 +289,7 @@ class PocketdClient {
       'screen_hash': ?screenHash,
       if (retry) 'retry': true,
       'since': ?since,
+      'since_file': ?sinceFile,
     });
     return SendResult(
       switch (r['sent']) {
@@ -287,6 +298,7 @@ class PocketdClient {
         _ => SendOutcome.trusted,
       },
       logOffset: (r['log_offset'] as num?)?.toInt(),
+      logFile: r['log_file'] as String?,
     );
   }
 

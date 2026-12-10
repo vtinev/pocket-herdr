@@ -68,10 +68,18 @@ Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
    Neither: "Couldn't tell if it was sent — check the screen". A refusal before
    any Enter clears the paste with Ctrl-U once per line plus two; after an
    Enter nothing is ever cleared.
-6. `agent.send` answers `{"sent": "seen" | "queued" | "trusted", "log_offset"}`.
-   With `retry: true` and `since` (the first answer's `log_offset`) a message the
-   log already has is not typed again, and one still in the input box gets only
-   its Enter: "Send again" can never make a duplicate.
+6. `agent.send` answers `{"sent": "seen" | "queued" | "trusted", "log_offset",
+   "log_file"}`; an unsure error carries the same two in its `data`. The queued
+   marker counts only on the row right after the message's last line, above the
+   box, with the message gone from the box.
+   "Send again" sends `retry: true`, `since` and `since_file`: the first answer's
+   offset and file, or, when no answer came (a dropped link), the chat's own
+   cursor taken before the first try. pocketd then types nothing if the log has
+   the message or it shows queued, and presses only Enter if it is still in the
+   box. With a log but no usable `since` (none, another file, past the end) it
+   types nothing and answers "Couldn't tell": "Send again" can never make a
+   duplicate. A retry that fails stays unsure on the phone; it never goes back
+   to the composer.
 
 ## Error codes (pocketd → phone)
 
