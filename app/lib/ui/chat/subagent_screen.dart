@@ -37,7 +37,8 @@ class SubagentScreen extends StatefulWidget {
   State<SubagentScreen> createState() => _SubagentScreenState();
 }
 
-class _SubagentScreenState extends State<SubagentScreen> {
+class _SubagentScreenState extends State<SubagentScreen>
+    with WidgetsBindingObserver {
   ChatState _state = const ChatState(stale: true);
   Object? _error;
   bool _loadingOlder = false;
@@ -47,7 +48,19 @@ class _SubagentScreenState extends State<SubagentScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _open();
+  }
+
+  /// In the background the stream goes (pocketd stops polling the log); the page stays.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      unawaited(_sub?.cancel());
+      _sub = null;
+    } else if (state == AppLifecycleState.resumed && _sub == null) {
+      _open();
+    }
   }
 
   void _open() {
@@ -90,6 +103,7 @@ class _SubagentScreenState extends State<SubagentScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_sub?.cancel());
     super.dispose();
   }
