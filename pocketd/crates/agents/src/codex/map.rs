@@ -212,6 +212,9 @@ impl Mapper for CodexMapper {
             Some("function_call") if p["name"].as_str() == Some("update_plan") => {
                 self.update_plan(p)
             }
+            Some("function_call") if p["name"].as_str() == Some("request_user_input_async") => {
+                ask_async(p)
+            }
             Some("reasoning") => self.reasoning(p),
             _ => Vec::new(),
         }
@@ -220,6 +223,45 @@ impl Mapper for CodexMapper {
     fn model(&self) -> Option<&str> {
         self.model.as_deref()
     }
+}
+
+/// Codex 0.175's question: it returns at once and the turn ends, so the person answers
+/// with a plain reply. The chat shows what was asked, as the agent's words.
+fn ask_async(p: &Value) -> Vec<ChatEvent> {
+    let Some(args) = p["arguments"]
+        .as_str()
+        .and_then(|a| serde_json::from_str::<Value>(a).ok())
+    else {
+        return Vec::new();
+    };
+    let text = args["questions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|q| {
+            let options: Vec<String> = q["options"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|o| o.as_str().map(|o| format!("- {o}")))
+                .collect();
+            let title = q["title"].as_str().unwrap_or_default();
+            if options.is_empty() {
+                title.to_string()
+            } else {
+                format!("{title}\n\n{}", options.join("\n"))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    vec![ChatEvent::Message {
+        id: p["call_id"].as_str().unwrap_or_default().to_string(),
+        role: Role::Agent,
+        text,
+    }]
 }
 
 /// What herdr-core adds around text it delivers is not the person's.
@@ -369,6 +411,21 @@ mod tests {
         assert_eq!(js_string_after(src, "workdir:").as_deref(), Some("/w"));
         assert_eq!(js_string_after(src, "missing:"), None);
         assert_eq!(js_string_after("cmd:\"unterminated", "cmd:"), None);
+    }
+
+    #[test]
+    fn an_async_question_shows_its_title_and_options() {
+        // Captured from Codex 0.175: the question returns at once and the turn ends, so the
+        // person answers with a plain reply; the chat has to show what was asked.
+        let line = r#"{"timestamp":"2026-12-10T17:26:23.215Z","type":"response_item","payload":{"type":"function_call","status":"completed","id":"fc_0786","name":"request_user_input_async","arguments":"{\"questions\":[{\"title\":\"Which color do you choose?\",\"options\":[\"Red\",\"Green\",\"Blue\"]}]}","call_id":"call_29ac"}}"#;
+        let ev = CodexMapper::new().map_line(line);
+        match &ev[..] {
+            [ChatEvent::Message { role, text, .. }] => {
+                assert_eq!(*role, Role::Agent);
+                assert_eq!(text, "Which color do you choose?\n\n- Red\n- Green\n- Blue");
+            }
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

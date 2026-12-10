@@ -14,3 +14,6 @@ Codex's question tool does not take the screen at first: the list is printed as 
 
 ## question-multi-as-three
 No multi-select. Asked for toppings it made three yes/no questions (`Include cheese?`, ham, olives), each `› 1. Yes / 2. No / 3. Other`, footer `enter submit   ^] skip   shift+→ main prompt   shift+← next question` and a `1 of 3` counter. Keys: shift+left opens, down/enter answers each; each answer shows as `↪ Re: ...`.
+
+## question-async (v0.175.0)
+The question tool is now `request_user_input_async`: the call (`{"questions":[{"title":..,"options":[..]}]}`) returns `{"accepted":true}` at once and the turn ends (hc: idle). The screen prints `? <title>` with `• <option>` bullets and no picker; shift+← opens nothing. The person answers with a plain reply. The chat shows the question and its options as an agent message.
