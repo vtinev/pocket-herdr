@@ -516,6 +516,28 @@ class _Chat extends StatelessWidget {
               onSubmit: vm.answerMany,
             ),
           ),
+        // Waiting on the person with nothing the phone could read (and not an answer just
+        // given): point at the real screen, where the prompt is. Never a blank chat.
+        if (ask == null &&
+            vm.agent.ask == null &&
+            vm.agent.phase == Phase.needsYou &&
+            !vm.item.stale)
+          InkWell(
+            onTap: () => openAgentScreen(context, vm),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: Tk.minTouch),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Tk.s16 + Tk.s4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Needs you — open the screen to answer',
+                    style: TextStyle(color: Tk.attention, fontSize: 13),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (vm.agent.phase == Phase.working && !vm.item.stale)
           _WorkingLine(
             activity: vm.agent.activity,

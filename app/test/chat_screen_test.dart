@@ -411,6 +411,36 @@ void main() {
     expect(find.byKey(const Key('command-panel')), findsNothing);
   });
 
+  testWidgets('a_needs_you_agent_without_a_card_points_at_the_screen', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      a: agent('t1', phase: Phase.needsYou),
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+    );
+    expect(find.text('Needs you — open the screen to answer'), findsOneWidget);
+    await tester.tap(find.text('Needs you — open the screen to answer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Terminal'), findsOneWidget);
+  });
+
+  testWidgets('a_card_or_an_offline_copy_has_no_such_line', (tester) async {
+    await open(
+      tester,
+      a: agent('t1', phase: Phase.needsYou, ask: ask()),
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+    );
+    expect(find.text('Needs you — open the screen to answer'), findsNothing);
+    await open(
+      tester,
+      a: agent('t1', phase: Phase.needsYou),
+      stale: true,
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+    );
+    expect(find.text('Needs you — open the screen to answer'), findsNothing);
+  });
+
   testWidgets('a_working_agent_says_what_it_is_doing', (tester) async {
     await open(
       tester,
