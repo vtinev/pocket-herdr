@@ -509,37 +509,14 @@ fn hello_phone(dir: &std::path::Path, hc: &FakeHc) -> Phone {
     phone
 }
 
-fn renamed(title: &str) -> (Vec<serde_json::Value>, serde_json::Value) {
+#[test]
+fn rename_is_gone_so_names_match_herdr_app() {
     let dir = tempfile::tempdir().unwrap();
     let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/app", "idle")]);
     let mut phone = hello_phone(dir.path(), &hc);
-    let r = phone.call("agent.rename", json!({"terminal": "t1", "title": title}));
-    (hc.labels(), r)
-}
-
-#[test]
-fn rename_sets_the_pocket_title_label() {
-    let (labels, r) = renamed("Fix login");
-    assert_eq!(r["result"], json!({}));
-    assert_eq!(
-        labels,
-        vec![json!({"terminal": "t1", "labels": {"pocket-title": "Fix login"}})]
-    );
-}
-
-#[test]
-fn rename_refuses_an_empty_title() {
-    let (labels, r) = renamed("   ");
-    assert_eq!(r["error"]["code"], -32602);
-    assert!(labels.is_empty());
-}
-
-#[test]
-fn rename_keeps_one_line_of_sixty() {
-    let (labels, _) = renamed("  a\nb");
-    assert_eq!(labels[0]["labels"]["pocket-title"], "a");
-    let (labels, _) = renamed(&"x".repeat(80));
-    assert_eq!(labels[0]["labels"]["pocket-title"], "x".repeat(60));
+    let r = phone.call("agent.rename", json!({"terminal": "t1", "title": "x"}));
+    assert_eq!(r["error"]["code"], -32601);
+    assert!(hc.labels().is_empty());
 }
 
 #[test]

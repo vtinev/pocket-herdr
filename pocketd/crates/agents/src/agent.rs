@@ -42,6 +42,7 @@ pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
         title: title(t),
         cwd: t.cwd.clone(),
         project_root: None,
+        workspace: workspace(t),
         phase,
         phase_since_ms: t.status_ms.unwrap_or(t.created_ms),
         activity: t
@@ -70,6 +71,13 @@ fn shell_phase(t: &Terminal) -> Phase {
     }
 }
 
+/// herdr-app's workspace, from its `where` label (`workspace / tab`).
+fn workspace(t: &Terminal) -> Option<String> {
+    let w = t.labels.get("where")?;
+    let name = w.rsplit_once(" / ").map_or(w.as_str(), |(ws, _)| ws).trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
 fn shell(t: &Terminal, phase: Phase) -> Agent {
     Agent {
         terminal: t.address.clone(),
@@ -77,6 +85,7 @@ fn shell(t: &Terminal, phase: Phase) -> Agent {
         title: title(t),
         cwd: t.cwd.clone(),
         project_root: None,
+        workspace: workspace(t),
         phase,
         phase_since_ms: t.finished_ms.or(t.status_ms).unwrap_or(t.created_ms),
         activity: None,
@@ -123,13 +132,10 @@ fn kind_from_foreground(t: &Terminal) -> Option<AgentKind> {
         })
 }
 
+/// The name herdr-app shows: hc's own name or title, so both apps agree.
 fn title(t: &Terminal) -> String {
     let non_empty = |s: &Option<String>| s.clone().filter(|v| !v.is_empty());
-    t.labels
-        .get("pocket-title")
-        .filter(|v| !v.is_empty())
-        .cloned()
-        .or_else(|| non_empty(&t.name))
+    non_empty(&t.name)
         .or_else(|| non_empty(&t.title))
         .or_else(|| t.status.as_ref().and_then(|s| non_empty(&s.title)))
         .unwrap_or_else(|| {
@@ -162,11 +168,26 @@ mod tests {
     }
 
     #[test]
-    fn a_pocket_title_label_names_the_agent_first() {
-        let t = term(json!({"name": "t-name", "labels": {"pocket-title": "Fix login"}}));
-        assert_eq!(title(&t), "Fix login");
-        let t = term(json!({"name": "t-name", "labels": {"pocket-title": ""}}));
+    fn the_name_matches_herdr_app_and_an_old_phone_rename_is_ignored() {
+        let t = term(
+            json!({"title": "Herdr local LLM testing", "labels": {"pocket-title": "Claude Codeg"}}),
+        );
+        assert_eq!(title(&t), "Herdr local LLM testing");
+        let t = term(json!({"name": "t-name", "title": "x"}));
         assert_eq!(title(&t), "t-name");
+        let t = term(json!({"title": ""}));
+        assert_eq!(title(&t), "app");
+    }
+
+    #[test]
+    fn the_workspace_comes_from_herdr_app_s_where_label() {
+        let t = term(json!({"labels": {"where": "wsl-cleanup / 1"}}));
+        assert_eq!(workspace(&t).as_deref(), Some("wsl-cleanup"));
+        let t = term(json!({"labels": {"where": "my app / Marketing"}}));
+        assert_eq!(workspace(&t).as_deref(), Some("my app"));
+        assert_eq!(workspace(&term(json!({}))), None);
+        let t = term(json!({"labels": {"where": " / 1"}}));
+        assert_eq!(workspace(&t), None);
     }
 
     #[test]
