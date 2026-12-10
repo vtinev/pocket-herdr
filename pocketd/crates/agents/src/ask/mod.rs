@@ -582,8 +582,65 @@ mod tests {
     }
 
     #[test]
+    fn a_multi_select_tab_is_answered_with_its_set_and_next() {
+        let p = q("15-tabs-multi-page");
+        assert_eq!(p.ask.tabs, ["Drink", "Toppings", "Submit"]);
+        assert_eq!(p.ask.tab.as_deref(), Some("Toppings"));
+        assert_eq!(p.ask.subject, "Which toppings do you want?");
+        assert!(p.ask.multi);
+        let labels: Vec<_> = p.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["Cheese", "Ham", "Olives"]);
+        assert!(p.ask.choices.iter().all(|c| c.unavailable.is_none()));
+        // "Next" stands where Submit does: Enter on it moves to the next tab.
+        assert_eq!(
+            p.multi,
+            Some(MultiState {
+                rows: vec![false; 4],
+                cursor: 1,
+                has_submit: true
+            })
+        );
+        // A tick marks the tab done at once (✔), and the cursor on Next swaps the footer:
+        // neither is a different question.
+        let ticked = q("16-tabs-multi-ticked-1-and-3");
+        assert_eq!(ticked.ask.id, p.ask.id);
+        assert_eq!(ticked.ask.tab.as_deref(), Some("Toppings"));
+        assert_eq!(
+            ticked.multi.as_ref().map(|m| (m.rows.clone(), m.cursor)),
+            Some((vec![true, false, true, false], 3))
+        );
+        let on_next = q("17-tabs-multi-cursor-on-next");
+        assert_eq!(on_next.ask.id, p.ask.id);
+        assert_eq!(on_next.multi.unwrap().cursor, 5);
+        // The first tab is another question.
+        let first = q("14-tabs-multi-first-tab");
+        assert_eq!(first.ask.tab.as_deref(), Some("Drink"));
+        assert_ne!(first.ask.id, p.ask.id);
+        let review = q("18-tabs-multi-review");
+        assert_eq!(review.ask.tab.as_deref(), Some("Submit"));
+        assert!(review
+            .ask
+            .command
+            .as_deref()
+            .unwrap()
+            .contains("Toppings:  Cheese, Olives"));
+    }
+
+    #[test]
+    fn next_is_only_a_row_of_a_tabbed_multi_select() {
+        // Without tabs a multi-select ends with Submit; "Next" there is not the prompt.
+        let untabbed = screen("claude/ask-question/screens/09-multi-cursor-on-submit.txt")
+            .replace("Submit\n", "Next\n");
+        assert_eq!(parse_prompt(AgentKind::Claude, &untabbed), None);
+    }
+
+    #[test]
     fn the_screens_after_submitting_are_no_prompt() {
-        for name in ["10-multi-submitted", "13-tabs-submitted"] {
+        for name in [
+            "10-multi-submitted",
+            "13-tabs-submitted",
+            "19-tabs-multi-submitted",
+        ] {
             let text = screen(&format!("claude/ask-question/screens/{name}.txt"));
             assert_eq!(parse_prompt(AgentKind::Claude, &text), None, "{name}");
         }

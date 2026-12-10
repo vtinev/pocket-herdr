@@ -46,7 +46,6 @@ captured from the real agent:
 - agy file-write approvals (none appeared in default mode) and agy calls that
   ask several questions at once.
 - Codex folder trust.
-- A Claude multi-select page inside a tabbed call.
 - An agent that collapses a long paste to "[Pasted text…]".
 
 ## 5. Known gaps (small, deferred)

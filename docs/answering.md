@@ -38,6 +38,8 @@ approving something the person did not see. Read this before changing
   the answer before any key.
 - **Tabs** (Claude, several questions in one call): each tab is answered on its
   own; after an answer pocketd re-reads until the next tab shows and pushes it.
+  A multi-select tab ends with "Next" where Submit would be, and its tab gets its
+  ✔ at the first tick, before Next: the ask id ignores tab marks.
 - **Once only.** A prompt is marked answered before its Enter. A failed Enter
   send keeps the mark and the earlier arrow presses are settled (two equal
   reads) before any retry, so a second Enter can never land on the next prompt.

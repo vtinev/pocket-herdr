@@ -443,24 +443,13 @@ fn nothing_ticked_and_nothing_asked_goes_straight_to_submit() {
     );
 }
 
-/// Several questions that each tick boxes were never captured: shown, answered at the desk.
-fn tabbed_multi() -> String {
-    multi_screen([false; 3], 1)
-        .replace("Ask · Toppings", "Ask  Toppings   Size   Submit")
-        .replace(
-            "space to toggle · esc",
-            "space to toggle · ←/→ to switch · esc",
-        )
-}
-
 #[test]
 fn an_unavailable_choice_says_to_answer_it_at_the_desk() {
     let dir = tempfile::tempdir().unwrap();
-    let screen = tabbed_multi().replace(
-        "↑/↓ to navigate · space to toggle · ←/→ to switch · esc to cancel",
-        "↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
-    );
-    let (hc, mut phone) = multi_agent(dir.path(), &[screen]);
+    // agy calls with several questions were never captured: shown, answered at the desk.
+    let screen = fixture_screen("agy/prompts/question-single/screens/01-first-option.txt")
+        .replace("Question 1/1:", "Question 1/2:");
+    let (hc, mut phone) = agy_agent(dir.path(), &[screen]);
     let ask = ask_of(&mut phone);
     assert_eq!(ask["choices"][0]["unavailable"], "Answer it at the desk");
     let r = phone.call(
@@ -476,6 +465,51 @@ fn an_unavailable_choice_says_to_answer_it_at_the_desk() {
         "{r}"
     );
     assert!(hc.keys_sent().is_empty());
+}
+
+#[test]
+fn a_multi_select_tab_ticks_its_set_presses_next_and_pushes_the_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let screens = |name: &str| fixture_screen(&format!("claude/ask-question/screens/{name}.txt"));
+    let page = screens("15-tabs-multi-page");
+    let ticked_1 = page
+        .replace("[ ] Cheese", "[✔] Cheese")
+        .replace("Toppings   Submit", "Toppings ✔   Submit");
+    let ticked_1_on_3 = screens("16-tabs-multi-ticked-1-and-3").replace("[✔] Olives", "[ ] Olives");
+    // hello, the answer's read, then a read after each move or Space, then the follow-up
+    // reads after Next (the review tab).
+    let (hc, mut phone) = multi_agent(
+        dir.path(),
+        &[
+            page.clone(),
+            page,
+            ticked_1,
+            ticked_1_on_3,
+            screens("16-tabs-multi-ticked-1-and-3"),
+            screens("17-tabs-multi-cursor-on-next"),
+            screens("18-tabs-multi-review"),
+        ],
+    );
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["tab"], "Toppings");
+    let r = phone.call("ask.answer", submit_params(&ask, &["1", "3"]));
+    assert_eq!(r["result"], json!({}), "{r}");
+    let keys = |k: &[&str]| json!({"terminal": "t1", "keys": k});
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            keys(&["space"]),
+            keys(&["down", "down"]),
+            keys(&["space"]),
+            keys(&["down", "down"]),
+            keys(&["enter"]),
+        ]
+    );
+    // The screen moved to the review tab: the phone is told, so the card is never left empty.
+    let changed = phone.notification("agents.changed");
+    let next = &changed["params"]["upsert"][0]["ask"];
+    assert_eq!(next["tab"], "Submit");
+    assert_eq!(next["choices"][0]["label"], "Submit answers");
 }
 
 #[test]

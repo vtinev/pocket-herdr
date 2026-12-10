@@ -83,15 +83,17 @@ fn parse_trust(lines: &[&str]) -> Option<Parsed> {
 
 /// The footers of an AskUserQuestion screen, lower-cased (the wording's case differs between
 /// versions): one question, a multi-select with the cursor on an option, a multi-select with
-/// it on Submit, and a call with several questions behind tabs.
-const QUESTION_FOOTERS: [&str; 4] = [
+/// it on Submit (or on Next, behind tabs), and the two footers of a call with several
+/// questions behind tabs: a single-choice tab and a multi-select tab.
+const QUESTION_FOOTERS: [&str; 5] = [
     "↑/↓ to navigate · enter to select · esc to cancel",
     "↑/↓ to navigate · space to toggle · esc to cancel",
-    "↑/↓ to navigate · enter to confirm · esc to cancel",
+    CONFIRM_FOOTER,
     "↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
+    "↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel",
 ];
-const TABS_FOOTER: &str = "↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel";
-const AT_DESK: &str = "Answer it at the desk";
+const CONFIRM_FOOTER: &str = "↑/↓ to navigate · enter to confirm · esc to cancel";
+const SWITCH: &str = "←/→ to switch";
 const TYPE_ELSE: &str = "Type something else";
 const REVIEW_SUBMIT: &str = "Submit answers";
 const TICKED: &str = "[✔] ";
@@ -126,15 +128,16 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
     if !is_question_footer(lines[footer]) {
         return None;
     }
-    let tabbed_footer = lines[footer].trim().to_lowercase() == TABS_FOOTER;
+    let footer_text = lines[footer].trim().to_lowercase();
     let head = lines[..footer].iter().rposition(|l| {
         let t = l.trim();
         t.starts_with("Ask · ") || (t.starts_with("Ask  ") && t.ends_with("Submit"))
     })?;
     let header = lines[head].trim();
     let tabbed = !header.starts_with("Ask · ");
-    // The footer says what the header says.
-    if tabbed != tabbed_footer {
+    // The footer says what the header says; only the cursor on a tab's Next row shows the
+    // footer without the tab switch.
+    if footer_text.contains(SWITCH) != tabbed && !(tabbed && footer_text == CONFIRM_FOOTER) {
         return None;
     }
     // The box opens with a rule just above the header.
@@ -154,13 +157,6 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
         .iter()
         .map(|t| t.trim_end_matches('✔').trim().to_string())
         .collect();
-    let tab = (!tabs.is_empty()).then(|| {
-        let open = tab_marks.len().saturating_sub(1);
-        tab_marks[..open]
-            .iter()
-            .position(|t| !t.ends_with('✔'))
-            .map_or(tabs[open].clone(), |i| tabs[i].clone())
-    });
 
     let mut question: Vec<&str> = Vec::new();
     let mut rows: Vec<Row> = Vec::new();
@@ -199,7 +195,9 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
                 detail: Vec::new(),
                 checked,
             });
-        } else if bare == "Submit" && rows.first().is_some_and(|r| r.checked.is_some()) {
+        } else if (bare == "Submit" || (tabbed && bare == "Next"))
+            && rows.first().is_some_and(|r| r.checked.is_some())
+        {
             if cursor.is_some() && t.starts_with(CURSORS) {
                 return None;
             }
@@ -233,9 +231,21 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
     } else {
         (question.join(" "), None)
     };
-    // Several questions that each tick boxes: not seen yet, so not answered from here.
-    let at_desk = tabbed && multi;
-    let state = (multi && !at_desk).then(|| MultiState {
+    // The page is the first question not done (✔), the review page when all are. A tick marks
+    // a multi-select tab done before its Next, so all done but no review is the last question.
+    let tab = (!tabs.is_empty()).then(|| {
+        let questions = tab_marks.len().saturating_sub(1);
+        if review {
+            tabs[questions].clone()
+        } else {
+            let open = tab_marks[..questions]
+                .iter()
+                .position(|t| !t.ends_with('✔'))
+                .unwrap_or(questions.saturating_sub(1));
+            tabs[open].clone()
+        }
+    });
+    let state = multi.then(|| MultiState {
         rows: rows.iter().map(|r| r.checked == Some(true)).collect(),
         cursor,
         has_submit: true,
@@ -262,19 +272,25 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
         if !row.detail.is_empty() {
             choice.detail = Some(row.detail.join(" "));
         }
-        if at_desk {
-            choice.unavailable = Some(AT_DESK.to_string());
-        }
         choice.checked = row.checked == Some(true);
         choices.push(choice);
     }
     if choices.is_empty() {
         return None;
     }
-    // The ticks and the footer change as the person answers; the question does not.
+    // The ticks, the tab marks and the footer change as the person answers; the question
+    // does not.
     let box_lines = lines[head..footer]
         .iter()
-        .map(|l| l.replace(TICKED, UNTICKED))
+        .enumerate()
+        .map(|(i, l)| {
+            let l = l.replace(TICKED, UNTICKED);
+            if i == 0 && tabbed {
+                l.replace(" ✔", "")
+            } else {
+                l
+            }
+        })
         .collect();
     Some(Parsed {
         kind: AskKind::Question,

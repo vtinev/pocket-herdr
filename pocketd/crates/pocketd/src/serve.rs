@@ -1289,6 +1289,10 @@ impl Session {
                     self.unsettled.insert(key);
                     return Err(unsure_send());
                 }
+                // A tab's Next moves to the next tab while hc's status stays the same.
+                if !prompt.ask.tabs.is_empty() {
+                    self.follow_tab(kind, t, since, ask_id).await;
+                }
                 return Ok(json!({}));
             }
         }

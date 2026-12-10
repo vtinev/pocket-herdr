@@ -1,0 +1,55 @@
+
+
+✻ Brewed for 5s · done 12:56 PM
+
+❯ Use AskUserQuestion with multiSelect true: which pizza toppings do I want, cheese, ham or olives.
+
+● Answered Claude's questions:
+  ⎿  · Which pizza toppings do you want? → Cheese, Ham
+
+● You picked cheese and ham, so choosing more than one answer works too.
+
+✻ Crunched for 4s · done 12:57 PM
+
+❯ Ask me two questions in ONE AskUserQuestion call: a colour (red or blue) and a size (S or M).
+
+● Answered Claude's questions:
+  ⎿  · Which colour do you want? → Blue
+     · Which size do you want? → M
+
+● You picked blue and size M, so asking two questions in one call works.
+
+✻ Worked for 4s · done 12:58 PM
+
+❯ One AskUserQuestion call with two questions: first a single choice drink (tea or coffee), second multiSelect true toppings (cheese, ham, olives).
+
+● Declined to answer Claude's questions:
+  ⎿  · Which drink do you want? (Tea / Coffee)
+     · Which pizza toppings do you want? (Cheese / Ham / Olives)
+
+❯ /clear
+
+● Your last message came through to me as the text "/clear", so the conversation wasn't cleared. /clear is a built-in Claude Code command, and I can't run it for you. Type it on its own at the prompt and Claude
+  Code will clear the conversation.
+
+  You turned down the drink-and-toppings question, so I haven't asked it again.
+
+✻ Cogitated for 3s · done 1:01 PM
+
+❯ Use ONE AskUserQuestion tool call with TWO questions: 1) 'Which drink do you want?' (header Drink; Tea, Coffee; single choice) and 2) 'Which toppings do you want?' (header Toppings; Cheese,
+  Ham, Olives; multiSelect true), each option with a one-line description. Then tell me what I picked and stop.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Drink ✔   Toppings   Submit
+
+  Which toppings do you want?
+  ❯ 1. [ ] Cheese
+           Melted cheese
+    2. [ ] Ham
+           Sliced ham
+    3. [ ] Olives
+           Black olives
+    4. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel
