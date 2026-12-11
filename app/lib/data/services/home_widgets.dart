@@ -49,8 +49,13 @@ class AndroidHomeWidgets implements HomeWidgets {
   @override
   Future<String> saveImage(String name, Uint8List png) async {
     await dir.create(recursive: true);
+    // Always written: a name says what a picture shows, not how it was drawn, so
+    // an update that draws differently must replace it. Renamed into place, so the
+    // widget never reads half a file.
     final f = File('${dir.path}/$name.png');
-    if (!await f.exists()) await f.writeAsBytes(png, flush: true);
+    final tmp = File('${dir.path}/$name.tmp');
+    await tmp.writeAsBytes(png, flush: true);
+    await tmp.rename(f.path);
     return f.path;
   }
 
