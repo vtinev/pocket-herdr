@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.1](https://github.com/vtinev/pocket-herdr/compare/v0.6.0...v0.6.1) (2026-12-11)
+
+
+### Fixes
+
+* **chat:** a chat out of order heals on the next open instead of staying ([82c0ff6](https://github.com/vtinev/pocket-herdr/commit/82c0ff6034647bd654be604b38b2c590258a2ed7))
+* **pocketd:** an agent started from the phone gets its project's space in herdr-app ([82c0ff6](https://github.com/vtinev/pocket-herdr/commit/82c0ff6034647bd654be604b38b2c590258a2ed7))
+* **terminal:** a full-screen agent's terminal scrolls with a swipe ([82c0ff6](https://github.com/vtinev/pocket-herdr/commit/82c0ff6034647bd654be604b38b2c590258a2ed7))
+
 ## [0.6.0](https://github.com/vtinev/pocket-herdr/compare/v0.5.0...v0.6.0) (2026-12-10)
 
 
