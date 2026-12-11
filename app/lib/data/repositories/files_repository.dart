@@ -10,6 +10,14 @@ abstract interface class FilesBackend {
   Future<FsListing> list(String machineId, String path);
   Future<FsFile> read(String machineId, String path);
   Future<FsChunk> chunk(String machineId, String path, int offset);
+
+  /// Saves [text] over the file if it is still [expect] (else [FsErrorKind.changed]).
+  Future<FsVersion> write(
+    String machineId,
+    String path,
+    String text,
+    FsVersion expect,
+  );
 }
 
 /// Copies a file from the machine into [out], piece by piece. False when
@@ -65,6 +73,8 @@ class FilesRepository implements FilesBackend {
         'not_found' => FsErrorKind.notFound,
         'is_dir' => FsErrorKind.isDir,
         'denied' => FsErrorKind.denied,
+        'changed' => FsErrorKind.changed,
+        'too_big' => FsErrorKind.tooBig,
         _ => FsErrorKind.other,
       }, e.message);
     }
@@ -81,4 +91,12 @@ class FilesRepository implements FilesBackend {
   @override
   Future<FsChunk> chunk(String machineId, String path, int offset) =>
       _on(machineId, (c) => c.fileChunk(path, offset));
+
+  @override
+  Future<FsVersion> write(
+    String machineId,
+    String path,
+    String text,
+    FsVersion expect,
+  ) => _on(machineId, (c) => c.writeFile(path, text, expect));
 }

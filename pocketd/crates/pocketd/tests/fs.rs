@@ -158,3 +158,98 @@ fn a_folder_or_missing_file_does_not_download() {
     );
     assert_eq!(r["error"]["data"]["kind"], "not_found", "{r}");
 }
+
+fn version(r: &Value) -> Value {
+    json!({"size": r["result"]["size"], "mtime": r["result"]["mtime"]})
+}
+
+#[test]
+fn an_edited_file_is_saved_whole_keeping_its_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path().join("notes.md");
+    fs::write(&f, "# old\n").unwrap();
+    fs::set_permissions(&f, fs::Permissions::from_mode(0o640)).unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("fs.read", json!({"path": f}));
+    assert!(r["result"]["mtime"].is_u64(), "{r}");
+    let w = phone.call(
+        "fs.write",
+        json!({"path": f, "text": "# new\nline ✓\n", "expect": version(&r)}),
+    );
+    assert_eq!(fs::read_to_string(&f).unwrap(), "# new\nline ✓\n", "{w}");
+    assert_eq!(
+        fs::metadata(&f).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+    // What it answers is what the next save expects.
+    let again = phone.call("fs.read", json!({"path": f}));
+    assert_eq!(version(&w)["size"], version(&again)["size"]);
+    assert_eq!(w["result"]["mtime"], again["result"]["mtime"]);
+    let names: Vec<_> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .filter(|n| n != "hc.sock")
+        .collect();
+    assert_eq!(names.len(), 1, "no temporary file left: {names:?}");
+}
+
+#[test]
+fn a_file_changed_since_it_was_read_is_not_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path().join("plan.txt");
+    fs::write(&f, "v1").unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("fs.read", json!({"path": f}));
+    // An agent writes it meanwhile.
+    fs::write(&f, "v2 from the agent").unwrap();
+    let w = phone.call(
+        "fs.write",
+        json!({"path": f, "text": "mine", "expect": version(&r)}),
+    );
+    assert_eq!(w["error"]["data"]["kind"], "changed", "{w}");
+    assert_eq!(fs::read_to_string(&f).unwrap(), "v2 from the agent");
+    // Without what it expects, nothing is written either.
+    let w = phone.call("fs.write", json!({"path": f, "text": "mine"}));
+    assert_eq!(w["error"]["code"], -32602, "{w}");
+    assert_eq!(fs::read_to_string(&f).unwrap(), "v2 from the agent");
+}
+
+#[test]
+fn saving_through_a_link_writes_the_file_it_points_to() {
+    let dir = tempfile::tempdir().unwrap();
+    let real = dir.path().join("real.md");
+    let link = dir.path().join("link.md");
+    fs::write(&real, "a").unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("fs.read", json!({"path": link}));
+    let w = phone.call(
+        "fs.write",
+        json!({"path": link, "text": "b", "expect": version(&r)}),
+    );
+    assert!(w["result"].is_object(), "{w}");
+    assert!(fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(fs::read_to_string(&real).unwrap(), "b");
+}
+
+#[test]
+fn a_missing_file_or_a_folder_is_not_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    let expect = json!({"size": 0, "mtime": 0});
+    let w = phone.call(
+        "fs.write",
+        json!({"path": dir.path().join("new.md"), "text": "x", "expect": expect}),
+    );
+    assert_eq!(w["error"]["data"]["kind"], "not_found", "{w}");
+    assert!(!dir.path().join("new.md").exists());
+    let w = phone.call(
+        "fs.write",
+        json!({"path": dir.path(), "text": "x", "expect": expect}),
+    );
+    assert_eq!(w["error"]["data"]["kind"], "is_dir", "{w}");
+}

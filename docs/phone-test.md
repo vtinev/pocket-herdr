@@ -153,4 +153,13 @@ While you look, change the screen at the desk, then press a key → "The screen 
    With two widget mods on, placing it asks which.
 4. Switch theme → both recolour on the next update.
 
+## I. Editing notes
+
+1. Files → a .md in ~/ph-test → it opens formatted. ✎ → plain text; type a line →
+   Save appears; 👁 → the preview shows the edit; Save → back to the preview, and
+   `cat` on the machine shows the line.
+2. ✎ again, type, then on the machine `echo agent >> that file`; Save → "Changed on
+   the machine": Keep editing keeps your text; Save, Overwrite → your text wins.
+3. Type, then Back → "Discard your edit?". A .txt edits the same; a .rs has no ✎.
+
 Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`.

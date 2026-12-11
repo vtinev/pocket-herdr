@@ -34,6 +34,33 @@ class FakeFiles implements FilesBackend {
     );
   }
 
+  /// Saves made: path, text, the version expected.
+  final writes = <(String, String, FsVersion)>[];
+
+  /// When set, the next save fails with it.
+  FsException? writeError;
+
+  @override
+  Future<FsVersion> write(
+    String machineId,
+    String path,
+    String text,
+    FsVersion expect,
+  ) async {
+    writes.add((path, text, expect));
+    if (writeError case final e?) {
+      writeError = null;
+      throw e;
+    }
+    final f = files[path]!;
+    if (f.version != expect) {
+      throw const FsException(FsErrorKind.changed, 'changed');
+    }
+    final v = FsVersion(text.length, f.mtime! + 1);
+    files[path] = f.saved(text, v);
+    return v;
+  }
+
   @override
   Future<FsListing> list(String machineId, String path) async {
     await listGate?.future;
@@ -55,11 +82,17 @@ class FakeFiles implements FilesBackend {
   }
 }
 
-FsFile textFile(String path, String text, {bool truncated = false}) => FsFile(
+FsFile textFile(
+  String path,
+  String text, {
+  bool truncated = false,
+  int? mtime = 1,
+}) => FsFile(
   path: path,
   size: text.length,
   text: text,
   binary: false,
   image: false,
   truncated: truncated,
+  mtime: mtime,
 );

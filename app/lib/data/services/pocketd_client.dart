@@ -447,6 +447,19 @@ class PocketdClient {
   Future<ProjectInfo> projectInfo(String path) async =>
       ProjectInfo.fromJson(await _call('project.info', {'path': path}));
 
+  /// Saves [text] over the file, only if it is still [expect]; its new version.
+  Future<FsVersion> writeFile(
+    String path,
+    String text,
+    FsVersion expect,
+  ) async => FsVersion.fromJson(
+    await _call('fs.write', {
+      'path': path,
+      'text': text,
+      'expect': expect.toJson(),
+    }),
+  );
+
   /// One piece of any file, for saving it on the phone.
   Future<FsChunk> fileChunk(String path, int offset) async => FsChunk.fromJson(
     await _call('fs.chunk', {'path': path, 'offset': offset}),
