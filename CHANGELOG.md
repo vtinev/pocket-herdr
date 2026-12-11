@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.8.0](https://github.com/vtinev/pocket-herdr/compare/v0.7.0...v0.8.0) (2026-12-11)
+
+
+### Features
+
+* **app:** edit notes and text files on your machines from the phone ([2ea3e82](https://github.com/vtinev/pocket-herdr/commit/2ea3e82062423d88769c3a0e501319a9c8bdb2ae))
+* **app:** home screen widgets for your agents, what needs you first ([2ea3e82](https://github.com/vtinev/pocket-herdr/commit/2ea3e82062423d88769c3a0e501319a9c8bdb2ae))
+* **app:** mods can draw home screen widgets, plan quotas as usage rings ([2ea3e82](https://github.com/vtinev/pocket-herdr/commit/2ea3e82062423d88769c3a0e501319a9c8bdb2ae))
+* **app:** refresh the agents widget from the home screen ([2ea3e82](https://github.com/vtinev/pocket-herdr/commit/2ea3e82062423d88769c3a0e501319a9c8bdb2ae))
+* **mods:** plan quotas shows provider logos, copilot and "% used" ([2ea3e82](https://github.com/vtinev/pocket-herdr/commit/2ea3e82062423d88769c3a0e501319a9c8bdb2ae))
+
+
+### Fixes
+
+* **mods:** a mod opened while its machine reconnects waits instead of failing ([2ea3e82](https://github.com/vtinev/pocket-herdr/commit/2ea3e82062423d88769c3a0e501319a9c8bdb2ae))
+* **mods:** plan quotas loads in under a second where ipv6 lookups stall ([2ea3e82](https://github.com/vtinev/pocket-herdr/commit/2ea3e82062423d88769c3a0e501319a9c8bdb2ae))
+
 ## [0.7.0](https://github.com/vtinev/pocket-herdr/compare/v0.6.1...v0.7.0) (2026-12-11)
 
 
