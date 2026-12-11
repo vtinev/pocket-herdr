@@ -58,12 +58,14 @@ void main() {
     backend.sendError = const Unconfirmed(
       "Couldn't tell if it was sent — check the screen",
     );
+    final before = toasts.message;
     await vm.send();
     expect(
-      toasts.message,
+      vm.outbox.last.reason,
       "Couldn't tell if it was sent — check the screen",
       reason: 'pocketd\'s words alone: it does not say "Not sent"',
     );
+    expect(toasts.message, before, reason: 'said under the message, no toast');
     expect(vm.draft, isEmpty, reason: 'it may have gone: never refilled');
   });
 

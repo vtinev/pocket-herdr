@@ -38,10 +38,6 @@ Still to run (`docs/phone-test.md` B–G):
 
 ## 3. Native chats not built
 
-- **OpenCode** (plan M4 Task 7): parked. Its only model, LM Studio
-  qwen3-coder-30b, is loaded with an 8,192-token context, smaller than
-  OpenCode's ~14.7k prompt, so no session log could be captured. Needs the
-  model reloaded with 32k+ context, or another model named.
 - **omp, pi, Gemini**: not installed on the owner's machine, so no logs to
   capture. They keep the terminal view with the keyboard.
 - **agy subagents** as threads: no agy subagent log captured yet.

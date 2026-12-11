@@ -235,3 +235,137 @@ fn guess_never_moves_to_a_neighbours_session() {
         "{pushed}"
     );
 }
+
+fn codex_user(text: &str) -> String {
+    json!({"type": "response_item", "payload": {"type": "message", "id": text, "role": "user",
+        "content": [{"type": "input_text", "text": text}]}})
+    .to_string()
+}
+
+/// `/new` in Codex begins another rollout in the same terminal: the open chat moves
+/// to it (only an agent alone in its folder: a neighbour's would look the same).
+#[test]
+fn codex_chat_moves_to_the_rollout_a_new_session_begins() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/codex-new";
+    let a = rollout(
+        dir.path(),
+        "rollout-a.jsonl",
+        cwd,
+        "2026-12-09T11:33:25.000Z",
+    );
+    append(&a, &codex_user("hello a"));
+    let hc = FakeHc::start(dir.path(), vec![codex_terminal("t1", cwd, T1)]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert_eq!(texts(&sub["result"]["events"]), ["hello a"], "{sub}");
+
+    let b = rollout(
+        dir.path(),
+        "rollout-b.jsonl",
+        cwd,
+        "2026-12-09T11:40:00.000Z",
+    );
+    append(&b, &codex_user("hello b"));
+    let pushed = phone.notification("chat.events");
+    assert!(pushed["params"]["cursor"]["file"]
+        .as_str()
+        .unwrap()
+        .ends_with("rollout-b.jsonl"));
+    assert_eq!(texts(&pushed["params"]["events"]), ["hello b"]);
+}
+
+fn opencode_terminal(cwd: &str, created_ms: u64) -> serde_json::Value {
+    json!({
+        "address": "t1", "argv": ["opencode"], "cwd": cwd, "created_ms": created_ms,
+        "state": "live", "status": {"state": "idle", "app": "opencode"},
+        "status_ms": created_ms + 1000,
+        "foreground": {"pid": 9, "name": "opencode", "argv": ["opencode"], "cwd": cwd}
+    })
+}
+
+/// An OpenCode database under `home` with the columns pocketd reads.
+fn opencode_db(home: &Path) -> rusqlite::Connection {
+    let dir = home.join(".local/share/opencode");
+    std::fs::create_dir_all(&dir).unwrap();
+    let c = rusqlite::Connection::open(dir.join("opencode.db")).unwrap();
+    c.execute_batch(
+        "create table session (id text primary key, parent_id text, directory text, \
+           title text, time_created integer, time_updated integer, time_archived integer);
+         create table message (id text primary key, session_id text, time_created integer, \
+           time_updated integer, data text);
+         create table part (id text primary key, message_id text, session_id text, \
+           time_created integer, time_updated integer, data text);",
+    )
+    .unwrap();
+    c
+}
+
+/// A session begun at `at` in `cwd`: the person's `ask`, then the agent's `answer`.
+fn opencode_turn(c: &rusqlite::Connection, sid: &str, cwd: &str, at: i64, ask: &str, answer: &str) {
+    let exec = |sql: &str, p: &[&dyn rusqlite::ToSql]| c.execute(sql, p).unwrap();
+    exec(
+        "insert into session values (?1, null, ?2, 't', ?3, ?3, null)",
+        &[&sid, &cwd, &at],
+    );
+    for (i, (role, text)) in [("user", ask), ("assistant", answer)].iter().enumerate() {
+        let t = at + i as i64 + 1;
+        let mid = format!("{sid}-m{i}");
+        let data = json!({"role": role, "modelID": "qwen3-coder"}).to_string();
+        exec(
+            "insert into message values (?1, ?2, ?3, ?3, ?4)",
+            &[&mid, &sid, &t, &data],
+        );
+        let part = json!({"type": "text", "text": text}).to_string();
+        exec(
+            "insert into part values (?1, ?2, ?3, ?4, ?4, ?5)",
+            &[&format!("{mid}-p"), &mid, &sid, &t, &part],
+        );
+    }
+}
+
+#[test]
+fn an_opencode_chat_reads_its_session_and_follows_a_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/oc";
+    let c = opencode_db(dir.path());
+    opencode_turn(
+        &c,
+        "ses_old",
+        cwd,
+        T1 as i64 - 3_600_000,
+        "before",
+        "earlier",
+    );
+    opencode_turn(&c, "ses_a", cwd, T1 as i64 + 5_000, "hi", "hello");
+    let hc = FakeHc::start(dir.path(), vec![opencode_terminal(cwd, T1)]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert_eq!(texts(&sub["result"]["events"]), ["hi", "hello"], "{sub}");
+    assert_eq!(sub["result"]["model"], "qwen3-coder", "{sub}");
+
+    // The session goes on: what it gains reaches the open chat.
+    let mid = "ses_a-m1";
+    c.execute(
+        "insert into part values ('more', ?1, 'ses_a', ?2, ?2, ?3)",
+        rusqlite::params![
+            mid,
+            T1 as i64 + 9_000,
+            json!({"type": "text", "text": "and more"}).to_string()
+        ],
+    )
+    .unwrap();
+    let pushed = phone.notification("chat.events");
+    assert_eq!(texts(&pushed["params"]["events"]), ["and more"]);
+
+    // `/new`: a session begun later in the folder.
+    opencode_turn(&c, "ses_b", cwd, T1 as i64 + 60_000, "again", "fresh");
+    let pushed = phone.notification("chat.events");
+    assert!(pushed["params"]["cursor"]["file"]
+        .as_str()
+        .unwrap()
+        .ends_with("ses_b.jsonl"));
+    assert_eq!(texts(&pushed["params"]["events"]), ["again", "fresh"]);
+}

@@ -1,0 +1,91 @@
+{
+ "session": {
+  "id": "ses_da11166b2ffeZXR9O64wdkHEWi",
+  "parent_id": null,
+  "directory": "/home/kali_linux/Projects/dropkeep",
+  "title": "ok",
+  "time_created": 1796889024845,
+  "time_updated": 1796889025322,
+  "time_archived": null
+ },
+ "messages": [
+  {
+   "id": "msg_25eee9988001wWIzHuM8jH6NXt",
+   "time_created": 1796889024904,
+   "time_updated": 1796889025326,
+   "data": {
+    "role": "user",
+    "time": {
+     "created": 1796889024904
+    },
+    "agent": "build",
+    "model": {
+     "providerID": "lmstudio",
+     "modelID": "qwen3-coder-30b-a3b-instruct"
+    },
+    "summary": {
+     "diffs": []
+    }
+   }
+  },
+  {
+   "id": "msg_25eee9ad6001HSAk55F0U8L2gd",
+   "time_created": 1796889025238,
+   "time_updated": 1796889025717,
+   "data": {
+    "parentID": "msg_25eee9988001wWIzHuM8jH6NXt",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "path": {
+     "cwd": "/home/kali_linux/Projects/dropkeep",
+     "root": "/home/kali_linux/Projects/dropkeep"
+    },
+    "cost": 0,
+    "tokens": {
+     "input": 0,
+     "output": 0,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    },
+    "modelID": "qwen3-coder-30b-a3b-instruct",
+    "providerID": "lmstudio",
+    "time": {
+     "created": 1796889025238,
+     "completed": 1796889025717
+    },
+    "error": {
+     "name": "UnknownError",
+     "data": {
+      "message": "{\"message\":\"Engine protocol predict request returned 400: {\\\"error\\\":{\\\"code\\\":400,\\\"message\\\":\\\"request (15386 tokens) exceeds the available context size (8192 tokens), try increasing it\\\",\\\"type\\\":\\\"exceed_context_size_error\\\",\\\"n_prompt_tokens\\\":15386,\\\"n_ctx\\\":8192}}\"}"
+     }
+    }
+   }
+  }
+ ],
+ "parts": [
+  {
+   "id": "prt_25eee998c001SoC01zTMTXzerw",
+   "message_id": "msg_25eee9988001wWIzHuM8jH6NXt",
+   "time_created": 1796889024910,
+   "time_updated": 1796889024911,
+   "data": {
+    "type": "text",
+    "text": "\"Reply with just: ok\""
+   }
+  },
+  {
+   "id": "prt_25eee9ca9001VGvIIugJoHPiTz",
+   "message_id": "msg_25eee9ad6001HSAk55F0U8L2gd",
+   "time_created": 1796889025705,
+   "time_updated": 1796889025706,
+   "data": {
+    "snapshot": "0a0a91e862657226134104b1380c37996d8020a4",
+    "type": "step-start"
+   }
+  }
+ ]
+}

@@ -68,6 +68,52 @@ fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> O
     }
 }
 
+/// The rollouts filed under today and yesterday: what a later look compares against to
+/// tell a session begun since (Codex writes a rollout only with its first message).
+pub fn rollouts(home: &Path) -> HashSet<PathBuf> {
+    let root = home.join(".codex").join("sessions");
+    recent_days(&root)
+        .into_iter()
+        .take(2)
+        .flat_map(|day| std::fs::read_dir(day).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("rollout-"))
+                && p.extension().is_some_and(|e| e == "jsonl")
+        })
+        .collect()
+}
+
+/// The rollouts begun in `cwd` since `known` was listed.
+pub fn new_rollouts(home: &Path, cwd: &str, known: &HashSet<PathBuf>) -> Vec<PathBuf> {
+    rollouts(home)
+        .into_iter()
+        .filter(|p| !known.contains(p))
+        .filter(|p| session_meta(p).is_some_and(|(c, _)| c == cwd))
+        .collect()
+}
+
+/// The newest rollout begun in `cwd` after the one at `current` (a `/new`), if it is no
+/// other terminal's.
+pub fn newest_rollout(
+    home: &Path,
+    cwd: &str,
+    current: &Path,
+    taken: &HashSet<PathBuf>,
+) -> Option<PathBuf> {
+    let (_, since) = session_meta(current)?;
+    rollouts(home)
+        .into_iter()
+        .filter(|p| p != current && !taken.contains(p))
+        .filter_map(|p| {
+            let (c, started) = session_meta(&p)?;
+            (c == cwd && started > since).then_some((started, p))
+        })
+        .max_by_key(|(started, _)| *started)
+        .map(|(_, p)| p)
+}
+
 /// A rollout may start a moment before hc records the terminal.
 const GRACE_MS: u64 = 2000;
 /// A terminal's session is filed under a recent day; older days are not searched.
@@ -182,6 +228,70 @@ mod tests {
             CodexLocator.locate(&terminal("/w/app", created), &HashSet::new(), home.path()),
             Some(p)
         );
+    }
+
+    #[test]
+    fn a_rollout_begun_since_the_listing_is_new_in_its_folder_only() {
+        let home = tempfile::tempdir().unwrap();
+        rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-old.jsonl",
+            "/w/app",
+            "2026-12-11T07:00:00.000Z",
+        );
+        let known = rollouts(home.path());
+        let fresh = rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-new.jsonl",
+            "/w/app",
+            "2026-12-11T07:35:16.000Z",
+        );
+        rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-elsewhere.jsonl",
+            "/w/other",
+            "2026-12-11T07:35:17.000Z",
+        );
+        assert_eq!(new_rollouts(home.path(), "/w/app", &known), vec![fresh]);
+    }
+
+    #[test]
+    fn a_newer_rollout_in_the_folder_is_followed() {
+        let home = tempfile::tempdir().unwrap();
+        let first = rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-1.jsonl",
+            "/w/app",
+            "2026-12-11T07:00:00.000Z",
+        );
+        assert_eq!(
+            newest_rollout(home.path(), "/w/app", &first, &HashSet::new()),
+            None
+        );
+        rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-x.jsonl",
+            "/w/other",
+            "2026-12-11T08:00:00.000Z",
+        );
+        let second = rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-2.jsonl",
+            "/w/app",
+            "2026-12-11T07:35:00.000Z",
+        );
+        assert_eq!(
+            newest_rollout(home.path(), "/w/app", &first, &HashSet::new()),
+            Some(second.clone())
+        );
+        let taken = HashSet::from([second]);
+        assert_eq!(newest_rollout(home.path(), "/w/app", &first, &taken), None);
     }
 
     #[test]

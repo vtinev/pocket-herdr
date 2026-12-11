@@ -7,6 +7,11 @@ use agents::ask::parse_prompt;
 use agents::chat::{ChatSource, Page};
 use agents::claude::{session_log, session_log_path, subagent_log, ClaudeLocator, ClaudeMapper};
 use agents::codex::{CodexLocator, CodexMapper};
+use agents::models::{
+    claude_confirm_selected, claude_confirm_showing, codex_effort_showing, opencode_filtered,
+    opencode_models, opencode_picker_showing, parse_picker, picker_command,
+};
+use agents::opencode::{OpencodeLocator, OpencodeMapper};
 use agents::proc::Proc;
 use agents::{
     agent_from_terminal, read_lines, same_message, AgentKind, Ask, AskKind, ChatEvent, Cursor,
@@ -28,6 +33,8 @@ const CURSOR_READS: u32 = 5;
 const CURSOR_WAIT: Duration = Duration::from_millis(400);
 /// How often open chats look at their logs: new output reaches the phone this soon.
 const CHAT_POLL: Duration = Duration::from_millis(250);
+/// Every 8th chat poll (2 s): how soon a Codex or OpenCode `/new` reaches the chat.
+const SESSION_LOOK: usize = 8;
 /// Reads of a blocked agent's screen, one per poll tick, before pocketd stops looking for a
 /// prompt that is still being drawn (about 5 s).
 const ASK_LOOKS: u32 = 20;
@@ -85,6 +92,9 @@ struct Session {
     screens: HashMap<String, crate::screen::Stream>,
     /// terminal address -> the log it was matched to.
     logs: HashMap<String, PathBuf>,
+    /// Chat polls so far: a new Codex or OpenCode session is looked for on every
+    /// `SESSION_LOOK`th, its search reads files a Claude pid lookup does not.
+    polls: usize,
     next_sub: u64,
 }
 
@@ -120,6 +130,7 @@ pub async fn run(session: &str) -> i32 {
         subs: HashMap::new(),
         screens: HashMap::new(),
         logs: HashMap::new(),
+        polls: 0,
         next_sub: 1,
     };
     let activity_poll = activity_poll();
@@ -242,6 +253,13 @@ fn activity_poll() -> Duration {
 const SECOND_ENTER_TICKS: usize = 7;
 /// How long a paste may take to show in the input box before it is given up: ~1 s.
 const PASTE_READS: usize = 10;
+/// Reads (PASTE_WAIT apart) for a model picker to open or move: agents draw it slower
+/// than a pasted line.
+const PICKER_READS: usize = 25;
+const ESC: &[u8] = b"\x1b";
+const UP: &[u8] = b"\x1b[A";
+const DOWN: &[u8] = b"\x1b[B";
+const UNSURE_SWITCH: &str = "Couldn't tell if the model changed: look at the screen";
 const PASTE_WAIT: Duration = Duration::from_millis(100);
 /// What Claude shows in the box in place of pasted text: a long paste it collapsed and an
 /// image path it took. shortcut: the collapse marker is not captured from a real agent yet;
@@ -299,6 +317,39 @@ fn in_input(screen: &str, tail: &str) -> bool {
         || (!wanted.is_empty() && squeeze(&region.concat()).contains(&wanted))
 }
 
+/// Whether the input row holding `cmd` holds nothing else (but the agent's prompt mark).
+fn input_holds_only(screen: &str, cmd: &str) -> bool {
+    let rows: Vec<&str> = screen.lines().collect();
+    input_rows(&rows).iter().any(|row| {
+        row.find(cmd).is_some_and(|i| {
+            let before = row[..i].trim_matches(|c: char| c.is_whitespace() || "❯›>┃│".contains(c));
+            let after =
+                row[i + cmd.len()..].trim_matches(|c: char| c.is_whitespace() || "│┃".contains(c));
+            before.is_empty() && after.is_empty()
+        })
+    })
+}
+
+fn not_switched() -> RpcError {
+    RpcError::new(
+        SCREEN_CHANGED,
+        "The model picker wasn't what was expected: not switched",
+    )
+    .with_data(json!({"kind": "screen_changed"}))
+}
+
+/// OpenCode's input: the `┃` rows right above the `╹` that closes it.
+fn opencode_block<'a>(rows: &[&'a str]) -> Option<Vec<&'a str>> {
+    let end = rows.iter().rposition(|l| l.trim_start().starts_with('╹'))?;
+    let block: Vec<&str> = rows[..end]
+        .iter()
+        .rev()
+        .take_while(|l| l.trim_start().starts_with('┃'))
+        .copied()
+        .collect();
+    (!block.is_empty()).then(|| block.into_iter().rev().collect())
+}
+
 /// How many collapsed-paste markers the agent's input shows.
 fn markers(screen: &str) -> usize {
     let rows: Vec<&str> = screen.lines().collect();
@@ -309,10 +360,12 @@ fn markers(screen: &str) -> usize {
         .sum()
 }
 
-/// The rows of the agent's input: inside the box, else the last non-blank rows.
+/// The rows of the agent's input: inside the box, inside OpenCode's `┃` block, else the
+/// last non-blank rows.
 fn input_rows<'a>(rows: &[&'a str]) -> Vec<&'a str> {
     match box_rules(rows) {
         Some((top, bottom)) => rows[top + 1..bottom].to_vec(),
+        None if opencode_block(rows).is_some() => opencode_block(rows).unwrap_or_default(),
         None => {
             let mut bottom: Vec<&str> = rows
                 .iter()
@@ -333,48 +386,91 @@ const INPUT_ROWS: usize = 4;
 /// Watches an agent's log, from a byte offset, for the user message just sent. It reads
 /// only what the log gained: user messages need no mapper state from before.
 struct LogWatch {
-    path: PathBuf,
-    mapper: Box<dyn Mapper>,
-    offset: u64,
+    /// The log the chat reads, if the agent has one yet.
+    log: Option<(PathBuf, u64)>,
+    kind: AgentKind,
+    /// Codex: the rollouts that existed before the send. A first message, or one after
+    /// `/new`, lands in a rollout made for it.
+    fresh: Option<Fresh>,
     text: String,
 }
 
+struct Fresh {
+    home: PathBuf,
+    cwd: String,
+    known: HashSet<PathBuf>,
+    read: HashMap<PathBuf, u64>,
+}
+
 impl LogWatch {
-    fn open(path: &Path, kind: AgentKind, from: u64, text: &str) -> Option<LogWatch> {
-        let mapper: Box<dyn Mapper> = match kind {
-            AgentKind::Claude => Box::new(ClaudeMapper::new()),
-            AgentKind::Codex => Box::new(CodexMapper::new()),
-            AgentKind::Agy => Box::new(AgyMapper::new()),
-            _ => return None,
-        };
+    fn open(
+        log: Option<(&Path, u64)>,
+        kind: AgentKind,
+        fresh: Option<Fresh>,
+        text: &str,
+    ) -> Option<LogWatch> {
+        mapper_for(kind)?;
+        if log.is_none() && fresh.is_none() {
+            return None;
+        }
         Some(LogWatch {
-            path: path.to_path_buf(),
-            mapper,
-            offset: from,
+            log: log.map(|(p, o)| (p.to_path_buf(), o)),
+            kind,
+            fresh,
             text: text.to_string(),
         })
     }
 
     fn seen(&mut self) -> bool {
-        // Not there yet (a new session's log appears with its first message), or
-        // shorter than where it stood: replaced, and nothing in it can be told apart.
-        match std::fs::metadata(&self.path) {
-            Ok(m) if m.len() >= self.offset => {}
-            _ => return false,
+        let (kind, text) = (self.kind, self.text.clone());
+        if let Some((path, offset)) = &mut self.log {
+            if has_line(path, offset, kind, &text) {
+                return true;
+            }
         }
-        let Ok((lines, end)) = read_lines(&self.path, self.offset) else {
-            return false;
-        };
-        self.offset = end;
-        let mapper = &mut self.mapper;
-        let text = &self.text;
-        lines.iter().any(|l| {
-            mapper.map_line(&l.text).iter().any(|e| {
-                matches!(e, ChatEvent::Message { role: Role::User, text: t, .. }
-                    if same_message(text, t))
-            })
-        })
+        if let Some(f) = &mut self.fresh {
+            for p in agents::codex::new_rollouts(&f.home, &f.cwd, &f.known) {
+                let offset = f.read.entry(p.clone()).or_insert(0);
+                if has_line(&p, offset, kind, &text) {
+                    return true;
+                }
+            }
+        }
+        false
     }
+}
+
+fn mapper_for(kind: AgentKind) -> Option<Box<dyn Mapper>> {
+    Some(match kind {
+        AgentKind::Claude => Box::new(ClaudeMapper::new()),
+        AgentKind::Codex => Box::new(CodexMapper::new()),
+        AgentKind::Agy => Box::new(AgyMapper::new()),
+        AgentKind::Opencode => Box::new(OpencodeMapper::new()),
+        _ => return None,
+    })
+}
+
+/// Whether what `path` gained since `offset` holds the user message `text`; moves
+/// `offset` on. A log not there yet (a new session's appears with its first message),
+/// or shorter than where it stood (replaced, nothing in it can be told apart), has not.
+fn has_line(path: &Path, offset: &mut u64, kind: AgentKind, text: &str) -> bool {
+    match std::fs::metadata(path) {
+        Ok(m) if m.len() >= *offset => {}
+        _ => return false,
+    }
+    let Ok((lines, end)) = read_lines(path, *offset) else {
+        return false;
+    };
+    *offset = end;
+    let Some(mut mapper) = mapper_for(kind) else {
+        return false;
+    };
+    lines.iter().any(|l| {
+        mapper.map_line(&l.text).iter().any(|e| {
+            matches!(e, ChatEvent::Message { role: Role::User, text: t, .. }
+                if same_message(text, t))
+        })
+    })
 }
 
 /// What `screen.read` reads, and so what a screen hash is over: the visible screen only.
@@ -486,6 +582,12 @@ impl Session {
         }
         if method == "agent.send" {
             return self.send(params).await;
+        }
+        if method == "agent.models" {
+            return self.models(params).await;
+        }
+        if method == "agent.set_model" {
+            return self.set_model(params).await;
         }
         let hc = connected(&self.hc)?;
         match method {
@@ -726,6 +828,269 @@ impl Session {
             .await
     }
 
+    /// For a Codex agent, the rollouts there are now: a rollout begun after them in its
+    /// folder is a new session of its, or of a neighbour's (told apart by the line sent).
+    fn fresh_for(&self, t: &str) -> Option<Fresh> {
+        if self.table.agent(t)?.kind != AgentKind::Codex {
+            return None;
+        }
+        Some(Fresh {
+            cwd: work_dir(self.table.terminal(t)?).to_string(),
+            known: agents::codex::rollouts(&self.home),
+            home: self.home.clone(),
+            read: HashMap::new(),
+        })
+    }
+
+    /// `agent.models`: the models the agent's own picker offers. Claude's and Codex's are
+    /// read from the picker itself (opened, read, closed); OpenCode's from its CLI.
+    async fn models(&mut self, params: &Value) -> Result<Value, RpcError> {
+        let t = param_str(params, "terminal")?.to_string();
+        let hc = connected(&self.hc)?;
+        let kind = self.model_ready(hc, &t, params).await?;
+        let rows = if kind == AgentKind::Opencode {
+            self.opencode_models(&t).await?
+        } else {
+            let screen = self.open_model_picker(hc, &t, kind).await?;
+            // Closed again at once: reading is all this was for.
+            let _ = hc::type_bytes(&self.socket, &t, ESC).await;
+            parse_picker(kind, &screen)
+                .map(|p| p.rows)
+                .unwrap_or_default()
+        };
+        Ok(json!({"models": rows}))
+    }
+
+    /// `agent.set_model {terminal, id}`: picks `id` in the agent's own picker, for this
+    /// session only, one checked step at a time. Anything unexpected backs out with Esc.
+    async fn set_model(&mut self, params: &Value) -> Result<Value, RpcError> {
+        let t = param_str(params, "terminal")?.to_string();
+        let id = param_str(params, "id")?.to_string();
+        let hc = connected(&self.hc)?;
+        let kind = self.model_ready(hc, &t, params).await?;
+        if kind == AgentKind::Opencode {
+            return self.set_opencode_model(hc, &t, &id).await;
+        }
+        let screen = self.open_model_picker(hc, &t, kind).await?;
+        let picker = parse_picker(kind, &screen).ok_or_else(not_switched)?;
+        let (Some(at), Some(target)) = (
+            picker.selected,
+            picker.rows.iter().position(|r| r.label == id),
+        ) else {
+            self.back_out(&t, 1).await;
+            return Err(RpcError::new(
+                NO_MODELS,
+                format!("{id} is not in its list any more"),
+            ));
+        };
+        let label = picker.rows[target].label.clone();
+        let key: &[u8] = if target < at { UP } else { DOWN };
+        for _ in 0..at.abs_diff(target) {
+            hc::type_bytes(&self.socket, &t, key)
+                .await
+                .map_err(|_| unsure(UNSURE_SWITCH))?;
+        }
+        let on_it = self
+            .read_until(hc, &t, |s| {
+                parse_picker(kind, s).is_some_and(|p| p.selected == Some(target))
+            })
+            .await;
+        if on_it.is_none() {
+            self.back_out(&t, 1).await;
+            return Err(not_switched());
+        }
+        if kind == AgentKind::Codex {
+            // Its reasoning level comes next: the one it offers is kept.
+            hc::type_bytes(&self.socket, &t, b"\r")
+                .await
+                .map_err(|_| unsure(UNSURE_SWITCH))?;
+            if self
+                .read_until(hc, &t, |s| codex_effort_showing(s, &label))
+                .await
+                .is_none()
+            {
+                self.back_out(&t, 2).await;
+                return Err(not_switched());
+            }
+        }
+        // `s`: this session only, never the default for every new one.
+        hc::type_bytes(&self.socket, &t, b"s")
+            .await
+            .map_err(|_| unsure(UNSURE_SWITCH))?;
+        let after = self
+            .read_until(hc, &t, |s| {
+                claude_confirm_showing(s)
+                    || parse_picker(kind, s).is_none() && !codex_effort_showing(s, &label)
+            })
+            .await
+            .ok_or_else(|| unsure(UNSURE_SWITCH))?;
+        if kind == AgentKind::Claude && claude_confirm_showing(&after) {
+            // "Switch model?": the conversation is re-read by the new model. The person
+            // chose it; only its Yes, selected, is pressed.
+            if !claude_confirm_selected(&after, &label) {
+                self.back_out(&t, 1).await;
+                return Err(not_switched());
+            }
+            hc::type_bytes(&self.socket, &t, b"\r")
+                .await
+                .map_err(|_| unsure(UNSURE_SWITCH))?;
+            self.read_until(hc, &t, |s| !claude_confirm_showing(s))
+                .await
+                .ok_or_else(|| unsure(UNSURE_SWITCH))?;
+        }
+        Ok(json!({"model": label}))
+    }
+
+    async fn set_opencode_model(&self, hc: &Hc, t: &str, id: &str) -> Result<Value, RpcError> {
+        let models = self.opencode_models(t).await?;
+        let Some(m) = models.iter().find(|m| m.id == id) else {
+            return Err(RpcError::new(
+                NO_MODELS,
+                format!("{id} is not in its list any more"),
+            ));
+        };
+        let name = m.label.clone();
+        self.open_model_picker(hc, t, AgentKind::Opencode).await?;
+        // The name up to its details ("qwen3 (40k, local)"): the search matches words.
+        let search = name.split(" (").next().unwrap_or(&name).to_string();
+        hc::type_bytes(&self.socket, t, typeable(&search).as_bytes())
+            .await
+            .map_err(|_| unsure(UNSURE_SWITCH))?;
+        // Only its row left under the search: Enter picks it, whatever is highlighted.
+        let alone = |s: &str| {
+            let rows = opencode_filtered(s);
+            rows.len() == 1 && (rows[0] == name || rows[0].starts_with(&format!("{name} ")))
+        };
+        if self.read_until(hc, t, alone).await.is_none() {
+            self.back_out(t, 1).await;
+            return Err(RpcError::new(
+                NO_MODELS,
+                format!("Couldn't single out {name} in its list: pick it at the desk"),
+            ));
+        }
+        hc::type_bytes(&self.socket, t, b"\r")
+            .await
+            .map_err(|_| unsure(UNSURE_SWITCH))?;
+        self.read_until(hc, t, |s| !opencode_picker_showing(s))
+            .await
+            .ok_or_else(|| unsure(UNSURE_SWITCH))?;
+        Ok(json!({"model": name}))
+    }
+
+    /// The agent `t` can have its model listed or switched now: it has a picker pocketd
+    /// can drive, it is not working, and nothing waits on its screen.
+    async fn model_ready(&self, hc: &Hc, t: &str, params: &Value) -> Result<AgentKind, RpcError> {
+        let agent = self
+            .table
+            .agent(t)
+            .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?;
+        let kind = agent.kind;
+        if picker_command(kind).is_none() {
+            return Err(RpcError::new(
+                NO_MODELS,
+                "This agent's model can't be switched from the phone yet",
+            ));
+        }
+        if agent.phase == Phase::Working {
+            return Err(RpcError::new(
+                NO_MODELS,
+                "Switch models when it stops working",
+            ));
+        }
+        self.guard(hc, t, params, Stage::Line).await?;
+        Ok(kind)
+    }
+
+    /// Types the agent's picker command into its empty input and waits for the picker.
+    /// A draft typed at the desk is left as it was: what was typed is taken back out.
+    async fn open_model_picker(
+        &self,
+        hc: &Hc,
+        t: &str,
+        kind: AgentKind,
+    ) -> Result<String, RpcError> {
+        let cmd = picker_command(kind).ok_or_else(not_switched)?;
+        hc::type_bytes(&self.socket, t, cmd.as_bytes())
+            .await
+            .map_err(|_| RpcError::new(HC_ERROR, "Couldn't type into it"))?;
+        let typed = self.read_until(hc, t, |s| in_input(s, cmd)).await;
+        if !typed.as_deref().is_some_and(|s| input_holds_only(s, cmd)) {
+            let _ = hc::type_bytes(&self.socket, t, &vec![0x7f; cmd.len()]).await;
+            return Err(RpcError::new(
+                NO_MODELS,
+                "Something is typed in its input at the desk: not switched",
+            ));
+        }
+        hc::type_bytes(&self.socket, t, b"\r")
+            .await
+            .map_err(|_| unsure(UNSURE_SWITCH))?;
+        let shows = |s: &str| match kind {
+            AgentKind::Opencode => opencode_picker_showing(s),
+            _ => parse_picker(kind, s).is_some(),
+        };
+        self.read_until(hc, t, shows)
+            .await
+            .ok_or_else(|| unsure("The model picker didn't open: look at the screen"))
+    }
+
+    /// Esc `times`: out of a picker (and Codex's reasoning step) without choosing.
+    async fn back_out(&self, t: &str, times: usize) {
+        for _ in 0..times {
+            let _ = hc::type_bytes(&self.socket, t, ESC).await;
+        }
+    }
+
+    /// Reads the screen until `done` holds for it (a few tenths of a second at most).
+    async fn read_until(&self, hc: &Hc, t: &str, done: impl Fn(&str) -> bool) -> Option<String> {
+        for _ in 0..PICKER_READS {
+            if let Ok(s) = self.read_text(hc, t).await {
+                if done(&s) {
+                    return Some(s);
+                }
+            }
+            tokio::time::sleep(PASTE_WAIT).await;
+        }
+        None
+    }
+
+    /// `opencode models --verbose`, run by the agent's own binary in its folder.
+    async fn opencode_models(&self, t: &str) -> Result<Vec<agents::models::ModelRow>, RpcError> {
+        let term = self
+            .table
+            .terminal(t)
+            .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?;
+        let bin = std::env::var("POCKETD_OPENCODE")
+            .ok()
+            .map(PathBuf::from)
+            .or_else(|| {
+                let pid = term.foreground.as_ref()?.pid;
+                std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+            });
+        let bin = bin.unwrap_or_else(|| PathBuf::from("opencode"));
+        let out = tokio::time::timeout(
+            Duration::from_secs(20),
+            tokio::process::Command::new(&bin)
+                .args(["models", "--verbose"])
+                .current_dir(work_dir(term))
+                .stdin(std::process::Stdio::null())
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .map_err(|_| RpcError::new(NO_MODELS, "OpenCode took too long to list its models"))?
+        .map_err(|e| {
+            RpcError::new(
+                NO_MODELS,
+                format!("Couldn't ask OpenCode for its models: {e}"),
+            )
+        })?;
+        let rows = opencode_models(&String::from_utf8_lossy(&out.stdout));
+        if rows.is_empty() {
+            return Err(RpcError::new(NO_MODELS, "OpenCode listed no models"));
+        }
+        Ok(rows)
+    }
+
     /// The log a line sent to `t` will show up in, if pocketd can tell: for Claude the
     /// running session's (even before its first line), else the chat's own.
     fn log_for(&mut self, t: &str) -> Option<(PathBuf, AgentKind)> {
@@ -784,8 +1149,19 @@ impl Session {
         } else {
             now
         };
+        // A slash command is logged late (Claude: when its picker closes) or never: the
+        // screen, its line leaving the box, is the proof.
+        let command = clean.trim_start().starts_with('/') && clean.trim().lines().count() == 1;
         let mut watch = match (&log, from) {
-            (Some((p, kind)), Some(from)) => LogWatch::open(p, *kind, from, &clean),
+            _ if command => None,
+            (Some((p, kind)), Some(from)) => {
+                LogWatch::open(Some((p, from)), *kind, self.fresh_for(t), &clean)
+            }
+            // No log yet: a Codex session writes its rollout with its first message.
+            (None, _) => self
+                .table
+                .agent(t)
+                .and_then(|a| LogWatch::open(None, a.kind, self.fresh_for(t), &clean)),
             _ => None,
         };
         let sent = |how: &str| json!({"sent": how, "log_offset": from, "log_file": file});
@@ -937,7 +1313,9 @@ impl Session {
                     return Ok("queued");
                 }
                 if boxed.is_none_or(|row| tail_row(&text, tail) != Some(row)) {
-                    if watch.is_none() {
+                    // No log of its own, only rollouts begun since: their silence proves
+                    // nothing (Codex may keep them elsewhere), the screen still does.
+                    if watch.as_ref().is_none_or(|w| w.log.is_none()) {
                         return Ok("trusted");
                     }
                     left = true;
@@ -1754,6 +2132,8 @@ impl Session {
     /// page. The phone sees a `chat.events` whose cursor names the new file.
     fn follow_sessions(&mut self) {
         let mut moved: Vec<String> = Vec::new();
+        self.polls += 1;
+        let look = self.polls.is_multiple_of(SESSION_LOOK);
         let terminals: HashSet<String> = self.subs.values().map(|s| s.terminal.clone()).collect();
         for terminal in terminals {
             let Some(agent) = self.table.agent(&terminal) else {
@@ -1762,12 +2142,41 @@ impl Session {
             let Some(t) = self.table.terminal(&terminal) else {
                 continue;
             };
-            let now = if agent.kind == AgentKind::Claude {
-                t.foreground
+            let now = match agent.kind {
+                AgentKind::Claude => t
+                    .foreground
                     .as_ref()
-                    .and_then(|fg| session_log(&self.home, fg.pid, &fg.cwd))
-            } else {
-                None
+                    .and_then(|fg| session_log(&self.home, fg.pid, &fg.cwd)),
+                // No pid ties a session to its terminal: a session begun later in the
+                // folder is this agent's `/new` only when no other agent of its kind is there.
+                AgentKind::Codex | AgentKind::Opencode if look => {
+                    let cwd = work_dir(t);
+                    let alone = !self.table.agents().iter().any(|o| {
+                        o.terminal != terminal
+                            && o.kind == agent.kind
+                            && self
+                                .table
+                                .terminal(&o.terminal)
+                                .is_some_and(|x| work_dir(x) == cwd)
+                    });
+                    let current = self.logs.get(&terminal);
+                    let taken: HashSet<PathBuf> = self
+                        .logs
+                        .iter()
+                        .filter(|(k, _)| **k != terminal)
+                        .map(|(_, v)| v.clone())
+                        .collect();
+                    match current {
+                        Some(cur) if alone && agent.kind == AgentKind::Codex => {
+                            agents::codex::newest_rollout(&self.home, cwd, cur, &taken)
+                        }
+                        Some(cur) if alone => {
+                            agents::opencode::newest_session(&self.home, cwd, cur, &taken)
+                        }
+                        _ => None,
+                    }
+                }
+                _ => None,
             };
             let Some(now) = now else {
                 continue;
@@ -1904,6 +2313,7 @@ impl Session {
             AgentKind::Claude => (&ClaudeLocator, Box::new(ClaudeMapper::new())),
             AgentKind::Codex => (&CodexLocator, Box::new(CodexMapper::new())),
             AgentKind::Agy => (&AgyLocator, Box::new(AgyMapper::new())),
+            AgentKind::Opencode => (&OpencodeLocator, Box::new(OpencodeMapper::new())),
             _ => return Err(RpcError::new(NO_CHAT, "this agent has no native chat yet")),
         };
         if subagent.is_some() && agent.kind != AgentKind::Claude {

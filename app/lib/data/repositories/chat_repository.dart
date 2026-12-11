@@ -1,3 +1,4 @@
+import '../models/model_choice.dart';
 import '../models/slash_command.dart';
 
 import 'dart:async';
@@ -40,6 +41,8 @@ abstract interface class ChatBackend {
   });
   Future<String> readScreen(String machineId, String terminal, {int lines});
   Future<List<SlashCommand>> listCommands(String machineId, String terminal);
+  Future<List<ModelChoice>> models(String machineId, String terminal);
+  Future<String> setModel(String machineId, String terminal, String id);
   Future<void> pressKeys(
     String machineId,
     String terminal,
@@ -148,6 +151,14 @@ class ChatRepository implements ChatBackend {
   @override
   Future<List<SlashCommand>> listCommands(String machineId, String terminal) =>
       _client(machineId).commands(terminal);
+
+  @override
+  Future<List<ModelChoice>> models(String machineId, String terminal) =>
+      _client(machineId).models(terminal);
+
+  @override
+  Future<String> setModel(String machineId, String terminal, String id) =>
+      _client(machineId).setModel(terminal, id);
 
   @override
   Future<String> put(

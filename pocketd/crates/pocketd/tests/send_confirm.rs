@@ -386,3 +386,57 @@ fn a_marker_left_in_the_box_does_not_pass_for_a_new_paste() {
     assert_eq!(r["error"]["code"], -32050, "{r}");
     assert_eq!(enters(&hc), 0);
 }
+
+/// Seen on the owner's phone: `/model` opens Claude's picker, and Claude logs the
+/// command only when the picker closes. Its line leaving the box is the proof.
+#[test]
+fn a_slash_command_is_confirmed_by_the_screen_not_the_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, _log) = agent(dir.path());
+    hc.set_screens(&[&in_box("/model")]);
+    hc.screens_on_enter(&[&screen("after-enter.txt")]);
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": "/model"}));
+    assert_eq!(r["result"]["sent"], "trusted", "{r}");
+    assert_eq!(enters(&hc), 1);
+}
+
+fn codex_screen(name: &str) -> String {
+    fixture_screen(&format!("codex/plain-turn/screens/{name}"))
+}
+
+/// Seen on the owner's phone: a Codex session writes its rollout only with its first
+/// message, so before it there is no log to watch. The rollout begun since is the proof.
+#[test]
+fn a_codex_first_message_is_confirmed_by_the_rollout_it_begins() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/codex";
+    let codex = json!({
+        "address": "t1", "argv": ["codex"], "cwd": cwd, "created_ms": 1_796_974_516_109u64,
+        "state": "live", "status": {"state": "idle", "app": "codex"},
+        "status_ms": 1_796_974_516_200u64,
+        "foreground": {"pid": 1, "name": "codex", "argv": ["codex"], "cwd": cwd}
+    });
+    let hc = FakeHc::start(dir.path(), vec![codex]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let text = "Can we extend this to regular terminals?";
+    let idle = codex_screen("02-idle.txt");
+    assert!(idle.contains("›⠁Ask Codex to do anything"));
+    hc.set_screens(&[&idle.replace("⠁Ask Codex to do anything", &format!(" {text}"))]);
+    // Codex is slow to start a session: the line still shows in the box.
+    let day = dir.path().join(".codex/sessions/2026/12/11");
+    std::fs::create_dir_all(&day).unwrap();
+    // The first two records of a real rollout (codex-cli 0.175), cut to what is read.
+    let meta = json!({"timestamp": "2026-12-11T07:36:36.609Z", "type": "session_meta",
+        "payload": {"id": "01a26407", "timestamp": "2026-12-11T07:35:16.000Z", "cwd": cwd}});
+    let user = json!({"timestamp": "2026-12-11T07:36:36.648Z", "type": "response_item",
+        "payload": {"type": "message", "id": "msg_1", "role": "user",
+            "content": [{"type": "input_text", "text": text}]}});
+    hc.append_on_enter(
+        &day.join("rollout-2026-12-11T09-35-16-01a26407.jsonl"),
+        &format!("{meta}\n{user}"),
+    );
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": text}));
+    assert_eq!(r["result"]["sent"], "seen", "{r}");
+    assert_eq!(enters(&hc), 1);
+}

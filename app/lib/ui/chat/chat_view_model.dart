@@ -6,6 +6,7 @@ import '../../data/services/drafts.dart';
 import '../../data/wire/fs.dart' show formatSize;
 
 import '../../data/models/chat_state.dart';
+import '../../data/models/model_choice.dart';
 import '../../data/models/slash_command.dart';
 import '../../data/repositories/agents_repository.dart';
 import '../../data/repositories/chat_repository.dart';
@@ -17,6 +18,7 @@ import '../../data/wire/ask.dart';
 import '../../data/wire/chat_event.dart';
 import '../home/answerer.dart';
 import '../shell/toast.dart';
+import 'model_label.dart';
 import 'older_pages.dart';
 
 /// One agent's chat: its events, the draft being typed, and what the person can do.
@@ -376,6 +378,56 @@ class ChatViewModel extends ChangeNotifier {
   /// reason); unsure, it stays out with "Check screen" and "Send again", so nothing is
   /// ever sent twice. Returns the built-in it ran, if any: its panel is on the terminal
   /// screen.
+  /// Whether this agent's model can be switched from the phone (its picker is known).
+  bool get canSwitchModel => const {
+    AgentKind.claude,
+    AgentKind.codex,
+    AgentKind.opencode,
+  }.contains(agent.kind);
+
+  /// `/model` typed on its own opens the model sheet instead of reaching the agent,
+  /// whose picker the phone could only show as a screen. True when it was taken.
+  bool takeModelCommand() {
+    final typed = draft.trim();
+    if (!canSwitchModel || attachments.isNotEmpty) return false;
+    if (typed != '/model' && typed != '/models') return false;
+    _sendWhenReady = null;
+    draft = '';
+    notifyListeners();
+    return true;
+  }
+
+  /// The models the agent's own picker offers.
+  Future<List<ModelChoice>> models() {
+    if (_item.stale) {
+      return Future.error(StateError('${_item.machineName} is not reachable.'));
+    }
+    return backend.models(machineId, terminal);
+  }
+
+  /// A model just picked, and the log's model when it was: shown until the log names
+  /// another (Claude names it only with its next reply).
+  (String, String?)? _picked;
+
+  /// The model the header shows.
+  String? get shownModel {
+    final picked = _picked;
+    if (picked != null && picked.$2 == state.model) return picked.$1;
+    final model = state.model;
+    return model == null ? null : modelLabel(model);
+  }
+
+  /// Switches to [choice] for this session. Throws what went wrong, for the sheet to say.
+  Future<void> setModel(ModelChoice choice) async {
+    if (_item.stale) {
+      throw StateError('${_item.machineName} is not reachable.');
+    }
+    final label = await backend.setModel(machineId, terminal, choice.id);
+    _picked = (label, state.model);
+    toasts.show('Now on $label');
+    notifyListeners();
+  }
+
   Future<SlashCommand?> send() async {
     // Sent by hand or on its own (or emptied): a later draft never goes without a tap.
     _sendWhenReady = null;
@@ -444,8 +496,8 @@ class ChatViewModel extends ChangeNotifier {
     } on Object catch (e) {
       // The first try may have landed: a retry is never given back to the box.
       out.state = OutgoingState.unsure;
+      // Said under the message itself, with its actions: no toast on top.
       out.reason = e is Unconfirmed ? e.message : reasonOf(e);
-      toasts.show(out.reason!);
     } finally {
       sending = false;
       notifyListeners();
@@ -491,8 +543,8 @@ class ChatViewModel extends ChangeNotifier {
         out.logOffset = e.logOffset;
         out.logFile = e.logFile;
       }
+      // Said under the message itself, with its actions: no toast on top.
       out.reason = e is Unconfirmed ? e.message : "Couldn't tell if it was sent";
-      toasts.show(out.reason!);
       return;
     }
     toasts.show('Not sent: ${reasonOf(e)}');

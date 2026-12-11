@@ -1,0 +1,137 @@
+{
+ "session": {
+  "id": "ses_da0e3d697ffescOTTeLhfv3nm9",
+  "parent_id": null,
+  "directory": "/home/kali_linux/Projects/dropkeep",
+  "title": "ok",
+  "time_created": 1796892010856,
+  "time_updated": 1796892028156,
+  "time_archived": null
+ },
+ "messages": [
+  {
+   "id": "msg_25f1c299e001c0PaBJ85E48RGU",
+   "time_created": 1796892010910,
+   "time_updated": 1796892011345,
+   "data": {
+    "role": "user",
+    "time": {
+     "created": 1796892010910
+    },
+    "agent": "build",
+    "model": {
+     "providerID": "lmstudio",
+     "modelID": "qwen/qwen3.8-27b"
+    },
+    "summary": {
+     "diffs": []
+    }
+   }
+  },
+  {
+   "id": "msg_25f1c2b10001wbSgdK2ClsMSQB",
+   "time_created": 1796892011281,
+   "time_updated": 1796892028153,
+   "data": {
+    "parentID": "msg_25f1c299e001c0PaBJ85E48RGU",
+    "role": "assistant",
+    "mode": "build",
+    "agent": "build",
+    "path": {
+     "cwd": "/home/kali_linux/Projects/dropkeep",
+     "root": "/home/kali_linux/Projects/dropkeep"
+    },
+    "cost": 0,
+    "tokens": {
+     "total": 8043,
+     "input": 8021,
+     "output": 5,
+     "reasoning": 17,
+     "cache": {
+      "write": 0,
+      "read": 0
+     }
+    },
+    "modelID": "qwen/qwen3.8-27b",
+    "providerID": "lmstudio",
+    "time": {
+     "created": 1796892011281,
+     "completed": 1796892028153
+    },
+    "finish": "stop"
+   }
+  }
+ ],
+ "parts": [
+  {
+   "id": "prt_25f1c29a2001WaYGh98mgPQlF5",
+   "message_id": "msg_25f1c299e001c0PaBJ85E48RGU",
+   "time_created": 1796892010916,
+   "time_updated": 1796892010917,
+   "data": {
+    "type": "text",
+    "text": "\"Reply with just: ok\""
+   }
+  },
+  {
+   "id": "prt_25f1c6bde001VnLeLOOTUZdJLX",
+   "message_id": "msg_25f1c2b10001wbSgdK2ClsMSQB",
+   "time_created": 1796892027870,
+   "time_updated": 1796892027871,
+   "data": {
+    "snapshot": "0a0a91e862657226134104b1380c37996d8020a4",
+    "type": "step-start"
+   }
+  },
+  {
+   "id": "prt_25f1c6be0001kqeTDlTjje2sdD",
+   "message_id": "msg_25f1c2b10001wbSgdK2ClsMSQB",
+   "time_created": 1796892027872,
+   "time_updated": 1796892028127,
+   "data": {
+    "type": "reasoning",
+    "text": "The user is asking me to reply with \"ok\". This is a simple task.",
+    "time": {
+     "start": 1796892027872,
+     "end": 1796892028126
+    }
+   }
+  },
+  {
+   "id": "prt_25f1c6ce0001Z10lapPANCEFrX",
+   "message_id": "msg_25f1c2b10001wbSgdK2ClsMSQB",
+   "time_created": 1796892028128,
+   "time_updated": 1796892028131,
+   "data": {
+    "type": "text",
+    "text": "ok",
+    "time": {
+     "start": 1796892028128,
+     "end": 1796892028130
+    }
+   }
+  },
+  {
+   "id": "prt_25f1c6cec001uAEo15R4Sb0FP2",
+   "message_id": "msg_25f1c2b10001wbSgdK2ClsMSQB",
+   "time_created": 1796892028140,
+   "time_updated": 1796892028141,
+   "data": {
+    "reason": "stop",
+    "snapshot": "0a0a91e862657226134104b1380c37996d8020a4",
+    "type": "step-finish",
+    "tokens": {
+     "total": 8043,
+     "input": 8021,
+     "output": 5,
+     "reasoning": 17,
+     "cache": {
+      "write": 0,
+      "read": 0
+     }
+    },
+    "cost": 0
+   }
+  }
+ ]
+}

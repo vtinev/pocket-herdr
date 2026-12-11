@@ -12,6 +12,13 @@ pub struct LogLine {
 /// The complete lines of `path` from byte `offset`, and the offset just after the last
 /// one. A partial last line (the agent is mid-write) is left for the next read.
 pub fn read_lines(path: &Path, offset: u64) -> io::Result<(Vec<LogLine>, u64)> {
+    // An OpenCode mirror first takes in what its session's rows gained. A failed sync
+    // leaves what was mirrored: the next read tries again.
+    if crate::opencode::is_mirror(path) {
+        if let Err(e) = crate::opencode::sync(path) {
+            eprintln!("pocketd: syncing {} failed: {e}", path.display());
+        }
+    }
     let mut file = File::open(path)?;
     let len = file.metadata()?.len();
     // A log shorter than the cursor was replaced: read it from the start.

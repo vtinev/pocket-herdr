@@ -1,3 +1,4 @@
+import '../models/model_choice.dart';
 import '../wire/mods.dart';
 import '../wire/project_info.dart';
 import '../wire/launch.dart';
@@ -376,6 +377,21 @@ class PocketdClient {
   }
 
   /// The agent's `/` menu: its built-ins, skills and custom commands.
+  /// The models the agent's own picker offers (pocketd opens and closes it).
+  Future<List<ModelChoice>> models(String terminal) async {
+    final r = await _call('agent.models', {'terminal': terminal});
+    return [
+      for (final m in r['models']! as List<Object?>)
+        ModelChoice.fromJson(m! as Map<String, Object?>),
+    ];
+  }
+
+  /// Picks [id] in the agent's picker, for this session only; the label it now runs on.
+  Future<String> setModel(String terminal, String id) async {
+    final r = await _call('agent.set_model', {'terminal': terminal, 'id': id});
+    return r['model']! as String;
+  }
+
   Future<List<SlashCommand>> commands(String terminal) async {
     final r = await _call('commands.list', {'terminal': terminal});
     return [

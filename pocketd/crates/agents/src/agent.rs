@@ -52,7 +52,10 @@ pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
             .filter(|m| !m.is_empty()),
         active_ms: None,
         ask: None,
-        has_chat: matches!(kind, AgentKind::Claude | AgentKind::Codex | AgentKind::Agy),
+        has_chat: matches!(
+            kind,
+            AgentKind::Claude | AgentKind::Codex | AgentKind::Agy | AgentKind::Opencode
+        ),
     })
 }
 

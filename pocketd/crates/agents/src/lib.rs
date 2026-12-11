@@ -10,6 +10,8 @@ pub mod codex;
 pub mod commands;
 pub mod live;
 mod log;
+pub mod models;
+pub mod opencode;
 pub mod proc;
 mod text;
 mod toolcall;
