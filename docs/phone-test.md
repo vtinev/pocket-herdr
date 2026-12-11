@@ -136,4 +136,13 @@ While you look, change the screen at the desk, then press a key → "The screen 
 3. Logos and git branch show on the list (cd into a git repo for one agent).
 4. Airplane mode → screen says offline/stale; a cached card cannot be answered.
 
+## H. Model sheet and home-screen widgets
+1. In a Claude chat tap the model under the title: the sheet lists its models, the current
+   ticked; pick another → "Now on …", the header follows. Same for Codex and OpenCode.
+2. Add the **Needs you** and **Mod strips** widgets (long-press the home screen).
+3. Trigger a permission at the desk → Needs you shows 1, the title and question in the
+   attention colour, "as of HH:MM"; tap → that chat. Answer → "All clear".
+4. Swipe the app away → "Not watching".
+5. With a mod on home strips, its strip shows; tap → its page. Switch theme → both recolour.
+
 Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`.

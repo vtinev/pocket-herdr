@@ -60,6 +60,29 @@
         <meta-data
             android:name="dev.pocketherdr.STAT_ICON"
             android:resource="@drawable/ic_stat_crook" />
+        <!-- Home-screen widgets: they show what the app last wrote, and never fetch. -->
+        <receiver
+            android:name=".NeedsYouWidget"
+            android:label="@string/widget_needs_you"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_needs_you_info" />
+        </receiver>
+        <receiver
+            android:name=".ModStripsWidget"
+            android:label="@string/widget_mods"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_mods_info" />
+        </receiver>
         <provider
             android:name=".UpdateFileProvider"
             android:authorities="${applicationId}.updates"

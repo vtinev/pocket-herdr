@@ -45,6 +45,9 @@ class ModsController extends ChangeNotifier {
 
   final Map<String, Set<String>> _enabled = {};
   List<HomeStrip> strips = const [];
+
+  /// Whether [strips] has been read since the app started (not just still empty).
+  bool stripsRead = false;
   DateTime? _stripsAt;
 
   Future<void> load() async {
@@ -115,6 +118,7 @@ class ModsController extends ChangeNotifier {
       }
     }
     strips = out;
+    stripsRead = true;
     notifyListeners();
   }
 }

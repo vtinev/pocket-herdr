@@ -11,8 +11,33 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private var widgets: MethodChannel? = null
+
+    /** A widget's link, when a widget tap opened the app: taken once. */
+    private var launchLink: String? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        launchLink = widgetLink(intent)
+        widgets = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketherdr/widgets").also {
+            it.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "write" -> {
+                        HomeWidgetStore.write(
+                            this,
+                            call.argument<String>("name") ?: "",
+                            call.argument<String>("json") ?: "{}",
+                        )
+                        result.success(null)
+                    }
+                    "initialLink" -> {
+                        result.success(launchLink)
+                        launchLink = null
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketherdr/update")
             .setMethodCallHandler { call, result ->
                 if (call.method != "install") {
@@ -47,7 +72,22 @@ class MainActivity : FlutterActivity() {
                 result.success("started")
             }
     }
+
+    override fun onDestroy() {
+        // Swiped away or backed out of: nothing watches until the next open.
+        if (isFinishing) HomeWidgetStore.notWatching(this)
+        super.onDestroy()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        widgetLink(intent)?.let { widgets?.invokeMethod("link", it) }
+    }
 }
+
+/** Only the app's own links: a widget never opens anything else. */
+private fun widgetLink(intent: Intent?): String? =
+    intent?.data?.takeIf { it.scheme == "pocketherdr" }?.toString()
 
 /** Shares only the downloaded update with the system installer. */
 class UpdateFileProvider : FileProvider()

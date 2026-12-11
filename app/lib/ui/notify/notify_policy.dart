@@ -99,7 +99,7 @@ class NotifyPolicy {
             k,
             title: '${a.agent.title} finished',
             body: a.machineName,
-            link: _link(a),
+            link: agentLink(a),
           ),
         );
       }
@@ -145,13 +145,14 @@ class NotifyPolicy {
         if (ask != null)
           ask.command?.isNotEmpty == true ? ask.command! : ask.subject,
       ].join(' · '),
-      link: _link(a),
+      link: agentLink(a),
     );
   }
-
-  static String _link(MachineAgent a) =>
-      'pocketherdr://agent/${Uri.encodeComponent(a.machineId)}/${Uri.encodeComponent(a.agent.terminal)}';
 }
+
+/// Opens that agent's chat: a notification's or a home-screen widget's target.
+String agentLink(MachineAgent a) =>
+    'pocketherdr://agent/${Uri.encodeComponent(a.machineId)}/${Uri.encodeComponent(a.agent.terminal)}';
 
 /// The machine and terminal a notification's link opens; null for anything else.
 (String, String)? parseAgentLink(String link) {
