@@ -67,9 +67,15 @@ fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> O
         .iter()
         .filter(|s| s.created + GRACE_MS >= t.created_ms as i64)
         .min_by_key(|s| s.created);
+    // A guess only among sessions used since this OpenCode started (one it resumed): it
+    // makes its own session at the first message, so before that the folder's last session
+    // is an earlier chat, not this one's.
     let pick = match started {
         Some(s) => Some(s),
-        None if guess => free.iter().max_by_key(|s| s.updated),
+        None if guess => free
+            .iter()
+            .filter(|s| s.updated + GRACE_MS >= t.created_ms as i64)
+            .max_by_key(|s| s.updated),
         None => None,
     }?;
     mirrored(home, pick)
@@ -148,9 +154,33 @@ mod tests {
             OpencodeLocator.locate_started(&t, &taken, home.path()),
             None
         );
+        // Nor a session last used before this OpenCode started.
+        assert_eq!(OpencodeLocator.locate(&t, &taken, home.path()), None);
+    }
+
+    /// Seen on the owner's phone: OpenCode makes its session at the first message, so a
+    /// fresh `opencode` has none yet, and the last session used in the folder is someone
+    /// else's past chat. The chat waits instead; a session resumed (`--continue`) counts
+    /// once it is used after this OpenCode started.
+    #[test]
+    fn a_fresh_opencode_never_shows_an_earlier_session() {
+        let home = tempfile::tempdir().unwrap();
+        let c = db(home.path());
+        session(&c, "yesterday", "/w/app", 1_000, None);
+        let t = terminal("/w/app", 50_000);
         assert_eq!(
-            OpencodeLocator.locate(&t, &taken, home.path()),
-            Some(mirror_path(home.path(), "old"))
+            OpencodeLocator.locate(&t, &HashSet::new(), home.path()),
+            None
+        );
+        // Resumed and used since this OpenCode started.
+        c.execute(
+            "update session set time_updated = 60000 where id = 'yesterday'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            OpencodeLocator.locate(&t, &HashSet::new(), home.path()),
+            Some(mirror_path(home.path(), "yesterday"))
         );
     }
 
