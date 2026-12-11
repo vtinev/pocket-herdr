@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.0](https://github.com/vtinev/pocket-herdr/compare/v0.6.1...v0.7.0) (2026-12-11)
+
+
+### Features
+
+* **chat:** switch an agent's model from a sheet of its models ([8c29f33](https://github.com/vtinev/pocket-herdr/commit/8c29f331c386165b34fdb6c03fc325dc55c84305))
+* **pocketd:** opencode agents get a native chat ([8c29f33](https://github.com/vtinev/pocket-herdr/commit/8c29f331c386165b34fdb6c03fc325dc55c84305))
+* **pocketd:** switch an agent's model through its own picker ([8c29f33](https://github.com/vtinev/pocket-herdr/commit/8c29f331c386165b34fdb6c03fc325dc55c84305))
+
+
+### Fixes
+
+* **chat:** an unsure send says so under the message only, not in a toast as well ([8c29f33](https://github.com/vtinev/pocket-herdr/commit/8c29f331c386165b34fdb6c03fc325dc55c84305))
+* **pocketd:** a slash command and a codex session's first message confirm without a false alarm ([8c29f33](https://github.com/vtinev/pocket-herdr/commit/8c29f331c386165b34fdb6c03fc325dc55c84305))
+
 ## [0.6.1](https://github.com/vtinev/pocket-herdr/compare/v0.6.0...v0.6.1) (2026-12-11)
 
 
