@@ -128,9 +128,9 @@ Shown when `places` has `widget` and the person adds the **Mod** widget to their
 screen (Android asks which mod when there is more than one). `rings` draws a pill of
 rings, each filled to `value` out of `max` (default 100), with its logo, percentage
 and `unit` (what the percentage is) inside. Give up to six, most important first: the
-pill shows as many as its width holds, so a narrow one shows the first few. `tone` is optional: without it a ring warns from 75% and turns red
-from 90%, like meters. `logo` is one of `claude`, `openai`, `gemini`, `opencode`,
-`antigravity`, `terminal` or an icon name (below); anything else shows the label's
+pill shows as many as its width holds, so a narrow one shows the first few. Rings are white, and turn the attention colour from 90% (`tone: "bad"`
+forces it). `logo` is one of `claude`, `openai`, `gemini`, `opencode`,
+`antigravity`, `copilot`, `terminal` or an icon name (below); anything else shows the label's
 first letter. Unknown widget types are skipped.
 
 The widget is drawn when the home strips run and shows its time once it is older

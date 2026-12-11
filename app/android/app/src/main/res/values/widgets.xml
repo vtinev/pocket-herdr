@@ -51,4 +51,6 @@
     <string name="widget_mod_about">A mod\'s own widget, such as Plan Quotas\' usage rings.</string>
     <string name="widget_mod_choose">Choose a mod</string>
     <string name="widget_mod_none">No mod offers a widget yet. Turn one on in Settings › Mods, such as Plan Quotas, then add this widget again.</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_refreshing">Refreshing…</string>
 </resources>

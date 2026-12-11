@@ -13,6 +13,7 @@ const modLogos = {
   'opencode': 'opencode',
   'agy': 'agy',
   'antigravity': 'agy',
+  'copilot': 'copilot',
   'terminal': 'terminal',
 };
 

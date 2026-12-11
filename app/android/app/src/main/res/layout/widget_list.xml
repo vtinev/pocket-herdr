@@ -52,6 +52,18 @@
                 android:maxLines="1"
                 android:textColor="#FF9A948C"
                 android:textSize="13sp" />
+
+            <ImageView
+                android:id="@+id/widget_refresh"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="-8dp"
+                android:padding="8dp"
+                android:src="@drawable/widget_refresh"
+                android:tint="#FF9A948C"
+                android:background="@drawable/widget_refresh_bg"
+                android:contentDescription="@string/widget_refresh" />
         </LinearLayout>
 
         <ListView

@@ -202,6 +202,25 @@ class AppServices {
     await agents.start();
   }
 
+  /// A widget's refresh button: with the app in the background, look once at
+  /// every machine and its mods, write the widgets, and rest again.
+  Future<void> refreshWidgets() async {
+    final resting = agents.paused;
+    if (resting) {
+      machines.resume();
+      agents.resumeFeed();
+    }
+    await agents.settled();
+    await mods.refreshStrips(force: true);
+    widgets?.rewrite();
+    final front =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (resting && !front && !(notify?.shouldWatch ?? false)) {
+      machines.pause();
+      agents.pauseFeed();
+    }
+  }
+
   void _connectChanged() {
     final current = {
       for (final m in machines.machines) m.id: jsonEncode(m.toJson()),

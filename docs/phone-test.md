@@ -142,7 +142,9 @@ While you look, change the screen at the desk, then press a key → "The screen 
 2. Add the **Agents** widget: row cards with the project logo and a small agent badge,
    a state dot and age. Trigger a permission at the desk → "1 needs you", that row
    first with its question; tap it → that chat. More agents than fit → it scrolls;
-   resize it wider → the text grows. Swipe the app away → the rows stay,
+   resize it wider → the text grows. App in the background, tap ↻ → "Refreshing…",
+   then the list and its time update without the app opening; app swiped away,
+   tap ↻ → the app opens. Swipe the app away → the rows stay,
    the time reads "as of HH:MM"; after 15 min the ages go.
 3. Turn on Plan Quotas (with `widget`), add the **Mod** widget: a pill of the three
    most recently used agents' rings, "used" under each %; resize it narrower and wider →

@@ -4,6 +4,17 @@
 import os, sys, json, glob, time, re, shutil, sqlite3, subprocess, tempfile, urllib.request, urllib.error
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
+import socket
+
+# IPv4 first: some resolvers (WSL's among them) take 10 s or more to give up on an
+# AAAA lookup, and a plain lookup waits for both. Any family if IPv4 finds nothing.
+_lookup = socket.getaddrinfo
+def _v4_first(host, port, family=0, *a, **kw):
+    if family == 0:
+        try: return _lookup(host, port, socket.AF_INET, *a, **kw)
+        except socket.gaierror: pass
+    return _lookup(host, port, family, *a, **kw)
+socket.getaddrinfo = _v4_first
 
 # Every agent worth a card: key, name, commands that mean it is installed.
 AGENTS = [
@@ -362,7 +373,7 @@ def tone_for(used):
     return "bad" if used >= 90 else "warn" if used >= 75 else "ok"
 
 # The phone's logos; others show the name's initial.
-LOGOS = {"claude": "claude", "codex": "openai", "gemini": "gemini", "opencode": "opencode", "antigravity": "antigravity"}
+LOGOS = {"claude": "claude", "codex": "openai", "gemini": "gemini", "opencode": "opencode", "antigravity": "antigravity", "copilot": "copilot"}
 
 blocks, tightest = [], None
 for c in providers:

@@ -22,6 +22,8 @@ class AndroidHomeWidgets implements HomeWidgets {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'link' && call.arguments is String) {
         _taps.add(call.arguments as String);
+      } else if (call.method == 'refresh') {
+        _refreshes.add(null);
       }
     });
   }
@@ -29,6 +31,10 @@ class AndroidHomeWidgets implements HomeWidgets {
   final Directory dir;
   static const _channel = MethodChannel('dev.pocketherdr/widgets');
   final _taps = StreamController<String>.broadcast();
+  final _refreshes = StreamController<void>.broadcast();
+
+  /// Taps on a widget's refresh button while the app runs (in the background).
+  Stream<void> get refreshes => _refreshes.stream;
 
   /// The links of tapped widgets while the app runs.
   Stream<String> get taps => _taps.stream;

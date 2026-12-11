@@ -96,6 +96,12 @@ class HomeWidgetsController {
     theme.addListener(_all);
   }
 
+  /// Writes both widgets again even when nothing changed, so their time is now.
+  void rewrite() {
+    _last.clear();
+    _all();
+  }
+
   void _all() {
     _pushAgents();
     _pushMods();

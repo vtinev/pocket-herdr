@@ -118,7 +118,7 @@ void main() {
       }
       for (final r in const [
         ModRing(label: 'Claude', logo: 'claude', value: 38, max: 100),
-        ModRing(label: 'Codex', logo: 'openai', value: 81, max: 100),
+        ModRing(label: 'Copilot', logo: 'copilot', value: 64, max: 100),
         ModRing(label: 'Gemini', logo: 'gemini', value: 12, max: 100),
       ]) {
         rings.add(await paintRing(r, unit: 'used'));
@@ -175,6 +175,8 @@ void main() {
                       '09:41',
                       style: TextStyle(fontSize: 13, color: Tk.muted),
                     ),
+                    const SizedBox(width: 10),
+                    Icon(Icons.refresh, size: 20, color: Tk.muted),
                   ],
                 ),
               ),

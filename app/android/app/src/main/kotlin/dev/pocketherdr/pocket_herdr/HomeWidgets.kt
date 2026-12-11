@@ -146,6 +146,15 @@ class NeedsYouWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             ),
         )
+        views.setOnClickPendingIntent(
+            R.id.widget_refresh,
+            PendingIntent.getActivity(
+                context, 2000 + id,
+                Intent(context, WidgetRefreshActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ),
+        )
         views.textSize(R.id.widget_head, 17f * scale)
         views.textSize(R.id.widget_as_of, 13f * scale)
         val data = HomeWidgetStore.read(context, "needs_you") ?: return views
@@ -157,6 +166,33 @@ class NeedsYouWidget : AppWidgetProvider() {
         views.setTextViewText(R.id.widget_as_of, if (old && !asOf.startsWith("as of")) "as of $asOf" else asOf)
         views.setTextColor(R.id.widget_as_of, data.optInt("muted"))
         return views
+    }
+}
+
+/**
+ * The agents widget's refresh button: an invisible activity, so it may open the app.
+ * With the app running (often behind, its feed resting) the app looks once at every
+ * machine and writes the widgets while the home screen stays; otherwise the app opens,
+ * which does the same.
+ */
+class WidgetRefreshActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val app = MainActivity.running
+        if (app != null) {
+            // Says so at once; the app's write replaces it.
+            val manager = AppWidgetManager.getInstance(this)
+            val ids = manager.getAppWidgetIds(ComponentName(this, NeedsYouWidget::class.java))
+            val views = RemoteViews(packageName, R.layout.widget_list)
+            views.setTextViewText(R.id.widget_as_of, getString(R.string.widget_refreshing))
+            for (id in ids) manager.partiallyUpdateAppWidget(id, views)
+            app.invokeMethod("refresh", null)
+        } else {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 }
 

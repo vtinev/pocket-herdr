@@ -20,6 +20,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         launchLink = widgetLink(intent)
         widgets = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketherdr/widgets").also {
+            running = it
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "write" -> {
@@ -73,7 +74,13 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        if (running === widgets) running = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onDestroy() {
+        if (running === widgets) running = null
         // Swiped away or backed out of: nothing watches until the next open.
         if (isFinishing) HomeWidgetStore.notWatching(this)
         super.onDestroy()
@@ -82,6 +89,12 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         widgetLink(intent)?.let { widgets?.invokeMethod("link", it) }
+    }
+
+    companion object {
+        /** The widgets channel of the app while it runs, in front or behind. */
+        @Volatile
+        var running: MethodChannel? = null
     }
 }
 

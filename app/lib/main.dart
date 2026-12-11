@@ -46,6 +46,7 @@ Future<void> main() async {
     launchLink: launchLink,
     homeWidgets: widgets,
   );
+  widgets.refreshes.listen((_) => unawaited(services.refreshWidgets()));
   // Before the first frame, so the app never flashes the default theme.
   await services.theme.load();
   await services.drafts.load();

@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/wire/agent.dart';
 import '../../data/wire/mods.dart';
-import '../mods/blocks.dart';
 import '../mods/mod_icon.dart';
 import '../mods/mod_logo.dart';
 import '../shell/provider_logo.dart';
@@ -175,7 +174,7 @@ Future<Uint8List> paintRowIcon(
 const ringSize = 72.0;
 
 /// One ring of a mod's `rings` widget, on a clear ground: a track, an arc filled to the
-/// value in its tone's colour, and inside it the logo, the percentage and what the
+/// value in white (the attention colour from 90%), and inside it the logo, the percentage and what the
 /// percentage is ([unit], "used" for Plan Quotas). Android draws the pill around it.
 Future<Uint8List> paintRing(ModRing r, {String unit = ''}) async {
   final asset = modLogoAsset(r.logo);
@@ -206,7 +205,8 @@ Future<Uint8List> paintRing(ModRing r, {String unit = ''}) async {
           ..style = PaintingStyle.stroke
           ..strokeWidth = stroke
           ..strokeCap = StrokeCap.round
-          ..color = toneColor(r.shownTone),
+          // White like the rest of the app; the attention colour only near the limit.
+          ..color = r.shownTone == ModTone.bad ? Tk.attention : Tk.text,
       );
     }
     final logoRect = Rect.fromCenter(
