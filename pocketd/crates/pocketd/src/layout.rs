@@ -3,8 +3,8 @@
 //! terminal). A session started from the phone gets a tab there, so the desk shows it too.
 //!
 //! Where: the space holding another terminal of the session's project; else the space the
-//! desk names after the project; else the space whose folder is the project; else a space
-//! named "Phone". The document is written with its version, so a change the desk made meanwhile
+//! desk names after the project; else the space whose folder is the project; else a new
+//! space on the project's folder, unnamed so the desk names it as its own. The document is written with its version, so a change the desk made meanwhile
 //! is never overwritten: on a conflict it is read again and the tab added to that.
 
 use hc::Hc;
@@ -14,7 +14,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub const DOC: &str = "herdr-app";
-const PHONE_SPACE: &str = "Phone";
+/// The shared space older versions put every phone session in: no project's home.
+const OLD_PHONE_SPACE: &str = "Phone";
 /// Reads and writes before giving up when the desk keeps changing the layout.
 const TRIES: usize = 3;
 
@@ -74,7 +75,6 @@ pub fn with_tab(
     layout: &Value,
     terminal: &str,
     root: &Path,
-    home: &Path,
     known: &Known,
     id: &mut dyn FnMut(&str) -> String,
 ) -> Option<Value> {
@@ -98,6 +98,9 @@ pub fn with_tab(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let holds_project = |s: &Value| {
+        if s["name"] == OLD_PHONE_SPACE {
+            return false;
+        }
         let mut ts = Vec::new();
         terminals_in(&s["tabs"], &mut ts);
         ts.iter()
@@ -117,8 +120,7 @@ pub fn with_tab(
             spaces
                 .iter()
                 .position(|s| s["folder"].as_str().map(Path::new) == Some(root))
-        })
-        .or_else(|| spaces.iter().position(|s| s["name"] == PHONE_SPACE));
+        });
 
     let tab_id = id("tb");
     let tab = json!({
@@ -138,9 +140,9 @@ pub fn with_tab(
             None => spaces[i]["tabs"] = json!([tab]),
         },
         None => spaces.push(json!({
-            "folder": home.to_string_lossy(),
+            "folder": root.to_string_lossy(),
             "id": id("sp"),
-            "name": PHONE_SPACE,
+            "name": "",
             "tabs": [tab],
         })),
     }
@@ -233,7 +235,7 @@ pub async fn place(hc: &Hc, terminals: &[(String, String)], home: &Path, known: 
         let mut changed = false;
         for (t, cwd) in terminals {
             let root = project_root(Path::new(cwd), home);
-            if let Some(next) = with_tab(&layout, t, &root, home, known, &mut new_id) {
+            if let Some(next) = with_tab(&layout, t, &root, known, &mut new_id) {
                 layout = next;
                 changed = true;
             }
@@ -303,7 +305,6 @@ mod tests {
             &layout(),
             "t9",
             Path::new("/h/Projects/word"),
-            Path::new("/h"),
             &Known::default(),
             &mut ids(),
         )
@@ -321,7 +322,6 @@ mod tests {
             &layout(),
             "t9",
             Path::new("/h/Projects/pocket"),
-            Path::new("/h"),
             &known,
             &mut ids(),
         )
@@ -337,7 +337,6 @@ mod tests {
             &layout(),
             "t9",
             Path::new("/h/Projects/dropkeep"),
-            Path::new("/h"),
             &known,
             &mut ids(),
         )
@@ -346,34 +345,71 @@ mod tests {
     }
 
     #[test]
-    fn else_a_phone_space_made_once() {
+    fn else_a_space_of_its_own_made_once() {
         let l = with_tab(
             &layout(),
             "t9",
             Path::new("/h/Projects/new"),
-            Path::new("/h"),
             &Known::default(),
             &mut ids(),
         )
         .unwrap();
-        let phone = l["spaces"].as_array().unwrap().last().unwrap().clone();
-        assert_eq!(phone["name"], "Phone");
-        assert_eq!(phone["folder"], "/h");
-        let l2 = with_tab(
+        let made = l["spaces"].as_array().unwrap().last().unwrap().clone();
+        // Unnamed, as the desk makes them: it names the space from the folder.
+        assert_eq!(made["name"], "");
+        assert_eq!(made["folder"], "/h/Projects/new");
+        let mut known = Known::default();
+        known
+            .roots
+            .insert("t9".into(), PathBuf::from("/h/Projects/new"));
+        let same = with_tab(&l, "t10", Path::new("/h/Projects/new"), &known, &mut ids()).unwrap();
+        assert_eq!(
+            same["spaces"].as_array().unwrap().len(),
+            4,
+            "the same space"
+        );
+        assert_eq!(space_of(&same, "t10"), space_of(&same, "t9"));
+        let other = with_tab(
             &l,
-            "t10",
+            "t11",
             Path::new("/h/Projects/other"),
-            Path::new("/h"),
-            &Known::default(),
+            &known,
             &mut ids(),
         )
         .unwrap();
         assert_eq!(
-            l2["spaces"].as_array().unwrap().len(),
-            4,
-            "the same Phone space"
+            other["spaces"].as_array().unwrap().len(),
+            5,
+            "another project, another space"
         );
-        assert_eq!(space_of(&l2, "t10"), space_of(&l2, "t9"));
+    }
+
+    /// Seen on the owner's desk: a dropkeep agent landed in the old shared "Phone" space,
+    /// which must not pull the next one in after it.
+    #[test]
+    fn an_old_phone_space_is_no_project_s_home() {
+        let mut l = layout();
+        l["spaces"].as_array_mut().unwrap().push(json!(
+            {"folder": "/h", "id": "spP", "name": "Phone", "tabs": [
+                {"id": "tb2", "name": "", "root": {"children": [
+                    {"content": {"terminal": "t6"}, "id": "p2", "type": "block"}], "id": "tb2", "type": "row"}}]}));
+        let mut known = Known::default();
+        known
+            .roots
+            .insert("t6".into(), PathBuf::from("/h/Projects/dropkeep"));
+        let l = with_tab(
+            &l,
+            "t9",
+            Path::new("/h/Projects/dropkeep"),
+            &known,
+            &mut ids(),
+        )
+        .unwrap();
+        assert_ne!(space_of(&l, "t9"), "spP");
+        assert_eq!(
+            l["spaces"].as_array().unwrap().last().unwrap()["folder"],
+            "/h/Projects/dropkeep"
+        );
     }
 
     /// Seen on the owner's desk: the space on the wordtavern folder is the one they call
@@ -388,7 +424,6 @@ mod tests {
             &layout(),
             "t9",
             Path::new("/h/Projects/word"),
-            Path::new("/h"),
             &known,
             &mut ids(),
         )
@@ -402,7 +437,6 @@ mod tests {
             &layout(),
             "t9",
             Path::new("/h/Projects/word"),
-            Path::new("/h"),
             &Known::default(),
             &mut ids(),
         )
@@ -423,7 +457,6 @@ mod tests {
             &layout(),
             "t1",
             Path::new("/h/x"),
-            Path::new("/h"),
             &Known::default(),
             &mut ids()
         )
@@ -436,7 +469,6 @@ mod tests {
             &Value::Null,
             "t9",
             Path::new("/h/x"),
-            Path::new("/h"),
             &Known::default(),
             &mut ids()
         )
