@@ -116,7 +116,10 @@ void main() {
     await repo.start();
     await settle();
     repo.pauseFeed();
-    feed.setState('m1', LinkState.closed); // the background grace closes the link
+    feed.setState(
+      'm1',
+      LinkState.closed,
+    ); // the background grace closes the link
     await settle();
     expect(
       (await repo.agents.first).single.seenAt,
@@ -146,6 +149,32 @@ void main() {
     expect((await repo.agents.first).single.stale, isFalse);
     expect(link.calls.where((c) => c.$1 == 'agents.subscribe'), hasLength(2));
   });
+
+  test(
+    'a_refresh_in_the_background_looks_once_and_waits_for_every_machine',
+    () async {
+      final feed = FakeFeed()
+        ..add('m1', agents: [agent('t1')])
+        ..add('m2', agents: [agent('t9')]);
+      final repo = AgentsRepository(feed: feed, cache: MemoryCache());
+      await repo.start();
+      await settle();
+      repo.pauseFeed();
+      await settle();
+      feed.setState('m2', LinkState.connecting);
+      repo.resumeFeed();
+      var done = false;
+      final waiting = repo.settled().then((_) => done = true);
+      await settle();
+      await settle();
+      expect(done, isFalse, reason: 'm2 is still connecting');
+      feed.setState('m2', LinkState.closed);
+      await waiting;
+      final list = await repo.agents.first;
+      expect(list.singleWhere((a) => a.machineId == 'm1').stale, isFalse);
+      expect(repo.paused, isFalse);
+    },
+  );
 
   test('a_watched_app_keeps_its_feed_in_the_background', () async {
     final feed = FakeFeed();

@@ -86,7 +86,7 @@ That's it. Change `collect.py` and pull to refresh; there is nothing to restart.
 | `version` | yes | `1.2.3`. A bundled mod is replaced only by a higher bundled version. |
 | `collect.argv` | yes | The program and its arguments, as a list. |
 | `collect.timeout_s` | no | Seconds before it is stopped. Default 20, at most 60. |
-| `places` | yes | `page` (its own page) and/or `home_strip` (one line on the home screen). |
+| `places` | yes | `page` (its own page), `home_strip` (one line on the home screen) and/or `widget` (its own home-screen widget). |
 | `icon` | no | One of the app's icon names (below). Shown on the home strip and in Settings; the puzzle when it is missing or unknown. |
 
 Icon names: gauge, chart, bars, disk, cpu, server, cloud, network, battery, bolt, thermometer, clock, calendar, money, git, bug, test, rocket, shield, key, bell, mail, chat, list, box, book, terminal, robot, star, heart. They are a fixed set so a mod never sends pictures to the
@@ -115,6 +115,27 @@ One short line on the home screen, shown only when `places` has `home_strip`. A
 `warn` or `bad` strip draws attention; an `ok` one stays plain text. Keep it under
 about 40 characters so it fits on one line.
 
+### The home-screen widget
+
+```json
+{"widget": {"type": "rings", "unit": "used", "items": [
+  {"label": "Claude", "logo": "claude", "value": 42, "max": 100},
+  {"label": "Codex", "logo": "openai", "value": 81, "max": 100, "tone": "warn"}
+]}}
+```
+
+Shown when `places` has `widget` and the person adds the **Mod** widget to their home
+screen (Android asks which mod when there is more than one). `rings` draws a pill of
+rings, each filled to `value` out of `max` (default 100), with its logo, percentage
+and `unit` (what the percentage is) inside. Give up to six, most important first: the
+pill shows as many as its width holds, so a narrow one shows the first few. Rings are white, and turn the attention colour from 90% (`tone: "bad"`
+forces it). `logo` is one of `claude`, `openai`, `gemini`, `opencode`,
+`antigravity`, `copilot`, `terminal` or an icon name (below); anything else shows the label's
+first letter. Unknown widget types are skipped.
+
+The widget is drawn when the home strips run and shows its time once it is older
+than 15 minutes; a tap opens the mod's page.
+
 ### Blocks
 
 Every block is an object with a `type`. Unknown types are skipped, so a mod written
@@ -122,10 +143,10 @@ for a newer app still works on an older one.
 
 | Type | Fields | Shows |
 |---|---|---|
-| `card` | `title`, `children` | A rounded card around other blocks. |
+| `card` | `title`, `children`, `logo`? | A rounded card around other blocks; `logo` (a logo or icon name, as for widgets) shows before the title. |
 | `row` | `children` | Blocks side by side. |
 | `stat` | `label`, `value` | A small label over a big value. |
-| `meter` | `label`, `value`, `max`, `resets_at`?, `note`? | A bar with its percentage. Warns from 75%, red from 90%. |
+| `meter` | `label`, `value`, `max`, `resets_at`?, `note`?, `suffix`? | A bar with its percentage, then `suffix` (`used`, `left`) so it is clear what it counts. Warns from 75%, red from 90%. |
 | `chart` | `series` | A small bar chart of numbers. |
 | `list` | `items` | A bulleted list of strings. |
 | `text` | `text`, `tone`? | A line of text. |

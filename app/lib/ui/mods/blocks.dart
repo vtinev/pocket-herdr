@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/wire/mods.dart';
 import '../chat/widgets/markdown_style.dart';
 import '../theme/tokens.dart';
+import 'mod_logo.dart';
 
 /// A tone's colour. Warn is not the attention colour: that is kept for what needs the
 /// person, and a quota at 80% does not.
@@ -44,6 +45,7 @@ class ModBlocks extends StatelessWidget {
     return switch (b['type']) {
       'card' => _Card(
         title: str('title'),
+        logo: b['logo'] is String ? b['logo']! as String : null,
         children: [for (final c in kids()) ?_block(c)],
       ),
       'row' => Wrap(
@@ -63,6 +65,7 @@ class ModBlocks extends StatelessWidget {
               )
             : null,
         note: b['note'] is String ? b['note']! as String : null,
+        suffix: b['suffix'] is String ? b['suffix']! as String : null,
         now: clock(),
       ),
       'chart' => _Chart(
@@ -119,9 +122,12 @@ List<Widget> _gap(List<Widget> ws, double gap) => [
 ];
 
 class _Card extends StatelessWidget {
-  const _Card({required this.title, required this.children});
+  const _Card({required this.title, required this.children, this.logo});
 
   final String title;
+
+  /// A logo or icon name shown before the title.
+  final String? logo;
   final List<Widget> children;
 
   @override
@@ -137,9 +143,22 @@ class _Card extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: _gap([
           if (title.isNotEmpty)
-            Text(
-              title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            Row(
+              children: [
+                if (modLogo(logo) case final l?) ...[
+                  l,
+                  const SizedBox(width: Tk.s8),
+                ],
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ...children,
         ], Tk.s12),
@@ -177,7 +196,11 @@ class _Meter extends StatelessWidget {
     required this.resetsAt,
     required this.note,
     required this.now,
+    this.suffix,
   });
+
+  /// After the value: `used`, `left`.
+  final String? suffix;
 
   final String label;
   final double value;
@@ -194,9 +217,10 @@ class _Meter extends StatelessWidget {
         : f >= 0.75
         ? ModTone.warn
         : ModTone.ok;
-    final pct = max == 100
-        ? '${value.round()}%'
-        : '${value.round()} / ${max.round()}';
+    final pct = [
+      max == 100 ? '${value.round()}%' : '${value.round()} / ${max.round()}',
+      ?suffix,
+    ].join(' ');
     final reset = resetsAt == null ? null : resetsIn(resetsAt!, now);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -60,6 +60,53 @@
         <meta-data
             android:name="dev.pocketherdr.STAT_ICON"
             android:resource="@drawable/ic_stat_crook" />
+        <!-- Home-screen widgets: they show what the app last wrote, and never fetch. -->
+        <receiver
+            android:name=".NeedsYouWidget"
+            android:label="@string/widget_needs_you"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_needs_you_info" />
+        </receiver>
+        <!-- The agents widget's refresh: never seen, own task so the app stays behind. -->
+        <activity
+            android:name=".WidgetRefreshActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The agents widget's scrolling list. -->
+        <service
+            android:name=".AgentsWidgetService"
+            android:permission="android.permission.BIND_REMOTEVIEWS"
+            android:exported="false" />
+        <receiver
+            android:name=".ModWidget"
+            android:label="@string/widget_mod"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_mod_info" />
+        </receiver>
+        <!-- Which mod a placed mod widget shows. Exported: the launcher starts it. -->
+        <activity
+            android:name=".ModWidgetConfigure"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault.Dialog">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <provider
             android:name=".UpdateFileProvider"
             android:authorities="${applicationId}.updates"

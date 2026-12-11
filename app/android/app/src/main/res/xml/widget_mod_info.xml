@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app writes it when it knows more. Every 30 min Android redraws it from what was
+     written (no network), so an old one switches to its dimmed "as of" picture. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_mod_about"
+    android:initialLayout="@layout/widget_mod"
+    android:previewImage="@drawable/widget_preview_mod"
+    android:configure="dev.pocketherdr.pocket_herdr.ModWidgetConfigure"
+    android:widgetFeatures="reconfigurable"
+    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="70dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

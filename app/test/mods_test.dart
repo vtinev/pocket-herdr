@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/wire/mods.dart';
@@ -64,6 +65,41 @@ void main() {
     }
     expect(find.text('from the future'), findsNothing);
     expect(out.strip?.text, 'Claude 7-Day 82% used');
+  });
+
+  testWidgets('a_card_shows_its_logo_and_a_meter_says_what_its_value_is', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      Scaffold(
+        body: ModBlocks(
+          blocks: const [
+            {
+              'type': 'card',
+              'title': 'Claude Code',
+              'logo': 'claude',
+              'children': [
+                {
+                  'type': 'meter',
+                  'label': '5-Hour',
+                  'value': 7,
+                  'suffix': 'used',
+                },
+              ],
+            },
+            {'type': 'card', 'title': 'Other', 'logo': 'nope', 'children': []},
+          ],
+          onArg: (_) {},
+        ),
+      ),
+    );
+    expect(find.text('7% used'), findsOneWidget);
+    expect(
+      find.byType(SvgPicture),
+      findsOneWidget,
+      reason: 'unknown logos show none',
+    );
   });
 
   testWidgets('a_button_runs_collect_with_its_arg', (tester) async {
@@ -203,10 +239,7 @@ void main() {
     expect(modIcon(null), Icons.extension_outlined);
 
     final mods = FakeMods()
-      ..mods['m1'] = [
-        modInfo('plan-quotas', icon: 'gauge'),
-        modInfo('plain'),
-      ]
+      ..mods['m1'] = [modInfo('plan-quotas', icon: 'gauge'), modInfo('plain')]
       ..outputs['plan-quotas'] = quotas;
     final c = ModsController(
       backend: mods,
@@ -241,6 +274,10 @@ void main() {
     await c.refreshStrips();
     await show(tester, Scaffold(body: HomeStrips(controller: c)));
     final t = tester.widget<Text>(find.text('Claude 7-Day 20% used'));
-    expect(t.style!.color, Tk.textSoft, reason: 'only what needs the person is loud');
+    expect(
+      t.style!.color,
+      Tk.textSoft,
+      reason: 'only what needs the person is loud',
+    );
   });
 }

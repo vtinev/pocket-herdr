@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
@@ -6,6 +9,7 @@ import 'app.dart';
 import 'data/app_info.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
+import 'data/services/home_widgets.dart';
 import 'data/services/machine_store.dart';
 import 'data/services/notifier.dart';
 import 'data/services/ssh_link.dart';
@@ -15,7 +19,12 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final dir = await getApplicationSupportDirectory();
   final notifier = AndroidNotifier();
-  final launchLink = await notifier.init();
+  // getApplicationSupportDirectory is the app's files folder, where Android reads them.
+  final widgets = AndroidHomeWidgets(Directory('${dir.path}/widgets'));
+  final launchLink = await notifier.init() ?? await widgets.initialLink();
+  final taps = StreamController<String>.broadcast();
+  notifier.taps.listen(taps.add);
+  widgets.taps.listen(taps.add);
   final sums = await rootBundle.loadString('assets/pocketd/SHA256SUMS');
   final services = AppServices(
     machines: MachinesRepository(
@@ -33,9 +42,11 @@ Future<void> main() async {
     prefs: FilePrefStore(dir),
     releases: const GithubReleases(),
     notifier: notifier,
-    notifyTaps: notifier.taps,
+    notifyTaps: taps.stream,
     launchLink: launchLink,
+    homeWidgets: widgets,
   );
+  widgets.refreshes.listen((_) => unawaited(services.refreshWidgets()));
   // Before the first frame, so the app never flashes the default theme.
   await services.theme.load();
   await services.drafts.load();

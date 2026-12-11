@@ -723,6 +723,22 @@ impl Session {
             "fs.read" => {
                 crate::fs::read(&crate::fs::resolve(param_str(params, "path")?, &self.home)?)
             }
+            "fs.write" => {
+                let expect = params.get("expect");
+                let num = |k: &str| expect.and_then(|e| e.get(k)).and_then(Value::as_u64);
+                let (Some(size), Some(mtime)) = (num("size"), num("mtime")) else {
+                    return Err(RpcError::new(
+                        INVALID_PARAMS,
+                        "expect: the size and mtime that fs.read gave",
+                    ));
+                };
+                crate::fs::write(
+                    &crate::fs::resolve(param_str(params, "path")?, &self.home)?,
+                    param_str(params, "text")?,
+                    size,
+                    mtime,
+                )
+            }
             "fs.chunk" => {
                 let offset = params
                     .get("offset")

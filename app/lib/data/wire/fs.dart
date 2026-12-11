@@ -63,6 +63,7 @@ class FsFile {
     required this.truncated,
     this.text,
     this.bytes,
+    this.mtime,
   });
 
   factory FsFile.fromJson(Map<String, Object?> j) => FsFile(
@@ -76,6 +77,7 @@ class FsFile {
       final String b => base64Decode(b),
       _ => null,
     },
+    mtime: (j['mtime'] as num?)?.toInt(),
   );
 
   final String path;
@@ -85,9 +87,47 @@ class FsFile {
   final bool truncated;
   final String? text;
   final Uint8List? bytes;
+
+  /// When it last changed (nanoseconds); none from a pocketd that cannot save.
+  final int? mtime;
+
+  /// What a save expects to find, so it never overwrites someone else's change.
+  FsVersion? get version => mtime == null ? null : FsVersion(size, mtime!);
+
+  /// This file with [text] saved, as [v].
+  FsFile saved(String text, FsVersion v) => FsFile(
+    path: path,
+    size: v.size,
+    binary: false,
+    image: false,
+    truncated: false,
+    text: text,
+    mtime: v.mtime,
+  );
 }
 
-enum FsErrorKind { notFound, isDir, denied, offline, other }
+/// A file's size and last change, as read: what a save expects to still find.
+class FsVersion {
+  const FsVersion(this.size, this.mtime);
+
+  factory FsVersion.fromJson(Map<String, Object?> j) =>
+      FsVersion((j['size']! as num).toInt(), (j['mtime']! as num).toInt());
+
+  final int size;
+  final int mtime;
+
+  Map<String, Object?> toJson() => {'size': size, 'mtime': mtime};
+
+  @override
+  bool operator ==(Object other) =>
+      other is FsVersion && other.size == size && other.mtime == mtime;
+
+  @override
+  int get hashCode => Object.hash(size, mtime);
+}
+
+/// `changed`: the file is not the version the save expected.
+enum FsErrorKind { notFound, isDir, denied, offline, changed, tooBig, other }
 
 class FsException implements Exception {
   const FsException(this.kind, this.message);

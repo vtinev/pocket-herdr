@@ -10,9 +10,11 @@ import 'data/app_info.dart';
 import 'data/repositories/files_repository.dart';
 import 'data/repositories/launch_repository.dart';
 import 'data/repositories/mods_repository.dart';
+import 'data/services/home_widgets.dart';
 import 'data/services/link.dart';
 import 'data/services/notifier.dart';
 import 'data/services/update_check.dart';
+import 'data/wire/mods.dart';
 import 'ui/update/whats_new.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
@@ -25,9 +27,12 @@ import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
 import 'ui/machines/machines_screen.dart';
 import 'ui/mods/home_strips.dart';
+import 'ui/mods/mod_page.dart';
 import 'ui/mods/mods_controller.dart';
 import 'ui/notify/notify_controller.dart';
 import 'ui/notify/notify_policy.dart';
+import 'ui/widgets/widget_controller.dart';
+import 'ui/widgets/widget_feed.dart';
 import 'ui/files/files_screen.dart';
 import 'ui/new_agent/new_agent_screen.dart';
 import 'ui/projects/projects_screen.dart';
@@ -50,6 +55,7 @@ class AppServices {
     this.notifier,
     this.notifyTaps,
     this.launchLink,
+    this.homeWidgets,
   }) {
     chats = ChatRepository(feed: machines, cache: chatCache);
     files = FilesRepository(feed: machines);
@@ -130,7 +136,11 @@ class AppServices {
   final Notifier? notifier;
   NotifyController? notify;
 
-  /// Links of tapped notifications, and the one that launched the app.
+  /// The home-screen widgets; none in tests.
+  final HomeWidgets? homeWidgets;
+  HomeWidgetsController? widgets;
+
+  /// Links of tapped notifications and widgets, and the one that launched the app.
   final Stream<String>? notifyTaps;
   final String? launchLink;
   final navigatorKey = GlobalKey<NavigatorState>();
@@ -170,11 +180,45 @@ class AppServices {
     machines.links.listen((states) {
       if (states.values.contains(LinkState.ready)) mods.refreshStrips();
     });
+    if (homeWidgets case final w?) {
+      widgets = HomeWidgetsController(
+        out: w,
+        source: agents,
+        links: machines.links,
+        // The feed, not the links: in the background the feed stops at once and
+        // marks everything stale while the links linger for a grace period.
+        live: () =>
+            !agents.paused &&
+            machines.linkStates.values.contains(LinkState.ready),
+        mods: mods,
+        theme: theme,
+        info: projectInfo,
+      )..start();
+    }
     machines.changes.listen((_) => _connectChanged());
     _connectChanged();
     WidgetsBinding.instance.addObserver(machines);
     WidgetsBinding.instance.addObserver(chatViewModels);
     await agents.start();
+  }
+
+  /// A widget's refresh button: with the app in the background, look once at
+  /// every machine and its mods, write the widgets, and rest again.
+  Future<void> refreshWidgets() async {
+    final resting = agents.paused;
+    if (resting) {
+      machines.resume();
+      agents.resumeFeed();
+    }
+    await agents.settled();
+    await mods.refreshStrips(force: true);
+    widgets?.rewrite();
+    final front =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (resting && !front && !(notify?.shouldWatch ?? false)) {
+      machines.pause();
+      agents.pauseFeed();
+    }
   }
 
   void _connectChanged() {
@@ -232,6 +276,7 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
 
   /// A tapped notification opens that agent's chat, once hc has reported it.
   Future<void> _openLink(String link) async {
+    if (parseModLink(link) case final mod?) return _openMod(mod);
     final target = parseAgentLink(link);
     if (target == null) return;
     final (machine, terminal) = target;
@@ -254,6 +299,47 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
       nav.push(
         MaterialPageRoute<void>(
           builder: (_) => _ChatRoute(services: services, item: item),
+        ),
+      ),
+    );
+  }
+
+  /// A tapped mod widget opens that mod's page, once its strips are read.
+  Future<void> _openMod((String, String) target) async {
+    final (machine, name) = target;
+    // A mod may have a widget and no home strip.
+    (String, String, ModInfo)? find() => [
+      for (final s in services.mods.strips) (s.machineId, s.machineName, s.mod),
+      for (final w in services.mods.widgets)
+        (w.machineId, w.machineName, w.mod),
+    ].where((m) => m.$1 == machine && m.$3.name == name).firstOrNull;
+    var strip = find();
+    if (strip == null) {
+      final found = Completer<void>();
+      void check() {
+        if (find() != null && !found.isCompleted) found.complete();
+      }
+
+      services.mods.addListener(check);
+      await found.future.timeout(const Duration(seconds: 15), onTimeout: () {});
+      services.mods.removeListener(check);
+      strip = find();
+    }
+    final nav = services.navigatorKey.currentState;
+    if (strip == null || nav == null) {
+      services.toasts.show("That mod isn't on this machine any more.");
+      return;
+    }
+    nav.popUntil((r) => r.isFirst);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ModPage(
+            mods: services.mods.backend,
+            machineId: strip!.$1,
+            machineName: strip.$2,
+            mod: strip.$3,
+          ),
         ),
       ),
     );

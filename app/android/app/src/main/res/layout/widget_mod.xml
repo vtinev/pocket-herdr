@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A mod's widget: a pill filling the whole widget, with as many of the mod's rings as
+     its width holds, spread evenly; or a line saying what is missing. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_pill_bg"
+        android:tint="#FF1C1B1A"
+        android:importantForAccessibility="no" />
+
+    <LinearLayout
+        android:id="@+id/rings"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp">
+
+            <ImageView
+                android:id="@+id/ring_1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:scaleType="fitCenter"
+                android:adjustViewBounds="false"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+            <ImageView
+                android:id="@+id/ring_2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:scaleType="fitCenter"
+                android:adjustViewBounds="false"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+            <ImageView
+                android:id="@+id/ring_3"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:scaleType="fitCenter"
+                android:adjustViewBounds="false"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+            <ImageView
+                android:id="@+id/ring_4"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:scaleType="fitCenter"
+                android:adjustViewBounds="false"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+            <ImageView
+                android:id="@+id/ring_5"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:scaleType="fitCenter"
+                android:adjustViewBounds="false"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+            <ImageView
+                android:id="@+id/ring_6"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:scaleType="fitCenter"
+                android:adjustViewBounds="false"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/mod_as_of"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="4dp"
+        android:textColor="#FF9A948C"
+        android:textSize="10sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/mod_empty_text"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:maxLines="2"
+        android:text="@string/widget_fill_in"
+        android:textColor="#FF9A948C"
+        android:textSize="13sp" />
+</FrameLayout>

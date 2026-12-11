@@ -136,4 +136,30 @@ While you look, change the screen at the desk, then press a key → "The screen 
 3. Logos and git branch show on the list (cd into a git repo for one agent).
 4. Airplane mode → screen says offline/stale; a cached card cannot be answered.
 
+## H. Model sheet and home-screen widgets
+1. In a Claude chat tap the model under the title: the sheet lists its models, the current
+   ticked; pick another → "Now on …", the header follows. Same for Codex and OpenCode.
+2. Add the **Agents** widget: row cards with the project logo and a small agent badge,
+   a state dot and age. Trigger a permission at the desk → "1 needs you", that row
+   first with its question; tap it → that chat. More agents than fit → it scrolls;
+   resize it wider → the text grows. App in the background, tap ↻ → "Refreshing…",
+   then the list and its time update without the app opening; app swiped away,
+   tap ↻ → the app opens. Swipe the app away → the rows stay,
+   the time reads "as of HH:MM"; after 15 min the ages go.
+3. Turn on Plan Quotas (with `widget`), add the **Mod** widget: a pill of the three
+   most recently used agents' rings, "used" under each %; resize it narrower and wider →
+   fewer or more rings, the pill always filling the widget. Tap → Plan Quotas opens
+   without "not reachable", its cards with logos and "7% used".
+   With two widget mods on, placing it asks which.
+4. Switch theme → both recolour on the next update.
+
+## I. Editing notes
+
+1. Files → a .md in ~/ph-test → it opens formatted. ✎ → plain text; type a line →
+   Save appears; 👁 → the preview shows the edit; Save → back to the preview, and
+   `cat` on the machine shows the line.
+2. ✎ again, type, then on the machine `echo agent >> that file`; Save → "Changed on
+   the machine": Keep editing keeps your text; Save, Overwrite → your text wins.
+3. Type, then Back → "Discard your edit?". A .txt edits the same; a .rs has no ✎.
+
 Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`.

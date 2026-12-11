@@ -126,11 +126,76 @@ pub fn read(path: &Path) -> Result<Value, RpcError> {
         }
     };
     let mut out = json!({"path": path, "size": size, "image": image,
-        "binary": text.is_none(), "truncated": truncated});
+        "binary": text.is_none(), "truncated": truncated, "mtime": mtime(&meta)});
     if let Some(t) = text {
         out["text"] = Value::String(t);
     }
     Ok(out)
+}
+
+/// When a file last changed, in nanoseconds: with its size, the version a save expects.
+fn mtime(meta: &fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos() as u64)
+}
+
+/// Saves the phone's edit of an existing text file, only if it is still the version
+/// that was read (`size`, `mtime`): an agent's change since is never overwritten.
+/// Written beside it and renamed over it, so it is whole or untouched; its mode stays;
+/// through a link, the file it points to changes.
+pub fn write(path: &Path, text: &str, size: u64, modified: u64) -> Result<Value, RpcError> {
+    use std::io::Write;
+    if text.len() > MAX_TEXT {
+        return Err(RpcError::new(FS_ERROR, "Too long to save from the phone")
+            .with_data(json!({"kind": "too_big"})));
+    }
+    let meta = fs::metadata(path).map_err(|e| fs_error(&e, path))?;
+    if meta.is_dir() {
+        return Err(
+            RpcError::new(FS_ERROR, format!("{} is a folder", path.display()))
+                .with_data(json!({"kind": "is_dir"})),
+        );
+    }
+    if meta.len() != size || mtime(&meta) != modified {
+        return Err(RpcError::new(
+            FS_ERROR,
+            format!(
+                "{} changed on the machine since it was opened",
+                path.display()
+            ),
+        )
+        .with_data(json!({"kind": "changed"})));
+    }
+    let real = fs::canonicalize(path).map_err(|e| fs_error(&e, path))?;
+    let (Some(dir), Some(name)) = (real.parent(), real.file_name()) else {
+        return Err(RpcError::new(
+            FS_ERROR,
+            format!("{} cannot be saved", path.display()),
+        ));
+    };
+    let tmp = dir.join(format!(
+        ".{}.pocket-herdr-{}",
+        name.to_string_lossy(),
+        std::process::id()
+    ));
+    let saved = (|| {
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        fs::set_permissions(&tmp, meta.permissions())?;
+        fs::rename(&tmp, &real)
+    })();
+    if let Err(e) = saved {
+        let _ = fs::remove_file(&tmp);
+        return Err(fs_error(&e, path));
+    }
+    let now = fs::metadata(&real).map_err(|e| fs_error(&e, path))?;
+    Ok(json!({"path": path, "size": now.len(), "mtime": mtime(&now)}))
 }
 
 /// One download piece.

@@ -4,6 +4,17 @@
 import os, sys, json, glob, time, re, shutil, sqlite3, subprocess, tempfile, urllib.request, urllib.error
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
+import socket
+
+# IPv4 first: some resolvers (WSL's among them) take 10 s or more to give up on an
+# AAAA lookup, and a plain lookup waits for both. Any family if IPv4 finds nothing.
+_lookup = socket.getaddrinfo
+def _v4_first(host, port, family=0, *a, **kw):
+    if family == 0:
+        try: return _lookup(host, port, socket.AF_INET, *a, **kw)
+        except socket.gaierror: pass
+    return _lookup(host, port, family, *a, **kw)
+socket.getaddrinfo = _v4_first
 
 # Every agent worth a card: key, name, commands that mean it is installed.
 AGENTS = [
@@ -329,12 +340,12 @@ for p in installed:
     info, err = got.get(p["key"], (None, None))
     other = bar.pop(p["key"], None)
     if other and not (info or {}).get("windows"): info, err = other, None
-    card = {"name": p["name"], "plan": None, "windows": [], "stats": [], "note": None, "error": err}
+    card = {"key": p["key"], "name": p["name"], "plan": None, "windows": [], "stats": [], "note": None, "error": err}
     card.update({k: v for k, v in (info or {}).items() if v})
     if not info and not err: card["note"] = "Not signed in, or no usage found yet" if p["key"] in READERS else "No usage available from this agent"
     providers.append(card)
 for key, info in bar.items():
-    providers.append({"name": key.replace("-", " ").title(), "plan": None, "windows": [], "stats": [], "note": None, "error": None, **{k: v for k, v in info.items() if v}})
+    providers.append({"key": key, "name": key.replace("-", " ").title(), "plan": None, "windows": [], "stats": [], "note": None, "error": None, **{k: v for k, v in info.items() if v}})
 
 # Cards with limits first, then counts, then the rest.
 providers.sort(key=lambda c: 0 if c["windows"] else 1 if c["stats"] else 2)
@@ -361,12 +372,15 @@ def forecast(w):
 def tone_for(used):
     return "bad" if used >= 90 else "warn" if used >= 75 else "ok"
 
+# The phone's logos; others show the name's initial.
+LOGOS = {"claude": "claude", "codex": "openai", "gemini": "gemini", "opencode": "opencode", "antigravity": "antigravity", "copilot": "copilot"}
+
 blocks, tightest = [], None
 for c in providers:
     kids = []
     if c["plan"]: kids.append({"type": "badge", "text": c["plan"]})
     for w in c["windows"]:
-        meter = {"type": "meter", "label": w["label"], "value": w["used"], "max": 100}
+        meter = {"type": "meter", "label": w["label"], "value": w["used"], "max": 100, "suffix": "used"}
         if w["resets_at"]: meter["resets_at"] = w["resets_at"]
         note = forecast(w)
         if note: meter["note"] = note
@@ -377,7 +391,40 @@ for c in providers:
         kids.append({"type": "stat", "label": s["label"], "value": s["value"]})
     if c["note"]: kids.append({"type": "text", "text": c["note"], "tone": "muted"})
     if c["error"]: kids.append({"type": "text", "text": c["error"], "tone": "bad"})
-    blocks.append({"type": "card", "title": c["name"], "children": kids})
+    card = {"type": "card", "title": c["name"], "children": kids}
+    if c["key"] in LOGOS: card["logo"] = LOGOS[c["key"]]
+    blocks.append(card)
+
+# Where each agent writes as it is used: the newest file there is when it was last used.
+USED = {
+    "claude": ["~/.claude/projects/*/*.jsonl"],
+    "codex": ["~/.codex/sessions/*/*/*/*.jsonl"],
+    "gemini": ["~/.gemini/tmp/*/chats/*.json", "~/.gemini/tmp/*/logs.json"],
+    "antigravity": ["~/.gemini/antigravity-cli/conversations/*", "~/.gemini/antigravity-cli/*.db"],
+    "opencode": ["~/.local/share/opencode/opencode.db*"],
+    "copilot": ["~/.copilot/session-state/*", "~/.copilot/logs/*"],
+    "kimi": ["~/.kimi-code/sessions/*/*"],
+    "grok": ["~/.grok/sessions/*"],
+}
+
+def last_used(key):
+    newest = 0.0
+    for pattern in USED.get(key, []) + ([f"~/{HOMES[key]}"] if key in HOMES else []):
+        for f in glob.glob(os.path.expanduser(pattern)):
+            try:
+                newest = max(newest, os.path.getmtime(f))
+            except OSError:
+                pass
+    return newest
+
+# The home-screen widget: the most recently used agents that have limits, newest first
+# (a narrow widget shows the first few), each a ring filled to its tightest window.
+recent = sorted((c for c in providers if c["windows"]), key=lambda c: last_used(c["key"]), reverse=True)[:6]
+widget = {"type": "rings", "unit": "used", "items": [
+    {"label": c["name"], "value": round(max(w["used"] for w in c["windows"]), 1), "max": 100,
+     **({"logo": LOGOS[c["key"]]} if c["key"] in LOGOS else {})}
+    for c in recent
+]}
 
 if tightest:
     strip = {"type": "strip", "text": f"{tightest[0]} {round(tightest[1])}% used", "tone": tone_for(tightest[1])}
@@ -385,4 +432,6 @@ else:
     strip = {"type": "strip", "text": "No plan limits found", "tone": "muted"}
 if not blocks:
     blocks.append({"type": "text", "text": "No supported agent found on this machine", "tone": "muted"})
-print(json.dumps({"strip": strip, "blocks": blocks}))
+out = {"strip": strip, "blocks": blocks}
+if widget["items"]: out["widget"] = widget
+print(json.dumps(out))

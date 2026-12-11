@@ -15,10 +15,20 @@ class ModsRepository implements ModsBackend {
 
   final MachineFeed feed;
 
+  /// How long a run waits for a machine that is connecting.
+  static const connectWait = Duration(seconds: 15);
+
   Future<T> _on<T>(
     String machineId,
     Future<T> Function(PocketdClient c) call,
   ) async {
+    // Opened from a widget the app's links are often still coming back: wait for it.
+    if (feed.linkStates[machineId] == LinkState.connecting) {
+      await feed.links
+          .map((s) => s[machineId])
+          .firstWhere((s) => s != LinkState.connecting)
+          .timeout(connectWait, onTimeout: () => null);
+    }
     final c = feed.clientFor(machineId);
     if (c == null || feed.linkStates[machineId] != LinkState.ready) {
       throw const ModException(

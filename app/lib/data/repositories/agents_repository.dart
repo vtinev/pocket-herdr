@@ -109,6 +109,9 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
   /// background.
   bool Function()? keepAlive;
 
+  /// Whether the live feed is stopped (in the background, nothing watching).
+  bool get paused => _paused;
+
   /// Stops the live feed; the list stays, marked stale.
   void pauseFeed() {
     _paused = true;
@@ -118,6 +121,38 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
     _subs.clear();
     _live.clear();
     _emit();
+  }
+
+  /// Starts the stopped feed again (a widget's refresh in the background); the
+  /// caller stops it with [pauseFeed] when done.
+  void resumeFeed() {
+    if (!_paused) return;
+    _paused = false;
+    unawaited(_sync());
+  }
+
+  /// Completes once every machine is live, down or given up on, or after [limit].
+  Future<void> settled({Duration limit = const Duration(seconds: 15)}) async {
+    bool done() => feed.machines.every((m) {
+      final s = feed.linkStates[m.id];
+      return s == LinkState.attention ||
+          s == LinkState.closed ||
+          (s == LinkState.ready &&
+              (_live.contains(m.id) || _failed.contains(m.id)));
+    });
+    // Reconnects begin a turn later: before that a machine still reads closed.
+    await Future<void>.delayed(Duration.zero);
+    if (done()) return;
+    final c = Completer<void>();
+    void check(Object? _) {
+      if (done() && !c.isCompleted) c.complete();
+    }
+
+    final subs = [feed.links.listen(check), _out.stream.listen(check)];
+    await c.future.timeout(limit, onTimeout: () {});
+    for (final s in subs) {
+      await s.cancel();
+    }
   }
 
   @override
