@@ -202,7 +202,7 @@ fn bundled_plan_quotas_is_written_once() {
     let r = phone.call("mods.list", json!({}));
     let listed = find(&r, "plan-quotas");
     assert_eq!(listed["title"], "Plan Quotas");
-    assert_eq!(listed["places"], json!(["page", "home_strip"]));
+    assert_eq!(listed["places"], json!(["page", "home_strip", "widget"]));
     let folder = mods_dir(dir.path()).join("plan-quotas");
     assert!(folder.join("collect.py").is_file());
 
@@ -226,6 +226,6 @@ fn bundled_plan_quotas_is_written_once() {
     let r = phone.call("mods.list", json!({}));
     let fresh = find(&r, "plan-quotas");
     assert_eq!(fresh["title"], "Plan Quotas");
-    assert_eq!(fresh["version"], "1.1.0");
+    assert_eq!(fresh["version"], "1.2.0");
     assert_eq!(fresh["icon"], "gauge", "its icon reaches the phone");
 }

@@ -1,16 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 
 /// The home-screen widgets: what they show is written here by the app, read by Android.
 abstract interface class HomeWidgets {
-  /// Replaces what widget [name] (`needs_you`, `mods`) shows.
+  /// Replaces what widget data [name] (`needs_you`, `mods`, `mod:<machine>/<mod>`) holds.
   Future<void> write(String name, Map<String, Object?> data);
+
+  /// Keeps a picture for the widgets; the path to give them.
+  Future<String> saveImage(String name, Uint8List png);
+
+  /// Deletes the saved pictures not named in [keep].
+  Future<void> keepImages(Set<String> keep);
 }
 
 class AndroidHomeWidgets implements HomeWidgets {
-  AndroidHomeWidgets() {
+  /// [dir] must be inside the app's files folder: Android reads nothing else.
+  AndroidHomeWidgets(this.dir) {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'link' && call.arguments is String) {
         _taps.add(call.arguments as String);
@@ -18,6 +26,7 @@ class AndroidHomeWidgets implements HomeWidgets {
     });
   }
 
+  final Directory dir;
   static const _channel = MethodChannel('dev.pocketherdr/widgets');
   final _taps = StreamController<String>.broadcast();
 
@@ -30,4 +39,21 @@ class AndroidHomeWidgets implements HomeWidgets {
   @override
   Future<void> write(String name, Map<String, Object?> data) =>
       _channel.invokeMethod('write', {'name': name, 'json': jsonEncode(data)});
+
+  @override
+  Future<String> saveImage(String name, Uint8List png) async {
+    await dir.create(recursive: true);
+    final f = File('${dir.path}/$name.png');
+    if (!await f.exists()) await f.writeAsBytes(png, flush: true);
+    return f.path;
+  }
+
+  @override
+  Future<void> keepImages(Set<String> keep) async {
+    if (!await dir.exists()) return;
+    await for (final f in dir.list()) {
+      final name = f.uri.pathSegments.last.replaceAll('.png', '');
+      if (f is File && !keep.contains(name)) await f.delete();
+    }
+  }
 }

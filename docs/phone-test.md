@@ -139,10 +139,13 @@ While you look, change the screen at the desk, then press a key → "The screen 
 ## H. Model sheet and home-screen widgets
 1. In a Claude chat tap the model under the title: the sheet lists its models, the current
    ticked; pick another → "Now on …", the header follows. Same for Codex and OpenCode.
-2. Add the **Agents** and **Mod strips** widgets (long-press the home screen).
-3. Trigger a permission at the desk → Agents says "1 needs you", that row first with its question in the
-   attention colour, "as of HH:MM"; tap → that chat. Answer → "All clear".
-4. Swipe the app away → "Not watching".
-5. With a mod on home strips, its strip shows; tap → its page. Switch theme → both recolour.
+2. Add the **Agents** widget: row cards with the project logo and a small agent badge,
+   a state dot and age. Trigger a permission at the desk → "1 needs you", that row
+   first with its question; tap it → that chat. Swipe the app away → the rows stay,
+   the time reads "as of HH:MM"; after 15 min the ages go.
+3. Turn on Plan Quotas (with `widget`), add the **Mod** widget: a pill of the three
+   most recently used agents' rings. Tap → Plan Quotas opens without "not reachable".
+   With two widget mods on, placing it asks which.
+4. Switch theme → both recolour on the next update.
 
 Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`.

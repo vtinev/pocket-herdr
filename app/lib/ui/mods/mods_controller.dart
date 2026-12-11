@@ -21,6 +21,21 @@ class HomeStrip {
   final ModStrip strip;
 }
 
+/// A mod's home-screen widget, as its last run drew it.
+class HomeModWidget {
+  const HomeModWidget({
+    required this.machineId,
+    required this.machineName,
+    required this.mod,
+    required this.widget,
+  });
+
+  final String machineId;
+  final String machineName;
+  final ModInfo mod;
+  final ModWidget widget;
+}
+
 /// Which mods the person turned on, per machine (kept on the phone), and their home
 /// strips. Nothing runs for a mod that is off.
 class ModsController extends ChangeNotifier {
@@ -46,8 +61,14 @@ class ModsController extends ChangeNotifier {
   final Map<String, Set<String>> _enabled = {};
   List<HomeStrip> strips = const [];
 
+  /// The enabled mods' home-screen widgets, read with the strips.
+  List<HomeModWidget> widgets = const [];
+
   /// Whether [strips] has been read since the app started (not just still empty).
   bool stripsRead = false;
+
+  /// When [strips] and [widgets] were last read.
+  DateTime? stripsAt;
   DateTime? _stripsAt;
 
   Future<void> load() async {
@@ -73,6 +94,10 @@ class ModsController extends ChangeNotifier {
         for (final s in strips)
           if (!(s.machineId == machineId && s.mod.name == name)) s,
       ];
+      widgets = [
+        for (final w in widgets)
+          if (!(w.machineId == machineId && w.mod.name == name)) w,
+      ];
     }
     // The next home visit picks up a newly enabled mod.
     _stripsAt = null;
@@ -96,17 +121,29 @@ class ModsController extends ChangeNotifier {
     }
     _stripsAt = now;
     final out = <HomeStrip>[];
+    final drawn = <HomeModWidget>[];
     for (final (id, name) in machines()) {
       final on = _enabled[id];
       if (on == null || on.isEmpty) continue;
       try {
         for (final m in await backend.list(id)) {
-          if (!on.contains(m.name) || !m.onHome || m.error != null) continue;
+          if (!on.contains(m.name) || m.error != null) continue;
+          if (!m.onHome && !m.hasWidget) continue;
           try {
-            final s = (await backend.run(id, m.name)).strip;
-            if (s != null) {
+            final o = await backend.run(id, m.name);
+            if (o.strip case final s? when m.onHome) {
               out.add(
                 HomeStrip(machineId: id, machineName: name, mod: m, strip: s),
+              );
+            }
+            if (o.widget case final w? when m.hasWidget) {
+              drawn.add(
+                HomeModWidget(
+                  machineId: id,
+                  machineName: name,
+                  mod: m,
+                  widget: w,
+                ),
               );
             }
           } on ModException {
@@ -118,7 +155,9 @@ class ModsController extends ChangeNotifier {
       }
     }
     strips = out;
+    widgets = drawn;
     stripsRead = true;
+    stripsAt = clock();
     notifyListeners();
   }
 }

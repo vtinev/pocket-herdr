@@ -14,6 +14,7 @@ import 'data/services/home_widgets.dart';
 import 'data/services/link.dart';
 import 'data/services/notifier.dart';
 import 'data/services/update_check.dart';
+import 'data/wire/mods.dart';
 import 'ui/update/whats_new.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
@@ -191,6 +192,7 @@ class AppServices {
             machines.linkStates.values.contains(LinkState.ready),
         mods: mods,
         theme: theme,
+        info: projectInfo,
       )..start();
     }
     machines.changes.listen((_) => _connectChanged());
@@ -286,9 +288,12 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
   /// A tapped mod widget opens that mod's page, once its strips are read.
   Future<void> _openMod((String, String) target) async {
     final (machine, name) = target;
-    HomeStrip? find() => services.mods.strips
-        .where((s) => s.machineId == machine && s.mod.name == name)
-        .firstOrNull;
+    // A mod may have a widget and no home strip.
+    (String, String, ModInfo)? find() => [
+      for (final s in services.mods.strips) (s.machineId, s.machineName, s.mod),
+      for (final w in services.mods.widgets)
+        (w.machineId, w.machineName, w.mod),
+    ].where((m) => m.$1 == machine && m.$3.name == name).firstOrNull;
     var strip = find();
     if (strip == null) {
       final found = Completer<void>();
@@ -312,9 +317,9 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
         MaterialPageRoute<void>(
           builder: (_) => ModPage(
             mods: services.mods.backend,
-            machineId: strip!.machineId,
-            machineName: strip.machineName,
-            mod: strip.mod,
+            machineId: strip!.$1,
+            machineName: strip.$2,
+            mod: strip.$3,
           ),
         ),
       ),

@@ -1,1 +1,1 @@
-{"name":"plan-quotas","title":"Plan Quotas","version":"1.1.0","icon":"gauge","collect":{"argv":["python3","./collect.py"],"timeout_s":30},"places":["page","home_strip"]}
+{"name":"plan-quotas","title":"Plan Quotas","version":"1.2.0","icon":"gauge","collect":{"argv":["python3","./collect.py"],"timeout_s":30},"places":["page","home_strip","widget"]}

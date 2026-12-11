@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -18,7 +19,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final dir = await getApplicationSupportDirectory();
   final notifier = AndroidNotifier();
-  final widgets = AndroidHomeWidgets();
+  // getApplicationSupportDirectory is the app's files folder, where Android reads them.
+  final widgets = AndroidHomeWidgets(Directory('${dir.path}/widgets'));
   final launchLink = await notifier.init() ?? await widgets.initialLink();
   final taps = StreamController<String>.broadcast();
   notifier.taps.listen(taps.add);

@@ -73,16 +73,27 @@
                 android:resource="@xml/widget_needs_you_info" />
         </receiver>
         <receiver
-            android:name=".ModStripsWidget"
-            android:label="@string/widget_mods"
+            android:name=".ModWidget"
+            android:label="@string/widget_mod"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_mods_info" />
+                android:resource="@xml/widget_mod_info" />
         </receiver>
+        <!-- Which mod a placed mod widget shows. Exported: the launcher starts it. -->
+        <activity
+            android:name=".ModWidgetConfigure"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault.Dialog">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <provider
             android:name=".UpdateFileProvider"
             android:authorities="${applicationId}.updates"

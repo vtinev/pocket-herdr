@@ -2,8 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/agents_repository.dart';
 import '../../data/wire/agent.dart';
-import '../mods/blocks.dart';
-import '../mods/mods_controller.dart';
 import '../notify/notify_policy.dart';
 import '../theme/tokens.dart';
 
@@ -13,6 +11,7 @@ const widgetRows = 6;
 /// The home-screen widgets' colours, from the app's theme, as Android ARGB ints.
 Map<String, int> widgetColors() => {
   'bg': Tk.sheet.toARGB32(),
+  'card': Tk.raised.toARGB32(),
   'text': Tk.text.toARGB32(),
   'muted': Tk.muted.toARGB32(),
   'attention': Tk.attention.toARGB32(),
@@ -44,14 +43,11 @@ int _rank(Phase p) => switch (p) {
   _ => 3,
 };
 
-/// The agents widget: a summary, then the agents that need the person first (longest
-/// waiting first), then working ones, then the rest (latest first). [live] is false
-/// while the app's feed is not live: then it says "Not watching" and the rows are the
-/// last known, muted, with no ages.
-Map<String, Object?> agentsData(
+/// The agents the widget shows, in its order: the ones that need the person first
+/// (longest waiting first), then working ones, then the rest (latest first).
+List<MachineAgent> widgetAgents(
   List<MachineAgent> agents, {
   required bool live,
-  required DateTime now,
 }) {
   final list = [
     for (final a in agents)
@@ -63,6 +59,19 @@ Map<String, Object?> agentsData(
     final t = a.agent.phaseSinceMs.compareTo(b.agent.phaseSinceMs);
     return a.agent.phase == Phase.needsYou ? t : -t;
   });
+  return list;
+}
+
+/// The agents widget: a summary, then [widgetAgents] as row cards with [icon]'s
+/// picture. [live] is false while the app's feed is not live: the rows are then the
+/// last known, without ages (they would go stale), and the time reads "as of".
+Map<String, Object?> agentsData(
+  List<MachineAgent> agents, {
+  required bool live,
+  required DateTime now,
+  String? Function(MachineAgent)? icon,
+}) {
+  final list = widgetAgents(agents, live: live);
   final offline = live
       ? ({
           for (final a in agents)
@@ -91,9 +100,10 @@ Map<String, Object?> agentsData(
       'detail': a.phase == Phase.needsYou || a.phase == Phase.working
           ? '$detail · $where'
           : detail,
-      'dot': live ? (_dot(a.phase)?.toARGB32() ?? 0) : 0,
-      'titleColor': live ? Tk.text.toARGB32() : muted,
-      'detailColor': live && a.phase == Phase.needsYou
+      'icon': icon?.call(m),
+      'dot': _dot(a.phase)?.toARGB32() ?? 0,
+      'titleColor': Tk.text.toARGB32(),
+      'detailColor': a.phase == Phase.needsYou
           ? Tk.attention.toARGB32()
           : muted,
       'age': live ? _ago(since.isNegative ? Duration.zero : since) : '',
@@ -102,9 +112,7 @@ Map<String, Object?> agentsData(
   }
 
   final String head;
-  if (!live) {
-    head = 'Not watching';
-  } else if (waiting > 0) {
+  if (waiting > 0) {
     head = [
       '$waiting need${waiting == 1 ? 's' : ''} you',
       if (working > 0) '$working working',
@@ -116,18 +124,17 @@ Map<String, Object?> agentsData(
   }
   return {
     'head': head,
-    'headColor': live && waiting > 0
-        ? Tk.attention.toARGB32()
-        : live
-        ? Tk.text.toARGB32()
-        : muted,
+    'headColor': waiting > 0 ? Tk.attention.toARGB32() : Tk.text.toARGB32(),
     'asOf': live ? _clock(now) : 'as of ${_clock(now)}',
+    // Android drops the ages and says "as of" itself once this is old.
+    'writtenAt': now.millisecondsSinceEpoch,
     'rows': [
       for (final m in list.take(widgetRows - (offline.isEmpty ? 0 : 1))) row(m),
       if (offline.isNotEmpty)
         {
           'title': '${offline.join(', ')} offline',
           'detail': '',
+          'icon': null,
           'dot': 0,
           'titleColor': muted,
           'detailColor': muted,
@@ -139,32 +146,25 @@ Map<String, Object?> agentsData(
   };
 }
 
-/// The mod widget: each strip under its mod's name, opening its mod.
-Map<String, Object?> stripsData(
-  List<HomeStrip> strips, {
+/// `pocketherdr://mod/<machine>/<name>`: a mod widget's target.
+String modLink(String machineId, String name) =>
+    'pocketherdr://mod/${Uri.encodeComponent(machineId)}/${Uri.encodeComponent(name)}';
+
+/// The mod widget: its pictures (fresh, and dimmed with "as of" for when it is old)
+/// and the mod it opens.
+Map<String, Object?> modWidgetData({
+  required String image,
+  required String staleImage,
+  required String link,
+  required String title,
   required DateTime now,
-}) {
-  final machines = {for (final s in strips) s.machineId}.length;
-  return {
-    'head': 'Mods',
-    'headColor': Tk.text.toARGB32(),
-    'asOf': _clock(now),
-    'rows': [
-      for (final s in strips.take(widgetRows))
-        {
-          'title': [s.mod.title, if (machines > 1) s.machineName].join(' · '),
-          'detail': s.strip.text,
-          'dot': 0,
-          'titleColor': Tk.muted.toARGB32(),
-          'detailColor': toneColor(s.strip.tone).toARGB32(),
-          'age': '',
-          'link':
-              'pocketherdr://mod/${Uri.encodeComponent(s.machineId)}/${Uri.encodeComponent(s.mod.name)}',
-        },
-    ],
-    ...widgetColors(),
-  };
-}
+}) => {
+  'image': image,
+  'staleImage': staleImage,
+  'link': link,
+  'title': title,
+  'writtenAt': now.millisecondsSinceEpoch,
+};
 
 /// `pocketherdr://mod/<machine>/<name>`, from a widget tap.
 (String, String)? parseModLink(String link) {

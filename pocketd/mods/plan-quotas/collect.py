@@ -329,12 +329,12 @@ for p in installed:
     info, err = got.get(p["key"], (None, None))
     other = bar.pop(p["key"], None)
     if other and not (info or {}).get("windows"): info, err = other, None
-    card = {"name": p["name"], "plan": None, "windows": [], "stats": [], "note": None, "error": err}
+    card = {"key": p["key"], "name": p["name"], "plan": None, "windows": [], "stats": [], "note": None, "error": err}
     card.update({k: v for k, v in (info or {}).items() if v})
     if not info and not err: card["note"] = "Not signed in, or no usage found yet" if p["key"] in READERS else "No usage available from this agent"
     providers.append(card)
 for key, info in bar.items():
-    providers.append({"name": key.replace("-", " ").title(), "plan": None, "windows": [], "stats": [], "note": None, "error": None, **{k: v for k, v in info.items() if v}})
+    providers.append({"key": key, "name": key.replace("-", " ").title(), "plan": None, "windows": [], "stats": [], "note": None, "error": None, **{k: v for k, v in info.items() if v}})
 
 # Cards with limits first, then counts, then the rest.
 providers.sort(key=lambda c: 0 if c["windows"] else 1 if c["stats"] else 2)
@@ -379,10 +379,46 @@ for c in providers:
     if c["error"]: kids.append({"type": "text", "text": c["error"], "tone": "bad"})
     blocks.append({"type": "card", "title": c["name"], "children": kids})
 
+# Where each agent writes as it is used: the newest file there is when it was last used.
+USED = {
+    "claude": ["~/.claude/projects/*/*.jsonl"],
+    "codex": ["~/.codex/sessions/*/*/*/*.jsonl"],
+    "gemini": ["~/.gemini/tmp/*/chats/*.json", "~/.gemini/tmp/*/logs.json"],
+    "antigravity": ["~/.gemini/antigravity-cli/conversations/*", "~/.gemini/antigravity-cli/*.db"],
+    "opencode": ["~/.local/share/opencode/opencode.db*"],
+    "copilot": ["~/.copilot/session-state/*", "~/.copilot/logs/*"],
+    "kimi": ["~/.kimi-code/sessions/*/*"],
+    "grok": ["~/.grok/sessions/*"],
+}
+
+def last_used(key):
+    newest = 0.0
+    for pattern in USED.get(key, []) + ([f"~/{HOMES[key]}"] if key in HOMES else []):
+        for f in glob.glob(os.path.expanduser(pattern)):
+            try:
+                newest = max(newest, os.path.getmtime(f))
+            except OSError:
+                pass
+    return newest
+
+# The phone's logos; others show the name's initial.
+LOGOS = {"claude": "claude", "codex": "openai", "gemini": "gemini", "opencode": "opencode", "antigravity": "antigravity"}
+
+# The home-screen widget: the three most recently used agents that have limits, each
+# as a ring filled to its tightest window.
+recent = sorted((c for c in providers if c["windows"]), key=lambda c: last_used(c["key"]), reverse=True)[:3]
+widget = {"type": "rings", "items": [
+    {"label": c["name"], "value": round(max(w["used"] for w in c["windows"]), 1), "max": 100,
+     **({"logo": LOGOS[c["key"]]} if c["key"] in LOGOS else {})}
+    for c in recent
+]}
+
 if tightest:
     strip = {"type": "strip", "text": f"{tightest[0]} {round(tightest[1])}% used", "tone": tone_for(tightest[1])}
 else:
     strip = {"type": "strip", "text": "No plan limits found", "tone": "muted"}
 if not blocks:
     blocks.append({"type": "text", "text": "No supported agent found on this machine", "tone": "muted"})
-print(json.dumps({"strip": strip, "blocks": blocks}))
+out = {"strip": strip, "blocks": blocks}
+if widget["items"]: out["widget"] = widget
+print(json.dumps(out))

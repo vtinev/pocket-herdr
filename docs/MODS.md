@@ -86,7 +86,7 @@ That's it. Change `collect.py` and pull to refresh; there is nothing to restart.
 | `version` | yes | `1.2.3`. A bundled mod is replaced only by a higher bundled version. |
 | `collect.argv` | yes | The program and its arguments, as a list. |
 | `collect.timeout_s` | no | Seconds before it is stopped. Default 20, at most 60. |
-| `places` | yes | `page` (its own page) and/or `home_strip` (one line on the home screen). |
+| `places` | yes | `page` (its own page), `home_strip` (one line on the home screen) and/or `widget` (its own home-screen widget). |
 | `icon` | no | One of the app's icon names (below). Shown on the home strip and in Settings; the puzzle when it is missing or unknown. |
 
 Icon names: gauge, chart, bars, disk, cpu, server, cloud, network, battery, bolt, thermometer, clock, calendar, money, git, bug, test, rocket, shield, key, bell, mail, chat, list, box, book, terminal, robot, star, heart. They are a fixed set so a mod never sends pictures to the
@@ -114,6 +114,26 @@ just an array of blocks. Anything on stderr is ignored unless the program fails.
 One short line on the home screen, shown only when `places` has `home_strip`. A
 `warn` or `bad` strip draws attention; an `ok` one stays plain text. Keep it under
 about 40 characters so it fits on one line.
+
+### The home-screen widget
+
+```json
+{"widget": {"type": "rings", "items": [
+  {"label": "Claude", "logo": "claude", "value": 42, "max": 100},
+  {"label": "Codex", "logo": "openai", "value": 81, "max": 100, "tone": "warn"}
+]}}
+```
+
+Shown when `places` has `widget` and the person adds the **Mod** widget to their home
+screen (Android asks which mod when there is more than one). `rings` draws a pill of
+up to three rings, each filled to `value` out of `max` (default 100), with its logo and
+percentage inside. `tone` is optional: without it a ring warns from 75% and turns red
+from 90%, like meters. `logo` is one of `claude`, `openai`, `gemini`, `opencode`,
+`antigravity`, `terminal` or an icon name (below); anything else shows the label's
+first letter. Unknown widget types are skipped.
+
+The widget is drawn when the home strips run and shows its time once it is older
+than 15 minutes; a tap opens the mod's page.
 
 ### Blocks
 

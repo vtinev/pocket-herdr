@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,9 +18,21 @@ final _now = DateTime(2026, 12, 11, 14, 2);
 
 class _Out implements HomeWidgets {
   final writes = <(String, Map<String, Object?>)>[];
+  final saved = <String>[];
+  Set<String>? kept;
+
   @override
   Future<void> write(String name, Map<String, Object?> data) async =>
       writes.add((name, data));
+
+  @override
+  Future<String> saveImage(String name, Uint8List png) async {
+    saved.add(name);
+    return '/files/widgets/$name.png';
+  }
+
+  @override
+  Future<void> keepImages(Set<String> keep) async => kept = keep;
 }
 
 void main() {
@@ -102,21 +115,26 @@ void main() {
       expect(d['head'], 'All clear');
     });
 
-    test('not_watching_keeps_the_last_rows_muted_without_ages_and_names_no_machine_offline', () {
-      // In the background the feed stops and marks everything stale: that is not
-      // a machine going offline.
-      final d = agentsData(
-        [onMachine('m1', agent('t1', phase: Phase.needsYou), stale: true)],
-        live: false,
-        now: _now,
-      );
-      expect(d['head'], 'Not watching');
-      expect(d['asOf'], 'as of 14:02');
-      final rows = (d['rows']! as List).cast<Map<String, Object?>>();
-      expect(rows.single['title'], 'Fix the thing');
-      expect(rows.single['age'], '');
-      expect(rows.single['dot'], 0);
-    });
+    test(
+      'not_live_keeps_the_last_rows_as_they_were_without_ages_or_offline_names',
+      () {
+        // In the background the feed stops and marks everything stale: that is not
+        // a machine going offline, and nothing is wrong to shout about.
+        final d = agentsData(
+          [onMachine('m1', agent('t1', phase: Phase.needsYou), stale: true)],
+          live: false,
+          now: _now,
+          icon: (m) => '/icons/${m.agent.terminal}.png',
+        );
+        expect(d['head'], '1 needs you');
+        expect(d['asOf'], 'as of 14:02');
+        final rows = (d['rows']! as List).cast<Map<String, Object?>>();
+        expect(rows.single['title'], 'Fix the thing');
+        expect(rows.single['age'], '');
+        expect(rows.single['dot'], isNot(0));
+        expect(rows.single['icon'], '/icons/t1.png');
+      },
+    );
 
     test('at_most_six_rows', () {
       final d = agentsData(
@@ -128,24 +146,35 @@ void main() {
     });
   });
 
-  test('stripsData_keeps_six_strips_under_their_mods_names', () {
-    final strips = [
-      for (var i = 0; i < 8; i++)
-        HomeStrip(
-          machineId: 'm 1',
-          machineName: 'Box',
-          mod: modInfo('mod$i'),
-          strip: ModStrip(text: 'strip $i', tone: ModTone.ok),
-        ),
-    ];
-    final rows = stripsData(strips, now: _now)['rows']! as List;
-    expect(rows, hasLength(widgetRows));
-    expect((rows.first as Map)['detail'], 'strip 0');
-    expect((rows.first as Map)['link'], 'pocketherdr://mod/m%201/mod0');
-    expect(parseModLink((rows.first as Map)['link']! as String), (
-      'm 1',
-      'mod0',
-    ));
+  test('a_mod_widget_is_read_with_at_most_three_rings', () {
+    final o = ModOutput.fromJson({
+      'blocks': <Object?>[],
+      'widget': {
+        'type': 'rings',
+        'items': [
+          {'label': 'Claude', 'logo': 'claude', 'value': 42},
+          {'label': 'bad'},
+          {'label': 'Codex', 'value': 81, 'max': 100},
+          {'label': 'Gemini', 'value': 95, 'tone': 'ok'},
+          {'label': 'Fourth', 'value': 1},
+        ],
+      },
+    });
+    final rings = o.widget!.rings;
+    expect(rings.map((r) => r.label), ['Claude', 'Codex', 'Gemini']);
+    expect(rings[0].shownTone, ModTone.ok);
+    expect(rings[1].shownTone, ModTone.warn);
+    expect(rings[2].shownTone, ModTone.ok, reason: 'its own tone wins');
+    expect(
+      ModOutput.fromJson({
+        'widget': {'type': 'spark'},
+      }).widget,
+      isNull,
+    );
+  });
+
+  test('modLink_round_trips', () {
+    expect(parseModLink(modLink('m 1', 'plan-quotas')), ('m 1', 'plan-quotas'));
   });
 
   test('parseModLink_takes_only_mod_links', () {
@@ -191,45 +220,75 @@ void main() {
       mods: mods,
       theme: theme,
       clock: () => now,
+      paintIcon: (p, k) async => Uint8List(1),
+      paintPill: (w, {asOf}) async => Uint8List(1),
     )..start();
 
+    test('writes_on_a_change_only_with_icons_and_says_as_of_when_the_feed_stops', () async {
+      final source = _Stream();
+      start(source);
+      final waiting = [onMachine('m1', agent('t1', phase: Phase.needsYou))];
+      source.ctrl.add(waiting);
+      await pumpEventQueue();
+      source.ctrl.add(waiting);
+      await pumpEventQueue();
+      // Written once without its icon, then again once it is drawn; never twice
+      // for the same thing.
+      final agentWrites = out.writes.where((w) => w.$1 == 'needs_you');
+      expect(agentWrites, hasLength(2));
+      expect(out.saved, hasLength(1));
+      final row = ((out.writes.last.$2['rows']! as List).single as Map);
+      expect(row['icon'], '/files/widgets/${out.saved.single}.png');
+      expect(out.writes.last.$2['head'], '1 needs you');
+
+      live = false;
+      links.add(null);
+      await pumpEventQueue();
+      expect(out.writes.last.$2['asOf'], 'as of 14:02');
+
+      // A new minute is a new "as of": written again, once.
+      live = true;
+      now = _now.add(const Duration(minutes: 1));
+      links.add(null);
+      await pumpEventQueue();
+      expect(out.writes.last.$2['asOf'], '14:03');
+    });
+
     test(
-      'writes_on_a_change_only_and_says_not_watching_when_the_links_close',
+      'a_mod_widget_is_drawn_fresh_and_dimmed_and_offered_once_read',
       () async {
-        final source = _Stream();
-        start(source);
-        final waiting = [onMachine('m1', agent('t1', phase: Phase.needsYou))];
-        source.ctrl.add(waiting);
+        backend.mods['m1'] = [
+          modInfo('quota', places: ['page', 'widget']),
+        ];
+        backend.outputs['quota'] = {
+          'blocks': <Object?>[],
+          'widget': {
+            'type': 'rings',
+            'items': [
+              {'label': 'Claude', 'logo': 'claude', 'value': 42},
+            ],
+          },
+        };
+        start(_Stream());
+        await mods.load();
+        await mods.setEnabled('m1', 'quota', true);
+        expect(out.writes.where((w) => w.$1 == 'mod_list'), isEmpty);
+        await mods.refreshStrips();
         await pumpEventQueue();
-        source.ctrl.add(waiting);
-        await pumpEventQueue();
-        expect(out.writes.where((w) => w.$1 == 'needs_you'), hasLength(1));
-        expect(out.writes.last.$2['head'], '1 needs you');
-
-        live = false;
-        links.add(null);
-        await pumpEventQueue();
-        expect(out.writes.last.$2['head'], 'Not watching');
-
-        // A new minute is a new "as of": written again, once.
-        live = true;
-        now = _now.add(const Duration(minutes: 1));
-        links.add(null);
-        await pumpEventQueue();
-        expect(out.writes.last.$2['asOf'], '14:03');
+        final list = out.writes.lastWhere((w) => w.$1 == 'mod_list').$2;
+        expect(list['mods'], [
+          {'key': 'mod:m1/quota', 'title': 'quota', 'machine': 'Box'},
+        ]);
+        final w = out.writes.lastWhere((w) => w.$1 == 'mod:m1/quota').$2;
+        expect(w['link'], 'pocketherdr://mod/m1/quota');
+        expect(w['image'], isNot(w['staleImage']));
+        expect(
+          mods.strips,
+          isEmpty,
+          reason: 'a widget-only mod has no home strip',
+        );
       },
     );
-
-    test('mod_strips_are_written_only_once_they_were_read', () async {
-      start(_Stream());
-      await mods.load();
-      expect(out.writes.where((w) => w.$1 == 'mods'), isEmpty);
-      await mods.setEnabled('m1', 'quota', true);
-      expect(out.writes.where((w) => w.$1 == 'mods'), isEmpty);
-      await mods.refreshStrips();
-      final w = out.writes.lastWhere((w) => w.$1 == 'mods');
-      expect(((w.$2['rows']! as List).single as Map)['detail'], '41% used');
-    });
   });
 }
 
