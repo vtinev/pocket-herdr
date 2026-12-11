@@ -360,6 +360,29 @@ fn a_collapsed_paste_still_gets_its_enter() {
     assert_eq!(enters(&hc), 1);
 }
 
+/// Seen on the owner's phone: OpenCode 1.19.6 shows a paste of 3+ lines or over 150
+/// characters as `[Pasted ~N lines]` (its source: `[Pasted ~${lines} lines]`), so the
+/// text itself never shows in its input. The marker is the proof, as for Claude.
+#[test]
+fn an_opencode_paste_summary_still_gets_its_enter() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, log) = agent(dir.path());
+    let typed = fixture_screen("opencode/model-picker/00-typed.txt");
+    let row = "┃  /models\n";
+    assert!(typed.contains(row));
+    let empty = typed.replacen(row, "┃\n", 1);
+    let collapsed = typed.replacen(row, "┃  [Pasted ~4 lines]\n", 1);
+    let text = "Check what information you can gather from here.\nDon't run the scripts.\nI don't want to connect to a\nnetwork yet, just read.";
+    hc.set_screens(&[&empty]);
+    hc.screens_on_paste(&[&collapsed]);
+    hc.screens_on_enter(&[&empty]);
+    hc.append_on_enter(&log, &user_line("u1", text));
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": text}));
+    assert_eq!(r["result"]["sent"], "seen", "{r}");
+    assert_eq!(enters(&hc), 1);
+    assert_eq!(pastes(&hc), 1);
+}
+
 #[test]
 fn a_tail_wrapped_across_two_rows_of_the_box_still_counts_as_shown() {
     let dir = tempfile::tempdir().unwrap();

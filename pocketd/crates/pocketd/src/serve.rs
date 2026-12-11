@@ -261,10 +261,12 @@ const UP: &[u8] = b"\x1b[A";
 const DOWN: &[u8] = b"\x1b[B";
 const UNSURE_SWITCH: &str = "Couldn't tell if the model changed: look at the screen";
 const PASTE_WAIT: Duration = Duration::from_millis(100);
-/// What Claude shows in the box in place of pasted text: a long paste it collapsed and an
-/// image path it took. shortcut: the collapse marker is not captured from a real agent yet;
-/// if its wording differs, such a paste is refused as never shown (text kept on the phone).
-const PASTE_MARKERS: [&str; 2] = ["[Pasted text", "[Image #"];
+/// What an agent shows in its input in place of pasted text: Claude's collapsed long
+/// paste and an image path it took; OpenCode's summary (`[Pasted ~4 lines]`, for 3+ lines
+/// or over 150 characters, from OpenCode 1.19.6's source). shortcut: Claude's collapse
+/// marker is not captured from a real agent yet; if its wording differs, such a paste is
+/// refused as never shown (text kept on the phone).
+const PASTE_MARKERS: [&str; 3] = ["[Pasted text", "[Image #", "[Pasted ~"];
 
 /// Whether the screen shows the line queued behind the agent's turn: Claude draws
 /// `⎿  Queued · ctrl+enter to send now` under it.
