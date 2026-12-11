@@ -141,10 +141,13 @@ While you look, change the screen at the desk, then press a key → "The screen 
    ticked; pick another → "Now on …", the header follows. Same for Codex and OpenCode.
 2. Add the **Agents** widget: row cards with the project logo and a small agent badge,
    a state dot and age. Trigger a permission at the desk → "1 needs you", that row
-   first with its question; tap it → that chat. Swipe the app away → the rows stay,
+   first with its question; tap it → that chat. More agents than fit → it scrolls;
+   resize it wider → the text grows. Swipe the app away → the rows stay,
    the time reads "as of HH:MM"; after 15 min the ages go.
 3. Turn on Plan Quotas (with `widget`), add the **Mod** widget: a pill of the three
-   most recently used agents' rings. Tap → Plan Quotas opens without "not reachable".
+   most recently used agents' rings, "used" under each %; resize it narrower and wider →
+   fewer or more rings, the pill always filling the widget. Tap → Plan Quotas opens
+   without "not reachable", its cards with logos and "7% used".
    With two widget mods on, placing it asks which.
 4. Switch theme → both recolour on the next update.
 

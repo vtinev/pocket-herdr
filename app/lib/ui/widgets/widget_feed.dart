@@ -5,8 +5,8 @@ import '../../data/wire/agent.dart';
 import '../notify/notify_policy.dart';
 import '../theme/tokens.dart';
 
-/// Rows each widget has room for (its layout holds this many, hidden when unused).
-const widgetRows = 6;
+/// The most agents the widget lists (it scrolls).
+const widgetRows = 30;
 
 /// The home-screen widgets' colours, from the app's theme, as Android ARGB ints.
 Map<String, int> widgetColors() => {
@@ -150,20 +150,20 @@ Map<String, Object?> agentsData(
 String modLink(String machineId, String name) =>
     'pocketherdr://mod/${Uri.encodeComponent(machineId)}/${Uri.encodeComponent(name)}';
 
-/// The mod widget: its pictures (fresh, and dimmed with "as of" for when it is old)
-/// and the mod it opens.
+/// The mod widget: one picture per ring (Android shows as many as its width holds,
+/// on a pill of the theme's colour), the time they were read, and the mod it opens.
 Map<String, Object?> modWidgetData({
-  required String image,
-  required String staleImage,
+  required List<String> rings,
   required String link,
   required String title,
-  required DateTime now,
+  required DateTime at,
 }) => {
-  'image': image,
-  'staleImage': staleImage,
+  'rings': rings,
   'link': link,
   'title': title,
-  'writtenAt': now.millisecondsSinceEpoch,
+  'asOf': 'as of ${_clock(at)}',
+  'writtenAt': at.millisecondsSinceEpoch,
+  ...widgetColors(),
 };
 
 /// `pocketherdr://mod/<machine>/<name>`, from a widget tap.

@@ -361,12 +361,15 @@ def forecast(w):
 def tone_for(used):
     return "bad" if used >= 90 else "warn" if used >= 75 else "ok"
 
+# The phone's logos; others show the name's initial.
+LOGOS = {"claude": "claude", "codex": "openai", "gemini": "gemini", "opencode": "opencode", "antigravity": "antigravity"}
+
 blocks, tightest = [], None
 for c in providers:
     kids = []
     if c["plan"]: kids.append({"type": "badge", "text": c["plan"]})
     for w in c["windows"]:
-        meter = {"type": "meter", "label": w["label"], "value": w["used"], "max": 100}
+        meter = {"type": "meter", "label": w["label"], "value": w["used"], "max": 100, "suffix": "used"}
         if w["resets_at"]: meter["resets_at"] = w["resets_at"]
         note = forecast(w)
         if note: meter["note"] = note
@@ -377,7 +380,9 @@ for c in providers:
         kids.append({"type": "stat", "label": s["label"], "value": s["value"]})
     if c["note"]: kids.append({"type": "text", "text": c["note"], "tone": "muted"})
     if c["error"]: kids.append({"type": "text", "text": c["error"], "tone": "bad"})
-    blocks.append({"type": "card", "title": c["name"], "children": kids})
+    card = {"type": "card", "title": c["name"], "children": kids}
+    if c["key"] in LOGOS: card["logo"] = LOGOS[c["key"]]
+    blocks.append(card)
 
 # Where each agent writes as it is used: the newest file there is when it was last used.
 USED = {
@@ -401,13 +406,10 @@ def last_used(key):
                 pass
     return newest
 
-# The phone's logos; others show the name's initial.
-LOGOS = {"claude": "claude", "codex": "openai", "gemini": "gemini", "opencode": "opencode", "antigravity": "antigravity"}
-
-# The home-screen widget: the three most recently used agents that have limits, each
-# as a ring filled to its tightest window.
-recent = sorted((c for c in providers if c["windows"]), key=lambda c: last_used(c["key"]), reverse=True)[:3]
-widget = {"type": "rings", "items": [
+# The home-screen widget: the most recently used agents that have limits, newest first
+# (a narrow widget shows the first few), each a ring filled to its tightest window.
+recent = sorted((c for c in providers if c["windows"]), key=lambda c: last_used(c["key"]), reverse=True)[:6]
+widget = {"type": "rings", "unit": "used", "items": [
     {"label": c["name"], "value": round(max(w["used"] for w in c["windows"]), 1), "max": 100,
      **({"logo": LOGOS[c["key"]]} if c["key"] in LOGOS else {})}
     for c in recent

@@ -9,23 +9,12 @@ import '../../data/wire/agent.dart';
 import '../../data/wire/mods.dart';
 import '../mods/blocks.dart';
 import '../mods/mod_icon.dart';
+import '../mods/mod_logo.dart';
 import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 
 /// Pixels per dp in the widget pictures: sharp on any phone, small as files.
 const widgetScale = 3.0;
-
-/// Logo names a mod may use, beside its icon names: the app's provider logos.
-const _logos = {
-  'claude': 'claude',
-  'openai': 'openai',
-  'codex': 'openai',
-  'gemini': 'gemini',
-  'opencode': 'opencode',
-  'agy': 'agy',
-  'antigravity': 'agy',
-  'terminal': 'terminal',
-};
 
 Future<PictureInfo> _svgAsset(String name) =>
     vg.loadPicture(SvgAssetLoader('assets/logos/$name.svg'), null);
@@ -182,105 +171,88 @@ Future<Uint8List> paintRowIcon(
   return png;
 }
 
-/// Size of the rings pill in dp: four home-screen cells wide, one tall.
-const pillSize = Size(330, 96);
+/// Size of one ring picture in dp; Android lays as many as fit across the pill.
+const ringSize = 72.0;
 
-/// A mod's `rings` widget: a pill of up to three rings, each filled by its value, with
-/// its logo and percentage inside. [asOf] (the stale variant) dims the rings and says
-/// when they were read.
-Future<Uint8List> paintRings(ModWidget w, {String? asOf}) async {
-  final pictures = <int, PictureInfo>{};
-  for (final (i, r) in w.rings.indexed) {
-    final logo = _logos[r.logo];
-    if (logo != null) pictures[i] = await _svgAsset(logo);
-  }
-  final png = await _png(pillSize.width, pillSize.height, (c) {
-    final h = pillSize.height, wd = pillSize.width;
-    c.drawRRect(
-      RRect.fromRectAndRadius(Offset.zero & pillSize, Radius.circular(h / 2)),
-      Paint()..color = Tk.sheet,
+/// One ring of a mod's `rings` widget, on a clear ground: a track, an arc filled to the
+/// value in its tone's colour, and inside it the logo, the percentage and what the
+/// percentage is ([unit], "used" for Plan Quotas). Android draws the pill around it.
+Future<Uint8List> paintRing(ModRing r, {String unit = ''}) async {
+  final asset = modLogoAsset(r.logo);
+  final picture = asset == null
+      ? null
+      : await vg.loadPicture(SvgAssetLoader(asset), null);
+  final png = await _png(ringSize, ringSize, (c) {
+    const center = Offset(ringSize / 2, ringSize / 2);
+    const radius = 31.0, stroke = 5.5;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    c.drawArc(
+      rect,
+      0,
+      math.pi * 2,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..color = Tk.muted.withValues(alpha: 0.22),
     );
-    final n = w.rings.length;
-    const radius = 29.0, stroke = 6.0;
-    final cy = asOf == null ? h / 2 : h / 2 - 6;
-    // Each ring in the middle of its share of the pill.
-    final xs = [for (var i = 0; i < n; i++) wd * (i + 0.5) / n];
-    final fade = asOf == null ? 1.0 : 0.45;
-    for (final (i, r) in w.rings.indexed) {
-      final center = Offset(xs[i], cy);
-      final tone = toneColor(r.shownTone);
-      final rect = Rect.fromCircle(center: center, radius: radius);
+    if (r.fraction > 0) {
       c.drawArc(
         rect,
-        0,
-        math.pi * 2,
+        -math.pi / 2,
+        math.pi * 2 * r.fraction,
         false,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = stroke
-          ..color = Tk.muted.withValues(alpha: 0.22),
-      );
-      if (r.fraction > 0) {
-        c.drawArc(
-          rect,
-          -math.pi / 2,
-          math.pi * 2 * r.fraction,
-          false,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = stroke
-            ..strokeCap = StrokeCap.round
-            ..color = tone.withValues(alpha: fade),
-        );
-      }
-      final logoRect = Rect.fromCenter(
-        center: center.translate(0, -8),
-        width: 15,
-        height: 15,
-      );
-      final ink = Tk.text.withValues(alpha: fade);
-      if (pictures[i] case final p?) {
-        _drawSvg(c, p, logoRect, ink);
-      } else if (modIcons[r.logo] case final icon?) {
-        _text(
-          c,
-          String.fromCharCode(icon.codePoint),
-          logoRect.center,
-          size: 15,
-          color: ink,
-          weight: FontWeight.w400,
-          family: icon.fontFamily,
-        );
-      } else {
-        _text(
-          c,
-          r.label.isEmpty ? '?' : r.label.characters.first.toUpperCase(),
-          logoRect.center,
-          size: 13,
-          color: ink,
-        );
-      }
-      _text(
-        c,
-        '${(r.fraction * 100).round()}%',
-        center.translate(0, 9),
-        size: 12.5,
-        color: ink,
+          ..strokeCap = StrokeCap.round
+          ..color = toneColor(r.shownTone),
       );
     }
-    if (asOf != null) {
+    final logoRect = Rect.fromCenter(
+      center: center.translate(0, -12),
+      width: 14,
+      height: 14,
+    );
+    if (picture != null) {
+      _drawSvg(c, picture, logoRect, Tk.text);
+    } else if (modIcons[r.logo] case final icon?) {
       _text(
         c,
-        asOf,
-        Offset(wd / 2, h - 11),
-        size: 10,
+        String.fromCharCode(icon.codePoint),
+        logoRect.center,
+        size: 14,
+        color: Tk.text,
+        weight: FontWeight.w400,
+        family: icon.fontFamily,
+      );
+    } else {
+      _text(
+        c,
+        r.label.isEmpty ? '?' : r.label.characters.first.toUpperCase(),
+        logoRect.center,
+        size: 12,
+        color: Tk.text,
+      );
+    }
+    _text(
+      c,
+      '${(r.fraction * 100).round()}%',
+      center.translate(0, unit.isEmpty ? 6 : 3),
+      size: 13,
+      color: Tk.text,
+    );
+    if (unit.isNotEmpty) {
+      _text(
+        c,
+        unit,
+        center.translate(0, 15.5),
+        size: 8.5,
         color: Tk.muted,
         weight: FontWeight.w500,
       );
     }
   });
-  for (final p in pictures.values) {
-    p.picture.dispose();
-  }
+  picture?.picture.dispose();
   return png;
 }

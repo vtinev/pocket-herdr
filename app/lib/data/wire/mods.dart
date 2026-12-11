@@ -113,12 +113,15 @@ class ModRing {
 
 /// What a mod's home-screen widget shows. Only `rings` so far; others are skipped.
 class ModWidget {
-  const ModWidget({required this.rings});
+  const ModWidget({required this.rings, this.unit = ''});
 
-  /// Up to three, as many as the pill holds.
+  /// Most important first: a narrow pill shows the first few, a wide one more.
   final List<ModRing> rings;
 
-  static const maxRings = 3;
+  /// What the percentages are, under each: `used`, `left`. None when empty.
+  final String unit;
+
+  static const maxRings = 6;
 
   static ModWidget? fromJson(Object? v) {
     if (v is! Map || v['type'] != 'rings' || v['items'] is! List) return null;
@@ -136,7 +139,12 @@ class ModWidget {
       );
       if (rings.length == maxRings) break;
     }
-    return rings.isEmpty ? null : ModWidget(rings: rings);
+    return rings.isEmpty
+        ? null
+        : ModWidget(
+            rings: rings,
+            unit: v['unit'] is String ? v['unit'] as String : '',
+          );
   }
 }
 

@@ -47,7 +47,7 @@ class HomeWidgetsController {
     this.info,
     this.clock = DateTime.now,
     this.paintIcon = _paintIcon,
-    this.paintPill = paintRings,
+    this.paintPill = paintRing,
   });
 
   final HomeWidgets out;
@@ -63,7 +63,7 @@ class HomeWidgetsController {
   final ProjectInfoBackend? info;
   final DateTime Function() clock;
   final Future<Uint8List> Function(ProjectLook, AgentKind) paintIcon;
-  final Future<Uint8List> Function(ModWidget, {String? asOf}) paintPill;
+  final Future<Uint8List> Function(ModRing, {String unit}) paintPill;
 
   static Future<Uint8List> _paintIcon(ProjectLook p, AgentKind k) =>
       paintRowIcon(p, k, card: Tk.raised);
@@ -174,31 +174,31 @@ class HomeWidgetsController {
     // Never "no widgets" before they were looked for.
     if (!mods.stripsRead) return;
     final at = mods.stripsAt ?? clock();
-    final asOf =
-        'as of ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
     final used = <String>{};
     final list = <Map<String, Object?>>[];
     for (final w in mods.widgets) {
       final key = 'mod:${w.machineId}/${w.mod.name}';
-      final rings = jsonEncode([
-        for (final r in w.widget.rings)
-          [r.label, r.logo, r.value, r.max, r.shownTone.name],
-      ]);
-      final fresh = 'p${_hash('$rings|${_themeKey()}')}';
-      final stale = 'p${_hash('$rings|${_themeKey()}|$asOf')}';
-      used.addAll([fresh, stale]);
       list.add({'key': key, 'title': w.mod.title, 'machine': w.machineName});
-      final a = _image(fresh, () => paintPill(w.widget), _pushMods);
-      final b = _image(stale, () => paintPill(w.widget, asOf: asOf), _pushMods);
-      if (a == null || b == null) continue;
+      final paths = <String>[];
+      for (final r in w.widget.rings) {
+        final name =
+            'r${_hash('${jsonEncode([r.label, r.logo, r.fraction, r.shownTone.name, w.widget.unit])}|${_themeKey()}')}';
+        used.add(name);
+        final p = _image(
+          name,
+          () => paintPill(r, unit: w.widget.unit),
+          _pushMods,
+        );
+        if (p != null) paths.add(p);
+      }
+      if (paths.length < w.widget.rings.length) continue;
       _write(
         key,
         modWidgetData(
-          image: a,
-          staleImage: b,
+          rings: paths,
           link: modLink(w.machineId, w.mod.name),
           title: w.mod.title,
-          now: at,
+          at: at,
         ),
       );
     }

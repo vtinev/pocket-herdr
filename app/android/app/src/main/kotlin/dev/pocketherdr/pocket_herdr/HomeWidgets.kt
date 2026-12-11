@@ -10,11 +10,14 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import android.widget.RemoteViews
+import android.widget.RemoteViewsService
 import android.widget.TextView
 import org.json.JSONObject
 import java.io.File
@@ -68,6 +71,11 @@ object HomeWidgetStore {
         return if (mods?.length() == 1) mods.optJSONObject(0)?.optString("key") else null
     }
 
+    fun setScale(context: Context, id: Int, scale: Float) =
+        prefs(context).edit().putFloat("scale_$id", scale).apply()
+
+    fun scale(context: Context, id: Int): Float = prefs(context).getFloat("scale_$id", 1f)
+
     fun choose(context: Context, id: Int, key: String?) {
         prefs(context).edit().apply { if (key == null) remove("widget_$id") else putString("widget_$id", key) }.apply()
     }
@@ -95,57 +103,134 @@ object HomeWidgetStore {
 
 private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifEmpty { null }
 
-/** What needs the person first, then what works; each row card opens its chat. */
+/** How large a widget is drawn: its width against a four-cell one, within limits. */
+private fun scaleOf(manager: AppWidgetManager, id: Int): Float {
+    val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320)
+    return (width / 320f).coerceIn(0.85f, 1.25f)
+}
+
+private fun RemoteViews.textSize(id: Int, sp: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp)
+
+/** What needs the person first, then what works, in a list that scrolls; each card opens its chat. */
 class NeedsYouWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val views = RemoteViews(context.packageName, R.layout.widget_list)
-        views.setOnClickPendingIntent(R.id.widget_root, HomeWidgetStore.open(context, 0, null))
-        HomeWidgetStore.read(context, "needs_you")?.let { paint(context, views, it) }
-        manager.updateAppWidget(ids, views)
+        for (id in ids) manager.updateAppWidget(id, views(context, manager, id))
+        manager.notifyAppWidgetViewDataChanged(ids, R.id.agents_list)
     }
 
-    private fun paint(context: Context, views: RemoteViews, data: JSONObject) {
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        HomeWidgetStore.setScale(context, id, scaleOf(manager, id))
+        manager.updateAppWidget(id, views(context, manager, id))
+        manager.notifyAppWidgetViewDataChanged(intArrayOf(id), R.id.agents_list)
+    }
+
+    private fun views(context: Context, manager: AppWidgetManager, id: Int): RemoteViews {
+        val scale = scaleOf(manager, id)
+        HomeWidgetStore.setScale(context, id, scale)
+        val views = RemoteViews(context.packageName, R.layout.widget_list)
+        views.setOnClickPendingIntent(R.id.widget_root, HomeWidgetStore.open(context, 0, null))
+        // The list: one service per widget (the data URI keeps their adapters apart).
+        val service = Intent(context, AgentsWidgetService::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        service.data = Uri.parse(service.toUri(Intent.URI_INTENT_SCHEME))
+        @Suppress("DEPRECATION")
+        views.setRemoteAdapter(R.id.agents_list, service)
+        // Each card fills in its own link; the template must stay mutable for that.
+        val template = Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_VIEW)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        views.setPendingIntentTemplate(
+            R.id.agents_list,
+            PendingIntent.getActivity(
+                context, 1000 + id, template,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            ),
+        )
+        views.textSize(R.id.widget_head, 17f * scale)
+        views.textSize(R.id.widget_as_of, 13f * scale)
+        val data = HomeWidgetStore.read(context, "needs_you") ?: return views
         val old = HomeWidgetStore.isOld(data)
-        val muted = data.optInt("muted")
         views.setInt(R.id.widget_bg, "setColorFilter", data.optInt("bg"))
         views.setTextViewText(R.id.widget_head, data.optString("head"))
         views.setTextColor(R.id.widget_head, data.optInt("headColor"))
         val asOf = data.optString("asOf")
         views.setTextViewText(R.id.widget_as_of, if (old && !asOf.startsWith("as of")) "as of $asOf" else asOf)
-        views.setTextColor(R.id.widget_as_of, muted)
-        val rows = data.optJSONArray("rows")
-        fun id(n: String) = context.resources.getIdentifier(n, "id", context.packageName)
-        for (i in 1..6) {
-            val row = rows?.optJSONObject(i - 1)
-            views.setViewVisibility(id("row_$i"), if (row == null) View.GONE else View.VISIBLE)
-            if (row == null) continue
-            views.setInt(id("row_${i}_bg"), "setColorFilter", data.optInt("card"))
-            val icon = HomeWidgetStore.image(context, row.text("icon"))
-            views.setViewVisibility(id("row_${i}_icon"), if (icon == null) View.GONE else View.VISIBLE)
-            if (icon != null) views.setImageViewBitmap(id("row_${i}_icon"), icon)
-            views.setTextViewText(id("row_${i}_title"), row.optString("title"))
-            views.setTextColor(id("row_${i}_title"), row.optInt("titleColor"))
-            val dot = row.optInt("dot")
-            views.setViewVisibility(id("row_${i}_dot"), if (dot == 0) View.GONE else View.VISIBLE)
-            views.setInt(id("row_${i}_dot"), "setColorFilter", dot)
-            // An old age would say "2m" for hours: drop it, the header says "as of".
-            views.setTextViewText(id("row_${i}_age"), if (old) "" else row.optString("age"))
-            views.setTextColor(id("row_${i}_age"), muted)
-            val detail = row.text("detail")
-            views.setViewVisibility(id("row_${i}_detail"), if (detail == null) View.GONE else View.VISIBLE)
-            views.setTextViewText(id("row_${i}_detail"), detail ?: "")
-            views.setTextColor(id("row_${i}_detail"), row.optInt("detailColor"))
-            row.text("link")?.let {
-                views.setOnClickPendingIntent(id("row_$i"), HomeWidgetStore.open(context, i, it))
-            }
-        }
+        views.setTextColor(R.id.widget_as_of, data.optInt("muted"))
+        return views
     }
 }
 
-/** A mod's own widget, as the app drew it; a tap opens the mod. */
+/** The agents widget's list. */
+class AgentsWidgetService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = AgentsFactory(
+        applicationContext,
+        intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID),
+    )
+}
+
+private class AgentsFactory(private val context: Context, private val id: Int) : RemoteViewsService.RemoteViewsFactory {
+    private var data: JSONObject? = null
+    private var rows = emptyList<JSONObject>()
+    private var scale = 1f
+
+    override fun onCreate() {}
+    override fun onDestroy() {}
+
+    override fun onDataSetChanged() {
+        data = HomeWidgetStore.read(context, "needs_you")
+        val list = data?.optJSONArray("rows")
+        rows = (0 until (list?.length() ?: 0)).mapNotNull { list!!.optJSONObject(it) }
+        scale = HomeWidgetStore.scale(context, id)
+    }
+
+    override fun getCount() = rows.size
+    override fun getLoadingView(): RemoteViews? = null
+    override fun getViewTypeCount() = 1
+    override fun getItemId(position: Int) = position.toLong()
+    override fun hasStableIds() = false
+
+    override fun getViewAt(position: Int): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_agent_row)
+        val row = rows.getOrNull(position) ?: return views
+        val data = data ?: return views
+        val old = HomeWidgetStore.isOld(data)
+        val muted = data.optInt("muted")
+        views.setInt(R.id.row_bg, "setColorFilter", data.optInt("card"))
+        val icon = HomeWidgetStore.image(context, row.text("icon"))
+        views.setViewVisibility(R.id.row_icon, if (icon == null) View.INVISIBLE else View.VISIBLE)
+        if (icon != null) views.setImageViewBitmap(R.id.row_icon, icon)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setViewLayoutWidth(R.id.row_icon, 34f * scale, TypedValue.COMPLEX_UNIT_DIP)
+            views.setViewLayoutHeight(R.id.row_icon, 34f * scale, TypedValue.COMPLEX_UNIT_DIP)
+        }
+        views.setTextViewText(R.id.row_title, row.optString("title"))
+        views.setTextColor(R.id.row_title, row.optInt("titleColor"))
+        views.textSize(R.id.row_title, 16f * scale)
+        val dot = row.optInt("dot")
+        views.setViewVisibility(R.id.row_dot, if (dot == 0) View.GONE else View.VISIBLE)
+        views.setInt(R.id.row_dot, "setColorFilter", dot)
+        // An old age would say "2m" for hours: drop it, the header says "as of".
+        views.setTextViewText(R.id.row_age, if (old) "" else row.optString("age"))
+        views.setTextColor(R.id.row_age, muted)
+        views.textSize(R.id.row_age, 13f * scale)
+        val detail = row.text("detail")
+        views.setViewVisibility(R.id.row_detail, if (detail == null) View.GONE else View.VISIBLE)
+        views.setTextViewText(R.id.row_detail, detail ?: "")
+        views.setTextColor(R.id.row_detail, row.optInt("detailColor"))
+        views.textSize(R.id.row_detail, 13.5f * scale)
+        row.text("link")?.let { views.setOnClickFillInIntent(R.id.row, Intent().setData(Uri.parse(it))) }
+        return views
+    }
+}
+
+/** A mod's own widget: a pill as wide as the widget, with as many rings as fit. */
 class ModWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) manager.updateAppWidget(id, views(context, id))
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        manager.updateAppWidget(id, views(context, id))
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
@@ -153,22 +238,47 @@ class ModWidget : AppWidgetProvider() {
     }
 
     companion object {
+        /** About how wide one ring needs to be, in dp. */
+        private const val RING_DP = 74
+
         fun views(context: Context, id: Int): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_mod)
+            val manager = AppWidgetManager.getInstance(context)
             val key = HomeWidgetStore.modFor(context, id)
             val data = key?.let { HomeWidgetStore.read(context, it) }
-            val image = data?.let {
-                HomeWidgetStore.image(context, it.text(if (HomeWidgetStore.isOld(it)) "staleImage" else "image"))
-            }
-            views.setViewVisibility(R.id.mod_image, if (image == null) View.GONE else View.VISIBLE)
-            views.setViewVisibility(R.id.mod_empty, if (image == null) View.VISIBLE else View.GONE)
-            if (image != null) {
-                views.setImageViewBitmap(R.id.mod_image, image)
-                views.setContentDescription(R.id.mod_image, data.optString("title"))
-            } else if (key != null) {
-                views.setTextViewText(R.id.mod_empty_text, "Open pocket-herdr to draw this mod")
-            }
             views.setOnClickPendingIntent(R.id.widget_root, HomeWidgetStore.open(context, 100 + id, data?.text("link")))
+            if (data == null) {
+                if (key != null) views.setTextViewText(R.id.mod_empty_text, "Open pocket-herdr to draw this mod")
+                return views
+            }
+            views.setInt(R.id.widget_bg, "setColorFilter", data.optInt("bg"))
+            val paths = data.optJSONArray("rings")
+            val all = (0 until (paths?.length() ?: 0)).map { paths!!.optString(it) }
+            val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+            val fit = ((width - 28) / RING_DP).coerceIn(1, 6)
+            val old = HomeWidgetStore.isOld(data)
+            var shown = 0
+            for (i in 1..6) {
+                val ring = context.resources.getIdentifier("ring_$i", "id", context.packageName)
+                val bitmap = if (i <= fit) HomeWidgetStore.image(context, all.getOrNull(i - 1)) else null
+                views.setViewVisibility(ring, if (bitmap == null) View.GONE else View.VISIBLE)
+                if (bitmap == null) continue
+                shown++
+                views.setImageViewBitmap(ring, bitmap)
+                // An old reading stays, dimmed, with its time under it.
+                views.setInt(ring, "setImageAlpha", if (old) 115 else 255)
+            }
+            views.setViewVisibility(R.id.mod_empty_text, if (shown == 0) View.VISIBLE else View.GONE)
+            if (shown == 0) views.setTextViewText(R.id.mod_empty_text, "Open pocket-herdr to draw this mod")
+            views.setContentDescription(R.id.rings, data.optString("title"))
+            val density = context.resources.displayMetrics.density
+            views.setViewPadding(
+                R.id.rings, (14 * density).toInt(), (6 * density).toInt(),
+                (14 * density).toInt(), ((if (old) 16 else 6) * density).toInt(),
+            )
+            views.setViewVisibility(R.id.mod_as_of, if (old) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.mod_as_of, data.optString("asOf"))
+            views.setTextColor(R.id.mod_as_of, data.optInt("muted"))
             return views
         }
     }

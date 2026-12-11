@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One agent in the agents widget's list: a card with the project/agent icon, the title
+     with its state dot and age, and a second line. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+
+    <ImageView
+        android:id="@+id/row_bg"
+        style="@style/WidgetRowBg" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="10dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
+
+        <ImageView
+            android:id="@+id/row_icon"
+            style="@style/WidgetRowIcon" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:id="@+id/row_title"
+                    style="@style/WidgetTitle" />
+
+                <ImageView
+                    android:id="@+id/row_dot"
+                    style="@style/WidgetDot" />
+
+                <TextView
+                    android:id="@+id/row_age"
+                    style="@style/WidgetAge" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/row_detail"
+                style="@style/WidgetDetail" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

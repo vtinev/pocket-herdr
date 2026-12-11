@@ -19,19 +19,14 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(() async {
-      const w = ModWidget(
-        rings: [
-          ModRing(label: 'Claude', logo: 'claude', value: 42, max: 100),
-          ModRing(label: 'Disk', logo: 'disk', value: 0, max: 100),
-          ModRing(label: 'Unknown', logo: 'nope', value: 300, max: 100),
-        ],
-      );
-      final pill = (pillSize.width * widgetScale).round();
-      expect(await _size(await paintRings(w)), (
-        pill,
-        (pillSize.height * widgetScale).round(),
-      ));
-      expect((await _size(await paintRings(w, asOf: 'as of 15:53'))).$1, pill);
+      final ring = (ringSize * widgetScale).round();
+      for (final r in const [
+        ModRing(label: 'Claude', logo: 'claude', value: 42, max: 100),
+        ModRing(label: 'Disk', logo: 'disk', value: 0, max: 100),
+        ModRing(label: 'Unknown', logo: 'nope', value: 300, max: 100),
+      ]) {
+        expect(await _size(await paintRing(r, unit: 'used')), (ring, ring));
+      }
       final icon = (rowIconSize * widgetScale).round();
       expect(
         await _size(

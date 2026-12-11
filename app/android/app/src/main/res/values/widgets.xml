@@ -9,8 +9,8 @@
         <item name="android:importantForAccessibility">no</item>
     </style>
     <style name="WidgetRowIcon">
-        <item name="android:layout_width">30dp</item>
-        <item name="android:layout_height">30dp</item>
+        <item name="android:layout_width">34dp</item>
+        <item name="android:layout_height">34dp</item>
         <item name="android:importantForAccessibility">no</item>
     </style>
     <style name="WidgetDot">
@@ -27,22 +27,22 @@
         <item name="android:layout_weight">1</item>
         <item name="android:ellipsize">end</item>
         <item name="android:maxLines">1</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">16sp</item>
     </style>
     <style name="WidgetAge">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginStart">6dp</item>
         <item name="android:maxLines">1</item>
-        <item name="android:textSize">12sp</item>
+        <item name="android:textSize">13sp</item>
     </style>
     <style name="WidgetDetail">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">1dp</item>
+        <item name="android:layout_marginTop">2dp</item>
         <item name="android:ellipsize">end</item>
         <item name="android:maxLines">1</item>
-        <item name="android:textSize">12sp</item>
+        <item name="android:textSize">13.5sp</item>
     </style>
     <string name="widget_fill_in">Open pocket-herdr once to fill this in</string>
     <string name="widget_needs_you">Agents</string>

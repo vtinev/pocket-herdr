@@ -72,6 +72,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_needs_you_info" />
         </receiver>
+        <!-- The agents widget's scrolling list. -->
+        <service
+            android:name=".AgentsWidgetService"
+            android:permission="android.permission.BIND_REMOTEVIEWS"
+            android:exported="false" />
         <receiver
             android:name=".ModWidget"
             android:label="@string/widget_mod"

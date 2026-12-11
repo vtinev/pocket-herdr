@@ -118,7 +118,7 @@ about 40 characters so it fits on one line.
 ### The home-screen widget
 
 ```json
-{"widget": {"type": "rings", "items": [
+{"widget": {"type": "rings", "unit": "used", "items": [
   {"label": "Claude", "logo": "claude", "value": 42, "max": 100},
   {"label": "Codex", "logo": "openai", "value": 81, "max": 100, "tone": "warn"}
 ]}}
@@ -126,8 +126,9 @@ about 40 characters so it fits on one line.
 
 Shown when `places` has `widget` and the person adds the **Mod** widget to their home
 screen (Android asks which mod when there is more than one). `rings` draws a pill of
-up to three rings, each filled to `value` out of `max` (default 100), with its logo and
-percentage inside. `tone` is optional: without it a ring warns from 75% and turns red
+rings, each filled to `value` out of `max` (default 100), with its logo, percentage
+and `unit` (what the percentage is) inside. Give up to six, most important first: the
+pill shows as many as its width holds, so a narrow one shows the first few. `tone` is optional: without it a ring warns from 75% and turns red
 from 90%, like meters. `logo` is one of `claude`, `openai`, `gemini`, `opencode`,
 `antigravity`, `terminal` or an icon name (below); anything else shows the label's
 first letter. Unknown widget types are skipped.
@@ -142,10 +143,10 @@ for a newer app still works on an older one.
 
 | Type | Fields | Shows |
 |---|---|---|
-| `card` | `title`, `children` | A rounded card around other blocks. |
+| `card` | `title`, `children`, `logo`? | A rounded card around other blocks; `logo` (a logo or icon name, as for widgets) shows before the title. |
 | `row` | `children` | Blocks side by side. |
 | `stat` | `label`, `value` | A small label over a big value. |
-| `meter` | `label`, `value`, `max`, `resets_at`?, `note`? | A bar with its percentage. Warns from 75%, red from 90%. |
+| `meter` | `label`, `value`, `max`, `resets_at`?, `note`?, `suffix`? | A bar with its percentage, then `suffix` (`used`, `left`) so it is clear what it counts. Warns from 75%, red from 90%. |
 | `chart` | `series` | A small bar chart of numbers. |
 | `list` | `items` | A bulleted list of strings. |
 | `text` | `text`, `tone`? | A line of text. |

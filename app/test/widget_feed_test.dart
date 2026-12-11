@@ -136,9 +136,12 @@ void main() {
       },
     );
 
-    test('at_most_six_rows', () {
+    test('a_long_list_is_capped', () {
       final d = agentsData(
-        [for (var i = 0; i < 9; i++) onMachine('m1', agent('t$i'))],
+        [
+          for (var i = 0; i < widgetRows + 5; i++)
+            onMachine('m1', agent('t$i')),
+        ],
         live: true,
         now: _now,
       );
@@ -146,7 +149,7 @@ void main() {
     });
   });
 
-  test('a_mod_widget_is_read_with_at_most_three_rings', () {
+  test('a_mod_widget_is_read_with_its_unit_and_at_most_six_rings', () {
     final o = ModOutput.fromJson({
       'blocks': <Object?>[],
       'widget': {
@@ -156,12 +159,15 @@ void main() {
           {'label': 'bad'},
           {'label': 'Codex', 'value': 81, 'max': 100},
           {'label': 'Gemini', 'value': 95, 'tone': 'ok'},
-          {'label': 'Fourth', 'value': 1},
+          for (var i = 0; i < 6; i++) {'label': 'More $i', 'value': 1},
         ],
+        'unit': 'used',
       },
     });
     final rings = o.widget!.rings;
-    expect(rings.map((r) => r.label), ['Claude', 'Codex', 'Gemini']);
+    expect(rings, hasLength(ModWidget.maxRings));
+    expect(rings.take(3).map((r) => r.label), ['Claude', 'Codex', 'Gemini']);
+    expect(o.widget!.unit, 'used');
     expect(rings[0].shownTone, ModTone.ok);
     expect(rings[1].shownTone, ModTone.warn);
     expect(rings[2].shownTone, ModTone.ok, reason: 'its own tone wins');
@@ -221,7 +227,7 @@ void main() {
       theme: theme,
       clock: () => now,
       paintIcon: (p, k) async => Uint8List(1),
-      paintPill: (w, {asOf}) async => Uint8List(1),
+      paintPill: (r, {unit = ''}) async => Uint8List(1),
     )..start();
 
     test('writes_on_a_change_only_with_icons_and_says_as_of_when_the_feed_stops', () async {
@@ -254,41 +260,39 @@ void main() {
       expect(out.writes.last.$2['asOf'], '14:03');
     });
 
-    test(
-      'a_mod_widget_is_drawn_fresh_and_dimmed_and_offered_once_read',
-      () async {
-        backend.mods['m1'] = [
-          modInfo('quota', places: ['page', 'widget']),
-        ];
-        backend.outputs['quota'] = {
-          'blocks': <Object?>[],
-          'widget': {
-            'type': 'rings',
-            'items': [
-              {'label': 'Claude', 'logo': 'claude', 'value': 42},
-            ],
-          },
-        };
-        start(_Stream());
-        await mods.load();
-        await mods.setEnabled('m1', 'quota', true);
-        expect(out.writes.where((w) => w.$1 == 'mod_list'), isEmpty);
-        await mods.refreshStrips();
-        await pumpEventQueue();
-        final list = out.writes.lastWhere((w) => w.$1 == 'mod_list').$2;
-        expect(list['mods'], [
-          {'key': 'mod:m1/quota', 'title': 'quota', 'machine': 'Box'},
-        ]);
-        final w = out.writes.lastWhere((w) => w.$1 == 'mod:m1/quota').$2;
-        expect(w['link'], 'pocketherdr://mod/m1/quota');
-        expect(w['image'], isNot(w['staleImage']));
-        expect(
-          mods.strips,
-          isEmpty,
-          reason: 'a widget-only mod has no home strip',
-        );
-      },
-    );
+    test('a_mod_widget_is_drawn_ring_by_ring_and_offered_once_read', () async {
+      backend.mods['m1'] = [
+        modInfo('quota', places: ['page', 'widget']),
+      ];
+      backend.outputs['quota'] = {
+        'blocks': <Object?>[],
+        'widget': {
+          'type': 'rings',
+          'items': [
+            {'label': 'Claude', 'logo': 'claude', 'value': 42},
+          ],
+        },
+      };
+      start(_Stream());
+      await mods.load();
+      await mods.setEnabled('m1', 'quota', true);
+      expect(out.writes.where((w) => w.$1 == 'mod_list'), isEmpty);
+      await mods.refreshStrips();
+      await pumpEventQueue();
+      final list = out.writes.lastWhere((w) => w.$1 == 'mod_list').$2;
+      expect(list['mods'], [
+        {'key': 'mod:m1/quota', 'title': 'quota', 'machine': 'Box'},
+      ]);
+      final w = out.writes.lastWhere((w) => w.$1 == 'mod:m1/quota').$2;
+      expect(w['link'], 'pocketherdr://mod/m1/quota');
+      expect(w['rings'], hasLength(1));
+      expect(w['asOf'], 'as of 14:02');
+      expect(
+        mods.strips,
+        isEmpty,
+        reason: 'a widget-only mod has no home strip',
+      );
+    });
   });
 }
 
