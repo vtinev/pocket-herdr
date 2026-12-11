@@ -95,4 +95,33 @@ void main() {
     );
     expect(s.events.map((e) => e.id), ['y']);
   });
+
+  // Seen on the owner's phone: a saved copy out of order (an old message under the newest)
+  // stayed that way on every open, since a fresh window was merged into it.
+  test('a_fresh_window_replaces_a_saved_copy_without_a_cursor', () {
+    final saved = ChatState(
+      events: [agentMsg('m1', 'one'), agentMsg('m3', 'newest'), agentMsg('m2', 'old')],
+    ).trimmed(2);
+    expect(saved.cursor, isNull, reason: 'a trimmed copy resumes from nothing');
+    final s = saved.snapshot(
+      events: [agentMsg('m2', 'old'), agentMsg('m3', 'newest')],
+      cursor: cur(30),
+      start: cur(10),
+      hasOlder: true,
+    );
+    expect(s.events.map((e) => e.id), ['m2', 'm3']);
+    expect(s.start, cur(10));
+    expect(s.hasOlder, isTrue);
+  });
+
+  test('a_snapshot_after_the_saved_cursor_still_merges', () {
+    final saved = const ChatState().apply([agentMsg('m1', 'one')], cur(10));
+    final s = saved.snapshot(
+      events: [agentMsg('m2', 'two')],
+      cursor: cur(20),
+      start: cur(10),
+      hasOlder: false,
+    );
+    expect(s.events.map((e) => e.id), ['m1', 'm2']);
+  });
 }

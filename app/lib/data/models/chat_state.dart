@@ -122,9 +122,12 @@ class ChatState {
   }) {
     // Another log file is another conversation (a new session): never merge the two.
     final sameLog = this.cursor == null || this.cursor!.file == cursor.file;
-    final keepOlder = sameLog && this.start != null && this.events.isNotEmpty;
+    // Only what came after our cursor continues what is shown. Without a cursor the
+    // answer is a whole fresh window: it is the truth, the saved copy only painted early.
+    final continues = this.cursor != null && sameLog;
+    final keepOlder = continues && this.start != null && this.events.isNotEmpty;
     return ChatState(
-      events: sameLog ? _merge(this.events, events) : events,
+      events: continues ? _merge(this.events, events) : events,
       cursor: cursor,
       start: keepOlder ? this.start : start,
       hasOlder: keepOlder ? this.hasOlder : hasOlder,
