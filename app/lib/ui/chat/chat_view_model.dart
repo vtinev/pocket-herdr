@@ -444,8 +444,8 @@ class ChatViewModel extends ChangeNotifier {
     } on Object catch (e) {
       // The first try may have landed: a retry is never given back to the box.
       out.state = OutgoingState.unsure;
+      // Said under the message itself, with its actions: no toast on top.
       out.reason = e is Unconfirmed ? e.message : reasonOf(e);
-      toasts.show(out.reason!);
     } finally {
       sending = false;
       notifyListeners();
@@ -491,8 +491,8 @@ class ChatViewModel extends ChangeNotifier {
         out.logOffset = e.logOffset;
         out.logFile = e.logFile;
       }
+      // Said under the message itself, with its actions: no toast on top.
       out.reason = e is Unconfirmed ? e.message : "Couldn't tell if it was sent";
-      toasts.show(out.reason!);
       return;
     }
     toasts.show('Not sent: ${reasonOf(e)}');
