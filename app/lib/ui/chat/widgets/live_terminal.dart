@@ -42,6 +42,13 @@ class LiveTerminal extends StatefulWidget {
   State<LiveTerminal> createState() => _LiveTerminalState();
 }
 
+/// Switches to and from the alternate screen. Dropped: in it xterm turns a swipe into
+/// arrow keys for the program, and this view sends none, so nothing would scroll. hc
+/// redraws the whole screen anyway, so it looks the same in the normal one.
+// shortcut: a switch split across two frames, or joined with other modes in one
+// sequence, still gets through; handle it if a terminal is seen stuck unscrollable.
+final _altScreen = RegExp(r'\x1b\[\?(?:1049|1047|47)[hl]');
+
 class _LiveTerminalState extends State<LiveTerminal>
     with WidgetsBindingObserver {
   // onResize stays unset: the phone never resizes the remote.
@@ -171,7 +178,7 @@ class _LiveTerminalState extends State<LiveTerminal>
         _decoder.add(c);
       }
       if (_utf8.isNotEmpty) {
-        _terminal.write(_utf8.toString());
+        _terminal.write(_utf8.toString().replaceAll(_altScreen, ''));
         _utf8.clear();
       }
       _wrote = _queuedSeq;
