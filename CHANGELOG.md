@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.1](https://github.com/vtinev/pocket-herdr/compare/v0.8.0...v0.8.1) (2026-12-11)
+
+
+### Fixes
+
+* **pocketd:** a new opencode session no longer shows the previous chat ([0003ec5](https://github.com/vtinev/pocket-herdr/commit/0003ec5e39dc9862449b3fcbc7cad9fd72b72c4d))
+* **pocketd:** long messages to opencode send instead of never showing ([b18f544](https://github.com/vtinev/pocket-herdr/commit/b18f544fe4ede5f8fc86c0c48781ff9d1fa52ef3))
+
 ## [0.8.0](https://github.com/vtinev/pocket-herdr/compare/v0.7.0...v0.8.0) (2026-12-11)
 
 
