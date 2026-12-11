@@ -1,17 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="WidgetModRow">
-        <item name="android:layout_width">match_parent</item>
+    <style name="WidgetDot">
+        <item name="android:layout_width">14dp</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">36dp</item>
-        <item name="android:gravity">center_vertical</item>
+        <item name="android:text">●</item>
+        <item name="android:textSize">9sp</item>
+    </style>
+    <style name="WidgetTitle">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
         <item name="android:ellipsize">end</item>
         <item name="android:maxLines">1</item>
         <item name="android:textSize">14sp</item>
-        <item name="android:visibility">gone</item>
     </style>
-    <string name="widget_needs_you">Needs you</string>
-    <string name="widget_needs_you_about">Agents waiting on you; a tap opens the first.</string>
+    <style name="WidgetAge">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+    <style name="WidgetDetail">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">14dp</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+    <string name="widget_needs_you">Agents</string>
+    <string name="widget_needs_you_about">What needs you first, then what is working; a tap opens its chat.</string>
     <string name="widget_mods">Mod strips</string>
     <string name="widget_mods_about">Your mods\' one-line summaries.</string>
 </resources>

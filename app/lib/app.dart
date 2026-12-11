@@ -184,7 +184,11 @@ class AppServices {
         out: w,
         source: agents,
         links: machines.links,
-        live: () => machines.linkStates.values.contains(LinkState.ready),
+        // The feed, not the links: in the background the feed stops at once and
+        // marks everything stale while the links linger for a grace period.
+        live: () =>
+            !agents.paused &&
+            machines.linkStates.values.contains(LinkState.ready),
         mods: mods,
         theme: theme,
       )..start();

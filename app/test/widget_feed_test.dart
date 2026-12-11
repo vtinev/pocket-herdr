@@ -23,53 +23,59 @@ class _Out implements HomeWidgets {
 }
 
 void main() {
-  group('needsYouData', () {
-    test('the_longest_waiting_agent_leads_and_shells_and_offline_ones_are_left_out', () {
-      final d = needsYouData(
-        [
-          onMachine(
-            'm1',
-            agent('t1', title: 'Newer', phase: Phase.needsYou, since: 2000),
-          ),
-          onMachine(
-            'm1',
-            agent(
-              't2',
-              title: 'Older',
-              phase: Phase.needsYou,
-              since: 1000,
-              ask: ask(),
+  group('agentsData', () {
+    test(
+      'what_needs_you_leads_longest_waiting_first_then_working_then_the_rest',
+      () {
+        final d = agentsData(
+          [
+            onMachine('m1', agent('t0', title: 'Idle', since: 9000)),
+            onMachine(
+              'm1',
+              agent('t1', title: 'Newer', phase: Phase.needsYou, since: 2000),
             ),
-          ),
-          onMachine(
-            'm1',
-            agent('t3', phase: Phase.needsYou, kind: AgentKind.shell),
-          ),
-          onMachine('m2', agent('t4', phase: Phase.needsYou), stale: true),
-        ],
-        live: true,
-        now: _now,
-      );
-      expect(d['count'], 2);
-      expect(d['title'], 'Older');
-      expect(d['question'], 'Run a command');
-      expect(d['link'], 'pocketherdr://agent/m1/t2');
-      expect(d['rest'], '+1 more');
-      expect(d['asOf'], 'as of 14:02');
-    });
-
-    test('one_waiting_without_a_readable_question_says_needs_you', () {
-      final d = needsYouData(
-        [onMachine('m1', agent('t1', phase: Phase.needsYou))],
-        live: true,
-        now: _now,
-      );
-      expect(d['question'], 'Needs you');
-      expect(d['rest'], '');
-    });
+            onMachine(
+              'm1',
+              agent(
+                't2',
+                title: 'Older',
+                phase: Phase.needsYou,
+                since: 1000,
+                ask: ask(),
+              ),
+            ),
+            onMachine(
+              'm1',
+              agent(
+                't3',
+                title: 'Busy',
+                phase: Phase.working,
+                activity: 'Running tests',
+              ),
+            ),
+            onMachine(
+              'm1',
+              agent('t4', phase: Phase.needsYou, kind: AgentKind.shell),
+            ),
+          ],
+          live: true,
+          now: DateTime.fromMillisecondsSinceEpoch(1000 + 5 * 60000),
+        );
+        expect(d['head'], '2 need you · 1 working');
+        final rows = (d['rows']! as List).cast<Map<String, Object?>>();
+        expect(rows.map((r) => r['title']), ['Older', 'Newer', 'Busy', 'Idle']);
+        expect(rows[0]['detail'], 'Run a command · proj');
+        expect(rows[0]['age'], '5m');
+        expect(rows[0]['link'], 'pocketherdr://agent/m1/t2');
+        expect(rows[1]['detail'], 'Needs you · proj');
+        expect(rows[2]['detail'], 'Running tests · proj');
+        expect(rows[3]['detail'], 'proj');
+        expect(rows[3]['dot'], 0);
+      },
+    );
 
     test('nothing_waiting_is_all_clear_with_the_working_count', () {
-      final d = needsYouData(
+      final d = agentsData(
         [
           onMachine('m1', agent('t1', phase: Phase.working)),
           onMachine('m1', agent('t2')),
@@ -77,41 +83,54 @@ void main() {
         live: true,
         now: _now,
       );
-      expect(d['count'], 0);
-      expect(d['title'], isNull);
-      expect(d['link'], isNull);
-      expect(d['rest'], 'All clear · 1 working');
+      expect(d['head'], 'All clear · 1 working');
+      expect(d['asOf'], '14:02');
     });
 
-    test('an_offline_machine_is_named_instead_of_all_clear', () {
-      final d = needsYouData(
-        [onMachine('m2', agent('t1', phase: Phase.needsYou), stale: true)],
+    test('a_machine_offline_while_watching_is_named_in_its_own_row', () {
+      final d = agentsData(
+        [
+          onMachine('m1', agent('t1')),
+          onMachine('m2', agent('t2', phase: Phase.needsYou), stale: true),
+        ],
         live: true,
         now: _now,
       );
-      expect(d['count'], 0);
-      expect(d['rest'], 'machine m2 offline');
+      final rows = (d['rows']! as List).cast<Map<String, Object?>>();
+      expect(rows.last['title'], 'machine m2 offline');
+      expect(rows.last['link'], isNull);
+      expect(d['head'], 'All clear');
     });
 
-    test(
-      'with_no_machine_connected_it_says_not_watching_and_shows_no_count',
-      () {
-        final d = needsYouData(
-          [onMachine('m1', agent('t1', phase: Phase.needsYou))],
-          live: false,
-          now: _now,
-        );
-        expect(d['count'], 0);
-        expect(d['title'], isNull);
-        expect(d['link'], isNull);
-        expect(d['rest'], 'Not watching');
-      },
-    );
+    test('not_watching_keeps_the_last_rows_muted_without_ages_and_names_no_machine_offline', () {
+      // In the background the feed stops and marks everything stale: that is not
+      // a machine going offline.
+      final d = agentsData(
+        [onMachine('m1', agent('t1', phase: Phase.needsYou), stale: true)],
+        live: false,
+        now: _now,
+      );
+      expect(d['head'], 'Not watching');
+      expect(d['asOf'], 'as of 14:02');
+      final rows = (d['rows']! as List).cast<Map<String, Object?>>();
+      expect(rows.single['title'], 'Fix the thing');
+      expect(rows.single['age'], '');
+      expect(rows.single['dot'], 0);
+    });
+
+    test('at_most_six_rows', () {
+      final d = agentsData(
+        [for (var i = 0; i < 9; i++) onMachine('m1', agent('t$i'))],
+        live: true,
+        now: _now,
+      );
+      expect(d['rows'], hasLength(widgetRows));
+    });
   });
 
-  test('stripsData_keeps_three_strips_with_their_links', () {
+  test('stripsData_keeps_six_strips_under_their_mods_names', () {
     final strips = [
-      for (var i = 0; i < 4; i++)
+      for (var i = 0; i < 8; i++)
         HomeStrip(
           machineId: 'm 1',
           machineName: 'Box',
@@ -120,8 +139,8 @@ void main() {
         ),
     ];
     final rows = stripsData(strips, now: _now)['rows']! as List;
-    expect(rows, hasLength(3));
-    expect((rows.first as Map)['text'], 'strip 0');
+    expect(rows, hasLength(widgetRows));
+    expect((rows.first as Map)['detail'], 'strip 0');
     expect((rows.first as Map)['link'], 'pocketherdr://mod/m%201/mod0');
     expect(parseModLink((rows.first as Map)['link']! as String), (
       'm 1',
@@ -185,19 +204,19 @@ void main() {
         source.ctrl.add(waiting);
         await pumpEventQueue();
         expect(out.writes.where((w) => w.$1 == 'needs_you'), hasLength(1));
-        expect(out.writes.last.$2['count'], 1);
+        expect(out.writes.last.$2['head'], '1 needs you');
 
         live = false;
         links.add(null);
         await pumpEventQueue();
-        expect(out.writes.last.$2['rest'], 'Not watching');
+        expect(out.writes.last.$2['head'], 'Not watching');
 
         // A new minute is a new "as of": written again, once.
         live = true;
         now = _now.add(const Duration(minutes: 1));
         links.add(null);
         await pumpEventQueue();
-        expect(out.writes.last.$2['asOf'], 'as of 14:03');
+        expect(out.writes.last.$2['asOf'], '14:03');
       },
     );
 
@@ -209,7 +228,7 @@ void main() {
       expect(out.writes.where((w) => w.$1 == 'mods'), isEmpty);
       await mods.refreshStrips();
       final w = out.writes.lastWhere((w) => w.$1 == 'mods');
-      expect(((w.$2['rows']! as List).single as Map)['text'], '41% used');
+      expect(((w.$2['rows']! as List).single as Map)['detail'], '41% used');
     });
   });
 }

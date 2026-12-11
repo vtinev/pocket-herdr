@@ -35,8 +35,13 @@ object HomeWidgetStore {
     /** The app is closing for good: the count it last wrote is no longer watched. */
     fun notWatching(context: Context) {
         val data = read(context, "needs_you") ?: return
-        for (key in listOf("title", "question", "link")) data.put(key, JSONObject.NULL)
-        data.put("count", 0).put("rest", "Not watching")
+        data.put("head", "Not watching").put("headColor", data.optInt("muted"))
+            .put("asOf", "as of " + data.optString("asOf").removePrefix("as of "))
+        val rows = data.optJSONArray("rows")
+        for (i in 0 until (rows?.length() ?: 0)) {
+            rows!!.optJSONObject(i)?.put("dot", 0)?.put("age", "")
+                ?.put("titleColor", data.optInt("muted"))?.put("detailColor", data.optInt("muted"))
+        }
         write(context, "needs_you", data.toString())
     }
 
@@ -54,70 +59,52 @@ object HomeWidgetStore {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
-
-    fun paint(views: RemoteViews, data: JSONObject) {
-        views.setInt(R.id.widget_bg, "setColorFilter", data.optInt("bg"))
-        views.setTextColor(R.id.widget_as_of, data.optInt("muted"))
-        views.setTextViewText(R.id.widget_as_of, data.optString("asOf"))
-    }
 }
 
 private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifEmpty { null }
 
-private fun RemoteViews.show(id: Int, text: String?, color: Int) {
-    setViewVisibility(id, if (text == null) View.GONE else View.VISIBLE)
-    if (text != null) {
-        setTextViewText(id, text)
-        setTextColor(id, color)
-    }
-}
-
-/** How many agents wait on the person, and the one waiting longest. */
-class NeedsYouWidget : AppWidgetProvider() {
+/** A header and up to six rows, each opening its own link; the same for both widgets. */
+abstract class ListWidget(private val name: String, private val codes: Int) : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val views = RemoteViews(context.packageName, R.layout.widget_needs_you)
-        val data = HomeWidgetStore.read(context, "needs_you")
-        if (data == null) {
-            views.setOnClickPendingIntent(R.id.widget_root, HomeWidgetStore.open(context, 0, null))
-            manager.updateAppWidget(ids, views)
-            return
-        }
-        HomeWidgetStore.paint(views, data)
-        val count = data.optInt("count")
-        val attention = data.optInt("attention")
-        views.show(R.id.needs_count, if (count > 0) count.toString() else null, attention)
-        views.show(R.id.needs_title, data.text("title"), data.optInt("text"))
-        views.show(R.id.needs_question, data.text("question"), attention)
-        // Nothing waiting: the summary is the widget's one line, in the text colour.
-        views.show(R.id.needs_rest, data.text("rest"), data.optInt(if (count > 0) "muted" else "text"))
-        views.setOnClickPendingIntent(R.id.widget_root, HomeWidgetStore.open(context, 0, data.text("link")))
+        val views = RemoteViews(context.packageName, R.layout.widget_list)
+        views.setOnClickPendingIntent(R.id.widget_root, HomeWidgetStore.open(context, codes, null))
+        val data = HomeWidgetStore.read(context, name)
+        if (data != null) paint(context, views, data)
         manager.updateAppWidget(ids, views)
     }
-}
 
-/** The enabled mods' one-line strips; each opens its mod. */
-class ModStripsWidget : AppWidgetProvider() {
-    private val rowIds = intArrayOf(R.id.mod_row_1, R.id.mod_row_2, R.id.mod_row_3)
-
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val views = RemoteViews(context.packageName, R.layout.widget_mods)
-        views.setOnClickPendingIntent(R.id.widget_root, HomeWidgetStore.open(context, 10, null))
-        val data = HomeWidgetStore.read(context, "mods")
-        if (data == null) {
-            manager.updateAppWidget(ids, views)
-            return
-        }
-        HomeWidgetStore.paint(views, data)
+    private fun paint(context: Context, views: RemoteViews, data: JSONObject) {
+        views.setInt(R.id.widget_bg, "setColorFilter", data.optInt("bg"))
+        views.setTextViewText(R.id.widget_head, data.optString("head"))
+        views.setTextColor(R.id.widget_head, data.optInt("headColor"))
+        views.setTextViewText(R.id.widget_as_of, data.optString("asOf"))
+        views.setTextColor(R.id.widget_as_of, data.optInt("muted"))
         val rows = data.optJSONArray("rows")
-        val n = rows?.length() ?: 0
-        views.show(R.id.mod_empty, if (n == 0) "No mod strips: turn one on in Settings › Mods" else null, data.optInt("muted"))
-        rowIds.forEachIndexed { i, id ->
-            val row = if (i < n) rows!!.optJSONObject(i) else null
-            views.show(id, row?.text("text"), row?.optInt("color") ?: 0)
-            if (row != null) {
-                views.setOnClickPendingIntent(id, HomeWidgetStore.open(context, 11 + i, row.text("link")))
+        val res = context.resources
+        fun id(n: String) = res.getIdentifier(n, "id", context.packageName)
+        for (i in 1..6) {
+            val row = rows?.optJSONObject(i - 1)
+            views.setViewVisibility(id("row_$i"), if (row == null) View.GONE else View.VISIBLE)
+            if (row == null) continue
+            val dot = row.optInt("dot")
+            views.setTextColor(id("row_${i}_dot"), dot)
+            views.setTextViewText(id("row_${i}_title"), row.optString("title"))
+            views.setTextColor(id("row_${i}_title"), row.optInt("titleColor"))
+            views.setTextViewText(id("row_${i}_age"), row.optString("age"))
+            views.setTextColor(id("row_${i}_age"), data.optInt("muted"))
+            val detail = row.text("detail")
+            views.setViewVisibility(id("row_${i}_detail"), if (detail == null) View.GONE else View.VISIBLE)
+            views.setTextViewText(id("row_${i}_detail"), detail ?: "")
+            views.setTextColor(id("row_${i}_detail"), row.optInt("detailColor"))
+            row.text("link")?.let {
+                views.setOnClickPendingIntent(id("row_$i"), HomeWidgetStore.open(context, codes + i, it))
             }
         }
-        manager.updateAppWidget(ids, views)
     }
 }
+
+/** The agents: what needs the person first, then what works; each opens its chat. */
+class NeedsYouWidget : ListWidget("needs_you", 0)
+
+/** The enabled mods' one-line strips; each opens its mod. */
+class ModStripsWidget : ListWidget("mods", 10)

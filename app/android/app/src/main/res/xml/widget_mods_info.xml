@@ -2,8 +2,8 @@
 <!-- Never updates on its own (updatePeriodMillis 0): the app writes it when it knows more. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_mods_about"
-    android:initialLayout="@layout/widget_mods"
-    android:previewLayout="@layout/widget_mods"
+    android:initialLayout="@layout/widget_list"
+    android:previewLayout="@layout/widget_list"
     android:minWidth="250dp"
     android:minHeight="110dp"
     android:targetCellWidth="4"

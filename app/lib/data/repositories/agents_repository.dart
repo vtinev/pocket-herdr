@@ -109,6 +109,9 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
   /// background.
   bool Function()? keepAlive;
 
+  /// Whether the live feed is stopped (in the background, nothing watching).
+  bool get paused => _paused;
+
   /// Stops the live feed; the list stays, marked stale.
   void pauseFeed() {
     _paused = true;

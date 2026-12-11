@@ -139,8 +139,8 @@ While you look, change the screen at the desk, then press a key → "The screen 
 ## H. Model sheet and home-screen widgets
 1. In a Claude chat tap the model under the title: the sheet lists its models, the current
    ticked; pick another → "Now on …", the header follows. Same for Codex and OpenCode.
-2. Add the **Needs you** and **Mod strips** widgets (long-press the home screen).
-3. Trigger a permission at the desk → Needs you shows 1, the title and question in the
+2. Add the **Agents** and **Mod strips** widgets (long-press the home screen).
+3. Trigger a permission at the desk → Agents says "1 needs you", that row first with its question in the
    attention colour, "as of HH:MM"; tap → that chat. Answer → "All clear".
 4. Swipe the app away → "Not watching".
 5. With a mod on home strips, its strip shows; tap → its page. Switch theme → both recolour.

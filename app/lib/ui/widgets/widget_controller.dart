@@ -57,7 +57,7 @@ class HomeWidgetsController {
   void _needsYou() {
     final agents = _agents;
     if (agents == null) return;
-    _write('needs_you', needsYouData(agents, live: live(), now: clock()));
+    _write('needs_you', agentsData(agents, live: live(), now: clock()));
   }
 
   void _mods() {
