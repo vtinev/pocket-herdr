@@ -68,6 +68,32 @@ fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> O
     }
 }
 
+/// The rollouts filed under today and yesterday: what a later look compares against to
+/// tell a session begun since (Codex writes a rollout only with its first message).
+pub fn rollouts(home: &Path) -> HashSet<PathBuf> {
+    let root = home.join(".codex").join("sessions");
+    recent_days(&root)
+        .into_iter()
+        .take(2)
+        .flat_map(|day| std::fs::read_dir(day).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("rollout-"))
+                && p.extension().is_some_and(|e| e == "jsonl")
+        })
+        .collect()
+}
+
+/// The rollouts begun in `cwd` since `known` was listed.
+pub fn new_rollouts(home: &Path, cwd: &str, known: &HashSet<PathBuf>) -> Vec<PathBuf> {
+    rollouts(home)
+        .into_iter()
+        .filter(|p| !known.contains(p))
+        .filter(|p| session_meta(p).is_some_and(|(c, _)| c == cwd))
+        .collect()
+}
+
 /// A rollout may start a moment before hc records the terminal.
 const GRACE_MS: u64 = 2000;
 /// A terminal's session is filed under a recent day; older days are not searched.
@@ -182,6 +208,34 @@ mod tests {
             CodexLocator.locate(&terminal("/w/app", created), &HashSet::new(), home.path()),
             Some(p)
         );
+    }
+
+    #[test]
+    fn a_rollout_begun_since_the_listing_is_new_in_its_folder_only() {
+        let home = tempfile::tempdir().unwrap();
+        rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-old.jsonl",
+            "/w/app",
+            "2026-12-11T07:00:00.000Z",
+        );
+        let known = rollouts(home.path());
+        let fresh = rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-new.jsonl",
+            "/w/app",
+            "2026-12-11T07:35:16.000Z",
+        );
+        rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-elsewhere.jsonl",
+            "/w/other",
+            "2026-12-11T07:35:17.000Z",
+        );
+        assert_eq!(new_rollouts(home.path(), "/w/app", &known), vec![fresh]);
     }
 
     #[test]

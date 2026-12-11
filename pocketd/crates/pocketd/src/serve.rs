@@ -333,48 +333,90 @@ const INPUT_ROWS: usize = 4;
 /// Watches an agent's log, from a byte offset, for the user message just sent. It reads
 /// only what the log gained: user messages need no mapper state from before.
 struct LogWatch {
-    path: PathBuf,
-    mapper: Box<dyn Mapper>,
-    offset: u64,
+    /// The log the chat reads, if the agent has one yet.
+    log: Option<(PathBuf, u64)>,
+    kind: AgentKind,
+    /// Codex: the rollouts that existed before the send. A first message, or one after
+    /// `/new`, lands in a rollout made for it.
+    fresh: Option<Fresh>,
     text: String,
 }
 
+struct Fresh {
+    home: PathBuf,
+    cwd: String,
+    known: HashSet<PathBuf>,
+    read: HashMap<PathBuf, u64>,
+}
+
 impl LogWatch {
-    fn open(path: &Path, kind: AgentKind, from: u64, text: &str) -> Option<LogWatch> {
-        let mapper: Box<dyn Mapper> = match kind {
-            AgentKind::Claude => Box::new(ClaudeMapper::new()),
-            AgentKind::Codex => Box::new(CodexMapper::new()),
-            AgentKind::Agy => Box::new(AgyMapper::new()),
-            _ => return None,
-        };
+    fn open(
+        log: Option<(&Path, u64)>,
+        kind: AgentKind,
+        fresh: Option<Fresh>,
+        text: &str,
+    ) -> Option<LogWatch> {
+        mapper_for(kind)?;
+        if log.is_none() && fresh.is_none() {
+            return None;
+        }
         Some(LogWatch {
-            path: path.to_path_buf(),
-            mapper,
-            offset: from,
+            log: log.map(|(p, o)| (p.to_path_buf(), o)),
+            kind,
+            fresh,
             text: text.to_string(),
         })
     }
 
     fn seen(&mut self) -> bool {
-        // Not there yet (a new session's log appears with its first message), or
-        // shorter than where it stood: replaced, and nothing in it can be told apart.
-        match std::fs::metadata(&self.path) {
-            Ok(m) if m.len() >= self.offset => {}
-            _ => return false,
+        let (kind, text) = (self.kind, self.text.clone());
+        if let Some((path, offset)) = &mut self.log {
+            if has_line(path, offset, kind, &text) {
+                return true;
+            }
         }
-        let Ok((lines, end)) = read_lines(&self.path, self.offset) else {
-            return false;
-        };
-        self.offset = end;
-        let mapper = &mut self.mapper;
-        let text = &self.text;
-        lines.iter().any(|l| {
-            mapper.map_line(&l.text).iter().any(|e| {
-                matches!(e, ChatEvent::Message { role: Role::User, text: t, .. }
-                    if same_message(text, t))
-            })
-        })
+        if let Some(f) = &mut self.fresh {
+            for p in agents::codex::new_rollouts(&f.home, &f.cwd, &f.known) {
+                let offset = f.read.entry(p.clone()).or_insert(0);
+                if has_line(&p, offset, kind, &text) {
+                    return true;
+                }
+            }
+        }
+        false
     }
+}
+
+fn mapper_for(kind: AgentKind) -> Option<Box<dyn Mapper>> {
+    Some(match kind {
+        AgentKind::Claude => Box::new(ClaudeMapper::new()),
+        AgentKind::Codex => Box::new(CodexMapper::new()),
+        AgentKind::Agy => Box::new(AgyMapper::new()),
+        _ => return None,
+    })
+}
+
+/// Whether what `path` gained since `offset` holds the user message `text`; moves
+/// `offset` on. A log not there yet (a new session's appears with its first message),
+/// or shorter than where it stood (replaced, nothing in it can be told apart), has not.
+fn has_line(path: &Path, offset: &mut u64, kind: AgentKind, text: &str) -> bool {
+    match std::fs::metadata(path) {
+        Ok(m) if m.len() >= *offset => {}
+        _ => return false,
+    }
+    let Ok((lines, end)) = read_lines(path, *offset) else {
+        return false;
+    };
+    *offset = end;
+    let Some(mut mapper) = mapper_for(kind) else {
+        return false;
+    };
+    lines.iter().any(|l| {
+        mapper.map_line(&l.text).iter().any(|e| {
+            matches!(e, ChatEvent::Message { role: Role::User, text: t, .. }
+                if same_message(text, t))
+        })
+    })
 }
 
 /// What `screen.read` reads, and so what a screen hash is over: the visible screen only.
@@ -726,6 +768,20 @@ impl Session {
             .await
     }
 
+    /// For a Codex agent, the rollouts there are now: a rollout begun after them in its
+    /// folder is a new session of its, or of a neighbour's (told apart by the line sent).
+    fn fresh_for(&self, t: &str) -> Option<Fresh> {
+        if self.table.agent(t)?.kind != AgentKind::Codex {
+            return None;
+        }
+        Some(Fresh {
+            cwd: work_dir(self.table.terminal(t)?).to_string(),
+            known: agents::codex::rollouts(&self.home),
+            home: self.home.clone(),
+            read: HashMap::new(),
+        })
+    }
+
     /// The log a line sent to `t` will show up in, if pocketd can tell: for Claude the
     /// running session's (even before its first line), else the chat's own.
     fn log_for(&mut self, t: &str) -> Option<(PathBuf, AgentKind)> {
@@ -784,8 +840,19 @@ impl Session {
         } else {
             now
         };
+        // A slash command is logged late (Claude: when its picker closes) or never: the
+        // screen, its line leaving the box, is the proof.
+        let command = clean.trim_start().starts_with('/') && clean.trim().lines().count() == 1;
         let mut watch = match (&log, from) {
-            (Some((p, kind)), Some(from)) => LogWatch::open(p, *kind, from, &clean),
+            _ if command => None,
+            (Some((p, kind)), Some(from)) => {
+                LogWatch::open(Some((p, from)), *kind, self.fresh_for(t), &clean)
+            }
+            // No log yet: a Codex session writes its rollout with its first message.
+            (None, _) => self
+                .table
+                .agent(t)
+                .and_then(|a| LogWatch::open(None, a.kind, self.fresh_for(t), &clean)),
             _ => None,
         };
         let sent = |how: &str| json!({"sent": how, "log_offset": from, "log_file": file});
@@ -937,7 +1004,9 @@ impl Session {
                     return Ok("queued");
                 }
                 if boxed.is_none_or(|row| tail_row(&text, tail) != Some(row)) {
-                    if watch.is_none() {
+                    // No log of its own, only rollouts begun since: their silence proves
+                    // nothing (Codex may keep them elsewhere), the screen still does.
+                    if watch.as_ref().is_none_or(|w| w.log.is_none()) {
                         return Ok("trusted");
                     }
                     left = true;
