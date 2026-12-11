@@ -63,8 +63,10 @@ class AndroidHomeWidgets implements HomeWidgets {
   Future<void> keepImages(Set<String> keep) async {
     if (!await dir.exists()) return;
     await for (final f in dir.list()) {
-      final name = f.uri.pathSegments.last.replaceAll('.png', '');
-      if (f is File && !keep.contains(name)) await f.delete();
+      // Only finished pictures: a .tmp is one being written right now.
+      final file = f.uri.pathSegments.last;
+      if (f is! File || !file.endsWith('.png')) continue;
+      if (!keep.contains(file.replaceAll('.png', ''))) await f.delete();
     }
   }
 }

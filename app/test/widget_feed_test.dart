@@ -218,6 +218,9 @@ void main() {
       now = _now;
     });
 
+    // When set, ring pictures wait for it: a slow draw.
+    Completer<void>? drawGate;
+
     HomeWidgetsController start(FakeSource source) => HomeWidgetsController(
       out: out,
       source: source,
@@ -227,7 +230,10 @@ void main() {
       theme: theme,
       clock: () => now,
       paintIcon: (p, k) async => Uint8List(1),
-      paintPill: (r, {unit = ''}) async => Uint8List(1),
+      paintPill: (r, {unit = ''}) async {
+        await drawGate?.future;
+        return Uint8List(1);
+      },
     )..start();
 
     test('writes_on_a_change_only_with_icons_and_says_as_of_when_the_feed_stops', () async {
@@ -259,6 +265,65 @@ void main() {
       await pumpEventQueue();
       expect(out.writes.last.$2['asOf'], '14:03');
     });
+
+    test(
+      'pictures_a_widget_shows_stay_until_their_replacements_are_written',
+      () async {
+        backend.mods['m1'] = [
+          modInfo('quota', places: ['page', 'widget']),
+        ];
+        Map<String, Object?> rings(int claude) => {
+          'blocks': <Object?>[],
+          'widget': {
+            'type': 'rings',
+            'items': [
+              {'label': 'Claude', 'logo': 'claude', 'value': claude},
+              {'label': 'Codex', 'logo': 'openai', 'value': 10},
+            ],
+          },
+        };
+        backend.outputs['quota'] = rings(40);
+        final source = _Stream();
+        start(source);
+        source.ctrl.add(const []);
+        await mods.load();
+        await mods.setEnabled('m1', 'quota', true);
+        await mods.refreshStrips();
+        await pumpEventQueue();
+        List<String> shown() =>
+            ((out.writes.lastWhere((w) => w.$1 == 'mod:m1/quota').$2['rings'])!
+                    as List)
+                .map(
+                  (p) => (p! as String).split('/').last.replaceAll('.png', ''),
+                )
+                .toList();
+        final before = shown();
+        expect(before, hasLength(2));
+
+        // Claude moves on; its new ring is slow to draw.
+        drawGate = Completer();
+        backend.outputs['quota'] = rings(55);
+        await mods.refreshStrips(force: true);
+        await pumpEventQueue();
+        expect(
+          shown(),
+          before,
+          reason: 'not written until every ring is drawn',
+        );
+        expect(out.kept, containsAll(before), reason: 'what it shows stays');
+
+        drawGate!.complete();
+        await pumpEventQueue();
+        final after = shown();
+        expect(after.first, isNot(before.first));
+        expect(after.last, before.last, reason: 'Codex did not change');
+        expect(
+          out.kept,
+          isNot(contains(before.first)),
+          reason: 'then the old one goes',
+        );
+      },
+    );
 
     test('a_mod_widget_is_drawn_ring_by_ring_and_offered_once_read', () async {
       backend.mods['m1'] = [

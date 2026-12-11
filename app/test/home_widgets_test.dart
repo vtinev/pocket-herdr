@@ -18,4 +18,19 @@ void main() {
     expect(await File(path).readAsBytes(), [4, 5]);
     expect(Directory('${dir.path}/widgets').listSync(), hasLength(1));
   });
+
+  test('cleaning_up_leaves_pictures_being_written', () async {
+    final dir = await Directory.systemTemp.createTemp('widgets');
+    addTearDown(() => dir.delete(recursive: true));
+    final w = AndroidHomeWidgets(Directory('${dir.path}/widgets'));
+    await w.saveImage('keep', Uint8List(1));
+    await w.saveImage('old', Uint8List(1));
+    File('${dir.path}/widgets/new.tmp').writeAsBytesSync([1]);
+    await w.keepImages({'keep'});
+    final left = Directory('${dir.path}/widgets')
+        .listSync()
+        .map((f) => f.uri.pathSegments.last)
+        .toSet();
+    expect(left, {'keep.png', 'new.tmp'});
+  });
 }

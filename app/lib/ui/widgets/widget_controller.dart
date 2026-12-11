@@ -80,6 +80,10 @@ class HomeWidgetsController {
   /// What the last writes showed, so nothing still shown is deleted.
   var _agentImages = <String>{};
   var _modImages = <String>{};
+
+  /// Per mod widget, the pictures its last write shows: kept until a write replaces
+  /// them, since a mod is written only once all its new rings are drawn.
+  final _modShown = <String, Set<String>>{};
   bool _agentsWritten = false;
   Set<String>? _kept;
 
@@ -186,10 +190,12 @@ class HomeWidgetsController {
       final key = 'mod:${w.machineId}/${w.mod.name}';
       list.add({'key': key, 'title': w.mod.title, 'machine': w.machineName});
       final paths = <String>[];
+      final names = <String>{};
       for (final r in w.widget.rings) {
         final name =
             'r${_hash('${jsonEncode([r.label, r.logo, r.fraction, r.shownTone.name, w.widget.unit])}|${_themeKey()}')}';
         used.add(name);
+        names.add(name);
         final p = _image(
           name,
           () => paintPill(r, unit: w.widget.unit),
@@ -198,6 +204,7 @@ class HomeWidgetsController {
         if (p != null) paths.add(p);
       }
       if (paths.length < w.widget.rings.length) continue;
+      _modShown[key] = names;
       _write(
         key,
         modWidgetData(
@@ -209,6 +216,8 @@ class HomeWidgetsController {
       );
     }
     _modImages = used;
+    final keys = {for (final m in list) m['key']};
+    _modShown.removeWhere((k, _) => !keys.contains(k));
     // What the widget's settings screen offers when one is placed.
     _write('mod_list', {'mods': list});
     _prune();
@@ -218,7 +227,12 @@ class HomeWidgetsController {
     // Only once both have been written in this run: before that, a picture the other
     // widget still shows would look unused.
     if (!_agentsWritten || !mods.stripsRead) return;
-    final keep = {..._agentImages, ..._modImages, ..._drawing};
+    final keep = {
+      ..._agentImages,
+      ..._modImages,
+      ..._drawing,
+      for (final names in _modShown.values) ...names,
+    };
     if (setEquals(keep, _kept)) return;
     _kept = keep;
     _images.removeWhere((name, _) => !keep.contains(name));
