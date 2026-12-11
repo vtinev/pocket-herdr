@@ -8,12 +8,12 @@ import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 import 'agent_screen_page.dart';
 import 'chat_view_model.dart';
-import 'model_label.dart';
 import '../files/file_viewer.dart';
 import '../files/files_screen.dart';
 import '../files/path_link.dart';
 import 'widgets/attach_sheet.dart';
 import 'widgets/command_panel.dart';
+import 'widgets/model_sheet.dart';
 import 'widgets/command_suggestions.dart';
 import 'widgets/composer.dart';
 import 'widgets/terminal_pane.dart';
@@ -38,12 +38,16 @@ class ChatScreen extends StatelessWidget {
       builder: (context, _) {
         final vm = viewModel;
         final a = vm.agent;
-        final model = vm.state.model;
-        final subtitle = [
-          if (model != null) modelLabel(model),
-          a.projectName,
-          vm.item.machineName,
-        ].join(' · ');
+        final model = vm.shownModel;
+        final switchable = vm.canSwitchModel && !vm.item.stale;
+        // The chevron follows the model it switches; the rest comes after it.
+        final where = [a.projectName, vm.item.machineName].join(' · ');
+        final subtitle = model == null
+            ? where
+            : switchable
+            ? ' · $where'
+            : '$model · $where';
+        final muted = TextStyle(fontSize: 12, color: Tk.muted);
         final files = vm.files;
         return Scaffold(
           backgroundColor: Tk.background,
@@ -95,23 +99,42 @@ class ChatScreen extends StatelessWidget {
                                 ),
                               ),
                               // The logo rides with the model, so the title gets the
-                              // whole width.
-                              Row(
-                                children: [
-                                  ProviderLogo(a.kind, size: 12),
-                                  const SizedBox(width: Tk.s4),
-                                  Expanded(
-                                    child: Text(
-                                      subtitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
+                              // whole width. A tap on it switches the model.
+                              InkWell(
+                                key: const Key('model-switch'),
+                                onTap: switchable
+                                    ? () => showModelSheet(context, vm)
+                                    : null,
+                                child: Row(
+                                  children: [
+                                    ProviderLogo(a.kind, size: 12),
+                                    const SizedBox(width: Tk.s4),
+                                    if (switchable && model != null) ...[
+                                      Flexible(
+                                        flex: 0,
+                                        child: Text(
+                                          model,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: muted,
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.expand_more,
+                                        size: 14,
                                         color: Tk.muted,
                                       ),
+                                    ],
+                                    Expanded(
+                                      child: Text(
+                                        subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: muted,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ],
                           ),
@@ -218,6 +241,18 @@ Future<void> _showMenu(BuildContext context, ChatViewModel vm) =>
                       ),
                     ),
                   );
+                },
+              ),
+            if (vm.canSwitchModel)
+              ListTile(
+                key: const Key('menu-model'),
+                enabled: !vm.item.stale,
+                leading: const Icon(Icons.tune),
+                title: const Text('Model'),
+                subtitle: vm.shownModel == null ? null : Text(vm.shownModel!),
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  showModelSheet(context, vm);
                 },
               ),
             ListTile(
@@ -518,6 +553,10 @@ class _Chat extends StatelessWidget {
                   ]);
                 },
           onSend: () async {
+            if (vm.takeModelCommand()) {
+              await showModelSheet(context, vm);
+              return;
+            }
             final panel = await vm.send();
             if (panel != null && context.mounted) {
               await showCommandPanel(

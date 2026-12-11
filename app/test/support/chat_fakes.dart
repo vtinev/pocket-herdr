@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:pocket_herdr/data/models/model_choice.dart';
 import 'package:pocket_herdr/data/models/slash_command.dart';
 
 import 'dart:async';
@@ -219,6 +220,26 @@ class FakeBackend implements ChatBackend {
     if (putError != null) throw putError!;
     puts.add((name, bytes.length));
     return '/files/$terminal/$name';
+  }
+
+  List<ModelChoice> modelList = const [];
+  Object? modelsError;
+  Object? setModelError;
+  Completer<void>? setModelGate;
+  final modelsSet = <String>[];
+
+  @override
+  Future<List<ModelChoice>> models(String machineId, String terminal) async {
+    if (modelsError != null) throw modelsError!;
+    return modelList;
+  }
+
+  @override
+  Future<String> setModel(String machineId, String terminal, String id) async {
+    await setModelGate?.future;
+    if (setModelError != null) throw setModelError!;
+    modelsSet.add(id);
+    return modelList.firstWhere((m) => m.id == id).label;
   }
 
   List<SlashCommand> commands = const [];
