@@ -294,7 +294,8 @@ One normalised stream per agent; the only thing the chat renders:
   in `docs/answering.md`. Testable with captured screens.
 - **Fixtures:** each agent's mapper is tested against session logs and
   prompt screens captured from the real agent by a capture script in the repo.
-- **Coverage:** native chat for Claude Code, Codex and agy; omp, OpenCode, pi
+- **Coverage:** native chat for Claude Code, Codex, agy and OpenCode (its
+  SQLite sessions mirrored to JSONL under `~/.pocket-herdr/opencode/`); omp, pi
   and Gemini not yet (`docs/TODO.md`). Prompts answered from the phone:
   Claude (permissions, folder trust, questions incl. multi-select and tabs),
   Codex (approvals, questions), agy (permissions, folder trust, questions incl.

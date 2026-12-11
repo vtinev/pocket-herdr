@@ -7,6 +7,7 @@ use agents::ask::parse_prompt;
 use agents::chat::{ChatSource, Page};
 use agents::claude::{session_log, session_log_path, subagent_log, ClaudeLocator, ClaudeMapper};
 use agents::codex::{CodexLocator, CodexMapper};
+use agents::opencode::{OpencodeLocator, OpencodeMapper};
 use agents::proc::Proc;
 use agents::{
     agent_from_terminal, read_lines, same_message, AgentKind, Ask, AskKind, ChatEvent, Cursor,
@@ -28,6 +29,8 @@ const CURSOR_READS: u32 = 5;
 const CURSOR_WAIT: Duration = Duration::from_millis(400);
 /// How often open chats look at their logs: new output reaches the phone this soon.
 const CHAT_POLL: Duration = Duration::from_millis(250);
+/// Every 8th chat poll (2 s): how soon a Codex or OpenCode `/new` reaches the chat.
+const SESSION_LOOK: usize = 8;
 /// Reads of a blocked agent's screen, one per poll tick, before pocketd stops looking for a
 /// prompt that is still being drawn (about 5 s).
 const ASK_LOOKS: u32 = 20;
@@ -85,6 +88,9 @@ struct Session {
     screens: HashMap<String, crate::screen::Stream>,
     /// terminal address -> the log it was matched to.
     logs: HashMap<String, PathBuf>,
+    /// Chat polls so far: a new Codex or OpenCode session is looked for on every
+    /// `SESSION_LOOK`th, its search reads files a Claude pid lookup does not.
+    polls: usize,
     next_sub: u64,
 }
 
@@ -120,6 +126,7 @@ pub async fn run(session: &str) -> i32 {
         subs: HashMap::new(),
         screens: HashMap::new(),
         logs: HashMap::new(),
+        polls: 0,
         next_sub: 1,
     };
     let activity_poll = activity_poll();
@@ -392,6 +399,7 @@ fn mapper_for(kind: AgentKind) -> Option<Box<dyn Mapper>> {
         AgentKind::Claude => Box::new(ClaudeMapper::new()),
         AgentKind::Codex => Box::new(CodexMapper::new()),
         AgentKind::Agy => Box::new(AgyMapper::new()),
+        AgentKind::Opencode => Box::new(OpencodeMapper::new()),
         _ => return None,
     })
 }
@@ -1823,6 +1831,8 @@ impl Session {
     /// page. The phone sees a `chat.events` whose cursor names the new file.
     fn follow_sessions(&mut self) {
         let mut moved: Vec<String> = Vec::new();
+        self.polls += 1;
+        let look = self.polls.is_multiple_of(SESSION_LOOK);
         let terminals: HashSet<String> = self.subs.values().map(|s| s.terminal.clone()).collect();
         for terminal in terminals {
             let Some(agent) = self.table.agent(&terminal) else {
@@ -1831,12 +1841,41 @@ impl Session {
             let Some(t) = self.table.terminal(&terminal) else {
                 continue;
             };
-            let now = if agent.kind == AgentKind::Claude {
-                t.foreground
+            let now = match agent.kind {
+                AgentKind::Claude => t
+                    .foreground
                     .as_ref()
-                    .and_then(|fg| session_log(&self.home, fg.pid, &fg.cwd))
-            } else {
-                None
+                    .and_then(|fg| session_log(&self.home, fg.pid, &fg.cwd)),
+                // No pid ties a session to its terminal: a session begun later in the
+                // folder is this agent's `/new` only when no other agent of its kind is there.
+                AgentKind::Codex | AgentKind::Opencode if look => {
+                    let cwd = work_dir(t);
+                    let alone = !self.table.agents().iter().any(|o| {
+                        o.terminal != terminal
+                            && o.kind == agent.kind
+                            && self
+                                .table
+                                .terminal(&o.terminal)
+                                .is_some_and(|x| work_dir(x) == cwd)
+                    });
+                    let current = self.logs.get(&terminal);
+                    let taken: HashSet<PathBuf> = self
+                        .logs
+                        .iter()
+                        .filter(|(k, _)| **k != terminal)
+                        .map(|(_, v)| v.clone())
+                        .collect();
+                    match current {
+                        Some(cur) if alone && agent.kind == AgentKind::Codex => {
+                            agents::codex::newest_rollout(&self.home, cwd, cur, &taken)
+                        }
+                        Some(cur) if alone => {
+                            agents::opencode::newest_session(&self.home, cwd, cur, &taken)
+                        }
+                        _ => None,
+                    }
+                }
+                _ => None,
             };
             let Some(now) = now else {
                 continue;
@@ -1973,6 +2012,7 @@ impl Session {
             AgentKind::Claude => (&ClaudeLocator, Box::new(ClaudeMapper::new())),
             AgentKind::Codex => (&CodexLocator, Box::new(CodexMapper::new())),
             AgentKind::Agy => (&AgyLocator, Box::new(AgyMapper::new())),
+            AgentKind::Opencode => (&OpencodeLocator, Box::new(OpencodeMapper::new())),
             _ => return Err(RpcError::new(NO_CHAT, "this agent has no native chat yet")),
         };
         if subagent.is_some() && agent.kind != AgentKind::Claude {

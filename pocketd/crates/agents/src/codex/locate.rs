@@ -94,6 +94,26 @@ pub fn new_rollouts(home: &Path, cwd: &str, known: &HashSet<PathBuf>) -> Vec<Pat
         .collect()
 }
 
+/// The newest rollout begun in `cwd` after the one at `current` (a `/new`), if it is no
+/// other terminal's.
+pub fn newest_rollout(
+    home: &Path,
+    cwd: &str,
+    current: &Path,
+    taken: &HashSet<PathBuf>,
+) -> Option<PathBuf> {
+    let (_, since) = session_meta(current)?;
+    rollouts(home)
+        .into_iter()
+        .filter(|p| p != current && !taken.contains(p))
+        .filter_map(|p| {
+            let (c, started) = session_meta(&p)?;
+            (c == cwd && started > since).then_some((started, p))
+        })
+        .max_by_key(|(started, _)| *started)
+        .map(|(_, p)| p)
+}
+
 /// A rollout may start a moment before hc records the terminal.
 const GRACE_MS: u64 = 2000;
 /// A terminal's session is filed under a recent day; older days are not searched.
@@ -236,6 +256,42 @@ mod tests {
             "2026-12-11T07:35:17.000Z",
         );
         assert_eq!(new_rollouts(home.path(), "/w/app", &known), vec![fresh]);
+    }
+
+    #[test]
+    fn a_newer_rollout_in_the_folder_is_followed() {
+        let home = tempfile::tempdir().unwrap();
+        let first = rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-1.jsonl",
+            "/w/app",
+            "2026-12-11T07:00:00.000Z",
+        );
+        assert_eq!(
+            newest_rollout(home.path(), "/w/app", &first, &HashSet::new()),
+            None
+        );
+        rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-x.jsonl",
+            "/w/other",
+            "2026-12-11T08:00:00.000Z",
+        );
+        let second = rollout(
+            home.path(),
+            "2026/12/11",
+            "rollout-2.jsonl",
+            "/w/app",
+            "2026-12-11T07:35:00.000Z",
+        );
+        assert_eq!(
+            newest_rollout(home.path(), "/w/app", &first, &HashSet::new()),
+            Some(second.clone())
+        );
+        let taken = HashSet::from([second]);
+        assert_eq!(newest_rollout(home.path(), "/w/app", &first, &taken), None);
     }
 
     #[test]
