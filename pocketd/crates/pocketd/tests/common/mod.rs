@@ -72,6 +72,9 @@ struct Shared {
     /// The screens `terminal.read` returns once an Enter is typed (the agent took the line).
     screens_on_enter: Mutex<Option<Vec<String>>>,
     screens_on_paste: Mutex<Option<Vec<String>>>,
+    /// Typed bytes and the screens they bring, in order: each is used once, when the
+    /// bytes typed next are its bytes (a walk through a picker).
+    screens_after: Mutex<std::collections::VecDeque<(Vec<u8>, Vec<String>)>>,
 }
 
 pub struct FakeHc {
@@ -264,6 +267,14 @@ impl FakeHc {
             Some(screens.iter().map(|s| s.to_string()).collect());
     }
 
+    /// After `bytes` are typed (the next time, after earlier steps), reads show `screens`.
+    pub fn screens_after(&self, bytes: &[u8], screens: &[&str]) {
+        self.shared.screens_after.lock().unwrap().push_back((
+            bytes.to_vec(),
+            screens.iter().map(|s| s.to_string()).collect(),
+        ));
+    }
+
     pub fn screens_on_enter(&self, screens: &[&str]) {
         *self.shared.screens_on_enter.lock().unwrap() =
             Some(screens.iter().map(|s| s.to_string()).collect());
@@ -344,6 +355,13 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
     let commit = |terminal: &str, payload: Vec<u8>| {
         if payload.starts_with(b"\x1b[200~") {
             if let Some(next) = shared.screens_on_paste.lock().unwrap().take() {
+                *shared.screens.lock().unwrap() = next.into();
+            }
+        }
+        {
+            let mut steps = shared.screens_after.lock().unwrap();
+            if steps.front().is_some_and(|(b, _)| *b == payload) {
+                let (_, next) = steps.pop_front().unwrap();
                 *shared.screens.lock().unwrap() = next.into();
             }
         }

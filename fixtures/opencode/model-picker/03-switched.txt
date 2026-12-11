@@ -1,0 +1,119 @@
+
+  ┃                                                                                                                                                             Models
+  ┃  <hc from="t59">/models</hc>
+  ┃                                                                                                                                                             Context
+                                                                                                                                                                8,557 tokens
+     + Thought: 16.9s                                                                                                                                           21% used
+                                                                                                                                                                $0.00 spent
+     /models isn't a command I handle here. To list available commands, type /help.
+                                                                                                                                                                LSP
+     If you want to know the model I'm running on: qwen/qwen3.8-27b (id local/qwen/qwen3.8-27b).                                                                LSPs are disabled
+
+     ▣  Build · qwen/qwen3.8-27b (40k, local) · 29.5s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃                                                                                                                                                             /tmp/claude-1000/s/080611822112/
+  ┃  Build · qwen/qwen3.8-27b (40k, local) Local (LM Studio)                                                                                                    scratchpad/mp:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /tmp/claude-1000/s/080611822112/scratchpad/mp                                                                                 8.6K (21%)  ctrl+p commands    • OpenCode 1.19.6

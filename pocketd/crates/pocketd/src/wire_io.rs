@@ -16,6 +16,9 @@ pub const NO_PROMPT: i64 = -32021;
 pub const SCREEN_CHANGED: i64 = -32023;
 /// Something is waiting to be answered (or typed at the desk): keys and lines are refused.
 pub const PROMPT_SHOWING: i64 = -32024;
+/// The agent's model cannot be listed or switched now (or ever, from the phone); the
+/// message says why.
+pub const NO_MODELS: i64 = -32025;
 /// A walk of keys that could not be confirmed by reading the screen: the prompt is still there.
 pub const UNCONFIRMED: i64 = -32022;
 pub const HC_NOT_RUNNING: i64 = -32030;
