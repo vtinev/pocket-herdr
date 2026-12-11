@@ -14,6 +14,7 @@ import 'package:pocket_herdr/data/wire/chat_event.dart';
 import 'package:pocket_herdr/data/wire/project_info.dart';
 import 'package:pocket_herdr/ui/chat/chat_screen.dart';
 import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
+import 'package:pocket_herdr/ui/files/file_viewer.dart';
 import 'package:pocket_herdr/ui/home/home_screen.dart';
 import 'package:pocket_herdr/ui/home/home_view_model.dart';
 import 'package:pocket_herdr/ui/mods/home_strips.dart';
@@ -26,8 +27,10 @@ import 'package:pocket_herdr/ui/theme/themes.dart';
 import 'package:pocket_herdr/ui/theme/tokens.dart';
 
 import '../support/chat_fakes.dart';
+import '../support/files_fakes.dart';
 import '../support/home_fakes.dart';
 import '../support/mods_fakes.dart';
+import 'widget_replica.dart';
 
 const out = '../../../docs/images/screens';
 final now = DateTime(2026, 12, 10, 9, 41);
@@ -173,20 +176,23 @@ final quotas = {
     {
       'type': 'card',
       'title': 'Claude Code',
+      'logo': 'claude',
       'children': [
-        {'type': 'badge', 'text': 'Max', 'tone': 'ok'},
+        {'type': 'badge', 'text': 'Max'},
         {
           'type': 'meter',
-          'label': '5-Hour',
+          'label': '5-Hour Window',
           'value': 34,
           'max': 100,
+          'suffix': 'used',
           'note': 'Resets at 11:00',
         },
         {
           'type': 'meter',
-          'label': '7-Day',
+          'label': '7-Day Window',
           'value': 82,
           'max': 100,
+          'suffix': 'used',
           'note': 'Heading for 95% by reset',
         },
       ],
@@ -194,16 +200,48 @@ final quotas = {
     {
       'type': 'card',
       'title': 'Codex',
+      'logo': 'openai',
       'children': [
-        {'type': 'badge', 'text': 'Plus', 'tone': 'ok'},
-        {'type': 'meter', 'label': 'Weekly', 'value': 41, 'max': 100},
+        {'type': 'badge', 'text': 'Plus'},
+        {
+          'type': 'meter',
+          'label': '7-Day Window',
+          'value': 41,
+          'max': 100,
+          'suffix': 'used',
+        },
         {'type': 'stat', 'label': 'Credits left', 'value': r'$12.40'},
       ],
     },
-    {'type': 'chart', 'series': [12, 18, 15, 30, 26, 41, 38, 52, 47, 60]},
-    {'type': 'button', 'label': 'Refresh', 'arg': 'refresh'},
+    {
+      'type': 'card',
+      'title': 'Copilot',
+      'logo': 'copilot',
+      'children': [
+        {'type': 'badge', 'text': 'Individual'},
+        {
+          'type': 'meter',
+          'label': 'Completions',
+          'value': 7,
+          'max': 100,
+          'suffix': 'used',
+          'note': 'Resets in 20 d',
+        },
+      ],
+    },
   ],
 };
+
+const note = """# Release checklist
+
+Before **0.8** goes out:
+
+- Phone test, section H and I
+- Check the widget previews
+- `cargo update -w` on the release PR
+
+> Tag only after CI is green.
+""";
 
 Future<void> setUpPhone(WidgetTester tester) async {
   await font('Inter', 'assets/fonts/Inter.ttf');
@@ -373,6 +411,82 @@ void main() {
     );
     await shot(tester, 'mod');
   });
+
+  testWidgets('widgets', (tester) async {
+    await setUpPhone(tester);
+    final (icons, rings) = await paintSamples(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          // A calm evening wallpaper, so the widgets read as on a home screen.
+          body: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFF2A2F3A),
+                  Color(0xFF3B3530),
+                  Color(0xFF6B4A2E),
+                  Color(0xFF1B1A1E),
+                ],
+                stops: [0, 0.45, 0.72, 1],
+              ),
+            ),
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ringsPill(rings, count: 4, height: 92),
+                    const SizedBox(height: 18),
+                    agentsWidget(icons, count: 4),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await decodeImages(tester, [...icons, ...rings]);
+    await shot(tester, 'widgets');
+  });
+
+  for (final editing in [false, true]) {
+    testWidgets('editor ${editing ? 'edit' : 'preview'}', (tester) async {
+      await setUpPhone(tester);
+      const path = '/home/dev/work/shop-web/RELEASE.md';
+      final files = FakeFiles()..files[path] = textFile(path, note);
+      await tester.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: PocketTheme.current(),
+          home: FileViewer(
+            files: files,
+            machineId: 'workstation',
+            machineName: 'Workstation',
+            path: path,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (editing) {
+        await tester.tap(find.byTooltip('Edit'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byType(TextField),
+          note.replaceFirst('- Check', '- Bump Plan Quotas\n- Check'),
+        );
+        // No caret blinking in the picture.
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
+      await shot(tester, editing ? 'editor-edit' : 'editor');
+    });
+  }
 
   testWidgets('settings', (tester) async {
     await setUpPhone(tester);

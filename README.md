@@ -36,6 +36,14 @@ pocket-herdr is an Android app for people who let coding agents work on their ow
     <td><strong>Six themes, one loud colour.</strong> Dark, Light and Terminal, plus Nord, Gruvbox and Catppuccin. In every theme only what needs you stands out. Chat and terminal text sizes are yours to set.</td>
     <td><strong>Mods.</strong> Add your own pages and home screen lines with any script that prints JSON: plan quotas, disk space, CI status, whatever you watch.</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/pocket-herdr-widgets.png" alt="An Android home screen with a rings widget for plan usage and an agents widget, beside the Plan Quotas page"></td>
+    <td width="50%"><img src="docs/images/pocket-herdr-notes.png" alt="A Markdown note on a machine shown formatted, and the same note being edited with a Save button"></td>
+  </tr>
+  <tr>
+    <td><strong>Home screen widgets.</strong> Every agent with what needs you first, and your plan usage as rings. Resize them, scroll them, refresh with a tap; mods can draw their own.</td>
+    <td><strong>Edit notes on your machines.</strong> Markdown and text files open formatted. Edit and save from the phone; if an agent changed the file meanwhile, the app asks first.</td>
+  </tr>
 </table>
 
 ## How it works
@@ -58,7 +66,9 @@ The app never runs anything on a machine except `pocketd`, which it installs int
 | **Needs you first** | Permissions and questions from every agent on every machine, answerable from the list. A risky command needs a hold; "Allow all" shows exactly what it will allow. |
 | **Native chat** | Messages, tool calls, diffs, plans and subagents, rendered the same for every agent. Send messages, attach photos, use slash commands. |
 | **Live terminal** | Open an agent's real terminal when the chat isn't enough, with a keyboard for Esc, Tab and arrows. |
-| **Projects** | Agents grouped by project with their git branch and logo. Browse files and start a new agent in any folder. |
+| **Projects** | Agents grouped by project with their git branch and logo. Start a new agent in any folder. |
+| **Home screen widgets** | An agents widget (what needs you first, tap a row for its chat) and mod widgets such as Plan Quotas' usage rings. They never poll: the app updates them, and ↻ refreshes. |
+| **Files and notes** | Browse any folder, view code and pictures, save files to the phone, and edit `.md` and `.txt` files without ever overwriting an agent's change. |
 | **Notifications** | A notification when an agent needs you, with the app in the background. Tap it to land on the answer. |
 | **Honest state** | Offline says offline, stale says stale, and a cached screen never answers anything. |
 | **Updates** | The app updates itself from GitHub releases, checks each download's checksum, and shows what's new. |
@@ -77,7 +87,7 @@ You need:
 
 ## Mods
 
-A mod is a folder on a machine with a `mod.json` and any program that prints JSON. The app draws meters, stats, charts, lists and buttons from it, and can put a line on the home screen. Nothing runs until you turn the mod on for that machine.
+A mod is a folder on a machine with a `mod.json` and any program that prints JSON. The app draws meters, stats, charts, lists and buttons from it, and can put a line on the app's home screen or a widget on the phone's. Nothing runs until you turn the mod on for that machine.
 
 ```
 ~/.config/pocket-herdr/mods/disk/
@@ -89,7 +99,7 @@ A mod is a folder on a machine with a `mod.json` and any program that prints JSO
 
 **[Write your first mod in five minutes →](docs/MODS.md)**
 
-pocket-herdr ships one mod, [Plan Quotas](pocketd/mods/plan-quotas), which shows how much of your Claude and Codex plans you have used.
+pocket-herdr ships one mod, [Plan Quotas](pocketd/mods/plan-quotas), which shows how much of your Claude Code, Codex, Copilot, Antigravity and other plans you have used, on a page and as a home screen widget.
 
 ## Build from source
 
