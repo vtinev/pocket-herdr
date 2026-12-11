@@ -126,6 +126,37 @@ void main() {
     expect(scroll.offset, 0, reason: 'the cursor row is at the top');
   });
 
+  // Seen on the owner's phone: claude draws in the alternate screen, where xterm turns a
+  // swipe into arrow keys for the program, and this view sends none: nothing moved.
+  testWidgets('a_full_screen_app_still_scrolls_with_a_swipe', (tester) async {
+    await show(tester);
+    updates.add(const ScreenStart(200, 120));
+    final lines = [for (var i = 0; i < 120; i++) 'row $i'].join('\r\n');
+    updates.add(
+      ScreenBytes(1, Uint8List.fromList('\x1b[?1049h\x1b[2J\x1b[H$lines\x1b[H'.codeUnits)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(terminalOf(tester).isUsingAltBuffer, isFalse);
+    final scroll = tester
+        .widget<TerminalView>(find.byType(TerminalView))
+        .scrollController!;
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    final before = scroll.offset;
+    // From the middle of what shows: the terminal itself is wider than the phone.
+    await tester.dragFrom(
+      tester.getCenter(find.byType(LiveTerminal)),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    expect(scroll.offset, greaterThan(before), reason: 'the swipe scrolled');
+    // Leaving the full screen app is drawn by the next redraw; nothing switches.
+    updates.add(ScreenBytes(2, Uint8List.fromList('\x1b[?1049l'.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    expect(terminalOf(tester).isUsingAltBuffer, isFalse);
+  });
+
   testWidgets('a_set_terminal_font_overrides_the_fit', (tester) async {
     Tk.terminalFont = 12;
     addTearDown(() => Tk.terminalFont = null);
