@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="kit.js"></script></head><body>
+<div class="copy">
+  <h1>Check on everything from the home screen.</h1>
+  <p class="lede">Widgets list your agents with what needs you first, and your plan usage as rings. Nothing to open.</p>
+</div>
+<div class="facts">Two widgets, resizable<br>Mods can draw their own</div>
+<script>
+page(3, 5);
+const s = screen('widgets', 1000, 250, 860, { top: 150, bottom: 1420 });
+callout(s, 1, [44, 187, 992, 253], 'Plan usage as rings', 'Tap a ring for the full page.', { at: 1960 });
+callout(s, 2, [88, 525, 560, 62], 'What needs you, first', '', { hot: true, at: 1960 });
+callout(s, 3, [72, 614, 936, 175], 'Tap a row to open it', '', { at: 1960, dy: 30 });
+</script></body></html>
