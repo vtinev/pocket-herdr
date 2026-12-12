@@ -21,7 +21,7 @@ One list of every agent, a native chat for each, and safe answers to their quest
 pocket-herdr is an Android app for people who let coding agents work on their own machines while they are somewhere else. It works with [herdr-core](https://herdr.dev), which runs the agents in terminals. The app connects over SSH, installs a small companion (`pocketd`) next to herdr-core, and shows you what every agent is doing.
 
 - **Answers come to you.** An agent waiting for a permission or a question sits at the top of the list, with the exact command it wants to run. Tap to answer, or hold for anything risky.
-- **Every agent, one chat.** Claude Code, Codex, Gemini, OpenCode, Antigravity, omp and pi all show up as the same clean chat, with diffs, tool calls and a live terminal when you need it.
+- **Every agent, one chat.** Claude Code, Codex, OpenCode and Antigravity show up as the same clean chat, with diffs, tool calls and a live terminal when you need it. Gemini, omp and pi are in the list and open in their live terminal.
 - **Your machines, nothing in between.** The phone talks to your machines over SSH. No account, no cloud relay, no telemetry; the only other request is a daily update check to GitHub.
 - **Early release (0.x).** Agents change their screens often; a new agent version can need a fix before the app reads it right.
 
@@ -64,7 +64,7 @@ The app never runs anything on a machine except `pocketd`, which it installs int
 | Feature | What it does |
 |---|---|
 | **Needs you first** | Permissions and questions from every agent on every machine, answerable from the list. A risky command needs a hold; "Allow all" shows exactly what it will allow. |
-| **Native chat** | Messages, tool calls, diffs, plans and subagents, rendered the same for every agent. Send messages, attach photos, use slash commands. |
+| **Native chat** | Messages, tool calls, diffs and plans, rendered the same for Claude Code, Codex, OpenCode and Antigravity, with Claude Code's subagents as threads. Send messages, attach photos and files, switch the model, use slash commands. |
 | **Live terminal** | Open an agent's real terminal when the chat isn't enough, with a keyboard for Esc, Tab and arrows. |
 | **Projects** | Agents grouped by project with their git branch and logo. Start a new agent in any folder. |
 | **Home screen widgets** | An agents widget (what needs you first, tap a row for its chat) and mod widgets such as Plan Quotas' usage rings. They never poll: the app updates them, and ↻ refreshes. |
