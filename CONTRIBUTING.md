@@ -62,12 +62,22 @@ summary`, imperative, lower case, no full stop, about 70 characters. Types: `fea
 `ci`, `chore`. They drive the changelog and the version through release-please, so pick
 the type carefully.
 
+Fork the repository, work on a branch, and open a pull request against `main`. Nothing
+reaches `main` any other way: the branch is protected, so every change goes through a
+pull request whose `pocketd`, `app` and `version` checks pass and whose review threads
+are resolved. History stays linear, so pull requests are squashed or rebased, never
+merged with a merge commit. GitHub runs the checks for a first-time contributor once a
+maintainer approves the run.
+
 A pull request should:
 
 1. Do one thing, with a title in the same format.
 2. Pass `tool/check.sh`.
 3. Say what changed for the person using the app and how you checked it, on a phone if
    it touches the UI.
+
+Bigger changes (a new agent, a new screen, anything in `ask/` or the send path) are
+easier to land after a short issue that agrees on the approach first.
 
 ## Releases
 

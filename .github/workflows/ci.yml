@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   pull_request:
+# Read-only by default: a pull request from a fork never gets a token that can write.
+permissions:
+  contents: read
 jobs:
   pocketd:
     runs-on: ubuntu-latest

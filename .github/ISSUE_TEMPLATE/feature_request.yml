@@ -1,0 +1,21 @@
+name: Feature request
+description: Something the app or pocketd could do for you.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you are trying to do
+      description: The situation and what gets in the way today. A real example helps more than a proposed button.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you picture it working, if you have an idea.
+  - type: input
+    id: agent
+    attributes:
+      label: Agent, if it is about one
+      description: For example Claude Code, Codex, OpenCode or Antigravity, and its version.
