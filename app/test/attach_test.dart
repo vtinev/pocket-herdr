@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
 import 'package:pocket_herdr/ui/chat/widgets/composer.dart';
@@ -156,6 +157,32 @@ void main() {
     expect(toasts.message, contains('9.4 MB'));
   });
 
+  test(
+    'a_file_goes_with_the_message_with_spaces_kept_out_of_its_path',
+    () async {
+      final (v, backend, _) = vm(draft: 'read this');
+      await v.attachFile(
+        XFile.fromData(
+          Uint8List.fromList('# notes'.codeUnits),
+          path: '/cache/my notes.md',
+        ),
+      );
+      expect(backend.puts.single.$1, 'my_notes.md');
+      await v.send();
+      expect(backend.sent.single, 'read this /files/t1/my_notes.md');
+    },
+  );
+
+  test('too_big_file_is_refused_before_upload', () async {
+    final (v, backend, toasts) = vm();
+    await v.attachFile(
+      XFile.fromData(Uint8List(9 * 1024 * 1024), path: '/cache/big.zip'),
+    );
+    expect(backend.puts, isEmpty);
+    expect(v.attachments, isEmpty);
+    expect(toasts.message, contains('9.4 MB'));
+  });
+
   test('a_failed_upload_says_so_and_drops_the_photo', () async {
     final (v, backend, toasts) = vm(draft: 'keep me');
     backend.putError = StateError('This machine is not reachable.');
@@ -202,5 +229,32 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('attachment')), findsOneWidget);
     expect(v.attachments.single.name, 'b.jpg');
+  });
+
+  testWidgets('a_file_that_is_not_a_photo_shows_its_extension', (tester) async {
+    final (v, _, _) = vm();
+    await v.attach(Uint8List.fromList('%PDF'.codeUnits), 'report.pdf');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          body: Composer(
+            draft: () => v.draft,
+            listenable: v,
+            onChanged: v.edit,
+            onSend: v.send,
+            onStop: () {},
+            canStop: false,
+            sending: false,
+            canSend: v.canSend,
+            attachments: v.attachments,
+            onRemoveAttachment: v.removeAttachment,
+            onAttach: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('PDF'), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
   });
 }
