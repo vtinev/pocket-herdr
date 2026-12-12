@@ -32,6 +32,22 @@ impl Proc {
         rest.split_whitespace().nth(19)?.parse().ok()
     }
 
+    /// The direct children of `pid`, from every thread's `task/<tid>/children`.
+    pub fn children(&self, pid: i32) -> Vec<i32> {
+        let mut out = Vec::new();
+        let tasks = self.root.join(pid.to_string()).join("task");
+        for task in std::fs::read_dir(tasks).into_iter().flatten().flatten() {
+            let Ok(text) = std::fs::read_to_string(task.path().join("children")) else {
+                continue;
+            };
+            out.extend(
+                text.split_whitespace()
+                    .filter_map(|p| p.parse::<i32>().ok()),
+            );
+        }
+        out
+    }
+
     /// When `pid` started, epoch ms.
     pub fn started_ms(&self, pid: i32) -> Option<u64> {
         let stat = std::fs::read_to_string(self.root.join("stat")).ok()?;

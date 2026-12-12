@@ -1081,8 +1081,21 @@ impl Session {
             .ok()
             .map(PathBuf::from)
             .or_else(|| {
-                let pid = term.foreground.as_ref()?.pid;
-                std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+                // A resumed terminal's foreground is `sh -lc '… opencode …'`: look below it.
+                let proc = Proc::system();
+                let mut pids = vec![term.foreground.as_ref()?.pid];
+                for depth in 0..4 {
+                    let exe = pids.iter().find_map(|p| {
+                        std::fs::read_link(format!("/proc/{p}/exe"))
+                            .ok()
+                            .filter(|e| e.to_string_lossy().contains("opencode"))
+                    });
+                    if exe.is_some() || depth == 3 {
+                        return exe;
+                    }
+                    pids = pids.iter().flat_map(|p| proc.children(*p)).collect();
+                }
+                None
             });
         let bin = bin.unwrap_or_else(|| PathBuf::from("opencode"));
         let out = tokio::time::timeout(
