@@ -56,7 +56,7 @@ fn locate_with(
         let mut guess = guess;
         if let Some(fg) = t.foreground.as_ref() {
             if home.join(".claude").join("sessions").is_dir() {
-                if live_session(home, proc, fg.pid).is_some() {
+                if agent_session(home, proc, fg.pid).is_some() {
                     return session_log_with(home, proc, fg.pid, cwd)
                         .filter(|p| !taken.contains(p));
                 }
@@ -103,12 +103,12 @@ pub fn session_log(home: &Path, pid: i32, cwd: &str) -> Option<PathBuf> {
 /// Where the session Claude Code runs as `pid` writes its log, whether or not it has
 /// written anything yet (a new session's log appears with its first message).
 pub fn session_log_path(home: &Path, pid: i32, cwd: &str) -> Option<PathBuf> {
-    let (id, file_cwd) = live_session(home, &Proc::system(), pid)?;
+    let (id, file_cwd) = agent_session(home, &Proc::system(), pid)?;
     (file_cwd == cwd).then(|| log_path(home, &file_cwd, &id))
 }
 
 fn session_log_with(home: &Path, proc: &Proc, pid: i32, cwd: &str) -> Option<PathBuf> {
-    let (id, file_cwd) = live_session(home, proc, pid)?;
+    let (id, file_cwd) = agent_session(home, proc, pid)?;
     if file_cwd != cwd {
         return None;
     }
@@ -121,6 +121,27 @@ fn log_path(home: &Path, cwd: &str, id: &str) -> PathBuf {
         .join("projects")
         .join(slug(cwd))
         .join(format!("{id}.jsonl"))
+}
+
+/// The live session of the Claude Code that `pid` is or runs: a terminal's foreground can
+/// be a wrapper (`sh -lc 'cd … && claude --resume …'`, as hc resumes kept terminals) whose
+/// child is Claude. Looks a few levels down, never further.
+fn agent_session(home: &Path, proc: &Proc, pid: i32) -> Option<(String, String)> {
+    let mut level = vec![pid];
+    for _ in 0..4 {
+        let mut next = Vec::new();
+        for p in level {
+            if let Some(s) = live_session(home, proc, p) {
+                return Some(s);
+            }
+            next.extend(proc.children(p));
+        }
+        if next.is_empty() {
+            break;
+        }
+        level = next;
+    }
+    None
 }
 
 /// The session id and cwd in `~/.claude/sessions/<pid>.json`, if the file is the live
@@ -508,6 +529,33 @@ mod tests {
             locate_with(&late, &HashSet::new(), home.path(), &p, true),
             None
         );
+    }
+
+    #[test]
+    fn resumed_claude_under_a_wrapper_shell_shows_its_own_log() {
+        let home = tempfile::tempdir().unwrap();
+        let proc_root = home.path().join("proc");
+        // hc resumes a kept terminal as `sh -lc 'cd … && claude --resume …'`: the
+        // foreground is sh (4594), Claude is its child (4598), the log began long before.
+        let mine = session(
+            home.path(),
+            "/w",
+            &format!("{OLD}.jsonl"),
+            "2026-12-01T09:00:00.000Z",
+        );
+        session_file_started(home.path(), 4598, OLD, "/w", "70432");
+        fake_proc(&proc_root, 4594, 70430);
+        fake_proc(&proc_root, 4598, 70432);
+        let task = proc_root.join("4594/task/4594");
+        fs::create_dir_all(&task).unwrap();
+        fs::write(task.join("children"), "4598 ").unwrap();
+        let t = running("/w", 1_797_062_049_987, 4594);
+        let p = Proc::at(&proc_root);
+        assert_eq!(
+            locate_with(&t, &HashSet::new(), home.path(), &p, false),
+            Some(mine.clone())
+        );
+        assert_eq!(session_log_with(home.path(), &p, 4594, "/w"), Some(mine));
     }
 
     #[test]
