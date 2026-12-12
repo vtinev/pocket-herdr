@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/vtinev/pocket-herdr/compare/v0.9.0...v0.9.1) (2026-12-12)
+
+
+### Fixes
+
+* **app:** quotes in chat markdown readable on light themes ([16c6571](https://github.com/vtinev/pocket-herdr/commit/16c6571ade5055f4e445399a9b96996cf0990105))
+
 ## [0.9.0](https://github.com/vtinev/pocket-herdr/compare/v0.8.2...v0.9.0) (2026-12-12)
 
 
