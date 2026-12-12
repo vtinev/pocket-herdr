@@ -55,6 +55,11 @@
           "path": "pocketd/Cargo.toml",
           "jsonpath": "$.workspace.package.version"
         },
+        {
+          "type": "toml",
+          "path": "pocketd/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value==='pocketd' || @.name.value==='agents' || @.name.value==='hc')].version"
+        },
         "app/lib/data/app_info.dart"
       ],
       "include-component-in-tag": false
