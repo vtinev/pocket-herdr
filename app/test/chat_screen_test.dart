@@ -9,6 +9,7 @@ import 'package:pocket_herdr/data/models/slash_command.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/data/wire/chat_event.dart';
+import 'package:pocket_herdr/data/wire/cursor.dart';
 import 'package:pocket_herdr/ui/shell/hold_button.dart';
 import 'package:pocket_herdr/ui/chat/chat_screen.dart';
 import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
@@ -700,8 +701,14 @@ void main() {
       phase: Phase.needsYou,
       ask: ask(command: 'touch marker.txt'),
     );
-    await open(tester, a: a, state: const ChatState());
-    expect(find.text('No messages yet'), findsOneWidget);
+    // pocketd's answer while it has no log: a cursor with no file.
+    await open(
+      tester,
+      a: a,
+      state: const ChatState(cursor: Cursor(file: '', offset: 0)),
+    );
+    expect(find.textContaining('No chat log found yet'), findsOneWidget);
+    expect(find.text('No messages yet'), findsNothing);
     expect(find.textContaining("Couldn't open"), findsNothing);
     expect(find.text('Try again'), findsNothing);
     expect(

@@ -434,11 +434,18 @@ class _Chat extends StatelessWidget {
                   pending.isEmpty &&
                   !vm.state.stale &&
                   vm.error == null
-              // A fresh agent has no log yet: quiet, not an error.
+              // pocketd found no log (an empty cursor file): a fresh agent, or one it
+              // can't match. Say so rather than claim the chat is empty.
               ? Center(
-                  child: Text(
-                    'No messages yet',
-                    style: TextStyle(color: Tk.muted),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
+                    child: Text(
+                      vm.state.cursor?.file == ''
+                          ? 'No chat log found yet. The terminal shows what it is doing.'
+                          : 'No messages yet',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Tk.muted),
+                    ),
                   ),
                 )
               : NotificationListener<ScrollNotification>(
