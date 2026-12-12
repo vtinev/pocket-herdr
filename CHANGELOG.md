@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.2](https://github.com/vtinev/pocket-herdr/compare/v0.8.1...v0.8.2) (2026-12-12)
+
+
+### Fixes
+
+* **app:** a chat with no log found says so instead of no messages ([26fa264](https://github.com/vtinev/pocket-herdr/commit/26fa2642af2655c634be1389f5b3840dfe5d5e44))
+* **pocketd:** chats resumed after a restart show their log again ([42ea1f7](https://github.com/vtinev/pocket-herdr/commit/42ea1f7e6e154c7b94956109a8275a895851f2f7))
+
 ## [0.8.1](https://github.com/vtinev/pocket-herdr/compare/v0.8.0...v0.8.1) (2026-12-11)
 
 
