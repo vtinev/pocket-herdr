@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/vtinev/pocket-herdr/compare/v0.8.2...v0.9.0) (2026-12-12)
+
+
+### Features
+
+* **app:** attach any file to a message, not only photos ([3d90493](https://github.com/vtinev/pocket-herdr/commit/3d90493626e84f357f61744f03a6bb95630697b7))
+
 ## [0.8.2](https://github.com/vtinev/pocket-herdr/compare/v0.8.1...v0.8.2) (2026-12-12)
 
 
