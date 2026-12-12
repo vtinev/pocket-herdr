@@ -118,6 +118,11 @@ MarkdownConfig chatMarkdownConfig({double scale = 1}) {
           child: table,
         ),
       ),
+      // The package's dark quote is a fixed light grey, lost on the light themes.
+      BlockquoteConfig(
+        sideColor: Tk.muted.withValues(alpha: 0.5),
+        textColor: Tk.textSoft,
+      ),
       // A calm block, no syntax colours: the command matters, not the rainbow.
       PreConfig(builder: (code, _) => _codeBlock(code, scale)),
     ],
