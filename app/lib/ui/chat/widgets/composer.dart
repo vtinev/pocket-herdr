@@ -163,7 +163,7 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
                     if (widget.onAttach != null)
                       IconButton(
                         key: const Key('attach'),
-                        tooltip: 'Attach a photo',
+                        tooltip: 'Attach a photo or file',
                         onPressed: widget.onAttach,
                         icon: Icon(Icons.add_rounded, color: Tk.textSoft),
                       ),
@@ -240,7 +240,8 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
   }
 }
 
-/// The photos going with the next message: a thumbnail each, with an ✕ to take it out.
+/// The photos and files going with the next message: a thumbnail each (a file's
+/// icon and extension), with an ✕ to take it out.
 class _Attachments extends StatelessWidget {
   const _Attachments({required this.attachments, required this.onRemove});
 
@@ -274,17 +275,23 @@ class _Attachments extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.memory(
-                          a.bytes,
-                          fit: BoxFit.cover,
-                          cacheWidth: 180,
-                          gaplessPlayback: true,
-                          semanticLabel: a.name,
-                          errorBuilder: (_, _, _) => ColoredBox(
-                            color: Tk.codeBg,
-                            child: Icon(Icons.image_outlined, color: Tk.muted),
+                        if (!_image.hasMatch(a.name))
+                          _FileTile(name: a.name)
+                        else
+                          Image.memory(
+                            a.bytes,
+                            fit: BoxFit.cover,
+                            cacheWidth: 180,
+                            gaplessPlayback: true,
+                            semanticLabel: a.name,
+                            errorBuilder: (_, _, _) => ColoredBox(
+                              color: Tk.codeBg,
+                              child: Icon(
+                                Icons.image_outlined,
+                                color: Tk.muted,
+                              ),
+                            ),
                           ),
-                        ),
                         if (a.uploading)
                           ColoredBox(
                             color: Tk.background.withValues(alpha: 0.55),
@@ -334,6 +341,40 @@ class _Attachments extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+final _image = RegExp(
+  r'\.(png|jpe?g|gif|webp|heic|bmp)$',
+  caseSensitive: false,
+);
+
+/// A file that is not a photo: its icon and extension, the name for screen readers.
+class _FileTile extends StatelessWidget {
+  const _FileTile({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = name.lastIndexOf('.');
+    final ext = dot > 0 && name.length - dot <= 6
+        ? name.substring(dot + 1).toUpperCase()
+        : '';
+    return Semantics(
+      label: name,
+      child: ColoredBox(
+        color: Tk.codeBg,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.insert_drive_file_outlined, color: Tk.muted),
+            if (ext.isNotEmpty)
+              Text(ext, style: TextStyle(color: Tk.muted, fontSize: 11)),
+          ],
+        ),
       ),
     );
   }

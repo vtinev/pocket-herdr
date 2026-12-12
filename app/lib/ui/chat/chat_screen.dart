@@ -553,11 +553,9 @@ class _Chat extends StatelessWidget {
           onAttach: vm.item.stale
               ? null
               : () async {
-                  final photos = await pickPhotos(context);
+                  final picked = await pickAttachments(context);
                   // All show at once, in the order picked, and upload together.
-                  await Future.wait([
-                    for (final p in photos) vm.attach(p.$1, p.$2),
-                  ]);
+                  await Future.wait([for (final f in picked) vm.attachFile(f)]);
                 },
           onSend: () async {
             if (vm.takeModelCommand()) {

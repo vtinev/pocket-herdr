@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../../data/services/drafts.dart';
 import '../../data/wire/fs.dart' show formatSize;
@@ -22,7 +23,7 @@ import 'model_label.dart';
 import 'older_pages.dart';
 
 /// One agent's chat: its events, the draft being typed, and what the person can do.
-/// A photo on its way to, or already beside, the agent.
+/// A photo or file on its way to, or already beside, the agent.
 class Attachment {
   Attachment({required this.name, required this.bytes});
 
@@ -319,7 +320,7 @@ class ChatViewModel extends ChangeNotifier {
   /// hc takes at most this much in one file.
   static const maxAttachBytes = 8 * 1024 * 1024;
 
-  /// Photos waiting to go with the next message, shown above the input.
+  /// Photos and files waiting to go with the next message, shown above the input.
   final List<Attachment> attachments = [];
 
   /// Something to send, and no photo still uploading.
@@ -328,15 +329,22 @@ class ChatViewModel extends ChangeNotifier {
       !attachments.any((a) => a.uploading) &&
       (draft.trim().isNotEmpty || attachments.isNotEmpty);
 
-  /// Puts a photo beside the agent at once; its path goes with the next message.
-  /// Never sends.
+  /// A picked photo or file: one too big is refused before it is read.
+  Future<void> attachFile(XFile f) async {
+    final size = await f.length();
+    if (size > maxAttachBytes) return _tooBig(size);
+    await attach(await f.readAsBytes(), f.name);
+  }
+
+  void _tooBig(int size) =>
+      toasts.show('Too big to attach: ${formatSize(size)} (8 MB at most)');
+
+  /// Puts a photo or file beside the agent at once; its path goes with the next
+  /// message. Never sends.
   Future<void> attach(Uint8List bytes, String name) async {
-    if (bytes.length > maxAttachBytes) {
-      toasts.show(
-        'Too big to attach: ${formatSize(bytes.length)} (8 MB at most)',
-      );
-      return;
-    }
+    if (bytes.length > maxAttachBytes) return _tooBig(bytes.length);
+    // Its path goes into the message unquoted: a space would split it in two.
+    name = name.replaceAll(RegExp(r'\s+'), '_');
     final a = Attachment(name: name, bytes: bytes);
     attachments.add(a);
     notifyListeners();
