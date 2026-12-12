@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="kit.js"></script></head><body>
+<style>
+.machine { position: absolute; left: 1700px; width: 690px; height: 250px; border: 2.5px solid var(--ink);
+  border-radius: 28px; padding: 34px 40px; background: var(--card); }
+.machine b { font-size: 38px; font-weight: 620; letter-spacing: -.6px; }
+.machine code { display: block; margin-top: 14px; font: 500 25px Mono, monospace; color: var(--soft); }
+.machine span { display: block; margin-top: 22px; font: 500 24px Mono, monospace; color: var(--muted); }
+.phone { position: absolute; left: 1010px; top: 520px; width: 230px; height: 480px; border: 2.5px solid var(--ink);
+  border-radius: 40px; display: grid; place-items: center; background: var(--card); }
+.ssh { position: absolute; z-index: 3; font: 600 26px Mono, monospace; background: var(--paper); padding: 4px 14px; }
+</style>
+<div class="copy">
+  <h1>Your machines, your keys. Nothing in between.</h1>
+  <p class="lede">The app speaks SSH straight to herdr-core on your own computers. A small companion runs beside it.</p>
+</div>
+<div class="facts"><b>No account.</b> No relay server.<br><b>No telemetry.</b> Apache 2.0.</div>
+<div class="phone"><div style="text-align:center"><script>document.write(crook(96))</script>
+  <div style="font:500 22px Mono,monospace;color:var(--muted);margin-top:18px">your phone</div></div></div>
+<div class="machine" style="top:290px"><b>Workstation</b><code>herdr-core + pocketd</code><span>Claude Code · Codex</span></div>
+<div class="machine" style="top:635px"><b>Home server</b><code>herdr-core + pocketd</code><span>OpenCode · Codex</span></div>
+<div class="machine" style="top:980px"><b>Laptop</b><code>herdr-core + pocketd</code><span>Antigravity · Claude Code</span></div>
+<div class="ssh" style="left:1350px;top:738px">SSH</div>
+<script>
+page(4, 5);
+const svg = document.querySelector('svg.lines');
+for (const y of [415, 760, 1105]) {
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', `M1243,760H1500V${y}H1697`);
+  p.setAttribute('fill', 'none'); p.setAttribute('stroke', INK); p.setAttribute('stroke-width', '2.5');
+  svg.append(p);
+}
+</script></body></html>

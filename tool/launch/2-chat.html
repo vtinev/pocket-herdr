@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="kit.js"></script></head><body>
+<div class="copy">
+  <h1>Read what it did. Reply with a file.</h1>
+  <p class="lede">Claude Code, Codex, OpenCode and Antigravity get a native chat: messages, diffs and tool calls, not a terminal squeezed onto a phone.</p>
+</div>
+<div class="facts">Others open in a live terminal<br>with the keyboard they need</div>
+<script>
+page(2, 5);
+const s = screen('chat', 1000, 110, 600);
+callout(s, 1, [176, 201, 220, 34], 'Switch the model', 'From a sheet of the models the agent offers.', { pad: 5 });
+callout(s, 2, [35, 1325, 815, 72], 'Every step folded to one line', 'Diffs and output one tap down.');
+callout(s, 3, [62, 1870, 385, 175], 'Attach photos and files', 'They land beside the agent, the path goes with your message.');
+</script></body></html>
