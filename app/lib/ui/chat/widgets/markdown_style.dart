@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:markdown_widget/markdown_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -27,15 +29,24 @@ TextStyle get chatTextStyle =>
 /// out 1.3x the paragraphs. So the block renders unscaled and the sizes carry the scale.
 /// Opens a path tapped in a chat; given by the chat screen, absent elsewhere.
 class PathLinks extends InheritedWidget {
-  const PathLinks({super.key, required this.open, required super.child});
+  const PathLinks({
+    super.key,
+    required this.open,
+    this.bytes,
+    required super.child,
+  });
 
   final void Function(String path) open;
+
+  /// The file's bytes from the agent's machine, for a preview; absent offline.
+  final Future<Uint8List> Function(String path)? bytes;
 
   static PathLinks? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PathLinks>();
 
   @override
-  bool updateShouldNotify(PathLinks old) => old.open != open;
+  bool updateShouldNotify(PathLinks old) =>
+      old.open != open || old.bytes != bytes;
 }
 
 class ChatMarkdown extends StatelessWidget {

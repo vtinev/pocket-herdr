@@ -52,6 +52,9 @@ class ChatScreen extends StatelessWidget {
         return Scaffold(
           backgroundColor: Tk.background,
           body: PathLinks(
+            bytes: files == null
+                ? null
+                : (p) => vm.fileBytes(resolvePath(p, a.cwd)),
             open: (p) {
               if (files == null) return;
               Navigator.of(context).push(
