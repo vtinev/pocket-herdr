@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/wire/chat_event.dart';
 import '../../theme/tokens.dart';
+import 'attachments_view.dart';
 import 'markdown_style.dart';
 
 /// A message: the person's as a bubble, the agent's as markdown.
@@ -29,29 +32,53 @@ class MessageView extends StatelessWidget {
       );
     }
     if (message.role == Role.user) {
-      return Align(
-        alignment: Alignment.centerRight,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width * 0.85,
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Tk.raised,
-              borderRadius: BorderRadius.circular(Tk.radiusCard),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: Tk.s16,
-                vertical: Tk.s12,
-              ),
-              child: SelectableText(message.text, style: chatTextStyle),
-            ),
-          ),
-        ),
-      );
+      return UserBubble(text: message.text);
     }
     return ChatMarkdown(message.text);
+  }
+}
+
+/// The person's message: the files they attached, then their words in a bubble.
+class UserBubble extends StatelessWidget {
+  const UserBubble({super.key, required this.text, this.local = const {}});
+
+  final String text;
+
+  /// Attached bytes the phone still holds, by path (a message not sent yet).
+  final Map<String, Uint8List> local;
+
+  @override
+  Widget build(BuildContext context) {
+    final (:words, :paths) = splitAttachments(text);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (paths.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(bottom: words.isEmpty ? 0 : Tk.s8),
+            child: AttachmentStrip(paths: paths, local: local),
+          ),
+        if (words.isNotEmpty)
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.85,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Tk.raised,
+                borderRadius: BorderRadius.circular(Tk.radiusCard),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Tk.s16,
+                  vertical: Tk.s12,
+                ),
+                child: SelectableText(words, style: chatTextStyle),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }
 

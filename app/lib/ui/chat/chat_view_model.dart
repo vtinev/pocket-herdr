@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../../data/services/drafts.dart';
-import '../../data/wire/fs.dart' show formatSize;
+import '../../data/wire/fs.dart' show FsErrorKind, FsException, formatSize;
 
 import '../../data/models/chat_state.dart';
 import '../../data/models/model_choice.dart';
@@ -356,6 +356,23 @@ class ChatViewModel extends ChangeNotifier {
     } finally {
       notifyListeners();
     }
+  }
+
+  final _previews = <String, Future<Uint8List>>{};
+
+  /// A file's bytes from the agent's machine for a preview, fetched once per chat.
+  /// A failure is not kept: the next look tries again.
+  Future<Uint8List> fileBytes(String path) {
+    final f = files;
+    if (f == null) {
+      return Future.error(const FsException(FsErrorKind.other, 'Offline'));
+    }
+    final cached = _previews[path];
+    if (cached != null) return cached;
+    final read = readAll(f, machineId, path);
+    _previews[path] = read;
+    read.then<void>((_) {}, onError: (Object _) => _previews.remove(path));
+    return read;
   }
 
   void removeAttachment(Attachment a) {

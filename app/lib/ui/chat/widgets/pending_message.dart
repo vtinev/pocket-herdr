@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/tokens.dart';
 import '../chat_view_model.dart' show Outgoing, OutgoingState;
-import 'markdown_style.dart';
+import 'message_view.dart' show UserBubble;
 
 /// A message the person sent that the agent's log has not echoed yet: their bubble,
 /// dimmed, with where it stands under it and what they can do about it.
@@ -37,23 +37,12 @@ class PendingMessage extends StatelessWidget {
       children: [
         Opacity(
           opacity: 0.6,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * 0.85,
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Tk.raised,
-                borderRadius: BorderRadius.circular(Tk.radiusCard),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Tk.s16,
-                  vertical: Tk.s12,
-                ),
-                child: Text(m.text, style: chatTextStyle),
-              ),
-            ),
+          child: UserBubble(
+            text: m.text,
+            local: {
+              for (final a in m.photos)
+                if (a.path != null) a.path!: a.bytes,
+            },
           ),
         ),
         Padding(

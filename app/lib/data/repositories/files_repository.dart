@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../services/link.dart';
 import '../services/pocketd_client.dart';
@@ -48,6 +49,26 @@ Future<bool> download(
     await sink.close();
     if (!ok && out.existsSync()) await out.delete();
   }
+}
+
+/// The whole file from the machine, in memory: for a preview. Refused past [max]
+/// bytes, before more than one piece is fetched.
+Future<Uint8List> readAll(
+  FilesBackend files,
+  String machineId,
+  String path, {
+  int max = 8 * 1024 * 1024,
+}) async {
+  final out = BytesBuilder(copy: false);
+  while (true) {
+    final c = await files.chunk(machineId, path, out.length);
+    if (c.size > max) {
+      throw const FsException(FsErrorKind.tooBig, 'Too big to preview');
+    }
+    out.add(c.bytes);
+    if (c.eof || c.bytes.isEmpty) break;
+  }
+  return out.takeBytes();
 }
 
 class FilesRepository implements FilesBackend {
