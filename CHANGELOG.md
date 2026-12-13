@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/vtinev/pocket-herdr/compare/v0.9.2...v0.10.0) (2026-12-13)
+
+
+### Features
+
+* **app:** attached photos and files show as previews in the chat ([46a56af](https://github.com/vtinev/pocket-herdr/commit/46a56afac528ced71938343f184ffa041c510785))
+
+
+### Fixes
+
+* **pocketd:** a table in a codex answer no longer blocks the model sheet ([466ded7](https://github.com/vtinev/pocket-herdr/commit/466ded7d48755860da742b54078d6947e9007879))
+
 ## [0.9.2](https://github.com/vtinev/pocket-herdr/compare/v0.9.1...v0.9.2) (2026-12-13)
 
 
