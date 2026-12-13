@@ -165,6 +165,32 @@ fn codex_switches_and_keeps_the_reasoning_level_it_offers() {
 }
 
 #[test]
+fn codex_suggesting_the_command_before_it_is_all_typed_is_no_draft() {
+    // Codex 0.177 suggests `/model` above its input while `/mod` is still arriving.
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = start(dir.path(), codex_terminal(), &[]);
+    let idle = fixture("codex/model-picker/04-switched.txt");
+    hc.set_screens(&[&idle]);
+    hc.screens_after(
+        b"/model",
+        &[
+            &fixture("codex/model-picker/00-typing.txt"),
+            &fixture("codex/model-picker/00-typed.txt"),
+        ],
+    );
+    hc.screens_after(b"\r", &[&fixture("codex/model-picker/01-model.txt")]);
+    let r = phone.call("agent.models", json!({"terminal": "t1"}));
+    let models = r["result"]["models"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"));
+    assert!(!models.is_empty(), "{r}");
+    assert_eq!(
+        typed(&hc),
+        [b"/model".to_vec(), b"\r".to_vec(), b"\x1b".to_vec()]
+    );
+}
+
+#[test]
 fn opencode_lists_from_its_cli_and_picks_by_typing_the_name() {
     let dir = tempfile::tempdir().unwrap();
     let list = format!(
