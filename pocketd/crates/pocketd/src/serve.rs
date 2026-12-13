@@ -284,11 +284,12 @@ fn queued(screen: &str, tail: &str) -> bool {
 }
 
 /// The rows of the input box's top and bottom rules (`────`): the last two on screen.
+/// Only rules from the first column: Codex draws a table's rows with indented ones.
 fn box_rules(rows: &[&str]) -> Option<(usize, usize)> {
     let rules: Vec<usize> = rows
         .iter()
         .enumerate()
-        .filter(|(_, l)| l.trim_start().starts_with("────"))
+        .filter(|(_, l)| l.starts_with("────"))
         .map(|(i, _)| i)
         .collect();
     match rules[..] {

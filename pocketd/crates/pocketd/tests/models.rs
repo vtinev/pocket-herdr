@@ -191,6 +191,26 @@ fn codex_suggesting_the_command_before_it_is_all_typed_is_no_draft() {
 }
 
 #[test]
+fn codex_lists_its_models_under_a_table_in_its_answer() {
+    // Codex draws a table's rows with `────` rules, indented: no input box.
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = start(dir.path(), codex_terminal(), &[]);
+    let idle = fixture("codex/model-picker/00-idle-table.txt");
+    assert!(idle.contains("› Ask Codex to do anything"));
+    hc.set_screens(&[&idle]);
+    hc.screens_after(
+        b"/model",
+        &[&idle.replace("› Ask Codex to do anything", "› /model")],
+    );
+    hc.screens_after(b"\r", &[&fixture("codex/model-picker/01-model.txt")]);
+    let r = phone.call("agent.models", json!({"terminal": "t1"}));
+    let models = r["result"]["models"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"));
+    assert!(!models.is_empty(), "{r}");
+}
+
+#[test]
 fn opencode_lists_from_its_cli_and_picks_by_typing_the_name() {
     let dir = tempfile::tempdir().unwrap();
     let list = format!(

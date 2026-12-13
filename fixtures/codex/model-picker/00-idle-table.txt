@@ -1,0 +1,99 @@
+   Item                     Status
+  ━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   Product listing          Ready. The tagline, description, GitHub link, maker, free pricing, open-source flag, topics and categories are filled in.
+  ───────────────────────  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Launch images            Ready. A thumbnail and five gallery images are attached.
+  ───────────────────────  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Challenge entry          Needs the December 18 launch date, an explicit opt-in and a short answer about how you used GPT-6.3 Astra.
+  ───────────────────────  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Maker’s first comment    Missing and optional. I’d use it to ask visitors what they need to see before approving an agent’s command from their phone.
+  ───────────────────────  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Other optional items     No shoutouts, video or interactive demo. Product Hunt reports no blocker for any of these.
+
+  Your planning workflow gives you a direct answer to the challenge prompt. Was the model you used for planning specifically GPT-6.3 Astra? If so, I’d use this:
+
+  > I used GPT-6.3 Astra to write implementation plans for pocket-herdr, then ran those plans with a smaller model on my own machine. That let me use Astra for the decisions that needed the most
+  > reasoning and keep the implementation work local.
+
+  Product Hunt advertises a launch-day points boost for submissions made through its MCP before December 18. The existing launch record doesn’t show whether it has earned that boost. Official
+  challenge details
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+› Ask Codex to do anything
+
+  GPT-6.2-Astra medium · ~/work · Check the launch
+  ← for agents · ? for shortcuts                                                                                                                                              ⚠ 2 warnings · f2 to view
