@@ -1031,8 +1031,10 @@ impl Session {
         hc::type_bytes(&self.socket, t, cmd.as_bytes())
             .await
             .map_err(|_| RpcError::new(HC_ERROR, "Couldn't type into it"))?;
-        let typed = self.read_until(hc, t, |s| in_input(s, cmd)).await;
-        if !typed.as_deref().is_some_and(|s| input_holds_only(s, cmd)) {
+        // Waits for the whole command alone in the input: Codex suggests it above its
+        // input while the last letters are still arriving. A draft never gets there.
+        let typed = self.read_until(hc, t, |s| input_holds_only(s, cmd)).await;
+        if typed.is_none() {
             let _ = hc::type_bytes(&self.socket, t, &vec![0x7f; cmd.len()]).await;
             return Err(RpcError::new(
                 NO_MODELS,
