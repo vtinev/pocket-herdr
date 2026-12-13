@@ -432,3 +432,88 @@ fn a_new_agent_in_the_terminal_never_shows_the_last_ones_chat() {
         "{pushed}"
     );
 }
+
+fn written_at(path: &Path, ms: u64) {
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms))
+        .unwrap();
+}
+
+fn with_args(mut t: serde_json::Value, args: &[&str]) -> serde_json::Value {
+    let mut argv = vec!["/usr/bin/zsh", "-lic", "exec \"$0\"", "codex"];
+    argv.extend_from_slice(args);
+    t["argv"] = json!(argv);
+    t
+}
+
+#[test]
+fn a_resumed_session_shows_its_history_before_its_first_message() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/resumed";
+    let proc_root = dir.path().join("proc");
+    fake_proc(&proc_root, &[(12, 3600 + 600)]);
+    let old = rollout(
+        dir.path(),
+        "rollout-old.jsonl",
+        cwd,
+        "2026-12-09T09:00:00.000Z",
+    );
+    written_at(&old, T1 - 3_600_000);
+    let hc = FakeHc::start(
+        dir.path(),
+        vec![with_args(
+            with_pid(codex_terminal("t1", cwd, T1), 12),
+            &["resume", "--last"],
+        )],
+    );
+    let root = proc_root.to_string_lossy().into_owned();
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("POCKET_PROC_ROOT", &root)]);
+    phone.hello();
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert!(
+        sub["result"]["cursor"]["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("rollout-old.jsonl"),
+        "{sub}"
+    );
+}
+
+#[test]
+fn codex_resume_with_an_id_finds_that_session_beside_a_neighbour() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/byid";
+    let id = "01a26f3c-3786-74a1-8bf1-7c4e9f8bf17e";
+    rollout(
+        dir.path(),
+        &format!("rollout-2026-12-09T09-00-00-{id}.jsonl"),
+        cwd,
+        "2026-12-09T09:00:00.000Z",
+    );
+    rollout(
+        dir.path(),
+        "rollout-2026-12-09T10-00-00-01a26f3c-0000-0000-0000-000000000000.jsonl",
+        cwd,
+        "2026-12-09T10:00:00.000Z",
+    );
+    let hc = FakeHc::start(
+        dir.path(),
+        vec![
+            codex_terminal("t1", cwd, T1),
+            with_args(codex_terminal("t2", cwd, T2), &["resume", id]),
+        ],
+    );
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t2"}));
+    assert!(
+        sub["result"]["cursor"]["file"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("{id}.jsonl")),
+        "{sub}"
+    );
+}

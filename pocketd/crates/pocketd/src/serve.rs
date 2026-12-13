@@ -2463,12 +2463,12 @@ impl Session {
                 let own = locator.locate_started(&me, &taken, &self.home);
                 // A guess only for an agent alone in its folder: with a neighbour, a guess
                 // may be the neighbour's conversation.
-                // Nor a log last written before this agent started: the last agent's in its
-                // terminal, or an older one's in its folder.
+                // Nor, unless it resumes one, a log last written before this agent started:
+                // the last agent's in its terminal, or an older one's in its folder.
                 let guess = if own.is_none() && !strict && !shared {
                     locator
                         .locate(&me, &taken, &self.home)
-                        .filter(|p| written_since(p, me.created_ms))
+                        .filter(|p| agents::resumed(t) || written_since(p, me.created_ms))
                 } else {
                     None
                 };
