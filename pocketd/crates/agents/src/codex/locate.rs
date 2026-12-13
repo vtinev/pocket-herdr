@@ -23,6 +23,19 @@ impl Locator for CodexLocator {
 }
 
 fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> Option<PathBuf> {
+    // `codex resume <id>` names its session: that rollout, wherever and whenever it began.
+    if let Some(id) = resume_id(t) {
+        let suffix = format!("-{id}.jsonl");
+        return recent_days(&home.join(".codex").join("sessions"))
+            .into_iter()
+            .flat_map(|day| std::fs::read_dir(day).into_iter().flatten().flatten())
+            .map(|e| e.path())
+            .find(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().ends_with(&suffix))
+            })
+            .filter(|p| !taken.contains(p));
+    }
     {
         let cwd = t
             .foreground
@@ -66,6 +79,15 @@ fn locate(t: &Terminal, taken: &HashSet<PathBuf>, home: &Path, guess: bool) -> O
             .max_by_key(|(_, modified, _)| *modified)
             .map(|(_, _, path)| path)
     }
+}
+
+/// The session id in `codex resume <id>`, if the agent was started so.
+fn resume_id(t: &Terminal) -> Option<String> {
+    let words = crate::command_words(t);
+    let at = words.iter().position(|w| *w == "resume")?;
+    let id = words.get(at + 1)?.trim_matches(|c| c == '\'' || c == '"');
+    (id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
+        .then(|| id.to_ascii_lowercase())
 }
 
 /// The rollouts filed under today and yesterday: what a later look compares against to

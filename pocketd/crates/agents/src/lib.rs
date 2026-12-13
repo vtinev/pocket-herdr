@@ -53,3 +53,63 @@ pub trait Locator: Send + Sync {
         self.locate(t, taken, home)
     }
 }
+
+/// The words a terminal's agent was started with: the terminal's own command and its
+/// foreground's, split on spaces (hc starts agents as `zsh -lic 'exec "$0"' codex …`, and
+/// resumes kept ones as `sh -lc 'cd … && claude --resume …'`).
+pub fn command_words(t: &Terminal) -> Vec<&str> {
+    t.argv
+        .iter()
+        .chain(t.foreground.iter().flat_map(|f| f.argv.iter()))
+        .flat_map(|a| a.split_whitespace())
+        .collect()
+}
+
+/// Whether the agent continues an earlier conversation, whose log began before it did.
+pub fn resumed(t: &Terminal) -> bool {
+    command_words(t)
+        .iter()
+        .any(|w| matches!(*w, "resume" | "--resume" | "--continue" | "--session"))
+}
+
+#[cfg(test)]
+mod resume_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn terminal(argv: &[&str], fg: Option<&[&str]>) -> Terminal {
+        let mut t = json!({"address": "t1", "argv": argv, "state": "live"});
+        if let Some(fg) = fg {
+            t["foreground"] = json!({"pid": 1, "name": "x", "argv": fg});
+        }
+        serde_json::from_value(t).unwrap()
+    }
+
+    #[test]
+    fn tells_a_resumed_agent_from_a_new_one() {
+        assert!(!resumed(&terminal(
+            &["/usr/bin/zsh", "-lic", "exec \"$0\"", "codex"],
+            None
+        )));
+        assert!(resumed(&terminal(
+            &[
+                "/usr/bin/zsh",
+                "-lic",
+                "exec \"$0\"",
+                "codex",
+                "resume",
+                "--last"
+            ],
+            None
+        )));
+        assert!(resumed(&terminal(
+            &["/usr/bin/zsh"],
+            Some(&["sh", "-lc", "cd /w && claude --resume abc"])
+        )));
+        assert!(resumed(&terminal(
+            &["/usr/bin/zsh"],
+            Some(&["opencode", "--continue"])
+        )));
+        assert!(!resumed(&terminal(&["/usr/bin/zsh"], Some(&["claude"]))));
+    }
+}
