@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2](https://github.com/vtinev/pocket-herdr/compare/v0.9.1...v0.9.2) (2026-12-13)
+
+
+### Fixes
+
+* **pocketd:** switching a codex model no longer reports a typed draft ([4b359f1](https://github.com/vtinev/pocket-herdr/commit/4b359f1c582276144c813d3183d6f8b1b7ca884a))
+
 ## [0.9.1](https://github.com/vtinev/pocket-herdr/compare/v0.9.0...v0.9.1) (2026-12-12)
 
 
