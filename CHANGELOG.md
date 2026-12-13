@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.1](https://github.com/vtinev/pocket-herdr/compare/v0.10.0...v0.10.1) (2026-12-13)
+
+
+### Fixes
+
+* **pocketd:** a new agent's chat no longer shows the previous one's ([b629bd5](https://github.com/vtinev/pocket-herdr/commit/b629bd5178fb70f20ee2f0ededaaed208672daf2))
+* **pocketd:** a resumed agent's chat shows its history at once ([ce36ec2](https://github.com/vtinev/pocket-herdr/commit/ce36ec29e2c9be445149bd9ed905288f0d5440c2))
+
 ## [0.10.0](https://github.com/vtinev/pocket-herdr/compare/v0.9.2...v0.10.0) (2026-12-13)
 
 
