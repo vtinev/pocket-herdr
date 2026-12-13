@@ -369,3 +369,66 @@ fn an_opencode_chat_reads_its_session_and_follows_a_new_one() {
         .ends_with("ses_b.jsonl"));
     assert_eq!(texts(&pushed["params"]["events"]), ["again", "fresh"]);
 }
+
+#[test]
+fn a_new_agent_in_the_terminal_never_shows_the_last_ones_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/again";
+    let proc_root = dir.path().join("proc");
+    // Seconds after boot (T1 - 1 h): the first codex at T1 + 30 s, the next at T1 + 10 min.
+    fake_proc(&proc_root, &[(11, 3600 + 30), (12, 3600 + 600)]);
+    let first = rollout(
+        dir.path(),
+        "rollout-first.jsonl",
+        cwd,
+        "2026-12-09T11:34:00.000Z",
+    );
+    // Last written by the first codex, before the next one started.
+    std::fs::File::options()
+        .write(true)
+        .open(&first)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_millis(T1 + 60_000))
+        .unwrap();
+    let hc = FakeHc::start(
+        dir.path(),
+        vec![with_pid(codex_terminal("t1", cwd, T1), 11)],
+    );
+    let root = proc_root.to_string_lossy().into_owned();
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("POCKET_PROC_ROOT", &root)]);
+    phone.hello();
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert!(
+        sub["result"]["cursor"]["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("rollout-first.jsonl"),
+        "{sub}"
+    );
+
+    // It quits and another codex starts in the same terminal, with no log yet.
+    hc.set_terminals(vec![with_pid(codex_terminal("t1", cwd, T1), 12)]);
+    let emptied = phone.notification("chat.events");
+    assert_eq!(emptied["params"]["events"], json!([]), "{emptied}");
+    assert_eq!(emptied["params"]["cursor"]["file"], "", "{emptied}");
+    let again = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert_eq!(again["result"]["waiting"], true, "{again}");
+    assert_eq!(again["result"]["events"], json!([]));
+
+    // Its first message makes its own log, which the open chat then shows.
+    let own = rollout(
+        dir.path(),
+        "rollout-second.jsonl",
+        cwd,
+        "2026-12-09T11:43:30.000Z",
+    );
+    append(&own, &codex_user("second"));
+    let pushed = phone.notification("chat.events");
+    assert!(
+        pushed["params"]["cursor"]["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("rollout-second.jsonl"),
+        "{pushed}"
+    );
+}

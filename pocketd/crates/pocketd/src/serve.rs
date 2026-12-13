@@ -92,6 +92,9 @@ struct Session {
     screens: HashMap<String, crate::screen::Stream>,
     /// terminal address -> the log it was matched to.
     logs: HashMap<String, PathBuf>,
+    /// terminal address -> the pid of the agent its log was matched for: another agent
+    /// started there later is another conversation.
+    log_pids: HashMap<String, i32>,
     /// Chat polls so far: a new Codex or OpenCode session is looked for on every
     /// `SESSION_LOOK`th, its search reads files a Claude pid lookup does not.
     polls: usize,
@@ -130,6 +133,7 @@ pub async fn run(session: &str) -> i32 {
         subs: HashMap::new(),
         screens: HashMap::new(),
         logs: HashMap::new(),
+        log_pids: HashMap::new(),
         polls: 0,
         next_sub: 1,
     };
@@ -451,6 +455,16 @@ fn mapper_for(kind: AgentKind) -> Option<Box<dyn Mapper>> {
         AgentKind::Opencode => Box::new(OpencodeMapper::new()),
         _ => return None,
     })
+}
+
+/// Whether `path` was written at or after `ms` (Unix milliseconds), allowing the
+/// moment an agent's log can lead its process's recorded start.
+fn written_since(path: &Path, ms: u64) -> bool {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .is_some_and(|t| t.as_millis() as u64 + 2000 >= ms)
 }
 
 /// Whether what `path` gained since `offset` holds the user message `text`; moves
@@ -1135,6 +1149,7 @@ impl Session {
                 return Some((p, kind));
             }
         }
+        self.forget_ended_logs();
         if !self.logs.contains_key(t) {
             let _ = self.open_source(t, None, None, true);
         }
@@ -2123,6 +2138,7 @@ impl Session {
 
     async fn poll_chats(&mut self) {
         self.poll_live().await;
+        self.forget_ended_logs();
         self.find_waiting_logs();
         self.follow_sessions();
         for (id, sub) in self.subs.iter_mut() {
@@ -2216,7 +2232,7 @@ impl Session {
                 continue;
             };
             if self.logs.get(&terminal) != Some(&now) {
-                self.logs.insert(terminal.clone(), now);
+                self.remember_log(&terminal, now);
                 moved.push(terminal);
             }
         }
@@ -2328,6 +2344,49 @@ impl Session {
         }
     }
 
+    fn remember_log(&mut self, terminal: &str, log: PathBuf) {
+        let pid = self
+            .table
+            .terminal(terminal)
+            .and_then(|t| Some(t.foreground.as_ref()?.pid));
+        match pid {
+            Some(pid) => self.log_pids.insert(terminal.to_string(), pid),
+            None => self.log_pids.remove(terminal),
+        };
+        self.logs.insert(terminal.to_string(), log);
+    }
+
+    /// Forget the log of every terminal whose agent is not the one it was matched for (it
+    /// quit, or another started there): its open chats empty and wait for the new log.
+    fn forget_ended_logs(&mut self) {
+        let ended: Vec<String> = self
+            .log_pids
+            .iter()
+            .filter(|(t, pid)| {
+                self.table
+                    .terminal(t)
+                    .and_then(|x| x.foreground.as_ref())
+                    .is_some_and(|f| f.pid != **pid)
+            })
+            .map(|(t, _)| t.clone())
+            .collect();
+        for terminal in ended {
+            self.logs.remove(&terminal);
+            self.log_pids.remove(&terminal);
+            for (id, sub) in self.subs.iter_mut() {
+                if sub.terminal == terminal && sub.subagent.is_none() && sub.source.is_some() {
+                    sub.source = None;
+                    sub.live = None;
+                    // Another file than the one shown: the phone starts an empty conversation.
+                    self.out.notify(
+                        "chat.events",
+                        json!({"sub": id, "events": [], "cursor": {"file": "", "offset": 0}}),
+                    );
+                }
+            }
+        }
+    }
+
     /// The chat source for a terminal: find its log (once, then remembered) and its mapper.
     fn open_source(
         &mut self,
@@ -2336,6 +2395,7 @@ impl Session {
         cursor: Option<&Cursor>,
         strict: bool,
     ) -> Result<ChatSource, RpcError> {
+        self.forget_ended_logs();
         let agent = self
             .table
             .agent(terminal)
@@ -2403,15 +2463,19 @@ impl Session {
                 let own = locator.locate_started(&me, &taken, &self.home);
                 // A guess only for an agent alone in its folder: with a neighbour, a guess
                 // may be the neighbour's conversation.
+                // Nor a log last written before this agent started: the last agent's in its
+                // terminal, or an older one's in its folder.
                 let guess = if own.is_none() && !strict && !shared {
-                    locator.locate(&me, &taken, &self.home)
+                    locator
+                        .locate(&me, &taken, &self.home)
+                        .filter(|p| written_since(p, me.created_ms))
                 } else {
                     None
                 };
                 let found = own.or(guess).ok_or_else(|| {
                     RpcError::new(NO_LOG, "no session log found for this agent yet")
                 })?;
-                self.logs.insert(terminal.to_string(), found.clone());
+                self.remember_log(terminal, found.clone());
                 found
             }
         };
