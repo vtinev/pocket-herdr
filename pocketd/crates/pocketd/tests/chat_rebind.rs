@@ -617,3 +617,144 @@ fn a_claude_without_a_start_time_still_gets_the_log_its_session_names() {
     let sub = phone.call("chat.subscribe", json!({"terminal": "t1"}));
     assert_eq!(texts(&sub["result"]["events"]), ["its own"], "{sub}");
 }
+
+/// The run id of the agent at `terminal` in an `agents.subscribe` snapshot.
+fn run_in(snapshot: &serde_json::Value, terminal: &str) -> serde_json::Value {
+    snapshot["result"]["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["terminal"] == terminal)
+        .unwrap_or_else(|| panic!("no {terminal} in {snapshot}"))["run_id"]
+        .clone()
+}
+
+#[test]
+fn another_agent_at_the_address_is_another_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/runs";
+    let proc_root = dir.path().join("proc");
+    // Seconds after boot (T1 - 1 h): the first codex at T1 + 30 s, the next at T1 + 10 min.
+    fake_proc(&proc_root, &[(11, 3600 + 30), (12, 3600 + 600)]);
+    let hc = FakeHc::start(
+        dir.path(),
+        vec![with_pid(codex_terminal("t1", cwd, T1), 11)],
+    );
+    let root = proc_root.to_string_lossy().into_owned();
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("POCKET_PROC_ROOT", &root)]);
+    phone.hello();
+    let snapshot = phone.call("agents.subscribe", json!({}));
+    assert_eq!(run_in(&snapshot, "t1"), "p11-1796816030000", "{snapshot}");
+
+    hc.set_terminals(vec![with_pid(codex_terminal("t1", cwd, T1), 12)]);
+    let changed = phone.notification("agents.changed");
+    assert_eq!(
+        changed["params"]["upsert"][0]["run_id"], "p12-1796816600000",
+        "{changed}"
+    );
+}
+
+#[test]
+fn the_same_process_is_the_same_run_on_every_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/same";
+    let proc_root = dir.path().join("proc");
+    fake_proc(&proc_root, &[(11, 3600 + 30)]);
+    let hc = FakeHc::start(
+        dir.path(),
+        vec![with_pid(codex_terminal("t1", cwd, T1), 11)],
+    );
+    let root = proc_root.to_string_lossy().into_owned();
+    let mut first = Phone::start_with(dir.path(), &hc.path, &[("POCKET_PROC_ROOT", &root)]);
+    first.hello();
+    let a = first.call("agents.subscribe", json!({}));
+    let mut second = Phone::start_with(dir.path(), &hc.path, &[("POCKET_PROC_ROOT", &root)]);
+    second.hello();
+    let b = second.call("agents.subscribe", json!({}));
+    assert_eq!(run_in(&a, "t1"), "p11-1796816030000", "{a}");
+    assert_eq!(run_in(&a, "t1"), run_in(&b, "t1"));
+}
+
+fn shell_terminal(pid: i32, name: &str) -> serde_json::Value {
+    json!({
+        "address": "t1", "argv": ["/usr/bin/zsh"], "cwd": "/w/sh", "created_ms": T1,
+        "state": "live",
+        "foreground": {"pid": pid, "name": name, "argv": [name], "cwd": "/w/sh"}
+    })
+}
+
+#[test]
+fn a_shell_is_the_same_run_whatever_it_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let proc_root = dir.path().join("proc");
+    fake_proc(&proc_root, &[(11, 3600 + 30), (12, 3600 + 600)]);
+    let hc = FakeHc::start(dir.path(), vec![shell_terminal(11, "zsh")]);
+    let root = proc_root.to_string_lossy().into_owned();
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("POCKET_PROC_ROOT", &root)]);
+    phone.hello();
+    let snapshot = phone.call("agents.subscribe", json!({}));
+    assert_eq!(run_in(&snapshot, "t1"), "t1796816000000", "{snapshot}");
+
+    // It runs a command: the foreground is another process, the shell the same run.
+    hc.set_terminals(vec![shell_terminal(12, "sleep")]);
+    let changed = phone.notification("agents.changed");
+    assert_eq!(
+        changed["params"]["upsert"][0]["phase"], "working",
+        "{changed}"
+    );
+    assert_eq!(
+        changed["params"]["upsert"][0]["run_id"], "t1796816000000",
+        "{changed}"
+    );
+}
+
+#[test]
+fn a_resumed_agent_is_a_new_run_with_the_same_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/resume-run";
+    let proc_root = dir.path().join("proc");
+    fake_proc(&proc_root, &[(11, 3600 + 30), (12, 3600 + 600)]);
+    let old = rollout(
+        dir.path(),
+        "rollout-old.jsonl",
+        cwd,
+        "2026-12-09T11:34:00.000Z",
+    );
+    written_at(&old, T1 + 60_000);
+    let hc = FakeHc::start(
+        dir.path(),
+        vec![with_pid(codex_terminal("t1", cwd, T1), 11)],
+    );
+    let root = proc_root.to_string_lossy().into_owned();
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("POCKET_PROC_ROOT", &root)]);
+    phone.hello();
+    let snapshot = phone.call("agents.subscribe", json!({}));
+    assert_eq!(run_in(&snapshot, "t1"), "p11-1796816030000", "{snapshot}");
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert!(
+        sub["result"]["cursor"]["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("rollout-old.jsonl"),
+        "{sub}"
+    );
+
+    // It quits and `codex resume --last` starts in the same terminal.
+    hc.set_terminals(vec![with_args(
+        with_pid(codex_terminal("t1", cwd, T1), 12),
+        &["resume", "--last"],
+    )]);
+    let changed = phone.notification("agents.changed");
+    assert_eq!(
+        changed["params"]["upsert"][0]["run_id"], "p12-1796816600000",
+        "{changed}"
+    );
+    let again = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert!(
+        again["result"]["cursor"]["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("rollout-old.jsonl"),
+        "{again}"
+    );
+}

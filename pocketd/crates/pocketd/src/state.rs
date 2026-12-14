@@ -1,6 +1,7 @@
 //! The agent table: what hc says, turned into agents, with only real changes reported.
 
-use agents::{agent_from_terminal, Agent, Ask};
+use agents::proc::Proc;
+use agents::{agent_from_terminal, run_id, Agent, Ask};
 use hc::types::Terminal;
 use std::collections::HashMap;
 
@@ -33,11 +34,13 @@ impl AgentTable {
         let mut next_agents = HashMap::new();
         let mut next_terminals = HashMap::new();
         let mut changes = Changes::default();
+        let proc = Proc::system();
         for t in terminals {
             let Some(mut agent) = agent_from_terminal(&t) else {
                 continue;
             };
             agent.ask = asks.get(&t.address).cloned();
+            agent.run_id = run_id(&t, agent.kind, &proc);
             let json = serde_json::to_string(&agent).expect("an agent serialises");
             if self.agents.get(&t.address).map(|(_, old)| old) != Some(&json) {
                 changes.upsert.push(agent.clone());

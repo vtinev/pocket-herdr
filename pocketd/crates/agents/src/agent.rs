@@ -1,3 +1,4 @@
+use crate::proc::Proc;
 use crate::{Agent, AgentKind, Phase};
 use hc::types::Terminal;
 
@@ -58,6 +59,19 @@ pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
         ),
         run_id: None,
     })
+}
+
+/// The identity of the run a terminal shows: a shell is its terminal, an agent its
+/// foreground process and its start, so a restart is a new run at the same address.
+pub fn run_id(t: &Terminal, kind: AgentKind, proc: &Proc) -> Option<String> {
+    match kind {
+        AgentKind::Shell => Some(format!("t{}", t.created_ms)),
+        _ => {
+            let pid = t.foreground.as_ref()?.pid;
+            let started_ms = proc.started_ms(pid)?;
+            Some(format!("p{pid}-{started_ms}"))
+        }
+    }
 }
 
 /// Running a command when the foreground is not the shell itself.
@@ -313,6 +327,82 @@ mod tests {
     fn finished_terminal_is_not_an_agent() {
         let t = term(json!({"state": "finished", "status": {"state": "done", "app": "codex"}}));
         assert!(agent_from_terminal(&t).is_none());
+    }
+
+    /// A fake `/proc` in `dir`: boot at `btime` seconds, and `(pid, ticks after boot)`.
+    fn fake_proc(dir: &std::path::Path, btime: u64, procs: &[(i32, u64)]) -> Proc {
+        std::fs::write(dir.join("stat"), format!("cpu 0\nbtime {btime}\n")).unwrap();
+        for (pid, ticks) in procs {
+            let mut rest = vec!["0".to_string(); 30];
+            rest[0] = "S".into();
+            rest[19] = ticks.to_string();
+            std::fs::create_dir_all(dir.join(pid.to_string())).unwrap();
+            std::fs::write(
+                dir.join(pid.to_string()).join("stat"),
+                format!("{pid} (claude code) {}", rest.join(" ")),
+            )
+            .unwrap();
+        }
+        Proc::at(dir)
+    }
+
+    #[test]
+    fn an_agents_run_is_its_process_and_its_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let proc = fake_proc(dir.path(), 1_796_812_400, &[(9, 360_250), (10, 500)]);
+        let t = term(
+            json!({"foreground": {"pid": 9, "name": "claude", "argv": ["claude"], "cwd": "/w"}}),
+        );
+        assert_eq!(
+            run_id(&t, AgentKind::Claude, &proc).as_deref(),
+            Some("p9-1796816002500")
+        );
+        // Another process at the same address is another run.
+        let t = term(
+            json!({"foreground": {"pid": 10, "name": "claude", "argv": ["claude"], "cwd": "/w"}}),
+        );
+        assert_eq!(
+            run_id(&t, AgentKind::Claude, &proc).as_deref(),
+            Some("p10-1796812405000")
+        );
+    }
+
+    #[test]
+    fn a_run_is_unknown_without_a_foreground_or_a_start_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let proc = fake_proc(dir.path(), 1_796_812_400, &[]);
+        let no_stat = term(
+            json!({"foreground": {"pid": 9, "name": "codex", "argv": ["codex"], "cwd": "/w"}}),
+        );
+        assert_eq!(run_id(&no_stat, AgentKind::Codex, &proc), None);
+        assert_eq!(run_id(&term(json!({})), AgentKind::Codex, &proc), None);
+        let no_proc = Proc::at(&dir.path().join("missing"));
+        assert_eq!(run_id(&no_stat, AgentKind::Codex, &no_proc), None);
+    }
+
+    #[test]
+    fn a_shells_run_is_its_terminal_whatever_it_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let proc = fake_proc(dir.path(), 1_796_812_400, &[(9, 100), (10, 200)]);
+        let idle =
+            term(json!({"foreground": {"pid": 9, "name": "zsh", "argv": ["zsh"], "cwd": "/w"}}));
+        let busy = term(
+            json!({"foreground": {"pid": 10, "name": "sleep", "argv": ["sleep", "9"], "cwd": "/w"}}),
+        );
+        assert_eq!(
+            run_id(&idle, AgentKind::Shell, &proc).as_deref(),
+            Some("t1000")
+        );
+        assert_eq!(
+            run_id(&busy, AgentKind::Shell, &proc).as_deref(),
+            Some("t1000")
+        );
+        // No /proc at all: a shell still has its run.
+        let no_proc = Proc::at(&dir.path().join("missing"));
+        assert_eq!(
+            run_id(&idle, AgentKind::Shell, &no_proc).as_deref(),
+            Some("t1000")
+        );
     }
 
     #[test]
