@@ -46,6 +46,20 @@ void main() {
     expect(agent.phase, Phase.unknown);
   });
 
+  test('an agent carries its run id when pocketd sends one', () {
+    final json = jsonDecode(
+      File('../fixtures/wire/agent.json').readAsStringSync(),
+    ) as Map<String, Object?>;
+    final absent = Agent.fromJson(json);
+    expect(absent.runId, isNull);
+    expect(absent.toJson().containsKey('run_id'), isFalse);
+
+    json['run_id'] = 'p4242-1796114800000';
+    final present = Agent.fromJson(json);
+    expect(present.runId, 'p4242-1796114800000');
+    expect(present.toJson(), json);
+  });
+
   test('chat events replace by type and id', () {
     final a = ChatEvent.fromJson({
       'type': 'tool',

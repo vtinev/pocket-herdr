@@ -51,6 +51,10 @@ pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<Ask>,
     pub has_chat: bool,
+    /// The agent process this is: `p<pid>-<started_ms>`, or `t<created_ms>` for a shell.
+    /// Absent when pocketd cannot tell (no foreground, or no start time).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -50,6 +50,7 @@ class Agent {
     this.activity,
     this.activeMs,
     this.ask,
+    this.runId,
   });
 
   factory Agent.fromJson(Map<String, Object?> json) {
@@ -73,6 +74,7 @@ class Agent {
           ? null
           : Ask.fromJson(json['ask']! as Map<String, Object?>),
       hasChat: json['has_chat']! as bool,
+      runId: json['run_id'] as String?,
     );
   }
 
@@ -106,6 +108,10 @@ class Agent {
   final Ask? ask;
   final bool hasChat;
 
+  /// The agent process this is: `p<pid>-<started_ms>`, or `t<created_ms>` for a shell.
+  /// Absent when pocketd cannot tell.
+  final String? runId;
+
   Map<String, Object?> toJson() => {
     'terminal': terminal,
     'kind': kind.wire,
@@ -119,5 +125,6 @@ class Agent {
     if (activeMs != null) 'active_ms': activeMs,
     if (ask != null) 'ask': ask!.toJson(),
     'has_chat': hasChat,
+    if (runId != null) 'run_id': runId,
   };
 }
