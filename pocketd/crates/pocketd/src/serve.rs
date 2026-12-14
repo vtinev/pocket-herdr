@@ -630,6 +630,7 @@ impl Session {
             }
             "agent.interrupt" => {
                 let t = param_str(params, "terminal")?;
+                self.check_run(t, params).await?;
                 hc.call::<Value>("terminal.interrupt", json!({"terminal": t}))
                     .await
                     .map_err(|e| hc_error(&e))?;
@@ -637,6 +638,7 @@ impl Session {
             }
             "agent.end" => {
                 let t = param_str(params, "terminal")?;
+                self.check_run(t, params).await?;
                 hc.call::<Value>("terminal.kill", json!({"terminal": t}))
                     .await
                     .map_err(|e| hc_error(&e))?;
@@ -725,6 +727,7 @@ impl Session {
             }
             "agent.put" => {
                 let t = param_str(params, "terminal")?;
+                self.check_run(t, params).await?;
                 let name = param_str(params, "name")?;
                 let data = param_str(params, "data")?;
                 // A bare file name: hc keeps it, and a path in it would be a path.
@@ -789,6 +792,7 @@ impl Session {
             }
             "agent.keys" => {
                 let t = param_str(params, "terminal")?;
+                self.check_run(t, params).await?;
                 let keys = nav_keys(&params["keys"])?;
                 self.guard(hc, t, params, Stage::Keys).await?;
                 let bytes: Vec<u8> = keys
@@ -850,6 +854,7 @@ impl Session {
     /// the input box gets only its Enter.
     async fn send(&mut self, params: &Value) -> Result<Value, RpcError> {
         let t = param_str(params, "terminal")?.to_string();
+        self.check_run(&t, params).await?;
         let text = param_str(params, "text")?.to_string();
         let retry = params["retry"].as_bool().unwrap_or(false);
         let since = params["since"].as_u64();
@@ -908,6 +913,7 @@ impl Session {
     /// session only, one checked step at a time. Anything unexpected backs out with Esc.
     async fn set_model(&mut self, params: &Value) -> Result<Value, RpcError> {
         let t = param_str(params, "terminal")?.to_string();
+        self.check_run(&t, params).await?;
         let id = param_str(params, "id")?.to_string();
         let hc = connected(&self.hc)?;
         let kind = self.model_ready(hc, &t, params).await?;
@@ -1406,6 +1412,29 @@ impl Session {
         Ok(read.text)
     }
 
+    /// A write that names the run the phone saw (`run_id`) goes ahead only while that run
+    /// is still the terminal's: hc's terminal list and `/proc` are read now, never the
+    /// cached table. Without `run_id` nothing is read and nothing refused.
+    async fn check_run(&self, t: &str, params: &Value) -> Result<(), RpcError> {
+        let Some(want) = params.get("run_id").and_then(Value::as_str) else {
+            return Ok(());
+        };
+        let hc = connected(&self.hc)?;
+        let list: hc::types::ListResult = hc
+            .call("terminal.list", json!({}))
+            .await
+            .map_err(|e| hc_error(&e))?;
+        let now = list
+            .terminals
+            .iter()
+            .find(|x| x.address == t)
+            .and_then(|x| agents::run_id(x, agent_from_terminal(x)?.kind, &Proc::system()));
+        if now.as_deref() != Some(want) {
+            return Err(RpcError::new(AGENT_CHANGED, "a new agent started here"));
+        }
+        Ok(())
+    }
+
     /// The check before anything the person types into an agent's own terminal: the
     /// screen and the agent's status are read now (never the cache), because what was on
     /// screen a moment ago is not what a key lands on. `Ok(false)` for a plain shell:
@@ -1467,6 +1496,7 @@ impl Session {
     /// still shows the prompt for a while and a second answer would land on what comes next.
     async fn answer(&mut self, params: &Value) -> Result<Value, RpcError> {
         let t = param_str(params, "terminal")?;
+        self.check_run(t, params).await?;
         let ask_id = param_str(params, "ask_id")?;
         // A multi-select question is answered with the set to end up ticked.
         let wanted: Option<Vec<String>> = match params.get("choice_ids") {

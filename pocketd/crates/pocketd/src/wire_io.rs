@@ -27,6 +27,7 @@ pub const NO_SUCH_TERMINAL: i64 = -32040;
 pub const NO_CHAT: i64 = -32041;
 pub const NO_LOG: i64 = -32042;
 pub const LOG_UNREADABLE: i64 = -32043;
+pub const AGENT_CHANGED: i64 = -32044;
 
 /// A JSON-RPC error to send back.
 #[derive(Debug, Clone, PartialEq)]

@@ -59,6 +59,8 @@ struct Shared {
     labels: Mutex<Vec<Value>>,
     /// The params of every `terminal.kill` call.
     kills: Mutex<Vec<Value>>,
+    /// The method name of every hc request, in order.
+    calls: Mutex<Vec<String>>,
     /// The hc error kind and message `terminal.kill` answers with, when set.
     kill_error: Mutex<Option<(String, String)>>,
     /// Whether a `terminal.keys` that presses Enter answers with an error (after recording it).
@@ -142,6 +144,16 @@ impl FakeHc {
         for mut s in self.shared.subscribers.lock().unwrap().iter() {
             let _ = s.write_all(line.as_bytes());
         }
+    }
+
+    /// Replace what `terminal.list` reports, without telling subscribers.
+    pub fn replace_terminals_quietly(&self, terminals: Vec<Value>) {
+        *self.shared.terminals.lock().unwrap() = terminals;
+    }
+
+    /// The method name of every hc request, in order.
+    pub fn calls(&self) -> Vec<String> {
+        self.shared.calls.lock().unwrap().clone()
     }
 
     /// The screens `terminal.read` returns, one per call; the last repeats.
@@ -395,6 +407,9 @@ fn serve_framed(mut r: BufReader<UnixStream>, mut w: UnixStream, shared: Arc<Sha
                     commit(&terminal, p);
                 }
                 let req: Value = serde_json::from_slice(&payload).unwrap();
+                if let Some(m) = req["method"].as_str() {
+                    shared.calls.lock().unwrap().push(m.to_string());
+                }
                 if shared
                     .stall_framed
                     .load(std::sync::atomic::Ordering::SeqCst)
@@ -460,6 +475,9 @@ fn serve_hc(conn: UnixStream, shared: Arc<Shared>) {
             return;
         }
         let req: Value = serde_json::from_str(&line).unwrap();
+        if let Some(m) = req["method"].as_str() {
+            shared.calls.lock().unwrap().push(m.to_string());
+        }
         if req["method"] == "hello" && req["params"]["framed"] == true {
             let reply = json!({"jsonrpc": "2.0", "id": req["id"], "result": {"framed": true}});
             writer.write_all(format!("{reply}\n").as_bytes()).unwrap();

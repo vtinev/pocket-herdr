@@ -575,3 +575,138 @@ fn a_slow_live_read_holds_up_nothing() {
     hc.hold_reads(false);
     assert!(r["result"]["entries"].is_array(), "{r}");
 }
+
+/// A fake `/proc` in `dir`: boot at 2026-12-09T10:33:20Z, `pid` started `secs` after boot.
+/// Returns its path for `POCKET_PROC_ROOT`.
+fn proc_with(dir: &std::path::Path, pid: i32, secs: u64) -> String {
+    let root = dir.join("proc");
+    std::fs::create_dir_all(root.join(pid.to_string())).unwrap();
+    std::fs::write(root.join("stat"), "btime 1796812400\n").unwrap();
+    let mut rest = vec!["0".to_string(); 30];
+    rest[0] = "S".into();
+    rest[19] = (secs * 100).to_string();
+    std::fs::write(
+        root.join(pid.to_string()).join("stat"),
+        format!("{pid} (claude) {}", rest.join(" ")),
+    )
+    .unwrap();
+    root.to_string_lossy().into_owned()
+}
+
+/// pocketd after `hello`, once the desk layout's own `terminal.list` (on its own
+/// connection) is in: what follows in `hc.calls()` is the phone's doing.
+fn settled_phone(dir: &std::path::Path, hc: &FakeHc, env: &[(&str, &str)]) -> Phone {
+    let mut phone = Phone::start_with(dir, &hc.path, env);
+    phone.hello();
+    assert!(hc.wait_until(|h| h.calls().iter().any(|c| c == "terminal.list")));
+    phone
+}
+
+/// Every write, with a run id that is not the terminal's.
+fn writes_with(run: &str) -> Vec<(&'static str, serde_json::Value)> {
+    vec![
+        (
+            "agent.send",
+            json!({"terminal": "t1", "text": "hello there", "run_id": run}),
+        ),
+        ("agent.interrupt", json!({"terminal": "t1", "run_id": run})),
+        ("agent.end", json!({"terminal": "t1", "run_id": run})),
+        (
+            "agent.set_model",
+            json!({"terminal": "t1", "id": "opus", "run_id": run}),
+        ),
+        (
+            "ask.answer",
+            json!({"terminal": "t1", "ask_id": "0123456789abcdef", "choice_id": "1", "run_id": run}),
+        ),
+        (
+            "ask.answer",
+            json!({"terminal": "t1", "ask_id": "0123456789abcdef", "choice_ids": ["1"], "run_id": run}),
+        ),
+        (
+            "agent.keys",
+            json!({"terminal": "t1", "keys": ["down"], "run_id": run}),
+        ),
+        (
+            "agent.put",
+            json!({"terminal": "t1", "name": "a.txt", "data": "aGk=", "run_id": run}),
+        ),
+    ]
+}
+
+fn assert_refused_after_one_list(phone: &mut Phone, hc: &FakeHc, run: &str) {
+    for (method, params) in writes_with(run) {
+        let before = hc.calls().len();
+        let r = phone.call(method, params.clone());
+        assert_eq!(r["error"]["code"], -32044, "{method} {params}: {r}");
+        assert_eq!(r["error"]["message"], "a new agent started here", "{r}");
+        assert_eq!(hc.calls()[before..], ["terminal.list"], "{method} {params}");
+    }
+    assert!(hc.keys_sent().is_empty() && hc.kills().is_empty() && hc.puts().is_empty());
+    assert!(hc.raw_sent().is_empty(), "{:?}", hc.raw_sent());
+}
+
+#[test]
+fn a_write_for_another_run_is_refused_before_anything_is_done() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = proc_with(dir.path(), 1, 3600 + 30);
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/app", "idle")]);
+    let mut phone = settled_phone(dir.path(), &hc, &[("POCKET_PROC_ROOT", &root)]);
+    assert_refused_after_one_list(&mut phone, &hc, "p1-1796816000000");
+}
+
+#[test]
+fn the_cached_table_never_lets_an_old_run_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = proc_with(dir.path(), 1, 3600 + 30);
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/app", "idle")]);
+    let mut phone = settled_phone(dir.path(), &hc, &[("POCKET_PROC_ROOT", &root)]);
+    let snapshot = phone.call("agents.subscribe", json!({}));
+    let seen = snapshot["result"]["agents"][0]["run_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(seen, "p1-1796816030000");
+
+    // Another agent now runs there (pid 2, no start time); no event tells pocketd.
+    let mut next = claude_terminal("t1", "/w/app", "idle");
+    next["foreground"]["pid"] = json!(2);
+    hc.replace_terminals_quietly(vec![next]);
+    assert_refused_after_one_list(&mut phone, &hc, &seen);
+
+    // The terminal is gone: refused the same way.
+    hc.replace_terminals_quietly(vec![]);
+    assert_refused_after_one_list(&mut phone, &hc, &seen);
+}
+
+#[test]
+fn a_write_for_the_current_run_or_none_goes_ahead() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = proc_with(dir.path(), 1, 3600 + 30);
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/app", "idle")]);
+    let mut phone = settled_phone(dir.path(), &hc, &[("POCKET_PROC_ROOT", &root)]);
+
+    let before = hc.calls().len();
+    let r = phone.call(
+        "agent.interrupt",
+        json!({"terminal": "t1", "run_id": "p1-1796816030000"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.calls()[before..],
+        ["terminal.list", "terminal.interrupt"]
+    );
+
+    // No run id: as before, with no extra read.
+    let before = hc.calls().len();
+    let r = phone.call("agent.interrupt", json!({"terminal": "t1"}));
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(hc.calls()[before..], ["terminal.interrupt"]);
+
+    let r = phone.call(
+        "agent.end",
+        json!({"terminal": "t1", "run_id": "p1-1796816030000"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(hc.kills(), vec![json!({"terminal": "t1"})]);
+}
