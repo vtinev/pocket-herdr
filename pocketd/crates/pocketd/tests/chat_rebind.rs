@@ -517,3 +517,103 @@ fn codex_resume_with_an_id_finds_that_session_beside_a_neighbour() {
         "{sub}"
     );
 }
+
+/// A chat opened and closed while its agent had no log: the log that then appears is
+/// sent to no one (only open chats look for theirs).
+#[test]
+fn a_chat_closed_before_its_log_appears_gets_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/closed";
+    let other = "/w/other";
+    let open = claude_log(dir.path(), other, &[&user_line("u1", "hello other")]);
+    let hc = FakeHc::start(
+        dir.path(),
+        vec![
+            codex_terminal("t1", cwd, T1),
+            claude_terminal("t2", other, "idle"),
+        ],
+    );
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let closed = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert_eq!(closed["result"]["waiting"], true, "{closed}");
+    let closed_sub = closed["result"]["sub"].clone();
+    let r = phone.call("chat.unsubscribe", json!({"sub": closed_sub}));
+    assert_eq!(r["result"], json!({}), "{r}");
+    // Another chat stays open, so pocketd keeps polling.
+    let kept = phone.call("chat.subscribe", json!({"terminal": "t2"}));
+    assert_eq!(texts(&kept["result"]["events"]), ["hello other"], "{kept}");
+
+    // t1's log appears, then the open chat gains a line: the poll that sends that line
+    // has also looked for waiting logs.
+    let late = rollout(
+        dir.path(),
+        "rollout-late.jsonl",
+        cwd,
+        "2026-12-09T11:34:00.000Z",
+    );
+    append(&late, &codex_user("late"));
+    append(&open, &user_line("u2", "after"));
+    let pushed = phone.notification("chat.events");
+    assert_eq!(pushed["params"]["sub"], kept["result"]["sub"], "{pushed}");
+    assert_eq!(texts(&pushed["params"]["events"]), ["after"], "{pushed}");
+    let stray: Vec<&serde_json::Value> = phone
+        .backlog
+        .iter()
+        .filter(|v| v["method"] == "chat.events" && v["params"]["sub"] == closed_sub)
+        .collect();
+    assert!(stray.is_empty(), "{stray:?}");
+}
+
+/// The terminal's previous agent began its log after the terminal was made. The agent
+/// running now has no start time in /proc: nothing ties that log to it, so its chat waits.
+#[test]
+fn an_agent_without_a_start_time_never_shows_the_last_agents_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/nostart";
+    let proc_root = dir.path().join("proc");
+    // /proc has its boot time but no entry for pid 12.
+    fake_proc(&proc_root, &[]);
+    let previous = rollout(
+        dir.path(),
+        "rollout-previous.jsonl",
+        cwd,
+        "2026-12-09T11:34:00.000Z",
+    );
+    append(&previous, &codex_user("from the previous agent"));
+    written_at(&previous, T1 + 60_000);
+    let hc = FakeHc::start(
+        dir.path(),
+        vec![with_pid(codex_terminal("t1", cwd, T1), 12)],
+    );
+    let root = proc_root.to_string_lossy().into_owned();
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("POCKET_PROC_ROOT", &root)]);
+    phone.hello();
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert_eq!(sub["result"]["waiting"], true, "{sub}");
+    assert_eq!(sub["result"]["events"], json!([]), "{sub}");
+}
+
+/// Without a start time, a log that names the process still binds: Claude Code's
+/// session file for its pid.
+#[test]
+fn a_claude_without_a_start_time_still_gets_the_log_its_session_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/nostart-claude";
+    let proc_root = dir.path().join("proc");
+    fake_proc(&proc_root, &[]);
+    log(
+        dir.path(),
+        cwd,
+        OLD,
+        &[&user_line("u1", "the previous agent's")],
+    );
+    log(dir.path(), cwd, NEW, &[&user_line("u2", "its own")]);
+    running(dir.path(), cwd, NEW);
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", cwd, "idle")]);
+    let root = proc_root.to_string_lossy().into_owned();
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("POCKET_PROC_ROOT", &root)]);
+    phone.hello();
+    let sub = phone.call("chat.subscribe", json!({"terminal": "t1"}));
+    assert_eq!(texts(&sub["result"]["events"]), ["its own"], "{sub}");
+}

@@ -23,6 +23,12 @@ impl Proc {
         }
     }
 
+    /// Whether this `/proc` can be read at all: it holds the boot time. Without one (another
+    /// system, or a test without a fake `/proc`) no start time is ever known.
+    pub fn available(&self) -> bool {
+        self.root.join("stat").is_file()
+    }
+
     /// Field 22 of `/proc/<pid>/stat`: clock ticks after boot. Claude Code records it as
     /// `procStart`, so a reused pid is told from the process that wrote the file.
     pub fn start_ticks(&self, pid: i32) -> Option<u64> {

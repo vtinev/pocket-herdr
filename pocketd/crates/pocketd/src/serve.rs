@@ -2460,12 +2460,29 @@ impl Session {
                         taken.insert(p);
                     }
                 }
-                let own = locator.locate_started(&me, &taken, &self.home);
+                // /proc is there but this agent's start time cannot be read: the terminal's
+                // creation is no anchor (an earlier agent in it began its log after that).
+                // Only a log that names this process binds it; otherwise the chat waits.
+                let unanchored = proc.available()
+                    && t.foreground
+                        .as_ref()
+                        .is_some_and(|f| proc.started_ms(f.pid).is_none())
+                    && !agents::resumed(t);
+                let own = if unanchored {
+                    match (kind, t.foreground.as_ref()) {
+                        (AgentKind::Claude, Some(fg)) => {
+                            session_log(&self.home, fg.pid, &fg.cwd).filter(|p| !taken.contains(p))
+                        }
+                        _ => None,
+                    }
+                } else {
+                    locator.locate_started(&me, &taken, &self.home)
+                };
                 // A guess only for an agent alone in its folder: with a neighbour, a guess
                 // may be the neighbour's conversation.
                 // Nor, unless it resumes one, a log last written before this agent started:
                 // the last agent's in its terminal, or an older one's in its folder.
-                let guess = if own.is_none() && !strict && !shared {
+                let guess = if own.is_none() && !strict && !shared && !unanchored {
                     locator
                         .locate(&me, &taken, &self.home)
                         .filter(|p| agents::resumed(t) || written_since(p, me.created_ms))
