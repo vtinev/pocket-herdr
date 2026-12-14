@@ -214,6 +214,34 @@ void main() {
     );
   });
 
+  test('an_answer_names_the_run_it_was_shown_with', () async {
+    final feed = FakeFeed();
+    final link = feed.add('m1');
+    link.handlers['agents.subscribe'] = (_) => {
+      'agents': [
+        {
+          ...agent('t1', phase: Phase.needsYou, ask: ask()).toJson(),
+          'run_id': 'p1-1',
+        },
+      ],
+    };
+    link.handlers['ask.answer'] = (_) => <String, Object?>{};
+    final repo = AgentsRepository(feed: feed, cache: MemoryCache());
+    await repo.start();
+    await settle();
+    final live = (await repo.agents.first).single;
+    expect(live.agent.runId, 'p1-1');
+    await repo.answer(live, '1');
+    expect(link.calls.last.$2, {
+      'terminal': 't1',
+      'ask_id': 'a1',
+      'choice_id': '1',
+      'run_id': 'p1-1',
+    });
+    await repo.answerMany(live, ['1']);
+    expect(link.calls.last.$2['run_id'], 'p1-1');
+  });
+
   test('a change that predates the snapshot never rolls it back', () async {
     final feed = FakeFeed();
     final link = feed.add('m1');

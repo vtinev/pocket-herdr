@@ -175,43 +175,46 @@ void main() {
     await sub.cancel();
   });
 
-  test('a reconnect during the first subscribe is followed, not lost', () async {
-    // The app uploads a new pocketd on first connect and reconnects: the chat must
-    // end up on the new connection, not on the old one that went quiet.
-    final feed = FakeFeed()..add('m1');
-    final old = feed.fakeLinks['m1']!;
-    final gate = Completer<void>();
-    old.handlers['chat.subscribe'] = (_) async {
-      await gate.future;
-      return window([agentMsg('m1', 'a')], 20);
-    };
-    final repo = ChatRepository(feed: feed, cache: MemoryChatCache());
-    final states = <ChatState>[];
-    final sub = repo.open('m1', 't1').listen(states.add);
-    await settle();
-    final fresh = feed.reconnect('m1');
-    fresh.handlers['chat.subscribe'] = (_) =>
-        window([agentMsg('m1', 'a')], 20, sub: 's9');
-    await settle();
-    gate.complete();
-    for (var i = 0; i < 5; i++) {
+  test(
+    'a reconnect during the first subscribe is followed, not lost',
+    () async {
+      // The app uploads a new pocketd on first connect and reconnects: the chat must
+      // end up on the new connection, not on the old one that went quiet.
+      final feed = FakeFeed()..add('m1');
+      final old = feed.fakeLinks['m1']!;
+      final gate = Completer<void>();
+      old.handlers['chat.subscribe'] = (_) async {
+        await gate.future;
+        return window([agentMsg('m1', 'a')], 20);
+      };
+      final repo = ChatRepository(feed: feed, cache: MemoryChatCache());
+      final states = <ChatState>[];
+      final sub = repo.open('m1', 't1').listen(states.add);
       await settle();
-    }
-    expect(
-      fresh.calls.where((c) => c.$1 == 'chat.subscribe'),
-      hasLength(1),
-      reason: 'subscribed again on the new connection',
-    );
-    fresh.notify('chat.events', {
-      'sub': 's9',
-      'events': [agentMsg('m2', 'b').toJson()],
-      'cursor': cur(30).toJson(),
-    });
-    await settle();
-    expect(states.last.events.length, 2, reason: 'live updates arrive');
-    expect(states.last.stale, isFalse);
-    await sub.cancel();
-  });
+      final fresh = feed.reconnect('m1');
+      fresh.handlers['chat.subscribe'] = (_) =>
+          window([agentMsg('m1', 'a')], 20, sub: 's9');
+      await settle();
+      gate.complete();
+      for (var i = 0; i < 5; i++) {
+        await settle();
+      }
+      expect(
+        fresh.calls.where((c) => c.$1 == 'chat.subscribe'),
+        hasLength(1),
+        reason: 'subscribed again on the new connection',
+      );
+      fresh.notify('chat.events', {
+        'sub': 's9',
+        'events': [agentMsg('m2', 'b').toJson()],
+        'cursor': cur(30).toJson(),
+      });
+      await settle();
+      expect(states.last.events.length, 2, reason: 'live updates arrive');
+      expect(states.last.stale, isFalse);
+      await sub.cancel();
+    },
+  );
 
   test('cancelling unsubscribes and saves the last events', () async {
     final feed = FakeFeed()..add('m1');
@@ -249,5 +252,36 @@ void main() {
     await settle();
     expect(states.last.events.map((e) => e.id), ['m1']);
     await sub.cancel();
+  });
+
+  test('every_chat_write_names_the_run_it_was_given', () async {
+    final feed = FakeFeed()..add('m1');
+    final link = feed.fakeLinks['m1']!;
+    link.handlers['agent.send'] = (_) => {'sent': 'seen'};
+    link.handlers['agent.interrupt'] = (_) => <String, Object?>{};
+    link.handlers['agent.end'] = (_) => <String, Object?>{};
+    link.handlers['agent.keys'] = (_) => <String, Object?>{};
+    link.handlers['agent.set_model'] = (_) => {'model': 'Opus'};
+    link.handlers['agent.put'] = (p) => {'path': '/files/t1/${p['name']}'};
+    final repo = ChatRepository(feed: feed, cache: MemoryChatCache());
+    await repo.send('m1', 't1', 'hi', runId: 'p1-1');
+    await repo.interrupt('m1', 't1', runId: 'p1-1');
+    await repo.end('m1', 't1', runId: 'p1-1');
+    await repo.setModel('m1', 't1', 'x', runId: 'p1-1');
+    await repo.pressKeys('m1', 't1', ['esc'], runId: 'p1-1');
+    await repo.put('m1', 't1', 'a.png', Uint8List.fromList([1]), runId: 'p1-1');
+    expect(
+      [for (final c in link.calls) (c.$1, c.$2['run_id'])],
+      [
+        ('agent.send', 'p1-1'),
+        ('agent.interrupt', 'p1-1'),
+        ('agent.end', 'p1-1'),
+        ('agent.set_model', 'p1-1'),
+        ('agent.keys', 'p1-1'),
+        ('agent.put', 'p1-1'),
+      ],
+    );
+    await repo.send('m1', 't1', 'hi');
+    expect(link.calls.last.$2.containsKey('run_id'), isFalse);
   });
 }

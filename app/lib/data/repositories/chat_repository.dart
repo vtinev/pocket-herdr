@@ -30,9 +30,10 @@ abstract interface class ChatBackend {
     bool retry = false,
     int? since,
     String? sinceFile,
+    String? runId,
   });
-  Future<void> interrupt(String machineId, String terminal);
-  Future<void> end(String machineId, String terminal);
+  Future<void> interrupt(String machineId, String terminal, {String? runId});
+  Future<void> end(String machineId, String terminal, {String? runId});
   Future<OlderPage> loadOlder(
     String machineId,
     String terminal,
@@ -42,12 +43,18 @@ abstract interface class ChatBackend {
   Future<String> readScreen(String machineId, String terminal, {int lines});
   Future<List<SlashCommand>> listCommands(String machineId, String terminal);
   Future<List<ModelChoice>> models(String machineId, String terminal);
-  Future<String> setModel(String machineId, String terminal, String id);
+  Future<String> setModel(
+    String machineId,
+    String terminal,
+    String id, {
+    String? runId,
+  });
   Future<void> pressKeys(
     String machineId,
     String terminal,
     List<String> keys, {
     String? screenHash,
+    String? runId,
   });
 
   /// The screen and its hash, to send keys or a line back against.
@@ -61,8 +68,9 @@ abstract interface class ChatBackend {
     String machineId,
     String terminal,
     String name,
-    Uint8List bytes,
-  );
+    Uint8List bytes, {
+    String? runId,
+  });
 }
 
 class ChatRepository implements ChatBackend {
@@ -108,6 +116,7 @@ class ChatRepository implements ChatBackend {
     bool retry = false,
     int? since,
     String? sinceFile,
+    String? runId,
   }) => _client(machineId).send(
     terminal,
     text,
@@ -115,6 +124,7 @@ class ChatRepository implements ChatBackend {
     retry: retry,
     since: since,
     sinceFile: sinceFile,
+    runId: runId,
   );
 
   @override
@@ -126,12 +136,12 @@ class ChatRepository implements ChatBackend {
       _client(machineId).readShown(terminal);
 
   @override
-  Future<void> interrupt(String machineId, String terminal) =>
-      _client(machineId).interrupt(terminal);
+  Future<void> interrupt(String machineId, String terminal, {String? runId}) =>
+      _client(machineId).interrupt(terminal, runId: runId);
 
   @override
-  Future<void> end(String machineId, String terminal) =>
-      _client(machineId).end(terminal);
+  Future<void> end(String machineId, String terminal, {String? runId}) =>
+      _client(machineId).end(terminal, runId: runId);
 
   @override
   Future<OlderPage> loadOlder(
@@ -157,20 +167,25 @@ class ChatRepository implements ChatBackend {
       _client(machineId).models(terminal);
 
   @override
-  Future<String> setModel(String machineId, String terminal, String id) =>
-      _client(machineId).setModel(terminal, id);
+  Future<String> setModel(
+    String machineId,
+    String terminal,
+    String id, {
+    String? runId,
+  }) => _client(machineId).setModel(terminal, id, runId: runId);
 
   @override
   Future<String> put(
     String machineId,
     String terminal,
     String name,
-    Uint8List bytes,
-  ) async {
+    Uint8List bytes, {
+    String? runId,
+  }) async {
     final client = _client(machineId);
     // Up to 8 MB: encoded off the UI isolate.
     final b64 = await Isolate.run(() => base64Encode(bytes));
-    return client.put(terminal, name, b64);
+    return client.put(terminal, name, b64, runId: runId);
   }
 
   @override
@@ -179,7 +194,10 @@ class ChatRepository implements ChatBackend {
     String terminal,
     List<String> keys, {
     String? screenHash,
-  }) => _client(machineId).keys(terminal, keys, screenHash: screenHash);
+    String? runId,
+  }) =>
+      _client(machineId)
+          .keys(terminal, keys, screenHash: screenHash, runId: runId);
 }
 
 /// One open chat: cached copy first, then live, stale again if the link drops, resumed

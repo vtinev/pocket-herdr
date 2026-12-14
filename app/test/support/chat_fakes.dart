@@ -54,6 +54,7 @@ class FakeBackend implements ChatBackend {
   int interrupts = 0;
   final ends = <(String, String)>[];
   Object? endError;
+  final runs = <(String, String?)>[];
 
   /// When set, `end` waits for it, so a test can act while an end is in flight.
   Completer<void>? endGate;
@@ -99,7 +100,9 @@ class FakeBackend implements ChatBackend {
     bool retry = false,
     int? since,
     String? sinceFile,
+    String? runId,
   }) async {
+    runs.add(('send', runId));
     sendRetries.add((retry, since));
     sendSinceFiles.add(sinceFile);
     await sendGate?.future;
@@ -175,10 +178,18 @@ class FakeBackend implements ChatBackend {
   }
 
   @override
-  Future<void> interrupt(String machineId, String terminal) async =>
-      interrupts++;
+  Future<void> interrupt(
+    String machineId,
+    String terminal, {
+    String? runId,
+  }) async {
+    runs.add(('interrupt', runId));
+    interrupts++;
+  }
+
   @override
-  Future<void> end(String machineId, String terminal) async {
+  Future<void> end(String machineId, String terminal, {String? runId}) async {
+    runs.add(('end', runId));
     await endGate?.future;
     if (endError != null) throw endError!;
     ends.add((machineId, terminal));
@@ -214,8 +225,10 @@ class FakeBackend implements ChatBackend {
     String machineId,
     String terminal,
     String name,
-    Uint8List bytes,
-  ) async {
+    Uint8List bytes, {
+    String? runId,
+  }) async {
+    runs.add(('put', runId));
     if (putGate != null) await putGate!.future;
     if (putError != null) throw putError!;
     puts.add((name, bytes.length));
@@ -235,7 +248,13 @@ class FakeBackend implements ChatBackend {
   }
 
   @override
-  Future<String> setModel(String machineId, String terminal, String id) async {
+  Future<String> setModel(
+    String machineId,
+    String terminal,
+    String id, {
+    String? runId,
+  }) async {
+    runs.add(('setModel', runId));
     await setModelGate?.future;
     if (setModelError != null) throw setModelError!;
     modelsSet.add(id);
@@ -261,7 +280,9 @@ class FakeBackend implements ChatBackend {
     String terminal,
     List<String> keys, {
     String? screenHash,
+    String? runId,
   }) async {
+    runs.add(('pressKeys', runId));
     await pressGate?.future;
     if (pressError != null) throw pressError!;
     this.keys.add(keys);

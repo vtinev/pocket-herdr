@@ -74,6 +74,11 @@ class Answerer extends ChangeNotifier {
       _resolved.add(key);
       if (!quiet) toasts.show('That prompt is gone');
       return AnswerOutcome.changed;
+    } on AgentChanged {
+      // The run this prompt was shown with is gone: answer again only after the person re-reads.
+      _resolved.add(key);
+      if (!quiet) toasts.show('A new agent started here');
+      return AnswerOutcome.changed;
     } on LinkError {
       // The answer may have landed before the link dropped: never "try again".
       if (!quiet) toasts.show("Couldn't tell if it was answered — look again");

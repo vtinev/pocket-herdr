@@ -298,7 +298,12 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
     if (agent.stale || ask == null || client == null) {
       throw StateError('This copy is not live, so it cannot answer.');
     }
-    await client.answer(agent.agent.terminal, ask.id, choiceId);
+    await client.answer(
+      agent.agent.terminal,
+      ask.id,
+      choiceId,
+      runId: agent.agent.runId,
+    );
   }
 
   @override
@@ -308,6 +313,11 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
     if (agent.stale || ask == null || client == null) {
       throw StateError('This copy is not live, so it cannot answer.');
     }
-    await client.answerMany(agent.agent.terminal, ask.id, choiceIds);
+    await client.answerMany(
+      agent.agent.terminal,
+      ask.id,
+      choiceIds,
+      runId: agent.agent.runId,
+    );
   }
 }

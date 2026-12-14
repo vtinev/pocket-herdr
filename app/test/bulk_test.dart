@@ -23,6 +23,7 @@ class LiveSource implements AgentsSource {
   List<MachineAgent> list;
   final ctl = StreamController<List<MachineAgent>>.broadcast();
   final answers = <(String, String)>[];
+  final runs = <String?>[];
   final refuse = <String, Object>{};
 
   /// When set, an answer waits for it: a slow link.
@@ -42,6 +43,7 @@ class LiveSource implements AgentsSource {
   @override
   Future<void> answer(MachineAgent a, String choiceId) async {
     answers.add((a.agent.terminal, choiceId));
+    runs.add(a.agent.runId);
     await gate?.future;
     final e = refuse[a.agent.terminal];
     if (e != null) throw e;
@@ -64,6 +66,11 @@ MachineAgent waiting(
     title: 'Agent $t',
     ask: ask(id: 'ask-$t', command: command, risk: risk),
   ),
+);
+
+MachineAgent ran(String t, String run) => onMachine(
+  'a',
+  Agent.fromJson({...waiting(t).agent.toJson(), 'run_id': run}),
 );
 
 Future<(HomeViewModel, LiveSource, Toasts)> setUp(
@@ -178,6 +185,42 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
     await tester.pumpAndSettle();
     expect(toasts.message, 'Allowed 1 · 1 had changed');
+  });
+
+  testWidgets('a_new_agent_meanwhile_is_counted_as_changed', (tester) async {
+    final (m, source, toasts) = await setUp([waiting('t1'), waiting('t2')]);
+    source.refuse['t2'] = const AgentChanged();
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    await tester.tap(find.text('Allow all (2)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
+    await tester.pumpAndSettle();
+    expect(source.answers, [('t1', '1'), ('t2', '1')]);
+    expect(toasts.message, 'Allowed 1 · 1 had changed');
+  });
+
+  testWidgets('a_replaced_agent_rearms_the_wait_and_is_answered_with_its_run', (
+    tester,
+  ) async {
+    final (m, source, _) = await setUp([ran('t1', 'p1-1'), ran('t2', 'p2-2')]);
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    await tester.tap(find.text('Allow all (2)'));
+    await tester.pumpAndSettle();
+    source.push([ran('t1', 'p1-1'), ran('t2', 'p9-9')]);
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Allow 2'),
+      warnIfMissed: false,
+    );
+    await tester.pump();
+    expect(source.answers, isEmpty, reason: 'a thumb still moving');
+    await tester.pump(BulkSheet.settle);
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
+    await tester.pumpAndSettle();
+    expect(source.runs, ['p1-1', 'p9-9']);
   });
 
   testWidgets('nothing_is_sent_without_confirm', (tester) async {

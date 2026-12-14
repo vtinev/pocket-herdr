@@ -43,7 +43,7 @@ class BulkSheetState extends State<BulkSheet> {
 
   Set<String> _allowableKeys() => {
     for (final a in widget.viewModel.bulkAllowable)
-      '${a.machineId}/${a.agent.terminal}/${a.agent.ask?.id}',
+      '${a.machineId}/${a.agent.terminal}/${a.agent.ask?.id}/${a.agent.runId}',
   };
 
   @override

@@ -194,6 +194,18 @@ void main() {
     expect(model.askFor(a), isNull);
   });
 
+  test('a_replaced_agent_says_so_and_clears_the_card', () async {
+    final a = onMachine('a', agent('t', phase: Phase.needsYou, ask: ask()));
+    final toasts = Toasts();
+    final source = FakeSource([a])..answerError = const AgentChanged();
+    final model = await vm([a], source: source, toasts: toasts);
+    await model.answer(a, '1');
+    expect(toasts.message, 'A new agent started here');
+    expect(model.askFor(a), isNull);
+    expect(model.isAnswering(a), isFalse);
+    expect(source.answers, hasLength(1), reason: 'never retried by itself');
+  });
+
   test('another failure keeps the card so the person can try again', () async {
     final a = onMachine('a', agent('t', phase: Phase.needsYou, ask: ask()));
     final toasts = Toasts();
