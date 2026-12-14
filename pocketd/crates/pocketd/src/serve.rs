@@ -150,7 +150,7 @@ pub async fn run(session: &str) -> i32 {
         let next = if !chats && !session.agents_subscribed {
             rx.recv().await
         } else {
-            let wait = if chats { CHAT_POLL } else { activity_poll };
+            let wait = activity_wait(chats, activity_seen.elapsed(), activity_poll);
             match tokio::time::timeout(wait, rx.recv()).await {
                 Ok(next) => next,
                 Err(_) if !chats => continue,
@@ -251,6 +251,16 @@ fn activity_poll() -> Duration {
         .and_then(|v| v.parse().ok())
         .unwrap_or(60_000);
     Duration::from_millis(ms)
+}
+
+/// How long the serve loop may wait for input: one chat tick while a chat is open (or a
+/// prompt is still being looked for), else what is left of `poll` since the last refresh.
+fn activity_wait(chats: bool, since_refresh: Duration, poll: Duration) -> Duration {
+    if chats {
+        CHAT_POLL
+    } else {
+        poll.saturating_sub(since_refresh)
+    }
 }
 
 /// Still in the box this many ticks after Enter, and not in the log: press Enter again.
@@ -2722,4 +2732,30 @@ fn nav_keys(v: &Value) -> Result<Vec<String>, RpcError> {
         ));
     }
     Ok(keys)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_loop_waits_only_for_what_is_left_of_the_activity_poll() {
+        let poll = Duration::from_secs(60);
+        let s = Duration::from_secs;
+        assert_eq!(activity_wait(false, s(0), poll), s(60));
+        assert_eq!(activity_wait(false, s(59), poll), s(1));
+        assert_eq!(activity_wait(false, s(60), poll), s(0));
+        assert_eq!(activity_wait(false, s(90), poll), s(0));
+    }
+
+    #[test]
+    fn an_open_chat_waits_one_chat_tick() {
+        let poll = Duration::from_secs(60);
+        for since in [0, 59, 90] {
+            assert_eq!(
+                activity_wait(true, Duration::from_secs(since), poll),
+                CHAT_POLL
+            );
+        }
+    }
 }
