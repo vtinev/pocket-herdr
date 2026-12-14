@@ -25,6 +25,81 @@ void main() {
     await expectLater(client.answer('t1', 'a', '1'), throwsA(isA<NoPrompt>()));
   });
 
+  test('a_replaced_agent_is_agent_changed_everywhere', () async {
+    link.handlers['agent.send'] = (_) =>
+        throw const RpcException(-32044, 'a new agent started here');
+    await expectLater(client.send('t1', 'hi'), throwsA(isA<AgentChanged>()));
+    // Not a gone prompt: the answer path maps -32040 only.
+    link.handlers['ask.answer'] = (_) =>
+        throw const RpcException(-32044, 'a new agent started here');
+    await expectLater(
+      client.answer('t1', 'a', '1'),
+      throwsA(isA<AgentChanged>()),
+    );
+    await expectLater(
+      client.answerMany('t1', 'a', ['1']),
+      throwsA(isA<AgentChanged>()),
+    );
+  });
+
+  test('every_write_names_its_run_only_when_given_one', () async {
+    link.handlers['agent.send'] = (_) => {'sent': 'seen'};
+    link.handlers['agent.interrupt'] = (_) => <String, Object?>{};
+    link.handlers['agent.end'] = (_) => <String, Object?>{};
+    link.handlers['ask.answer'] = (_) => <String, Object?>{};
+    link.handlers['agent.set_model'] = (_) => {'model': 'Opus'};
+    link.handlers['agent.keys'] = (_) => <String, Object?>{};
+    link.handlers['agent.put'] = (_) => {'path': '/f/a.png'};
+
+    Future<void> both(
+      String method,
+      Future<Object?> Function(String? run) call,
+    ) async {
+      await call('p7-70');
+      expect(link.calls.last.$1, method);
+      expect(link.calls.last.$2['run_id'], 'p7-70', reason: method);
+      await call(null);
+      expect(link.calls.last.$1, method);
+      expect(
+        link.calls.last.$2.containsKey('run_id'),
+        isFalse,
+        reason: '$method without a run sends no key',
+      );
+    }
+
+    await both('agent.send', (r) => client.send('t1', 'hi', runId: r));
+    await both('agent.interrupt', (r) => client.interrupt('t1', runId: r));
+    await both('agent.end', (r) => client.end('t1', runId: r));
+    await both('ask.answer', (r) => client.answer('t1', 'a', '1', runId: r));
+    await both(
+      'ask.answer',
+      (r) => client.answerMany('t1', 'a', ['1', '2'], runId: r),
+    );
+    await both('agent.set_model', (r) => client.setModel('t1', 'x', runId: r));
+    await both('agent.keys', (r) => client.keys('t1', ['esc'], runId: r));
+    await both('agent.put', (r) => client.put('t1', 'a.png', 'AQID', runId: r));
+  });
+
+  test('a_retry_keeps_its_since_and_adds_the_run', () async {
+    link.handlers['agent.send'] = (_) => {'sent': 'queued'};
+    await client.send(
+      't1',
+      'hi',
+      retry: true,
+      since: 5,
+      sinceFile: 'a.jsonl',
+      runId: 't123',
+    );
+    expect(link.calls.last.$2, {
+      'terminal': 't1',
+      'text': 'hi',
+      'retry': true,
+      'since': 5,
+      'since_file': 'a.jsonl',
+      'run_id': 't123',
+    });
+  });
+
   test('maps_prompt_changed_error', () async {
     link.handlers['ask.answer'] = (_) =>
         throw const RpcException(-32020, 'the prompt changed');

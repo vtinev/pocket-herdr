@@ -93,6 +93,12 @@ class NoPrompt implements Exception {
   const NoPrompt();
 }
 
+/// Another agent runs at this address now (pocketd code -32044): nothing was done.
+/// Shown as "A new agent started here"; never retried by itself.
+class AgentChanged implements Exception {
+  const AgentChanged();
+}
+
 class HcNotRunning implements Exception {
   const HcNotRunning(this.socket);
   final String? socket;
@@ -225,6 +231,7 @@ class PocketdClient {
         -32023 => const ScreenChanged(),
         -32024 => PromptShowing(e.message),
         -32030 => HcNotRunning(e.data?['socket'] as String?),
+        -32044 => const AgentChanged(),
         _ => e,
       };
     }
@@ -329,6 +336,7 @@ class PocketdClient {
     bool retry = false,
     int? since,
     String? sinceFile,
+    String? runId,
   }) async {
     final r = await _call('agent.send', {
       'terminal': terminal,
@@ -337,6 +345,7 @@ class PocketdClient {
       if (retry) 'retry': true,
       'since': ?since,
       'since_file': ?sinceFile,
+      'run_id': ?runId,
     });
     return SendResult(
       switch (r['sent']) {
@@ -349,22 +358,36 @@ class PocketdClient {
     );
   }
 
-  Future<void> interrupt(String terminal) =>
-      _call('agent.interrupt', {'terminal': terminal});
+  Future<void> interrupt(String terminal, {String? runId}) =>
+      _call('agent.interrupt', {'terminal': terminal, 'run_id': ?runId});
 
-  Future<void> end(String terminal) =>
-      _call('agent.end', {'terminal': terminal});
+  Future<void> end(String terminal, {String? runId}) =>
+      _call('agent.end', {'terminal': terminal, 'run_id': ?runId});
 
-  Future<void> answer(String terminal, String askId, String choiceId) =>
-      _answer({'terminal': terminal, 'ask_id': askId, 'choice_id': choiceId});
+  Future<void> answer(
+    String terminal,
+    String askId,
+    String choiceId, {
+    String? runId,
+  }) => _answer({
+    'terminal': terminal,
+    'ask_id': askId,
+    'choice_id': choiceId,
+    'run_id': ?runId,
+  });
 
   /// A multi-select question: the choices to end up ticked, then Submit.
   Future<void> answerMany(
     String terminal,
     String askId,
-    List<String> choiceIds,
-  ) =>
-      _answer({'terminal': terminal, 'ask_id': askId, 'choice_ids': choiceIds});
+    List<String> choiceIds, {
+    String? runId,
+  }) => _answer({
+    'terminal': terminal,
+    'ask_id': askId,
+    'choice_ids': choiceIds,
+    'run_id': ?runId,
+  });
 
   Future<void> _answer(Map<String, Object?> params) async {
     try {
@@ -387,8 +410,12 @@ class PocketdClient {
   }
 
   /// Picks [id] in the agent's picker, for this session only; the label it now runs on.
-  Future<String> setModel(String terminal, String id) async {
-    final r = await _call('agent.set_model', {'terminal': terminal, 'id': id});
+  Future<String> setModel(String terminal, String id, {String? runId}) async {
+    final r = await _call('agent.set_model', {
+      'terminal': terminal,
+      'id': id,
+      'run_id': ?runId,
+    });
     return r['model']! as String;
   }
 
@@ -401,19 +428,30 @@ class PocketdClient {
   }
 
   /// Navigation keys for a command's panel; pocketd refuses them while a prompt waits.
-  Future<void> keys(String terminal, List<String> keys, {String? screenHash}) =>
-      _call('agent.keys', {
-        'terminal': terminal,
-        'keys': keys,
-        'screen_hash': ?screenHash,
-      });
+  Future<void> keys(
+    String terminal,
+    List<String> keys, {
+    String? screenHash,
+    String? runId,
+  }) => _call('agent.keys', {
+    'terminal': terminal,
+    'keys': keys,
+    'screen_hash': ?screenHash,
+    'run_id': ?runId,
+  });
 
   /// A file beside the agent (a photo), as base64; returns its path there.
-  Future<String> put(String terminal, String name, String base64) async =>
+  Future<String> put(
+    String terminal,
+    String name,
+    String base64, {
+    String? runId,
+  }) async =>
       (await _call('agent.put', {
             'terminal': terminal,
             'name': name,
             'data': base64,
+            'run_id': ?runId,
           }))['path']!
           as String;
 
