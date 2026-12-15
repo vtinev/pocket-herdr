@@ -284,10 +284,29 @@ pub fn mark(agent: &mut Agent) {
         .collect();
 }
 
+/// The bytes a named key types, as herdr-core presses it: its names (`down`, `enter`,
+/// `space` ...), `shift+left` (Codex opens a parked question with it), or one printable
+/// character (a digit hotkey) as itself. Anything else is no key.
+pub fn key_bytes(key: &str) -> Option<Vec<u8>> {
+    if let Some(bytes) = hc::key_bytes(key) {
+        return Some(bytes.to_vec());
+    }
+    if key == "shift+left" {
+        return Some(b"\x1b[1;2D".to_vec());
+    }
+    let mut chars = key.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) if !c.is_control() => Some(c.to_string().into_bytes()),
+        _ => None,
+    }
+}
+
 /// How long one tmux command may take; `POCKET_TMUX_TIMEOUT_MS` changes it (tests).
 pub const TMUX_TIMEOUT: Duration = Duration::from_secs(3);
 /// The most stdout one tmux command may print (a long scrollback read).
 pub const MAX_OUTPUT: usize = 4 * 1024 * 1024;
+/// The most bytes typed by one `send-keys` call.
+const TYPE_CHUNK: usize = 1024;
 /// The most of stderr's first line kept for an error message, in characters.
 const STDERR_LINE: usize = 200;
 
@@ -462,6 +481,24 @@ impl Tmux {
         } else {
             Err(TmuxError::NoPane)
         }
+    }
+
+    /// Types `bytes` into pane `pane` exactly as they are: `send-keys -H` with one hex
+    /// argument per byte, at most [`TYPE_CHUNK`] bytes per call, so no key name and nothing
+    /// else is interpreted. A failure says whether some bytes may have landed: any call
+    /// after the first, or one that timed out.
+    pub async fn type_bytes(&self, pane: u32, bytes: &[u8]) -> Result<(), (TmuxError, bool)> {
+        let target = format!("%{pane}");
+        for (n, chunk) in bytes.chunks(TYPE_CHUNK).enumerate() {
+            let hex: Vec<String> = chunk.iter().map(|b| format!("{b:02x}")).collect();
+            let mut args = vec!["send-keys", "-t", target.as_str(), "-H"];
+            args.extend(hex.iter().map(String::as_str));
+            if let Err(e) = self.run(&args).await {
+                let landed = n > 0 || e == TmuxError::Timeout;
+                return Err((e, landed));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -846,6 +883,127 @@ esac",
                 "unreadable pane shape: 9 100 %3 55 80 24".into()
             ))
         );
+    }
+
+    #[test]
+    fn named_keys_are_the_bytes_herdr_core_would_press() {
+        let cases: [(&str, Option<&[u8]>); 12] = [
+            ("down", Some(b"\x1b[B")),
+            ("up", Some(b"\x1b[A")),
+            ("enter", Some(b"\r")),
+            ("space", Some(b" ")),
+            ("esc", Some(b"\x1b")),
+            ("tab", Some(b"\t")),
+            ("shift+left", Some(b"\x1b[1;2D")),
+            ("1", Some(b"1")),
+            ("é", Some("é".as_bytes())),
+            ("", None),
+            ("12", None),
+            ("\x03", None),
+        ];
+        for (key, want) in cases {
+            assert_eq!(key_bytes(key).as_deref(), want, "{key:?}");
+        }
+    }
+
+    /// A fake tmux that logs each call's arguments (one line each) to `dir/calls` and runs
+    /// `then` after logging; `$n` is the number of this call, from 1.
+    fn typist(dir: &std::path::Path, then: &str) -> Tmux {
+        let log = dir.join("calls");
+        tmux(
+            dir,
+            &format!(
+                "printf '%s ' \"$@\" >> '{l}'; echo >> '{l}'\nn=$(wc -l < '{l}')\n{then}",
+                l = log.display()
+            ),
+        )
+    }
+
+    #[tokio::test]
+    async fn bytes_are_typed_as_hex_in_chunks_of_1024() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = typist(dir.path(), "exit 0");
+        assert_eq!(t.type_bytes(3, b"\x1b-n;").await, Ok(()));
+        assert_eq!(calls(dir.path()), ["send-keys -t %3 -H 1b 2d 6e 3b "]);
+        // Nothing to type: tmux is not asked.
+        assert_eq!(t.type_bytes(3, b"").await, Ok(()));
+        assert_eq!(calls(dir.path()).len(), 1);
+
+        let bytes: Vec<u8> = (0..2500u32).map(|i| (i % 256) as u8).collect();
+        assert_eq!(t.type_bytes(3, &bytes).await, Ok(()));
+        let all = calls(dir.path());
+        let sizes: Vec<usize> = all[1..]
+            .iter()
+            .map(|c| c.split_whitespace().count() - 4)
+            .collect();
+        assert_eq!(sizes, [1024, 1024, 452]);
+        assert!(
+            all[1].starts_with("send-keys -t %3 -H 00 01 02 "),
+            "{}",
+            all[1]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failure_says_whether_bytes_may_have_landed() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = vec![b'x'; 1500];
+        // The first call fails: nothing was typed.
+        let t = typist(dir.path(), "echo \"can't find pane: %3\" >&2; exit 1");
+        assert_eq!(
+            t.type_bytes(3, &bytes).await,
+            Err((TmuxError::NoPane, false))
+        );
+        // The second call fails: the first 1024 bytes went in.
+        let dir = tempfile::tempdir().unwrap();
+        let t = typist(
+            dir.path(),
+            "[ \"$n\" -lt 2 ] || { echo 'lost server' >&2; exit 1; }",
+        );
+        assert_eq!(
+            t.type_bytes(3, &bytes).await,
+            Err((TmuxError::Failed("lost server".into()), true))
+        );
+        // No answer in time: the bytes may have gone in.
+        let dir = tempfile::tempdir().unwrap();
+        let t = Tmux::from_vars(Some(fake(dir.path(), "exec sleep 600")), Some("200".into()));
+        assert_eq!(t.type_bytes(3, b"x").await, Err((TmuxError::Timeout, true)));
+    }
+
+    /// A program for a pane that puts its terminal in raw mode, then writes every byte it
+    /// reads to the file named by its argument (created once raw mode is on).
+    const RECORDER: &str = "import os, sys, tty\ntty.setraw(0)\nout = open(sys.argv[1], 'wb', buffering=0)\nwhile True:\n    b = os.read(0, 4096)\n    if not b:\n        break\n    out.write(b)\n";
+
+    #[tokio::test]
+    async fn real_typed_bytes_arrive_exactly() {
+        let Some(private) = Private::start() else {
+            return;
+        };
+        let cwd = private.folder("w");
+        let file = private.dir.path().join("typed");
+        let file_arg = file.to_string_lossy().into_owned();
+        private.run(&[
+            "new-session",
+            "-d",
+            "-s",
+            "a",
+            "-c",
+            &cwd,
+            "--",
+            "python3",
+            "-c",
+            RECORDER,
+            &file_arg,
+        ]);
+        until(|| file.exists());
+        // Bracketed paste around a leading dash, quotes, a semicolon, `$( )` and UTF-8,
+        // then Ctrl-U, DEL, Ctrl-C and Enter; then every byte value four times over.
+        let mut want: Vec<u8> =
+            b"\x1b[200~-n 'q' \"d\";$(x) \xc3\xa9\xe6\xbc\xa2\n2\x1b[201~\x15\x7f\x03\r".to_vec();
+        want.extend((0..1024u32).map(|i| (i % 256) as u8));
+        private.tmux.type_bytes(0, &want).await.unwrap();
+        until(|| std::fs::read(&file).is_ok_and(|got| got.len() >= want.len()));
+        assert_eq!(std::fs::read(&file).unwrap(), want);
     }
 
     /// A fake `/proc` entry for `pid`: its `stat` (process group `tpgid` in front of its
