@@ -53,7 +53,7 @@ tests (the existing one and 7 new) were run against exactly this code on 2026-12
 
 ## Steps
 
-- [ ] 1. **Add the failing tests.** In `app/test/ssh_link_close_test.dart`:
+- [x] 1. **Add the failing tests.** In `app/test/ssh_link_close_test.dart`:
   - change the imports at the top to:
 
 ```dart
@@ -229,7 +229,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/ssh_link_close_test.dart) ; echo "exit=$?  (expected: non-zero)"
 ```
 
-- [ ] 2. **Main side: imports, class line, fields.** In `app/lib/data/services/ssh_link.dart`:
+- [x] 2. **Main side: imports, class line, fields.** In `app/lib/data/services/ssh_link.dart`:
   - after `import '../models/machine_profile.dart';` add `import '../wire/preview.dart';`
   - after `import 'link_session.dart';` add `import 'preview_tunnel.dart';`
   - change `class SshLink implements Link {` to `class SshLink implements Link, PreviewTransport {`
@@ -242,7 +242,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 
   Check: `grep -q 'implements Link, PreviewTransport' app/lib/data/services/ssh_link.dart`.
 
-- [ ] 3. **Main side: the messages from the worker.** In `connect`, inside
+- [x] 3. **Main side: the messages from the worker.** In `connect`, inside
   `inbox.listen((Object? m) { ... switch (msg[0]) {`, find the last case:
 
 ```dart
@@ -281,7 +281,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
           _previews.remove(msg[1])?.close();
 ```
 
-- [ ] 4. **Main side: open, close, and the link going away.** Find:
+- [x] 4. **Main side: open, close, and the link going away.** Find:
 
 ```dart
   void _failPending() {
@@ -337,7 +337,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 
   Check: `(cd app && flutter analyze lib/data/services/ssh_link.dart)` reports no errors.
 
-- [ ] 5. **Worker side.** In `Future<void> _worker(List<Object?> init) async {`, find:
+- [x] 5. **Worker side.** In `Future<void> _worker(List<Object?> init) async {`, find:
 
 ```dart
   final assets = <String, Completer<Uint8List>>{};
@@ -434,7 +434,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 
   If a test fails, fix `ssh_link.dart`, never the test; no sleeps.
 
-- [ ] 6. **Format and analyze.** Run
+- [x] 6. **Format and analyze.** Run
   `export PATH="$HOME/development/flutter/bin:$PATH"; (cd app && dart format lib/data/services/ssh_link.dart test/ssh_link_close_test.dart)`
   then `(cd app && flutter analyze)`: it must say `No issues found!`. Fix any issue in the
   code; never add `// ignore:`.

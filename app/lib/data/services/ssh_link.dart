@@ -8,10 +8,12 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../models/machine_profile.dart';
+import '../wire/preview.dart';
 import 'installer.dart';
 import 'keep_alive.dart';
 import 'link.dart';
 import 'link_session.dart';
+import 'preview_tunnel.dart';
 
 /// A [RemoteHost] over a dartssh2 connection.
 class DartSshHost implements RemoteHost {
@@ -69,7 +71,7 @@ class _SshChannel implements RemoteChannel {
 
 /// One machine over SSH. Everything slow (the network, crypto, the JSON from pocketd)
 /// runs in its own isolate so the UI thread never waits for it.
-class SshLink implements Link {
+class SshLink implements Link, PreviewTransport {
   SshLink({
     required this.version,
     required this.sumsText,
@@ -100,6 +102,8 @@ class SshLink implements Link {
   final _notifications = StreamController<RpcNotification>.broadcast();
   final _calls = <int, Completer<Map<String, Object?>>>{};
   int _nextCall = 1;
+  final _previewOpens = <int, Completer<PreviewLease>>{};
+  final _previews = <int, StreamController<void>>{};
   Isolate? _isolate;
   ReceivePort? _inbox;
   SendPort? _toWorker;
@@ -189,6 +193,31 @@ class SshLink implements Link {
         case 'closed':
           _failPending();
           _states.add(LinkState.closed);
+        case 'preview.opened':
+          final id = msg[1]! as int;
+          final opening = _previewOpens.remove(id);
+          if (opening == null) {
+            // Nobody waits for it any more: close it on the machine side too.
+            _toWorker?.send(['preview.close', id]);
+            return;
+          }
+          final activity = StreamController<void>.broadcast();
+          _previews[id] = activity;
+          opening.complete(
+            PreviewLease(
+              localPort: msg[2]! as int,
+              activity: activity.stream,
+              closer: () => _closePreview(id),
+            ),
+          );
+        case 'preview.failed':
+          _previewOpens
+              .remove(msg[1])
+              ?.completeError(PreviewException(msg[2]! as String));
+        case 'preview.activity':
+          _previews[msg[1]]?.add(null);
+        case 'preview.closed':
+          _previews.remove(msg[1])?.close();
       }
     });
     _isolate = await Isolate.spawn(worker, <Object?>[
@@ -217,7 +246,42 @@ class SshLink implements Link {
     return completer.future;
   }
 
+  @override
+  Future<PreviewLease> openPreview(int port, PreviewAddress address) {
+    if (port < 1 || port > 65535) {
+      return Future.error(
+        PreviewException('Port $port is not between 1 and 65535.'),
+      );
+    }
+    final to = _toWorker;
+    if (to == null) {
+      return Future.error(const LinkError(LinkFailure.closed, 'not connected'));
+    }
+    final id = _nextCall++;
+    final opening = Completer<PreviewLease>();
+    _previewOpens[id] = opening;
+    to.send(['preview.open', id, port, address.name]);
+    return opening.future;
+  }
+
+  Future<void> _closePreview(int id) async {
+    final activity = _previews.remove(id);
+    if (activity == null) return;
+    _toWorker?.send(['preview.close', id]);
+    await activity.close();
+  }
+
   void _failPending() {
+    for (final opening in _previewOpens.values) {
+      opening.completeError(
+        const LinkError(LinkFailure.closed, 'the connection closed'),
+      );
+    }
+    _previewOpens.clear();
+    for (final activity in _previews.values) {
+      activity.close();
+    }
+    _previews.clear();
     for (final c in _calls.values) {
       c.completeError(
         const LinkError(LinkFailure.closed, 'the connection closed'),
@@ -276,6 +340,14 @@ Future<void> _worker(List<Object?> init) async {
   final assets = <String, Completer<Uint8List>>{};
   LinkSession? session;
   SSHClient? client;
+  final tunnels = <int, PreviewTunnel>{};
+  void closeTunnels() {
+    for (final t in tunnels.values.toList()) {
+      t.close();
+    }
+    tunnels.clear();
+  }
+
   inbox.listen((Object? m) {
     final msg = m! as List<Object?>;
     switch (msg[0]) {
@@ -324,7 +396,40 @@ Future<void> _worker(List<Object?> init) async {
                 }
               },
             );
+      case 'preview.open':
+        final id = msg[1]! as int;
+        final target = client;
+        if (target == null || session == null) {
+          toMain.send(['preview.failed', id, 'Not connected to the machine.']);
+          return;
+        }
+        PreviewTunnel.open(
+          port: msg[2]! as int,
+          address: PreviewAddress.values.byName(msg[3]! as String),
+          // The final machine's client: through a jump host too, the port is the machine's.
+          dial: (host, port) => target.forwardLocal(host, port),
+        ).then(
+          (t) {
+            tunnels[id] = t;
+            t.activity.listen(
+              (_) => toMain.send(['preview.activity', id]),
+              onDone: () {
+                tunnels.remove(id);
+                toMain.send(['preview.closed', id]);
+              },
+            );
+            toMain.send(['preview.opened', id, t.localPort]);
+          },
+          onError: (Object e) => toMain.send([
+            'preview.failed',
+            id,
+            e is PreviewException ? e.message : '$e',
+          ]),
+        );
+      case 'preview.close':
+        tunnels.remove(msg[1])?.close();
       case 'close':
+        closeTunnels();
         inbox.close();
         unawaited(() async {
           client?.close();
@@ -434,10 +539,12 @@ Future<void> _worker(List<Object?> init) async {
     client.done.then(
       (_) {
         stopKeepAlive();
+        closeTunnels();
         toMain.send(['closed']);
       },
       onError: (Object _) {
         stopKeepAlive();
+        closeTunnels();
         toMain.send(['closed']);
       },
     );
