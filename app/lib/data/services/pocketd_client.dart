@@ -3,6 +3,7 @@ import '../wire/mods.dart';
 import '../wire/project_info.dart';
 import '../wire/launch.dart';
 import '../wire/fs.dart';
+import '../wire/preview.dart';
 import '../models/slash_command.dart';
 
 import 'dart:async';
@@ -468,6 +469,22 @@ class PocketdClient {
 
   Future<FsFile> readFile(String path) async =>
       FsFile.fromJson(await _call('fs.read', {'path': path}));
+
+  /// The loopback ports the machine's own programs listen on, sorted by port. Empty from
+  /// a pocketd older than `preview.ports`: then the person types a port.
+  Future<List<PreviewPort>> previewPorts() async {
+    final Map<String, Object?> r;
+    try {
+      r = await _call('preview.ports', {});
+    } on RpcException catch (e) {
+      if (e.code == -32601) return const [];
+      rethrow;
+    }
+    return [
+      for (final p in r['ports'] as List? ?? const [])
+        ?PreviewPort.tryFromJson((p as Map).cast<String, Object?>()),
+    ];
+  }
 
   /// The mods in the machine's mods folder.
   Future<List<ModInfo>> mods() async => [

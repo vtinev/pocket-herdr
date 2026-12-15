@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/data/wire/chat_event.dart';
+import 'package:pocket_herdr/data/wire/preview.dart';
 
 import 'support/fakes.dart';
 
@@ -260,4 +261,56 @@ void main() {
       expect(link.calls.last.$2['sub'], 'v1');
     },
   );
+
+  test('preview_ports_are_read_and_unusable_entries_skipped', () async {
+    link.handlers['preview.ports'] = (_) => {
+      'ports': [
+        {'port': 5173, 'address': '::1', 'program': 'node', 'cwd': '/w/app'},
+        {'port': 8080, 'address': '127.0.0.1', 'program': null, 'cwd': null},
+        {'port': 22, 'address': '10.0.0.5', 'program': 'sshd', 'cwd': '/'},
+        {'port': 0, 'address': '127.0.0.1', 'program': 'x', 'cwd': '/'},
+      ],
+    };
+    final ports = await client.previewPorts();
+    expect([for (final p in ports) p.port], [5173, 8080]);
+    expect(ports[0].address, PreviewAddress.v6);
+    expect(ports[0].program, 'node');
+    expect(ports[0].cwd, '/w/app');
+    expect(ports[1].address, PreviewAddress.v4);
+    expect(ports[1].program, isNull);
+  });
+
+  test('an_older_pocketd_without_preview_ports_gives_none', () async {
+    link.handlers['preview.ports'] = (_) =>
+        throw const RpcException(-32601, 'unknown method preview.ports');
+    expect(await client.previewPorts(), isEmpty);
+    link.handlers['preview.ports'] = (_) =>
+        throw const RpcException(-32050, 'something else');
+    await expectLater(
+      client.previewPorts(),
+      throwsA(isA<RpcException>().having((e) => e.code, 'code', -32050)),
+    );
+  });
+
+  test('a_typed_port_is_decimal_and_in_range', () {
+    const cases = {
+      '5173': 5173,
+      ' 3000 ': 3000,
+      '1': 1,
+      '65535': 65535,
+      '00080': 80,
+      '0': null,
+      '65536': null,
+      '-1': null,
+      '+80': null,
+      '0x50': null,
+      '80.5': null,
+      '8 0': null,
+      '': null,
+      '١٢٣': null,
+    };
+    for (final e in cases.entries) {
+      expect(parsePreviewPort(e.key), e.value, reason: '"${e.key}"');
+    }
+  });
 }

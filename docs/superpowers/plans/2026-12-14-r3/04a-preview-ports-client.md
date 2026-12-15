@@ -39,7 +39,7 @@ Every expected value below was computed by running this code on 2026-12-14.
 
 ## Steps
 
-- [ ] 1. **Add the failing tests.** In `app/test/pocketd_client_test.dart` add the import
+- [x] 1. **Add the failing tests.** In `app/test/pocketd_client_test.dart` add the import
   `import 'package:pocket_herdr/data/wire/preview.dart';` after
   `import 'package:pocket_herdr/data/wire/chat_event.dart';`, and inside `main()`, after the
   last test (the file ends with `    },` / `  );` / `}`: insert before that final `}`), add:
@@ -158,7 +158,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/pocketd_client_test.dart test/preview_repository_test.dart) ; echo "exit=$?  (expected: non-zero)"
 ```
 
-- [ ] 2. **The wire model.** In `app/lib/data/wire/preview.dart`, inside `enum PreviewAddress`,
+- [x] 2. **The wire model.** In `app/lib/data/wire/preview.dart`, inside `enum PreviewAddress`,
   after the field `  final String host;` add:
 
 ```dart
@@ -219,7 +219,7 @@ int? parsePreviewPort(String text) {
 }
 ```
 
-- [ ] 3. **The client.** In `app/lib/data/services/pocketd_client.dart` add
+- [x] 3. **The client.** In `app/lib/data/services/pocketd_client.dart` add
   `import '../wire/preview.dart';` after `import '../wire/fs.dart';`, and insert just before
   the doc comment `  /// The mods in the machine's mods folder.` (inside `class PocketdClient`):
 
@@ -245,7 +245,7 @@ int? parsePreviewPort(String text) {
   Check: `(cd app && flutter test test/pocketd_client_test.dart)` passes (12 tests), with the
   PATH export first.
 
-- [ ] 4. **The repository.** Create `app/lib/data/repositories/preview_repository.dart` with
+- [x] 4. **The repository.** Create `app/lib/data/repositories/preview_repository.dart` with
   exactly:
 
 ```dart
@@ -311,7 +311,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/pocketd_client_test.dart test/preview_repository_test.dart)
 ```
 
-- [ ] 5. **Format and analyze.** Run
+- [x] 5. **Format and analyze.** Run
   `export PATH="$HOME/development/flutter/bin:$PATH"; (cd app && dart format lib/data/wire/preview.dart lib/data/services/pocketd_client.dart lib/data/repositories/preview_repository.dart test/pocketd_client_test.dart test/preview_repository_test.dart)`
   then `(cd app && flutter analyze)`: `No issues found!`. Fix issues in the code; never add
   `// ignore:`.
