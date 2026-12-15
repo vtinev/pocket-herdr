@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:pocket_herdr/data/models/machine_profile.dart';
+import 'package:pocket_herdr/data/services/backends_found.dart';
 import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/services/link_session.dart';
 
@@ -45,6 +46,9 @@ class FakeLink implements Link {
 
   @override
   String? get observedJumpHostKey => null;
+
+  @override
+  BackendsFound? found;
 
   @override
   Future<void> close() async {}

@@ -6,6 +6,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/models/machine_profile.dart';
 import 'package:pocket_herdr/data/repositories/machines_repository.dart';
+import 'package:pocket_herdr/data/services/backends_found.dart';
 import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/services/machine_store.dart';
 import 'package:pocket_herdr/data/wire/preview.dart';
@@ -127,6 +128,27 @@ void main() {
       await next(LinkFailure.hostKeyChanged),
       'A key changed since the first connection. Compare the fingerprints before trusting the new one.',
     );
+  });
+
+  test('the_test_reports_what_the_machine_has', () async {
+    const found = BackendsFound(tmuxInstalled: true, tmuxVersion: '3.5a');
+    final ok = await repo(
+      () => ScriptedLink(null)..found = found,
+    ).test(profile).toList();
+    expect(ok.last.status, TestStatus.ok);
+    expect(ok.last.found, found);
+    expect(ok.where((e) => e.found != null), hasLength(1));
+
+    final missing = await repo(
+      () => ScriptedLink(LinkFailure.hcMissing)..found = found,
+    ).test(profile).toList();
+    expect(missing.last.status, TestStatus.failed);
+    expect(missing.last.found, found);
+
+    final early = await repo(
+      () => ScriptedLink(LinkFailure.unreachable),
+    ).test(profile).toList();
+    expect(early.last.found, isNull);
   });
 
   test('a good test reports every step and the host key to trust', () async {

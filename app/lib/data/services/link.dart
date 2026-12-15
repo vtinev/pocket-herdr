@@ -1,5 +1,6 @@
 import '../models/machine_profile.dart';
 import '../wire/preview.dart';
+import 'backends_found.dart';
 
 enum LinkState { connecting, ready, attention, closed }
 
@@ -89,6 +90,10 @@ abstract interface class Link {
 
   /// The jump host's key seen on the last connect, if it hopped through one.
   String? get observedJumpHostKey;
+
+  /// What the last connect found on the machine (herdr-core, tmux), once it got that far,
+  /// also when it then failed. `null` when it stopped before.
+  BackendsFound? get found;
 
   Future<void> close();
 }

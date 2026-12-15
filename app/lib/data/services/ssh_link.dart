@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../models/machine_profile.dart';
 import '../wire/preview.dart';
+import 'backends_found.dart';
 import 'installer.dart';
 import 'keep_alive.dart';
 import 'link.dart';
@@ -109,6 +110,7 @@ class SshLink implements Link, PreviewTransport {
   SendPort? _toWorker;
   String? _hostKey;
   String? _jumpHostKey;
+  BackendsFound? _found;
 
   @override
   Stream<LinkState> get states => _states.stream;
@@ -123,8 +125,12 @@ class SshLink implements Link, PreviewTransport {
   String? get observedJumpHostKey => _jumpHostKey;
 
   @override
+  BackendsFound? get found => _found;
+
+  @override
   Future<void> connect(MachineProfile profile) async {
     await close();
+    _found = null;
     _states.add(LinkState.connecting);
     final inbox = ReceivePort();
     _inbox = inbox;
@@ -137,6 +143,8 @@ class SshLink implements Link, PreviewTransport {
         case 'hostkey':
           _hostKey = msg[1] as String?;
           _jumpHostKey = msg[2] as String?;
+        case 'found':
+          _found = msg[1] as BackendsFound?;
         case 'ready':
           _states.add(LinkState.ready);
           ready.complete();
@@ -559,6 +567,7 @@ Future<void> _worker(List<Object?> init) async {
       version: version,
       session: profile.hcSession,
       backend: profile.backend,
+      onFound: (found) => toMain.send(['found', found]),
     );
     session.peer.notifications.listen(
       (n) => toMain.send([

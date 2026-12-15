@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 
 import '../models/machine_profile.dart';
+import '../services/backends_found.dart';
 import '../services/link.dart';
 import '../services/machine_store.dart';
 import '../services/pocketd_client.dart';
@@ -24,6 +25,7 @@ class TestProgress {
     this.hostKey,
     this.presentedKey,
     this.jump = false,
+    this.found,
   });
 
   final TestStep step;
@@ -42,6 +44,10 @@ class TestProgress {
 
   /// On a failed [LinkFailure.hostKeyChanged]: true when it was the jump host's key.
   final bool jump;
+
+  /// On the last line (success or failure): what the machine has, herdr-core and tmux,
+  /// once the Test got that far. `null` when it stopped before.
+  final BackendsFound? found;
 }
 
 /// What [MachinesRepository.repin] did.
@@ -334,18 +340,19 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
           step,
           TestStatus.ok,
           hostKey: step == TestStep.hello ? link.observedHostKey : null,
+          found: step == TestStep.hello ? link.found : null,
         );
       }
     } on LinkError catch (e) {
-      yield* _failed(e);
+      yield* _failed(e, link.found);
     } on Object catch (e) {
-      yield* _failed(LinkError(LinkFailure.unreachable, '$e'));
+      yield* _failed(LinkError(LinkFailure.unreachable, '$e'), link.found);
     } finally {
       await link.close();
     }
   }
 
-  Stream<TestProgress> _failed(LinkError e) async* {
+  Stream<TestProgress> _failed(LinkError e, [BackendsFound? found]) async* {
     final kind = e.kind;
     final at = stepOf(kind);
     for (final done in TestStep.values.takeWhile((s) => s != at)) {
@@ -359,6 +366,7 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
       nextStep: nextStepText(kind),
       presentedKey: e.presentedKey,
       jump: e.jump,
+      found: found,
     );
   }
 

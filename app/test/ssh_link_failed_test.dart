@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/models/machine_profile.dart';
+import 'package:pocket_herdr/data/services/backends_found.dart';
 import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/services/ssh_link.dart';
 
@@ -13,6 +14,23 @@ Future<void> _failingWorker(List<Object?> init) async {
   final inbox = ReceivePort();
   toMain.send(['port', inbox.sendPort]);
   toMain.send(failed);
+  inbox.listen((Object? m) {
+    if ((m! as List<Object?>)[0] == 'close') {
+      inbox.close();
+      Isolate.exit();
+    }
+  });
+}
+
+/// Stands in for the SSH worker: sends each message of its extra, in order.
+Future<void> _scriptWorker(List<Object?> init) async {
+  final toMain = init[0]! as SendPort;
+  final script = init[4]! as List<Object?>;
+  final inbox = ReceivePort();
+  toMain.send(['port', inbox.sendPort]);
+  for (final m in script) {
+    toMain.send(m);
+  }
   inbox.listen((Object? m) {
     if ((m! as List<Object?>)[0] == 'close') {
       inbox.close();
@@ -86,4 +104,39 @@ void main() {
     expect(e.presentedKey, isNull);
     expect(e.jump, isFalse);
   }, timeout: const Timeout(Duration(seconds: 10)));
+
+  test(
+    'what_the_machine_has_reaches_the_app_also_when_the_link_then_fails',
+    () async {
+      const found = BackendsFound(tmuxInstalled: true, tmuxVersion: '3.5a');
+      final link = SshLink(
+        version: '0.1.1',
+        sumsText: '',
+        loadAsset: (_) async => Uint8List(0),
+        worker: _scriptWorker,
+        workerExtra: [
+          ['found', found],
+          ['failed', 'hcMissing', 'herdr-core (hc) is not installed', null, false],
+        ],
+      );
+      expect(link.found, isNull);
+      await expectLater(
+        link.connect(
+          const MachineProfile(
+            id: 'm1',
+            name: 'm',
+            host: 'h',
+            user: 'u',
+            auth: PasswordAuth('p'),
+          ),
+        ),
+        throwsA(
+          isA<LinkError>().having((e) => e.kind, 'kind', LinkFailure.hcMissing),
+        ),
+      );
+      expect(link.found, found);
+      await link.close();
+    },
+    timeout: const Timeout(Duration(seconds: 10)),
+  );
 }
