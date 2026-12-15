@@ -258,7 +258,7 @@ fn a_real_tmux_is_found_and_no_server_is_started() {
 }
 
 /// `pocketd serve --backend <backend>` with a fake tmux that has no server (`POCKET_TMUX`)
-/// and herdr-core's socket at `socket`; the fake's folder is returned for its call log.
+/// and herdr-core's socket at `socket`; the fake logs its calls to `<dir>/bin/tmux.log`.
 fn serve_with(dir: &Path, socket: &Path, backend: &str) -> Phone {
     let bin = dir.join("bin");
     fake_tmux(&bin, NO_SERVER);
@@ -384,4 +384,28 @@ fn a_tmux_pane_cannot_be_read_yet() {
     let r = phone.call("screen.read", json!({"terminal": "t1"}));
     assert!(r["result"]["text"].is_string(), "{r}");
     assert_eq!(hc.reads(), [("t1".to_string(), 0)]);
+}
+
+#[test]
+fn a_tmux_pane_cannot_be_stopped_or_ended_yet() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut phone = serve_with(dir.path(), &dir.path().join("none.sock"), "tmux");
+    phone.hello();
+    let r = phone.call("agent.interrupt", json!({"terminal": "tmux-3"}));
+    assert_unsupported(&r, "interrupt");
+    let r = phone.call("agent.end", json!({"terminal": "tmux-3"}));
+    assert_unsupported(&r, "end");
+
+    // With herdr-core too, its own terminals still stop and end there.
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/a", "working")]);
+    let mut phone = serve_with(dir.path(), &hc.path, "both");
+    phone.hello();
+    let r = phone.call("agent.end", json!({"terminal": "tmux-3"}));
+    assert_unsupported(&r, "end");
+    let r = phone.call("agent.interrupt", json!({"terminal": "t1"}));
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert!(hc.calls().iter().any(|c| c == "terminal.interrupt"));
+    let r = phone.call("agent.end", json!({"terminal": "t1"}));
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(hc.kills(), vec![json!({"terminal": "t1"})]);
 }

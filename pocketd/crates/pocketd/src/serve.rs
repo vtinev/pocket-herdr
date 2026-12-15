@@ -672,19 +672,13 @@ impl Session {
             "agent.interrupt" => {
                 let t = param_str(params, "terminal")?;
                 self.check_run(t, params).await?;
-                let hc = connected(&self.hc)?;
-                hc.call::<Value>("terminal.interrupt", json!({"terminal": t}))
-                    .await
-                    .map_err(|e| hc_error(&e))?;
+                self.term_interrupt(t).await?;
                 Ok(json!({}))
             }
             "agent.end" => {
                 let t = param_str(params, "terminal")?;
                 self.check_run(t, params).await?;
-                let hc = connected(&self.hc)?;
-                hc.call::<Value>("terminal.kill", json!({"terminal": t}))
-                    .await
-                    .map_err(|e| hc_error(&e))?;
+                self.term_kill(t).await?;
                 Ok(json!({}))
             }
             "agents.kinds" => {
@@ -870,9 +864,7 @@ impl Session {
                     if keys.iter().any(|k| k == "enter") {
                         return Err(RpcError::new(HC_ERROR, "Couldn't type into the terminal"));
                     }
-                    hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
-                        .await
-                        .map_err(|e| hc_error(&e))?;
+                    self.term_keys(t, &keys).await?;
                 }
                 Ok(json!({}))
             }
@@ -1465,6 +1457,43 @@ impl Session {
             .map_err(|(e, landed)| (hc_error(&e), landed))
     }
 
+    /// Presses named keys (`down`, `space`, `enter` ...) on `t`. herdr-core presses each
+    /// after a quiet moment. A `tmux-` address is a tmux pane.
+    async fn term_keys(&self, t: &str, keys: &[String]) -> Result<(), RpcError> {
+        if t.starts_with("tmux-") {
+            return Err(unsupported("keys"));
+        }
+        connected(&self.hc)?
+            .call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
+            .await
+            .map_err(|e| hc_error(&e))?;
+        Ok(())
+    }
+
+    /// Stops what the agent on `t` is doing (herdr-core: its own interrupt key).
+    async fn term_interrupt(&self, t: &str) -> Result<(), RpcError> {
+        if t.starts_with("tmux-") {
+            return Err(unsupported("interrupt"));
+        }
+        connected(&self.hc)?
+            .call::<Value>("terminal.interrupt", json!({"terminal": t}))
+            .await
+            .map_err(|e| hc_error(&e))?;
+        Ok(())
+    }
+
+    /// Ends the terminal `t` and what runs in it.
+    async fn term_kill(&self, t: &str) -> Result<(), RpcError> {
+        if t.starts_with("tmux-") {
+            return Err(unsupported("end"));
+        }
+        connected(&self.hc)?
+            .call::<Value>("terminal.kill", json!({"terminal": t}))
+            .await
+            .map_err(|e| hc_error(&e))?;
+        Ok(())
+    }
+
     /// A write that names the run the phone saw (`run_id`) goes ahead only while that run
     /// is still the terminal's: hc's terminal list and `/proc` are read now, never the
     /// cached table. Without `run_id` nothing is read and nothing refused.
@@ -1655,7 +1684,6 @@ impl Session {
             .keys_for
             .get(choice_id)
             .ok_or_else(|| RpcError::new(INVALID_PARAMS, format!("no choice {choice_id}")))?;
-        let hc = connected(&self.hc)?;
         let mut keys = keys.clone();
         // A prompt that Enter confirms where the cursor stands (the folder-trust screen): move
         // first, look again, and press Enter only if the cursor is on the row the person chose.
@@ -1663,9 +1691,7 @@ impl Session {
         if prompt.cursor_on.is_some() && keys.last().is_some_and(|k| k == "enter") {
             keys.pop();
             if !keys.is_empty() {
-                hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
-                    .await
-                    .map_err(|e| hc_error(&e))?;
+                self.term_keys(t, &keys).await?;
             }
             self.answered
                 .insert((t.to_string(), since), ask_id.to_string());
@@ -1679,16 +1705,11 @@ impl Session {
             }
             keys = vec!["enter".to_string()];
         }
-        let hc = connected(&self.hc)?;
         // Marked answered before the send: if hc errors after queueing the key, a second press
         // could land on whatever comes next.
         self.answered
             .insert((t.to_string(), since), ask_id.to_string());
-        if hc
-            .call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
-            .await
-            .is_err()
-        {
+        if self.term_keys(t, &keys).await.is_err() {
             self.unsettled.insert(key);
             return Err(unsure("Couldn't tell if it was sent. Check the desk."));
         }
@@ -1736,7 +1757,7 @@ impl Session {
         prompt: agents::ask::ParsedPrompt,
     ) -> Result<agents::ask::ParsedPrompt, RpcError> {
         let opener = prompt.opener.clone().unwrap_or_default();
-        self.send_keys(t, json!(opener)).await?;
+        self.term_keys(t, &opener).await?;
         for read in 0..CURSOR_READS {
             if read > 0 {
                 tokio::time::sleep(CURSOR_WAIT).await;
@@ -1836,8 +1857,8 @@ impl Session {
             let step: Result<agents::ask::ParsedPrompt, RpcError> = async {
                 if let Some(goal) = goal.filter(|&g| g != state.cursor) {
                     let dir = if goal > state.cursor { "down" } else { "up" };
-                    let keys = vec![dir; goal.abs_diff(state.cursor)];
-                    self.send_keys(t, json!(keys)).await?;
+                    let keys = vec![dir.to_string(); goal.abs_diff(state.cursor)];
+                    self.term_keys(t, &keys).await?;
                     sent = true;
                     prompt = self
                         .wait_until(kind, t, ask_id, |m| m.cursor == goal)
@@ -1845,7 +1866,7 @@ impl Session {
                 }
                 if let Some(n) = differs {
                     let now = !state.rows[n - 1];
-                    self.send_keys(t, json!(["space"])).await?;
+                    self.term_keys(t, &["space".to_string()]).await?;
                     sent = true;
                     return self
                         .wait_until(kind, t, ask_id, |m| m.cursor == n && m.rows[n - 1] == now)
@@ -1878,7 +1899,7 @@ impl Session {
             {
                 // The Enter may have been queued even if hc says it failed: never press it a
                 // second time. The answer stays answered and a retry settles first.
-                if self.send_keys(t, json!(["enter"])).await.is_err() {
+                if self.term_keys(t, &["enter".to_string()]).await.is_err() {
                     self.unsettled.insert(key);
                     return Err(unsure("Couldn't tell if it was sent. Check the desk."));
                 }
@@ -1941,14 +1962,6 @@ impl Session {
     ) -> Result<Option<agents::ask::ParsedPrompt>, RpcError> {
         let text = self.term_read(t, 0).await?;
         Ok(parse_prompt(kind, &text))
-    }
-
-    async fn send_keys(&self, t: &str, keys: Value) -> Result<(), RpcError> {
-        let hc = connected(&self.hc)?;
-        hc.call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
-            .await
-            .map_err(|e| hc_error(&e))?;
-        Ok(())
     }
 
     /// Read the screen until it shows the same multi-select prompt in a state `done` accepts.
