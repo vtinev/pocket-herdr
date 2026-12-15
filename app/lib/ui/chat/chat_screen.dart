@@ -23,14 +23,18 @@ import 'widgets/saved_copy_banner.dart';
 import 'subagent_screen.dart';
 import 'widgets/chat_item.dart';
 import 'widgets/pending_message.dart';
+import 'widgets/preview_sheet.dart';
 import 'widgets/tool_group.dart';
 
 /// One agent's native chat, or its terminal screen when there is no chat view for it.
 /// The conversation sits in a sheet with a rounded top, under a slim header.
 class ChatScreen extends StatelessWidget {
-  const ChatScreen({super.key, required this.viewModel});
+  const ChatScreen({super.key, required this.viewModel, this.preview});
 
   final ChatViewModel viewModel;
+
+  /// Web preview of the agent's machine; none in tests that do not need it.
+  final ChatPreview? preview;
 
   @override
   Widget build(BuildContext context) {
@@ -153,11 +157,12 @@ class ChatScreen extends StatelessWidget {
                           key: const Key('chat-menu'),
                           tooltip: 'More',
                           icon: Icons.more_vert,
-                          onPressed: () => _showMenu(context, vm),
+                          onPressed: () => _showMenu(context, vm, preview),
                         ),
                       ],
                     ),
                   ),
+                  if (preview case final p?) PreviewBar(preview: p),
                   Expanded(
                     child: ClipRRect(
                       borderRadius: BorderRadius.vertical(
@@ -222,69 +227,89 @@ class ChatScreen extends StatelessWidget {
 Widget? _menuReason(ChatViewModel vm) =>
     vm.item.stale ? Text(vm.item.offlineReason ?? 'Offline') : null;
 
-Future<void> _showMenu(BuildContext context, ChatViewModel vm) =>
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Tk.sheet,
-      showDragHandle: true,
-      builder: (_) => ListenableBuilder(
-        listenable: vm,
-        builder: (sheet, _) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (vm.files case final files?)
-                ListTile(
-                  leading: const Icon(Icons.folder_outlined),
-                  title: const Text('Files'),
-                  onTap: () {
-                    Navigator.of(sheet).pop();
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => FilesScreen(
-                          files: files,
-                          machineId: vm.machineId,
-                          machineName: vm.item.machineName,
-                          path: vm.agent.cwd,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              if (vm.canSwitchModel)
-                ListTile(
-                  key: const Key('menu-model'),
-                  enabled: !vm.item.stale,
-                  leading: const Icon(Icons.tune),
-                  title: const Text('Model'),
-                  subtitle:
-                      _menuReason(vm) ??
-                      (vm.shownModel == null ? null : Text(vm.shownModel!)),
-                  onTap: () {
-                    Navigator.of(sheet).pop();
-                    showModelSheet(context, vm);
-                  },
-                ),
-              ListTile(
-                enabled: !vm.item.stale,
-                leading: Icon(Icons.stop_circle_outlined, color: Tk.danger),
-                title: Text(
-                  vm.item.agent.kind == AgentKind.shell
-                      ? 'End terminal'
-                      : 'End agent',
-                  style: TextStyle(color: Tk.danger),
-                ),
-                subtitle: _menuReason(vm),
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  _confirmEnd(context, vm);
-                },
-              ),
-            ],
+Future<void> _showMenu(
+  BuildContext context,
+  ChatViewModel vm,
+  ChatPreview? preview,
+) => showModalBottomSheet<void>(
+  context: context,
+  backgroundColor: Tk.sheet,
+  showDragHandle: true,
+  builder: (_) => ListenableBuilder(
+    listenable: vm,
+    builder: (sheet, _) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (vm.files case final files?)
+            ListTile(
+              leading: const Icon(Icons.folder_outlined),
+              title: const Text('Files'),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => FilesScreen(
+                      files: files,
+                      machineId: vm.machineId,
+                      machineName: vm.item.machineName,
+                      path: vm.agent.cwd,
+                    ),
+                  ),
+                );
+              },
+            ),
+          if (preview case final p?)
+            ListTile(
+              key: const Key('menu-preview'),
+              enabled: !vm.item.stale,
+              leading: const Icon(Icons.language),
+              title: const Text('Preview'),
+              subtitle: _menuReason(vm),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                showPreviewSheet(
+                  context,
+                  p,
+                  machineId: vm.machineId,
+                  machineName: vm.item.machineName,
+                );
+              },
+            ),
+          if (vm.canSwitchModel)
+            ListTile(
+              key: const Key('menu-model'),
+              enabled: !vm.item.stale,
+              leading: const Icon(Icons.tune),
+              title: const Text('Model'),
+              subtitle:
+                  _menuReason(vm) ??
+                  (vm.shownModel == null ? null : Text(vm.shownModel!)),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                showModelSheet(context, vm);
+              },
+            ),
+          ListTile(
+            enabled: !vm.item.stale,
+            leading: Icon(Icons.stop_circle_outlined, color: Tk.danger),
+            title: Text(
+              vm.item.agent.kind == AgentKind.shell
+                  ? 'End terminal'
+                  : 'End agent',
+              style: TextStyle(color: Tk.danger),
+            ),
+            subtitle: _menuReason(vm),
+            onTap: () {
+              Navigator.of(sheet).pop();
+              _confirmEnd(context, vm);
+            },
           ),
-        ),
+        ],
       ),
-    );
+    ),
+  ),
+);
 
 Future<void> _confirmEnd(BuildContext context, ChatViewModel vm) =>
     showModalBottomSheet<void>(

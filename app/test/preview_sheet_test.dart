@@ -5,9 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/repositories/preview_repository.dart';
 import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/wire/preview.dart';
+import 'package:pocket_herdr/ui/chat/chat_screen.dart';
+import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
 import 'package:pocket_herdr/ui/chat/preview_controller.dart';
 import 'package:pocket_herdr/ui/chat/widgets/preview_sheet.dart';
+import 'package:pocket_herdr/ui/shell/toast.dart';
 import 'package:pocket_herdr/ui/theme/tokens.dart';
+
+import 'support/chat_fakes.dart';
+import 'support/home_fakes.dart';
 
 class FakePreviewBackend implements PreviewBackend {
   List<PreviewPort> listed = const [];
@@ -238,5 +244,77 @@ void main() {
     expect(find.byKey(const Key('preview-bar')), findsNothing);
     expect(controller.current, isNull);
     expect(transport.activities.single.isClosed, isTrue);
+  });
+
+  group('in the chat', () {
+    Future<void> openChat(WidgetTester tester, {bool stale = false}) async {
+      tester.view.physicalSize = const Size(411, 891);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final item = onMachine(
+        'm1',
+        agent('t1'),
+        stale: stale,
+        reason: stale ? 'Offline' : null,
+      );
+      final vm = ChatViewModel(
+        backend: FakeBackend(),
+        source: FakeSource([item]),
+        initial: item,
+        toasts: Toasts(),
+      )..start();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PocketTheme.current(),
+          home: ChatScreen(viewModel: vm, preview: preview),
+        ),
+      );
+      await tester.pump();
+    }
+
+    previewTest('the_menu_opens_preview_for_the_agents_machine', (
+      tester,
+    ) async {
+      await openChat(tester);
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('menu-preview')));
+      await tester.pumpAndSettle();
+      expect(find.text('Preview on machine m1'), findsOneWidget);
+    });
+
+    previewTest('a_stale_machine_keeps_preview_dimmed_with_its_reason', (
+      tester,
+    ) async {
+      await openChat(tester, stale: true);
+      await tester.tap(find.byKey(const Key('chat-menu')));
+      await tester.pumpAndSettle();
+      final tile = tester.widget<ListTile>(
+        find.byKey(const Key('menu-preview')),
+      );
+      expect(tile.enabled, isFalse);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('menu-preview')),
+          matching: find.text('Offline'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    previewTest('the_chat_shows_the_bar_while_a_preview_is_open', (
+      tester,
+    ) async {
+      await openChat(tester);
+      expect(find.byKey(const Key('preview-bar')), findsNothing);
+      await controller.open(
+        machineId: 'm1',
+        machineName: 'machine m1',
+        port: 5173,
+        address: PreviewAddress.v4,
+      );
+      await tester.pump();
+      expect(find.text('Preview open: machine m1, port 5173'), findsOneWidget);
+    });
   });
 }

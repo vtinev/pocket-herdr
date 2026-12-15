@@ -33,7 +33,7 @@ chat_screen_test.dart.
 
 ## Steps
 
-- [ ] 1. **Add the failing tests.** In `app/test/preview_sheet_test.dart`:
+- [x] 1. **Add the failing tests.** In `app/test/preview_sheet_test.dart`:
   - add these imports in the import block (keep it sorted as shown):
 
 ```dart
@@ -152,7 +152,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/preview_sheet_test.dart) ; echo "exit=$?  (expected: non-zero)"
 ```
 
-- [ ] 2. **The chat screen.** In `app/lib/ui/chat/chat_screen.dart`:
+- [x] 2. **The chat screen.** In `app/lib/ui/chat/chat_screen.dart`:
   - after `import 'widgets/pending_message.dart';` add `import 'widgets/preview_sheet.dart';`
   - replace
 
@@ -230,7 +230,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/preview_sheet_test.dart)
 ```
 
-- [ ] 3. **The app.** In `app/lib/app.dart`:
+- [x] 3. **The app.** In `app/lib/app.dart`:
   - after `import 'data/repositories/mods_repository.dart';` add
     `import 'data/repositories/preview_repository.dart';`
   - after `import 'ui/chat/preview_controller.dart';` add
@@ -268,7 +268,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/smoke_test.dart test/open_chat_test.dart test/chat_screen_test.dart test/model_sheet_test.dart)
 ```
 
-- [ ] 4. **Format and analyze.** Run
+- [x] 4. **Format and analyze.** Run
   `export PATH="$HOME/development/flutter/bin:$PATH"; (cd app && dart format lib/ui/chat/chat_screen.dart lib/app.dart test/preview_sheet_test.dart)`
   then `(cd app && flutter analyze)`: `No issues found!`. Fix issues in the code; never add
   `// ignore:`.

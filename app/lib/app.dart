@@ -10,6 +10,7 @@ import 'data/app_info.dart';
 import 'data/repositories/files_repository.dart';
 import 'data/repositories/launch_repository.dart';
 import 'data/repositories/mods_repository.dart';
+import 'data/repositories/preview_repository.dart';
 import 'data/services/home_widgets.dart';
 import 'data/services/link.dart';
 import 'data/services/notifier.dart';
@@ -23,6 +24,7 @@ import 'ui/chat/chat_screen.dart';
 import 'ui/chat/chat_view_model.dart';
 import 'ui/chat/chat_view_models.dart';
 import 'ui/chat/preview_controller.dart';
+import 'ui/chat/widgets/preview_sheet.dart';
 import 'ui/home/answerer.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
@@ -148,6 +150,12 @@ class AppServices {
   /// The one web preview the app can have open.
   late final PreviewController preview = PreviewController(
     transportFor: machines.previewFor,
+  );
+
+  /// What a chat's Preview needs: the machine's ports, the recent ones, the one preview.
+  late final ChatPreview chatPreview = ChatPreview(
+    backend: PreviewRepository(feed: machines, prefs: prefs),
+    controller: preview,
   );
 
   /// Notifications; none in tests.
@@ -560,5 +568,6 @@ class _ChatRouteState extends State<_ChatRoute> {
   }
 
   @override
-  Widget build(BuildContext context) => ChatScreen(viewModel: _vm);
+  Widget build(BuildContext context) =>
+      ChatScreen(viewModel: _vm, preview: widget.services.chatPreview);
 }
