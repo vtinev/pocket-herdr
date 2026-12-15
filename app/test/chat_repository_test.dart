@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/models/chat_state.dart';
-import 'package:pocket_herdr/data/repositories/chat_repository.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/wire/chat_event.dart';
+import 'package:pocketdevdesk/data/models/chat_state.dart';
+import 'package:pocketdevdesk/data/repositories/chat_repository.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/wire/chat_event.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/home_fakes.dart';

@@ -1,16 +1,16 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/data/wire/mods.dart';
-import 'package:pocket_herdr/ui/mods/blocks.dart';
-import 'package:pocket_herdr/ui/mods/gallery_page.dart';
-import 'package:pocket_herdr/ui/mods/home_strips.dart';
-import 'package:pocket_herdr/ui/mods/mod_icon.dart';
-import 'package:pocket_herdr/ui/mods/mod_page.dart';
-import 'package:pocket_herdr/ui/mods/mods_controller.dart';
-import 'package:pocket_herdr/ui/mods/mods_settings.dart';
-import 'package:pocket_herdr/ui/shell/hold_button.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/data/wire/mods.dart';
+import 'package:pocketdevdesk/ui/mods/blocks.dart';
+import 'package:pocketdevdesk/ui/mods/gallery_page.dart';
+import 'package:pocketdevdesk/ui/mods/home_strips.dart';
+import 'package:pocketdevdesk/ui/mods/mod_icon.dart';
+import 'package:pocketdevdesk/ui/mods/mod_page.dart';
+import 'package:pocketdevdesk/ui/mods/mods_controller.dart';
+import 'package:pocketdevdesk/ui/mods/mods_settings.dart';
+import 'package:pocketdevdesk/ui/shell/hold_button.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import 'support/home_fakes.dart';
 import 'support/mods_fakes.dart';

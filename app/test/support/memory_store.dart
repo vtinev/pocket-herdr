@@ -1,4 +1,4 @@
-import 'package:pocket_herdr/data/services/machine_store.dart';
+import 'package:pocketdevdesk/data/services/machine_store.dart';
 
 /// The secure storage, in memory. What a real device keeps in its keystore.
 class MemorySecretStore implements SecretStore {

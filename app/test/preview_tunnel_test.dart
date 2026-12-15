@@ -5,9 +5,9 @@ import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/services/preview_tunnel.dart';
-import 'package:pocket_herdr/data/wire/preview.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/services/preview_tunnel.dart';
+import 'package:pocketdevdesk/data/wire/preview.dart';
 
 /// The machine's end of one forwarded channel: the test plays the dev server.
 class FakeChannel implements SSHSocket {

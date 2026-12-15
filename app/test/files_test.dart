@@ -3,10 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/data/wire/fs.dart';
-import 'package:pocket_herdr/ui/files/file_viewer.dart';
-import 'package:pocket_herdr/ui/files/files_screen.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/data/wire/fs.dart';
+import 'package:pocketdevdesk/ui/files/file_viewer.dart';
+import 'package:pocketdevdesk/ui/files/files_screen.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import 'support/files_fakes.dart';
 

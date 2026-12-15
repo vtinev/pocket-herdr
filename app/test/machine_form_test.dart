@@ -1,14 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/models/machine_profile.dart';
-import 'package:pocket_herdr/data/repositories/machines_repository.dart';
-import 'package:pocket_herdr/data/services/backends_found.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/services/machine_store.dart';
-import 'package:pocket_herdr/ui/machines/machine_form.dart';
-import 'package:pocket_herdr/ui/machines/machine_form_view_model.dart';
-import 'package:pocket_herdr/ui/shell/hold_button.dart';
-import 'package:pocket_herdr/ui/shell/toast.dart';
+import 'package:pocketdevdesk/data/models/machine_profile.dart';
+import 'package:pocketdevdesk/data/repositories/machines_repository.dart';
+import 'package:pocketdevdesk/data/services/backends_found.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/services/machine_store.dart';
+import 'package:pocketdevdesk/ui/machines/machine_form.dart';
+import 'package:pocketdevdesk/ui/machines/machine_form_view_model.dart';
+import 'package:pocketdevdesk/ui/shell/hold_button.dart';
+import 'package:pocketdevdesk/ui/shell/toast.dart';
 
 import 'support/fakes.dart';
 import 'support/memory_store.dart';

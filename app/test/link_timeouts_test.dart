@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/services/jsonrpc_peer.dart';
-import 'package:pocket_herdr/data/services/keep_alive.dart';
-import 'package:pocket_herdr/data/services/link.dart';
+import 'package:pocketdevdesk/data/services/jsonrpc_peer.dart';
+import 'package:pocketdevdesk/data/services/keep_alive.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
 
 void main() {
   test('a_call_with_no_answer_fails_as_a_dropped_link', () {

@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/ui/chat/widgets/composer.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/ui/chat/widgets/composer.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 void main() {
   testWidgets('coming_back_to_the_app_leaves_the_keyboard_closed', (

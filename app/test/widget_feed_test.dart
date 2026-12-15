@@ -3,14 +3,14 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/data/repositories/agents_repository.dart';
-import 'package:pocket_herdr/data/services/home_widgets.dart';
-import 'package:pocket_herdr/data/wire/agent.dart';
-import 'package:pocket_herdr/data/wire/mods.dart';
-import 'package:pocket_herdr/ui/mods/mods_controller.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
-import 'package:pocket_herdr/ui/widgets/widget_controller.dart';
-import 'package:pocket_herdr/ui/widgets/widget_feed.dart';
+import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
+import 'package:pocketdevdesk/data/services/home_widgets.dart';
+import 'package:pocketdevdesk/data/wire/agent.dart';
+import 'package:pocketdevdesk/data/wire/mods.dart';
+import 'package:pocketdevdesk/ui/mods/mods_controller.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/ui/widgets/widget_controller.dart';
+import 'package:pocketdevdesk/ui/widgets/widget_feed.dart';
 
 import 'support/home_fakes.dart';
 import 'support/mods_fakes.dart';

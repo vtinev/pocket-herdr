@@ -2,15 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/data/repositories/preview_repository.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/wire/preview.dart';
-import 'package:pocket_herdr/ui/chat/chat_screen.dart';
-import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
-import 'package:pocket_herdr/ui/chat/preview_controller.dart';
-import 'package:pocket_herdr/ui/chat/widgets/preview_sheet.dart';
-import 'package:pocket_herdr/ui/shell/toast.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/data/repositories/preview_repository.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/wire/preview.dart';
+import 'package:pocketdevdesk/ui/chat/chat_screen.dart';
+import 'package:pocketdevdesk/ui/chat/chat_view_model.dart';
+import 'package:pocketdevdesk/ui/chat/preview_controller.dart';
+import 'package:pocketdevdesk/ui/chat/widgets/preview_sheet.dart';
+import 'package:pocketdevdesk/ui/shell/toast.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/home_fakes.dart';

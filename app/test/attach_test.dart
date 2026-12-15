@@ -4,10 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
-import 'package:pocket_herdr/ui/chat/widgets/composer.dart';
-import 'package:pocket_herdr/ui/shell/toast.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/ui/chat/chat_view_model.dart';
+import 'package:pocketdevdesk/ui/chat/widgets/composer.dart';
+import 'package:pocketdevdesk/ui/shell/toast.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/home_fakes.dart';

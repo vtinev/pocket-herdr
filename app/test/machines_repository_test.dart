@@ -4,12 +4,12 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/models/machine_profile.dart';
-import 'package:pocket_herdr/data/repositories/machines_repository.dart';
-import 'package:pocket_herdr/data/services/backends_found.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/services/machine_store.dart';
-import 'package:pocket_herdr/data/wire/preview.dart';
+import 'package:pocketdevdesk/data/models/machine_profile.dart';
+import 'package:pocketdevdesk/data/repositories/machines_repository.dart';
+import 'package:pocketdevdesk/data/services/backends_found.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/services/machine_store.dart';
+import 'package:pocketdevdesk/data/wire/preview.dart';
 
 import 'support/fakes.dart';
 import 'support/memory_store.dart';

@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/repositories/agents_repository.dart';
-import 'package:pocket_herdr/data/services/pocketd_client.dart';
-import 'package:pocket_herdr/data/wire/agent.dart';
-import 'package:pocket_herdr/ui/home/home_view_model.dart';
-import 'package:pocket_herdr/ui/shell/toast.dart';
+import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
+import 'package:pocketdevdesk/data/services/pocketd_client.dart';
+import 'package:pocketdevdesk/data/wire/agent.dart';
+import 'package:pocketdevdesk/ui/home/home_view_model.dart';
+import 'package:pocketdevdesk/ui/shell/toast.dart';
 
 import 'support/home_fakes.dart';
 

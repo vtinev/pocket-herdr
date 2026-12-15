@@ -1,16 +1,16 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:pocket_herdr/data/models/model_choice.dart';
-import 'package:pocket_herdr/data/models/slash_command.dart';
+import 'package:pocketdevdesk/data/models/model_choice.dart';
+import 'package:pocketdevdesk/data/models/slash_command.dart';
 
 import 'dart:async';
 
-import 'package:pocket_herdr/data/models/chat_state.dart';
-import 'package:pocket_herdr/data/repositories/chat_repository.dart';
-import 'package:pocket_herdr/data/services/pocketd_client.dart';
-import 'package:pocket_herdr/data/wire/chat_event.dart';
-import 'package:pocket_herdr/data/wire/cursor.dart';
+import 'package:pocketdevdesk/data/models/chat_state.dart';
+import 'package:pocketdevdesk/data/repositories/chat_repository.dart';
+import 'package:pocketdevdesk/data/services/pocketd_client.dart';
+import 'package:pocketdevdesk/data/wire/chat_event.dart';
+import 'package:pocketdevdesk/data/wire/cursor.dart';
 
 ChatMessage userMsg(String id, String text) =>
     ChatMessage(id: id, role: Role.user, text: text);

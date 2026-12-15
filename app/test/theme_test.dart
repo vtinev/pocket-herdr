@@ -2,14 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/data/wire/chat_event.dart';
-import 'package:pocket_herdr/ui/chat/widgets/message_view.dart';
-import 'package:pocket_herdr/ui/chat/widgets/tool_row.dart';
-import 'package:pocket_herdr/ui/mods/mods_controller.dart';
-import 'package:pocket_herdr/ui/settings/settings_screen.dart';
-import 'package:pocket_herdr/ui/theme/theme_controller.dart';
-import 'package:pocket_herdr/ui/theme/themes.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/data/wire/chat_event.dart';
+import 'package:pocketdevdesk/ui/chat/widgets/message_view.dart';
+import 'package:pocketdevdesk/ui/chat/widgets/tool_row.dart';
+import 'package:pocketdevdesk/ui/mods/mods_controller.dart';
+import 'package:pocketdevdesk/ui/settings/settings_screen.dart';
+import 'package:pocketdevdesk/ui/theme/theme_controller.dart';
+import 'package:pocketdevdesk/ui/theme/themes.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import 'support/home_fakes.dart';
 import 'support/mods_fakes.dart';

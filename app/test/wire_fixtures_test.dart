@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/wire/agent.dart';
-import 'package:pocket_herdr/data/wire/ask.dart';
-import 'package:pocket_herdr/data/wire/chat_event.dart';
-import 'package:pocket_herdr/data/wire/cursor.dart';
-import 'package:pocket_herdr/data/wire/mods.dart';
+import 'package:pocketdevdesk/data/wire/agent.dart';
+import 'package:pocketdevdesk/data/wire/ask.dart';
+import 'package:pocketdevdesk/data/wire/chat_event.dart';
+import 'package:pocketdevdesk/data/wire/cursor.dart';
+import 'package:pocketdevdesk/data/wire/mods.dart';
 
 /// `fixtures/wire/*.json` is the contract shared with pocketd's own tests.
 Object? roundtrip(String name, Map<String, Object?> json) {

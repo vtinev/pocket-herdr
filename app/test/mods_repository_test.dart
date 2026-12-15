@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/repositories/mods_repository.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/wire/mods.dart';
+import 'package:pocketdevdesk/data/repositories/mods_repository.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/wire/mods.dart';
 
 import 'support/home_fakes.dart';
 

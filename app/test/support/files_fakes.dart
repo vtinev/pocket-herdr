@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:pocket_herdr/data/repositories/files_repository.dart';
-import 'package:pocket_herdr/data/wire/fs.dart';
+import 'package:pocketdevdesk/data/repositories/files_repository.dart';
+import 'package:pocketdevdesk/data/wire/fs.dart';
 
 /// Folders and files by absolute path; anything else is not found.
 class FakeFiles implements FilesBackend {

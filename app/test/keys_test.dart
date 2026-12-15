@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/services/keys.dart';
+import 'package:pocketdevdesk/data/services/keys.dart';
 
 void main() {
   test('generated_key_is_openssh_ed25519', () async {

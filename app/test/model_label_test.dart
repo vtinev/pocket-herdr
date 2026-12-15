@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/ui/chat/model_label.dart';
+import 'package:pocketdevdesk/ui/chat/model_label.dart';
 
 void main() {
   test('claude_ids_read_as_family_and_version', () {

@@ -263,16 +263,16 @@ class AppServices {
   }
 }
 
-class PocketHerdrApp extends StatefulWidget {
-  const PocketHerdrApp({super.key, required this.services});
+class PocketDevDeskApp extends StatefulWidget {
+  const PocketDevDeskApp({super.key, required this.services});
 
   final AppServices services;
 
   @override
-  State<PocketHerdrApp> createState() => _PocketHerdrAppState();
+  State<PocketDevDeskApp> createState() => _PocketDevDeskAppState();
 }
 
-class _PocketHerdrAppState extends State<PocketHerdrApp> {
+class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
   AppServices get services => widget.services;
   StreamSubscription<String>? _taps;
 

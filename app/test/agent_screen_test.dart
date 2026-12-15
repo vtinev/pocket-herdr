@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/repositories/agents_repository.dart';
+import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/services/pocketd_client.dart';
-import 'package:pocket_herdr/ui/chat/agent_screen_page.dart';
-import 'package:pocket_herdr/ui/shell/toast.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/services/pocketd_client.dart';
+import 'package:pocketdevdesk/ui/chat/agent_screen_page.dart';
+import 'package:pocketdevdesk/ui/shell/toast.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/home_fakes.dart';

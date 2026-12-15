@@ -3,9 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/ui/chat/widgets/attachments_view.dart';
-import 'package:pocket_herdr/ui/chat/widgets/markdown_style.dart';
-import 'package:pocket_herdr/ui/chat/widgets/message_view.dart';
+import 'package:pocketdevdesk/ui/chat/widgets/attachments_view.dart';
+import 'package:pocketdevdesk/ui/chat/widgets/markdown_style.dart';
+import 'package:pocketdevdesk/ui/chat/widgets/message_view.dart';
 
 const photo = '/home/u/.local/state/herdr-core/default/files/t7q/scaled_1.jpg';
 

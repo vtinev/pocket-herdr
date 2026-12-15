@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/services/pocketd_client.dart';
-import 'package:pocket_herdr/data/wire/chat_event.dart';
-import 'package:pocket_herdr/data/wire/preview.dart';
+import 'package:pocketdevdesk/data/services/pocketd_client.dart';
+import 'package:pocketdevdesk/data/wire/chat_event.dart';
+import 'package:pocketdevdesk/data/wire/preview.dart';
 
 import 'support/fakes.dart';
 

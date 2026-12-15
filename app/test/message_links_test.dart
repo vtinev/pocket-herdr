@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/ui/chat/widgets/markdown_style.dart';
+import 'package:pocketdevdesk/ui/chat/widgets/markdown_style.dart';
 
 Widget host(String md, void Function(String) onLink) => MaterialApp(
   home: Scaffold(body: ChatMarkdown(md, onLink: onLink)),

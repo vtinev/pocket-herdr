@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/services/update_installer.dart';
+import 'package:pocketdevdesk/data/services/update_installer.dart';
 
 // Its own file: widget tests replace HttpClient with one that always answers 400.
 void main() {

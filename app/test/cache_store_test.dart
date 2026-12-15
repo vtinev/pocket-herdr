@@ -1,10 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/models/chat_state.dart';
-import 'package:pocket_herdr/data/services/cache_store.dart';
-import 'package:pocket_herdr/data/wire/agent.dart';
-import 'package:pocket_herdr/data/wire/chat_event.dart';
+import 'package:pocketdevdesk/data/models/chat_state.dart';
+import 'package:pocketdevdesk/data/services/cache_store.dart';
+import 'package:pocketdevdesk/data/wire/agent.dart';
+import 'package:pocketdevdesk/data/wire/chat_event.dart';
 
 import 'support/home_fakes.dart';
 

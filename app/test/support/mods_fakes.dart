@@ -1,5 +1,5 @@
-import 'package:pocket_herdr/data/repositories/mods_repository.dart';
-import 'package:pocket_herdr/data/wire/mods.dart';
+import 'package:pocketdevdesk/data/repositories/mods_repository.dart';
+import 'package:pocketdevdesk/data/wire/mods.dart';
 
 class FakeMods implements ModsBackend {
   final mods = <String, List<ModInfo>>{};

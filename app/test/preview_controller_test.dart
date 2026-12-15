@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/wire/preview.dart';
-import 'package:pocket_herdr/ui/chat/preview_controller.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/wire/preview.dart';
+import 'package:pocketdevdesk/ui/chat/preview_controller.dart';
 
 /// One lease the test controls: its activity, and how often it was closed.
 class FakeLease {

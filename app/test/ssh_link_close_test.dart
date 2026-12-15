@@ -3,10 +3,10 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/models/machine_profile.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/services/ssh_link.dart';
-import 'package:pocket_herdr/data/wire/preview.dart';
+import 'package:pocketdevdesk/data/models/machine_profile.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/services/ssh_link.dart';
+import 'package:pocketdevdesk/data/wire/preview.dart';
 
 /// Stands in for the SSH worker: ready at once; on `close` it reports that it got to
 /// shut its connection down (which takes another event-loop turn), then exits.

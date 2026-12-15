@@ -4,9 +4,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
-import 'package:pocket_herdr/data/services/pocketd_client.dart';
-import 'package:pocket_herdr/ui/chat/widgets/live_terminal.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/data/services/pocketd_client.dart';
+import 'package:pocketdevdesk/ui/chat/widgets/live_terminal.dart';
 import 'package:xterm/xterm.dart';
 
 import 'support/fakes.dart';

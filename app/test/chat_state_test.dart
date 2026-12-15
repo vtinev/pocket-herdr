@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/models/chat_state.dart';
-import 'package:pocket_herdr/data/wire/chat_event.dart';
+import 'package:pocketdevdesk/data/models/chat_state.dart';
+import 'package:pocketdevdesk/data/wire/chat_event.dart';
 
 import 'support/chat_fakes.dart';
 

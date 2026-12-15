@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/models/machine_profile.dart';
-import 'package:pocket_herdr/data/repositories/agents_repository.dart';
-import 'package:pocket_herdr/data/repositories/machines_repository.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/services/machine_store.dart';
-import 'package:pocket_herdr/data/wire/agent.dart';
+import 'package:pocketdevdesk/data/models/machine_profile.dart';
+import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
+import 'package:pocketdevdesk/data/repositories/machines_repository.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/services/machine_store.dart';
+import 'package:pocketdevdesk/data/wire/agent.dart';
 
 import 'support/fakes.dart';
 import 'support/home_fakes.dart';

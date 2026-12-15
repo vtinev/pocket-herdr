@@ -2,15 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/app.dart';
-import 'package:pocket_herdr/data/models/chat_state.dart';
-import 'package:pocket_herdr/data/models/machine_profile.dart';
-import 'package:pocket_herdr/data/repositories/machines_repository.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/services/machine_store.dart';
-import 'package:pocket_herdr/data/wire/agent.dart';
-import 'package:pocket_herdr/ui/chat/chat_screen.dart';
-import 'package:pocket_herdr/ui/home/ask_card.dart';
+import 'package:pocketdevdesk/app.dart';
+import 'package:pocketdevdesk/data/models/chat_state.dart';
+import 'package:pocketdevdesk/data/models/machine_profile.dart';
+import 'package:pocketdevdesk/data/repositories/machines_repository.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/services/machine_store.dart';
+import 'package:pocketdevdesk/data/wire/agent.dart';
+import 'package:pocketdevdesk/ui/chat/chat_screen.dart';
+import 'package:pocketdevdesk/ui/home/ask_card.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/fakes.dart';
@@ -64,7 +64,7 @@ Future<AppServices> _appWith(
     await services.start();
     await Future<void>.delayed(const Duration(milliseconds: 50));
   });
-  await tester.pumpWidget(PocketHerdrApp(services: services));
+  await tester.pumpWidget(PocketDevDeskApp(services: services));
   await tester.pump();
   return services;
 }
@@ -134,13 +134,13 @@ void main() {
       await services.start();
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
-    await tester.pumpWidget(PocketHerdrApp(services: services));
+    await tester.pumpWidget(PocketDevDeskApp(services: services));
     await tester.pump();
     await tester.pump();
     await tester.tap(find.text('Fix the build'));
     await tester.pumpAndSettle();
     expect(find.byType(ChatScreen), findsOneWidget);
-    await tester.pumpWidget(PocketHerdrApp(services: services));
+    await tester.pumpWidget(PocketDevDeskApp(services: services));
   });
 
   testWidgets('a_notification_opens_the_saved_chat_while_offline', (
@@ -193,7 +193,7 @@ void main() {
       }
     });
     expect(services.machines.linkStates['m'], LinkState.closed);
-    await tester.pumpWidget(PocketHerdrApp(services: services));
+    await tester.pumpWidget(PocketDevDeskApp(services: services));
     // The link opens the chat once the agents list has it.
     for (var i = 0; i < 50; i++) {
       if (find.byType(ChatScreen).evaluate().isNotEmpty) break;
@@ -252,7 +252,7 @@ void main() {
         services.toasts.message,
         'A new agent started here since this alert',
       );
-      await tester.pumpWidget(PocketHerdrApp(services: services));
+      await tester.pumpWidget(PocketDevDeskApp(services: services));
     },
   );
 
@@ -263,7 +263,7 @@ void main() {
     await _tap(tester, taps, 'pocketherdr://agent/m/t1?run=p2-2');
     expect(find.byType(ChatScreen), findsOneWidget);
     expect(services.toasts.message, isNull);
-    await tester.pumpWidget(PocketHerdrApp(services: services));
+    await tester.pumpWidget(PocketDevDeskApp(services: services));
   });
 
   testWidgets('a_link_from_before_runs_opens_as_before', (tester) async {
@@ -273,7 +273,7 @@ void main() {
     await _tap(tester, taps, 'pocketherdr://agent/m/t1');
     expect(find.byType(ChatScreen), findsOneWidget);
     expect(services.toasts.message, isNull);
-    await tester.pumpWidget(PocketHerdrApp(services: services));
+    await tester.pumpWidget(PocketDevDeskApp(services: services));
   });
 
   group('a tmux pane', () {
@@ -296,7 +296,7 @@ void main() {
         findsOneWidget,
       );
       expect(services.toasts.message, isNull);
-      await tester.pumpWidget(PocketHerdrApp(services: services));
+      await tester.pumpWidget(PocketDevDeskApp(services: services));
     });
 
     testWidgets('a_link_to_a_run_that_is_gone_says_so', (tester) async {
@@ -308,7 +308,7 @@ void main() {
         services.toasts.message,
         'A new agent started here since this alert',
       );
-      await tester.pumpWidget(PocketHerdrApp(services: services));
+      await tester.pumpWidget(PocketDevDeskApp(services: services));
     });
   });
 }

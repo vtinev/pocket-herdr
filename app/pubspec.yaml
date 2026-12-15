@@ -1,5 +1,5 @@
-name: pocket_herdr
-description: A new Flutter project.
+name: pocketdevdesk
+description: PocketDevDesk, supervise coding agents from your phone.
 publish_to: none
 version: 0.11.0
 environment:

@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/services/update_installer.dart';
-import 'package:pocket_herdr/ui/update/whats_new.dart';
+import 'package:pocketdevdesk/data/services/update_installer.dart';
+import 'package:pocketdevdesk/ui/update/whats_new.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
-import 'package:pocket_herdr/ui/update/update_tile.dart';
-import 'package:pocket_herdr/data/services/update_check.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/ui/update/update_tile.dart';
+import 'package:pocketdevdesk/data/services/update_check.dart';
 
 import 'support/home_fakes.dart';
 

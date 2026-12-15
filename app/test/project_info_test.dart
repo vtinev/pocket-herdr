@@ -2,17 +2,17 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/data/repositories/project_info_repository.dart';
-import 'package:pocket_herdr/data/services/link.dart';
-import 'package:pocket_herdr/data/wire/project_info.dart';
-import 'package:pocket_herdr/ui/home/home_screen.dart';
-import 'package:pocket_herdr/ui/home/home_view_model.dart';
-import 'package:pocket_herdr/ui/projects/projects_screen.dart';
-import 'package:pocket_herdr/ui/shell/toast.dart';
-import 'package:pocket_herdr/ui/projects/projects_view_model.dart';
+import 'package:pocketdevdesk/data/repositories/project_info_repository.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
+import 'package:pocketdevdesk/data/wire/project_info.dart';
+import 'package:pocketdevdesk/ui/home/home_screen.dart';
+import 'package:pocketdevdesk/ui/home/home_view_model.dart';
+import 'package:pocketdevdesk/ui/projects/projects_screen.dart';
+import 'package:pocketdevdesk/ui/shell/toast.dart';
+import 'package:pocketdevdesk/ui/projects/projects_view_model.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:pocket_herdr/ui/projects/project_logo.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/ui/projects/project_logo.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import 'support/home_fakes.dart';
 

@@ -3,7 +3,7 @@
 // Run: cd app && flutter test test/previews/widget_previews.dart --update-goldens
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import 'screens_preview.dart' show setUpPhone;
 import 'widget_replica.dart';

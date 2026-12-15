@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/services/home_widgets.dart';
+import 'package:pocketdevdesk/data/services/home_widgets.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

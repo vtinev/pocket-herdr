@@ -2,10 +2,10 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/wire/agent.dart';
-import 'package:pocket_herdr/data/wire/mods.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
-import 'package:pocket_herdr/ui/widgets/widget_painter.dart';
+import 'package:pocketdevdesk/data/wire/agent.dart';
+import 'package:pocketdevdesk/data/wire/mods.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/ui/widgets/widget_painter.dart';
 
 Future<(int, int)> _size(Uint8List png) async {
   final img = (await (await ui.instantiateImageCodec(

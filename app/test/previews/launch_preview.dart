@@ -5,16 +5,16 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/data/models/chat_state.dart';
-import 'package:pocket_herdr/data/wire/chat_event.dart';
-import 'package:pocket_herdr/ui/chat/chat_screen.dart';
-import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
-import 'package:pocket_herdr/ui/files/file_viewer.dart';
-import 'package:pocket_herdr/ui/home/home_screen.dart';
-import 'package:pocket_herdr/ui/mods/home_strips.dart';
-import 'package:pocket_herdr/ui/mods/mod_page.dart';
-import 'package:pocket_herdr/ui/shell/toast.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/data/models/chat_state.dart';
+import 'package:pocketdevdesk/data/wire/chat_event.dart';
+import 'package:pocketdevdesk/ui/chat/chat_screen.dart';
+import 'package:pocketdevdesk/ui/chat/chat_view_model.dart';
+import 'package:pocketdevdesk/ui/files/file_viewer.dart';
+import 'package:pocketdevdesk/ui/home/home_screen.dart';
+import 'package:pocketdevdesk/ui/mods/home_strips.dart';
+import 'package:pocketdevdesk/ui/mods/mod_page.dart';
+import 'package:pocketdevdesk/ui/shell/toast.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import '../support/chat_fakes.dart';
 import '../support/files_fakes.dart';

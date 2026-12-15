@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/ui/files/path_link.dart';
+import 'package:pocketdevdesk/ui/files/path_link.dart';
 
 void main() {
   test('paths_and_file_names_look_like_paths', () {

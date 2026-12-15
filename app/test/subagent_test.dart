@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/data/models/chat_state.dart';
-import 'package:pocket_herdr/data/repositories/chat_repository.dart';
-import 'package:pocket_herdr/data/services/link.dart' show RpcException;
-import 'package:pocket_herdr/data/wire/chat_event.dart';
-import 'package:pocket_herdr/ui/chat/chat_screen.dart';
-import 'package:pocket_herdr/ui/chat/subagent_screen.dart';
+import 'package:pocketdevdesk/data/models/chat_state.dart';
+import 'package:pocketdevdesk/data/repositories/chat_repository.dart';
+import 'package:pocketdevdesk/data/services/link.dart' show RpcException;
+import 'package:pocketdevdesk/data/wire/chat_event.dart';
+import 'package:pocketdevdesk/ui/chat/chat_screen.dart';
+import 'package:pocketdevdesk/ui/chat/subagent_screen.dart';
 
 import 'chat_repository_test.dart' show settle, window;
 import 'chat_screen_test.dart' show open;

@@ -4,27 +4,27 @@ import 'dart:io';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/wire/ask.dart';
+import 'package:pocketdevdesk/data/wire/ask.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/data/models/chat_state.dart';
-import 'package:pocket_herdr/data/models/slash_command.dart';
-import 'package:pocket_herdr/data/wire/agent.dart';
-import 'package:pocket_herdr/data/services/pocketd_client.dart';
-import 'package:pocket_herdr/data/wire/chat_event.dart';
-import 'package:pocket_herdr/data/wire/cursor.dart';
-import 'package:pocket_herdr/ui/shell/hold_button.dart';
-import 'package:pocket_herdr/ui/chat/chat_screen.dart';
-import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
-import 'package:pocket_herdr/ui/chat/widgets/composer.dart';
-import 'package:pocket_herdr/ui/shell/toast.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/data/models/chat_state.dart';
+import 'package:pocketdevdesk/data/models/slash_command.dart';
+import 'package:pocketdevdesk/data/wire/agent.dart';
+import 'package:pocketdevdesk/data/services/pocketd_client.dart';
+import 'package:pocketdevdesk/data/wire/chat_event.dart';
+import 'package:pocketdevdesk/data/wire/cursor.dart';
+import 'package:pocketdevdesk/ui/shell/hold_button.dart';
+import 'package:pocketdevdesk/ui/chat/chat_screen.dart';
+import 'package:pocketdevdesk/ui/chat/chat_view_model.dart';
+import 'package:pocketdevdesk/ui/chat/widgets/composer.dart';
+import 'package:pocketdevdesk/ui/shell/toast.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/files_fakes.dart';
 
-import 'package:pocket_herdr/ui/home/home_screen.dart';
-import 'package:pocket_herdr/ui/home/home_view_model.dart';
-import 'package:pocket_herdr/data/repositories/agents_repository.dart';
+import 'package:pocketdevdesk/ui/home/home_screen.dart';
+import 'package:pocketdevdesk/ui/home/home_view_model.dart';
+import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
 
 import 'support/home_fakes.dart';
 import 'support/terminal_text.dart';

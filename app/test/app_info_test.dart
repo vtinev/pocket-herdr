@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/data/app_info.dart';
+import 'package:pocketdevdesk/data/app_info.dart';
 
 void main() {
   test('app_version_matches_pubspec', () {

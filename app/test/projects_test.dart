@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocket_herdr/data/repositories/agents_repository.dart';
-import 'package:pocket_herdr/data/wire/agent.dart';
-import 'package:pocket_herdr/ui/files/files_screen.dart';
-import 'package:pocket_herdr/ui/projects/projects_screen.dart';
-import 'package:pocket_herdr/ui/projects/projects_view_model.dart';
-import 'package:pocket_herdr/ui/shell/toast.dart';
-import 'package:pocket_herdr/ui/theme/tokens.dart';
+import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
+import 'package:pocketdevdesk/data/wire/agent.dart';
+import 'package:pocketdevdesk/ui/files/files_screen.dart';
+import 'package:pocketdevdesk/ui/projects/projects_screen.dart';
+import 'package:pocketdevdesk/ui/projects/projects_view_model.dart';
+import 'package:pocketdevdesk/ui/shell/toast.dart';
+import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import 'support/files_fakes.dart';
 import 'support/home_fakes.dart';

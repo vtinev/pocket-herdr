@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_herdr/app.dart';
-import 'package:pocket_herdr/data/repositories/machines_repository.dart';
-import 'package:pocket_herdr/data/services/machine_store.dart';
+import 'package:pocketdevdesk/app.dart';
+import 'package:pocketdevdesk/data/repositories/machines_repository.dart';
+import 'package:pocketdevdesk/data/services/machine_store.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/fakes.dart';
@@ -20,7 +20,7 @@ void main() {
       prefs: MemoryPrefs(),
     );
     await tester.runAsync(services.start);
-    await tester.pumpWidget(PocketHerdrApp(services: services));
+    await tester.pumpWidget(PocketDevDeskApp(services: services));
     await tester.pump();
     expect(find.text('Agents'), findsWidgets);
     expect(find.text('Machines'), findsWidgets);
