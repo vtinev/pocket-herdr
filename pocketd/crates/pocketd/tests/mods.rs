@@ -841,3 +841,35 @@ fn gallery_remove_refuses_what_it_does_not_own() {
     assert_eq!(r["error"]["data"]["kind"], "modified", "{r}");
     assert!(notes.is_file());
 }
+
+#[test]
+fn list_gives_a_git_mods_digest_and_clears_old_stages() {
+    let dir = tempfile::tempdir().unwrap();
+    let mods = mods_dir(dir.path());
+    for name in ["fromgit", "byhand"] {
+        fs::create_dir_all(mods.join(name)).unwrap();
+        fs::write(
+            mods.join(name).join("mod.json"),
+            json!({"name": name, "title": name, "version": "1.0.0",
+                "collect": {"argv": ["true"]}, "places": ["page"]})
+            .to_string(),
+        )
+        .unwrap();
+    }
+    fs::write(
+        mods.join("fromgit/.pocket-origin.json"),
+        json!({"url": "https://example.com/a/fromgit", "commit": "c1", "digest": "d1"}).to_string(),
+    )
+    .unwrap();
+    let stages = dir.path().join(".config/pocket-herdr/mods-work/git-fetch");
+    let old = stages.join("00000000000000aa");
+    fs::create_dir_all(&old).unwrap();
+    let two_hours = std::time::Duration::from_secs(2 * 60 * 60);
+    let t = fs::metadata(&old).unwrap().modified().unwrap() - two_hours;
+    fs::File::open(&old).unwrap().set_modified(t).unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("mods.list", json!({}));
+    assert_eq!(find(&r, "fromgit")["digest"], "d1");
+    assert!(find(&r, "byhand")["digest"].is_null());
+    assert!(!old.exists(), "a stage left over for two hours is removed");
+}

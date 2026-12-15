@@ -49,7 +49,7 @@ grep -q 'pub async fn fetch(home: &Path, source: &Source)' pocketd/crates/pocket
 
 ## Steps
 
-- [ ] 1. **Add the failing tests.** In `pocketd/crates/pocketd/src/mod_source.rs`, at the end of
+- [x] 1. **Add the failing tests.** In `pocketd/crates/pocketd/src/mod_source.rs`, at the end of
   `mod tests` (before its closing `}`, the last line of the file), add:
 
 ```rust
@@ -214,7 +214,7 @@ fn list_gives_a_git_mods_digest_and_clears_old_stages() {
 (cd pocketd && cargo test -p pocketd --test mods list_gives_a_git_mods_digest 2>&1 | grep -q 'FAILED' && echo "list fails as expected")
 ```
 
-- [ ] 2. **Install and leftovers.** In `mod_source.rs` insert this block above the two lines
+- [x] 2. **Install and leftovers.** In `mod_source.rs` insert this block above the two lines
   `#[cfg(test)]` / `mod tests {` at the start of a line (NOT the indented `#[cfg(test)]` lines in
   `enum Source`, `fn url`, `fn clone_args`), directly after the end of `fn clone_and_check`, with
   one empty line before `#[cfg(test)]`:
@@ -313,7 +313,7 @@ pub fn discard(home: &Path, stage: &str) {
 (cd pocketd && cargo test -p pocketd --bin pocketd mod_source 2>&1 | grep 'test result')
 ```
 
-- [ ] 3. **The list.** In `pocketd/crates/pocketd/src/mods.rs`, in `pub fn list`, change
+- [x] 3. **The list.** In `pocketd/crates/pocketd/src/mods.rs`, in `pub fn list`, change
 
 ```rust
 pub fn list(home: &Path) -> Value {
@@ -352,7 +352,7 @@ pub fn list(home: &Path) -> Value {
   Check: `(cd pocketd && cargo test -p pocketd --test mods 2>&1 | grep 'test result')` shows
   `0 failed`.
 
-- [ ] 4. **Format and lint.** `(cd pocketd && cargo fmt)`, then
+- [x] 4. **Format and lint.** `(cd pocketd && cargo fmt)`, then
   `(cd pocketd && cargo clippy -p pocketd --all-targets -- -D warnings -A dead_code)` prints no
   `warning` or `error` (`discard` is used from plan 23 on; never add `#[allow(...)]`).
 

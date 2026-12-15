@@ -446,6 +446,91 @@ async fn clone_and_check(
     Ok(v)
 }
 
+/// Publish a stage made by [`fetch`] as `mods/<name>`, only when its commit is still
+/// `commit`. An earlier install from the same URL, unchanged since, is replaced; anything
+/// else under that name is refused. The stage is gone afterwards, whatever happened.
+pub fn install(home: &Path, stage: &str, commit: &str) -> Result<Value, RpcError> {
+    if !valid_stage(stage) {
+        return Err(error("no_stage", "stage: not a stage pocketd made"));
+    }
+    let dir = stage_root(home).join(stage);
+    if !dir.is_dir() {
+        return Err(error("no_stage", "that fetch is gone; fetch it again"));
+    }
+    let result = publish(home, &dir, commit);
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+fn publish(home: &Path, dir: &Path, commit: &str) -> Result<Value, RpcError> {
+    let origin = read_origin(dir).ok_or_else(|| error("no_stage", "the stage has no origin"))?;
+    if origin["commit"] != commit {
+        return Err(error(
+            "changed",
+            "the repository is not at the commit you saw; fetch it again",
+        ));
+    }
+    let digest = digest(dir)?;
+    if origin["digest"] != digest.as_str() {
+        return Err(error(
+            "changed",
+            "the fetched files changed before install; fetch it again",
+        ));
+    }
+    let raw: Value = std::fs::read_to_string(dir.join("mod.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null);
+    let name = raw["name"].as_str().unwrap_or("").to_string();
+    if !valid_source_name(&name) {
+        return Err(error("bad_mod", "mod.json: name is not a mod name"));
+    }
+    let url = origin["url"].as_str().unwrap_or("");
+    let mods = mods_dir(home);
+    let dest = mods.join(&name);
+    let io = |e: std::io::Error| error("io", format!("cannot install: {e}"));
+    std::fs::create_dir_all(&mods).map_err(io)?;
+    if existing(home, &name, url)?.is_some() {
+        // Swap: the old folder aside, the new one in, the old one gone. A failed second
+        // rename puts the old folder back.
+        let backup = dir.with_extension("old");
+        std::fs::rename(&dest, &backup).map_err(io)?;
+        if let Err(e) = std::fs::rename(dir, &dest) {
+            let _ = std::fs::rename(&backup, &dest);
+            return Err(io(e));
+        }
+        let _ = std::fs::remove_dir_all(&backup);
+    } else {
+        std::fs::rename(dir, &dest).map_err(io)?;
+    }
+    Ok(json!({"name": name, "digest": digest}))
+}
+
+/// Remove stages older than [`STALE_STAGE`] at `now`: fetches nobody installed.
+pub fn clear_stale_stages(home: &Path, now: SystemTime) {
+    let Ok(read) = std::fs::read_dir(stage_root(home)) else {
+        return;
+    };
+    for entry in read.flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| now.duration_since(t).ok())
+            .is_some_and(|age| age > STALE_STAGE);
+        if old {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Remove a stage the person did not install.
+pub fn discard(home: &Path, stage: &str) {
+    if valid_stage(stage) {
+        let _ = std::fs::remove_dir_all(stage_root(home).join(stage));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -792,5 +877,118 @@ mod tests {
             manifest("disk"),
             "the person's own mod is untouched"
         );
+    }
+
+    #[tokio::test]
+    async fn install_publishes_the_commit_that_was_shown() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let src = repo(
+            tmp.path(),
+            &[("mod.json", &manifest("disk")), ("collect.py", "one\n")],
+        );
+        let v = fetch(&home, &Source::Local(src.clone())).await.unwrap();
+        let stage = v["stage"].as_str().unwrap();
+        let wrong = "0".repeat(40);
+        let e = install(&home, stage, &wrong).unwrap_err();
+        assert_eq!(kind(&e), "changed", "{}", e.message);
+        assert_eq!(stages(&home), 0, "a refused stage is gone too");
+        assert!(!mods_dir(&home).join("disk").exists());
+
+        let v = fetch(&home, &Source::Local(src.clone())).await.unwrap();
+        let r = install(
+            &home,
+            v["stage"].as_str().unwrap(),
+            v["commit"].as_str().unwrap(),
+        )
+        .unwrap();
+        let dir = mods_dir(&home).join("disk");
+        assert_eq!(r["name"], "disk");
+        assert_eq!(r["digest"], digest(&dir).unwrap());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("collect.py")).unwrap(),
+            "one\n"
+        );
+        assert_eq!(read_origin(&dir).unwrap()["commit"], head(&src));
+        assert_eq!(stages(&home), 0);
+        let e = install(&home, v["stage"].as_str().unwrap(), &head(&src)).unwrap_err();
+        assert_eq!(kind(&e), "no_stage", "a stage installs once");
+        let e = install(&home, "../../etc", &head(&src)).unwrap_err();
+        assert_eq!(kind(&e), "no_stage");
+    }
+
+    #[tokio::test]
+    async fn fetching_again_updates_and_says_what_changed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let src = repo(
+            tmp.path(),
+            &[("mod.json", &manifest("disk")), ("collect.py", "one\n")],
+        );
+        let first = head(&src);
+        let v = fetch(&home, &Source::Local(src.clone())).await.unwrap();
+        install(&home, v["stage"].as_str().unwrap(), &first).unwrap();
+        std::fs::write(src.join("collect.py"), "two\n").unwrap();
+        std::fs::write(src.join("extra.txt"), "new\n").unwrap();
+        commit(&src);
+        let v = fetch(&home, &Source::Local(src.clone())).await.unwrap();
+        assert_eq!(
+            v["replaces"],
+            json!({"commit": first, "changed": ["collect.py", "extra.txt"]})
+        );
+        install(
+            &home,
+            v["stage"].as_str().unwrap(),
+            v["commit"].as_str().unwrap(),
+        )
+        .unwrap();
+        let dir = mods_dir(&home).join("disk");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("collect.py")).unwrap(),
+            "two\n"
+        );
+        assert_eq!(read_origin(&dir).unwrap()["commit"], head(&src));
+        assert_eq!(stages(&home), 0, "no stage and no backup left");
+    }
+
+    #[tokio::test]
+    async fn a_mod_changed_on_the_machine_is_not_updated() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let src = repo(
+            tmp.path(),
+            &[("mod.json", &manifest("disk")), ("collect.py", "one\n")],
+        );
+        let v = fetch(&home, &Source::Local(src.clone())).await.unwrap();
+        install(&home, v["stage"].as_str().unwrap(), &head(&src)).unwrap();
+        let dir = mods_dir(&home).join("disk");
+        std::fs::write(dir.join("collect.py"), "my edit\n").unwrap();
+        std::fs::write(src.join("collect.py"), "two\n").unwrap();
+        commit(&src);
+        let e = fetch(&home, &Source::Local(src)).await.unwrap_err();
+        assert_eq!(kind(&e), "changed", "{}", e.message);
+        assert_eq!(stages(&home), 0);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("collect.py")).unwrap(),
+            "my edit\n"
+        );
+    }
+
+    #[test]
+    fn stale_stages_are_cleared() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let old = stage_root(home).join("0000000000000001");
+        let fresh = stage_root(home).join("0000000000000002");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&fresh).unwrap();
+        let now = std::fs::metadata(&fresh).unwrap().modified().unwrap();
+        std::fs::File::open(&old)
+            .unwrap()
+            .set_modified(now - STALE_STAGE - Duration::from_secs(1))
+            .unwrap();
+        clear_stale_stages(home, now);
+        assert!(!old.exists());
+        assert!(fresh.exists());
     }
 }

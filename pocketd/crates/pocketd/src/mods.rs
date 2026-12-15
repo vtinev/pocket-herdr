@@ -115,6 +115,7 @@ pub(crate) fn ensure_bundled(home: &Path) {
 /// Every folder under the mods folder, a broken one with its `error`.
 pub fn list(home: &Path) -> Value {
     ensure_bundled(home);
+    crate::mod_source::clear_stale_stages(home, std::time::SystemTime::now());
     let mut found: Vec<(String, Value)> = Vec::new();
     if let Ok(read) = std::fs::read_dir(mods_dir(home)) {
         for entry in read.flatten() {
@@ -123,9 +124,12 @@ pub fn list(home: &Path) -> Value {
                 continue;
             }
             let name = entry.file_name().to_string_lossy().into_owned();
+            // Installed from git: its recorded digest, so the phone keeps its switch per
+            // digest and a replaced mod starts off.
+            let digest = crate::mod_source::read_origin(&path).map(|o| o["digest"].clone());
             let item = match read_manifest(&path) {
                 Ok(m) => json!({"name": name, "title": m.title, "icon": m.icon,
-                    "version": m.version, "places": m.places}),
+                    "version": m.version, "places": m.places, "digest": digest}),
                 Err(e) => json!({"name": name, "title": name, "icon": null,
                     "version": "", "places": [], "error": e}),
             };
