@@ -584,7 +584,7 @@ fn terminals(agents: &Value) -> Vec<String> {
 }
 
 /// What an agent in a tmux pane can do in this release (`tmux::GRANTS`).
-const GRANTED: &[&str] = &["screen", "history", "keys", "send"];
+const GRANTED: &[&str] = &["screen", "history", "keys", "send", "answer"];
 
 /// Why it cannot do the rest (`launch` belongs to the machine: no reason).
 fn tmux_reasons() -> Value {
@@ -1428,6 +1428,93 @@ fn real_a_prompt_on_screen_refuses_typing() {
         json!({"terminal": "tmux-0", "keys": ["enter"]}),
     );
     assert_eq!(r["error"]["code"], -32024, "{r}");
+}
+
+/// A fake agent for a pane, started with argv[0] `program`: it waits for a line, prints
+/// the captured screen `fixtures/<rel>`, then puts its terminal in raw mode and writes every
+/// byte typed into it to `file` (created once raw mode is on).
+fn fake_agent_recording(program: &str, rel: &str, file: &Path) -> Vec<String> {
+    let screen = format!("{}/../../../fixtures/{rel}", env!("CARGO_MANIFEST_DIR"));
+    let script = "import os, sys, tty\nsys.stdin.readline()\nsys.stdout.write(open(sys.argv[1]).read())\nsys.stdout.flush()\ntty.setraw(0)\nout = open(sys.argv[2], 'wb', buffering=0)\nwhile True:\n    b = os.read(0, 4096)\n    if not b:\n        break\n    out.write(b)\n";
+    [
+        "bash".to_string(),
+        "-c".into(),
+        format!("exec -a {program} python3 -c \"$1\" \"$0\" \"$2\""),
+        screen,
+        script.into(),
+        file.to_string_lossy().into_owned(),
+    ]
+    .to_vec()
+}
+
+#[test]
+fn real_a_prompt_in_a_pane_is_answered_once_with_its_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    let file = dir.path().join("typed");
+    let claude = fake_agent_recording("claude", BASH_PROMPT, &file);
+    let mut args = vec![
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-x",
+        "200",
+        "-y",
+        "120",
+        "-c",
+        &cwd,
+        "--",
+    ];
+    args.extend(claude.iter().map(String::as_str));
+    private.run(&args);
+    private.wait_for("%0", "claude");
+    private.run(&["send-keys", "-t", "%0", "Enter"]);
+    until(|| file.exists());
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call("agents.subscribe", json!({}));
+    let agent = r["result"]["agents"][0].clone();
+    assert_eq!(agent["phase"], "needs_you", "{r}");
+    assert_eq!(agent["capabilities"], json!(GRANTED));
+    let ask = agent["ask"].clone();
+    assert_eq!(ask["command"], "touch marker.txt && ls -la");
+
+    // A prompt the person did not see: refused, nothing pressed.
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "tmux-0", "ask_id": "0000000000000000", "choice_id": "1", "run_id": agent["run_id"]}),
+    );
+    assert_eq!(r["error"]["code"], -32020, "{r}");
+    // A run the phone no longer sees: refused, nothing pressed.
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "tmux-0", "ask_id": ask["id"], "choice_id": "1", "run_id": "p1-1"}),
+    );
+    assert_eq!(r["error"]["code"], -32044, "{r}");
+
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "tmux-0", "ask_id": ask["id"], "choice_id": "1", "run_id": agent["run_id"]}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    typed(&file, b"1");
+    // Once only: the same prompt is not answered twice, though the screen still shows it.
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "tmux-0", "ask_id": ask["id"], "choice_id": "4", "run_id": agent["run_id"]}),
+    );
+    assert_eq!(r["error"]["code"], -32021, "{r}");
+    assert_eq!(
+        r["error"]["message"],
+        "already answered; waiting for the agent"
+    );
+    let r = phone.call("agent.send", json!({"terminal": "tmux-0", "text": "x"}));
+    assert_eq!(r["error"]["code"], -32024, "{r}");
+    assert_eq!(fs::read(&file).unwrap(), b"1");
 }
 
 #[test]
