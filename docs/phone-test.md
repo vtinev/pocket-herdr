@@ -127,6 +127,22 @@ the prompt id never changed while it was shown. On the phone the second tap work
 so pocketd never took the first one: the tap most likely never reached the answer
 path. Still open.
 
+## Web preview, 2026-12-15 (Galaxy S24 Ultra, Android 17, dev build of main at 1e4b6a9, over adb)
+
+A static page served by `python3 -m http.server 5199 --bind 127.0.0.1` on the machine.
+
+| Check | Result |
+| --- | --- |
+| More → Preview lists the machine's real listening ports with program and folder | Passed (the test server showed as `python3`, `/tmp/0phpreview`) |
+| Open on a listed port: a browser tab over the app shows the page, and the server logs the request from the tunnel | Passed (Samsung Internet's custom tab, the phone's default browser; address bar `127.0.0.1`) |
+| Back from the tab: the chat shows "Preview open: WSL, port 5199" with Open again and Close | Passed |
+| A quiet service notification says "Preview open: WSL, port 5199 · Watching 3 agents", with a Close button once expanded | Passed |
+| Close in the notification: the chat bar goes, the notification falls back to "Watching 3 agents", nothing listens on the phone for the port | Passed |
+| Close in the chat bar: the bar and the preview notification go | Passed |
+| Hot reload over WebSocket, a dev server that refuses the `127.0.0.1` host, forwarding through a jump host, the ten-minute idle close, the machine's link dropping with a preview open | Not run |
+
+The Chrome Custom Tabs `<queries>` entry (plan 05) was needed for the tab to open as a custom tab; this phone's browser is Samsung Internet, which also answers it.
+
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
 1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
    Expect a trust card in the list and the chat; Yes needs a hold (a tap does nothing).
