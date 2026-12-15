@@ -28,6 +28,31 @@ abstract final class Themes {
     ansi: _ansiDark,
   );
 
+  /// The dark theme on true black for OLED screens: black canvas, the dark
+  /// theme's text and colours, surfaces just far enough apart to tell.
+  static const oled = Palette(
+    id: 'oled',
+    name: 'OLED',
+    light: false,
+    background: Color(0xFF000000),
+    surface: Color(0xFF101010),
+    raised: Color(0xFF1E1D1B),
+    sheet: Color(0xFF0C0C0B),
+    text: Color(0xFFEDEBE6),
+    textSoft: Color(0xFFC9C5BD),
+    muted: Color(0xFF9A958C),
+    line: Color(0x29FFFFFF),
+    codeBg: Color(0x1AFFFFFF),
+    accent: Color(0xFFE6DFD1),
+    onAccent: Color(0xFF1A1917),
+    accentSoft: Color(0xFFD8CCB6),
+    selected: Color(0xFF302E2A),
+    attention: Color(0xFFF2B544),
+    ok: Color(0xFF6CC08B),
+    danger: Color(0xFFEF6B6B),
+    ansi: _ansiOled,
+  );
+
   /// Warm paper and an ink accent: the dark theme's look in daylight.
   static const light = Palette(
     id: 'light',
@@ -159,7 +184,7 @@ abstract final class Themes {
     ansi: _ansiCatppuccin,
   );
 
-  static const all = [dark, light, terminal, nord, gruvbox, catppuccin];
+  static const all = [dark, oled, light, terminal, nord, gruvbox, catppuccin];
 
   static Palette byId(String? id) =>
       all.firstWhere((t) => t.id == id, orElse: () => dark);
@@ -167,6 +192,26 @@ abstract final class Themes {
 
 const _ansiDark = [
   Color(0xFF272522),
+  Color(0xFFEF6B6B),
+  Color(0xFF6CC08B),
+  Color(0xFFF2B544),
+  Color(0xFF6FA8FF),
+  Color(0xFFC792EA),
+  Color(0xFF5FD4D4),
+  Color(0xFFC6CAD1),
+  Color(0xFF5C6370),
+  Color(0xFFFF8A8A),
+  Color(0xFF8DDBA8),
+  Color(0xFFFFD27A),
+  Color(0xFFA8C9FF),
+  Color(0xFFDDB6F2),
+  Color(0xFF8AE6E6),
+  Color(0xFFEDEBE6),
+];
+
+/// [_ansiDark] with a black matched to the OLED theme's raised surface.
+const _ansiOled = [
+  Color(0xFF1E1D1B),
   Color(0xFFEF6B6B),
   Color(0xFF6CC08B),
   Color(0xFFF2B544),

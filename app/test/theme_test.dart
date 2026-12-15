@@ -88,12 +88,48 @@ void main() {
     );
     expect(Themes.all.map((t) => t.id), [
       'dark',
+      'oled',
       'light',
       'terminal',
       'nord',
       'gruvbox',
       'catppuccin',
     ]);
+  });
+
+  test('oled_is_black_with_distinguishable_surfaces', () {
+    double lum(Color c) {
+      double ch(double v) => v <= 0.03928
+          ? v / 12.92
+          : math.pow((v + 0.055) / 1.055, 2.4) as double;
+      return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+    }
+
+    double ratio(Color a, Color b) {
+      final hi = math.max(lum(a), lum(b)), lo = math.min(lum(a), lum(b));
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    final p = Themes.byId('oled');
+    expect(p, same(Themes.oled));
+    expect(p.name, 'OLED');
+    expect(p.light, isFalse);
+    expect(p.background, const Color(0xFF000000));
+    // Computed: 1.10 and 1.13. Dark has 1.08 and 1.13.
+    expect(ratio(p.background, p.surface), greaterThanOrEqualTo(1.08));
+    expect(ratio(p.surface, p.raised), greaterThanOrEqualTo(1.12));
+    for (final bg in [p.background, p.surface, p.raised, p.sheet]) {
+      expect(ratio(p.muted, bg), greaterThanOrEqualTo(5.6));
+    }
+    // Text and signal colours are the dark theme's.
+    expect(p.text, Themes.dark.text);
+    expect(p.muted, Themes.dark.muted);
+    expect(p.accent, Themes.dark.accent);
+    expect(p.attention, Themes.dark.attention);
+    // The default is still dark, with its own canvas.
+    expect(Themes.byId(null).id, 'dark');
+    expect(Themes.byId('nope').id, 'dark');
+    expect(Themes.dark.background, const Color(0xFF131312));
   });
 
   test('attention_differs_from_accent_in_every_theme', () {
@@ -113,6 +149,18 @@ void main() {
     final again = ThemeController(prefs: prefs);
     await again.load();
     expect(again.palette.id, 'terminal');
+  });
+
+  test('oled_choice_survives_restart', () async {
+    final prefs = MemoryPrefs();
+    final c = ThemeController(prefs: prefs);
+    await c.load();
+    expect(c.palette.id, 'dark');
+    await c.select('oled');
+    expect(Tk.background, Themes.oled.background);
+    final again = ThemeController(prefs: prefs);
+    await again.load();
+    expect(again.palette.id, 'oled');
   });
 
   test('font_sizes_survive_restart', () async {
