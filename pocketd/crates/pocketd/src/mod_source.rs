@@ -168,7 +168,7 @@ fn git() -> Command {
 /// The private folder stages are cloned into: in pocketd's work folder `mods-work` (which
 /// the gallery uses too), beside the mods folder, so publishing is one rename.
 pub fn stage_root(home: &Path) -> PathBuf {
-    home.join(".config/pocket-herdr/mods-work/git-fetch")
+    home.join(".config/pocketdevdesk/mods-work/git-fetch")
 }
 
 fn new_stage_id() -> String {
@@ -631,7 +631,7 @@ pub async fn add(
         Ok(_) => {
             let _ = writeln!(
                 out,
-                "Installed in ~/.config/pocket-herdr/mods/{}. It is off: switch it on in the app, Settings > Mods.",
+                "Installed in ~/.config/pocketdevdesk/mods/{}. It is off: switch it on in the app, Settings > Mods.",
                 s("name")
             );
             0
@@ -867,7 +867,7 @@ mod tests {
         );
         for dir in [
             stage_root(&home),
-            home.join(".config/pocket-herdr/mods-work"),
+            home.join(".config/pocketdevdesk/mods-work"),
         ] {
             let mode = std::fs::metadata(&dir).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o700, "{} is private", dir.display());

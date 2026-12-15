@@ -55,7 +55,7 @@ enum ModCommand {
         /// The mod folder, with its mod.json.
         dir: std::path::PathBuf,
     },
-    /// Make a starter mod in ~/.config/pocket-herdr/mods/<name>/.
+    /// Make a starter mod in ~/.config/pocketdevdesk/mods/<name>/.
     New {
         /// The mod's folder name.
         name: String,

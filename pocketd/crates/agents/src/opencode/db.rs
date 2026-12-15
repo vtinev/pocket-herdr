@@ -11,14 +11,14 @@ pub(crate) fn db_path(home: &Path) -> PathBuf {
 
 /// The mirror of session `sid` under `home`.
 pub(crate) fn mirror_path(home: &Path, sid: &str) -> PathBuf {
-    home.join(".pocket-herdr/opencode")
+    home.join(".pocketdevdesk/opencode")
         .join(format!("{sid}.jsonl"))
 }
 
 /// Whether `path` is a session mirror (so its rows are synced before it is read).
 pub fn is_mirror(path: &Path) -> bool {
     path.parent()
-        .is_some_and(|d| d.ends_with(".pocket-herdr/opencode"))
+        .is_some_and(|d| d.ends_with(".pocketdevdesk/opencode"))
         && path.extension().is_some_and(|e| e == "jsonl")
 }
 

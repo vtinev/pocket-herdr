@@ -16,7 +16,7 @@ fn phone(dir: &Path) -> (FakeHc, Phone) {
 }
 
 fn mods_dir(home: &Path) -> std::path::PathBuf {
-    home.join(".config/pocket-herdr/mods")
+    home.join(".config/pocketdevdesk/mods")
 }
 
 /// A mod folder with this mod.json and an executable `collect.sh` holding `script`.
@@ -524,7 +524,7 @@ fn catalogue_digest(home: &Path, id: &str) -> String {
 }
 
 fn work_dir(home: &Path) -> std::path::PathBuf {
-    home.join(".config/pocket-herdr/mods-work")
+    home.join(".config/pocketdevdesk/mods-work")
 }
 
 #[test]
@@ -864,7 +864,7 @@ fn list_gives_a_git_mods_digest_and_clears_old_stages() {
         json!({"url": "https://example.com/a/fromgit", "commit": "c1", "digest": "d1"}).to_string(),
     )
     .unwrap();
-    let stages = dir.path().join(".config/pocket-herdr/mods-work/git-fetch");
+    let stages = dir.path().join(".config/pocketdevdesk/mods-work/git-fetch");
     let old = stages.join("00000000000000aa");
     fs::create_dir_all(&old).unwrap();
     let two_hours = std::time::Duration::from_secs(2 * 60 * 60);
@@ -895,7 +895,7 @@ fn fetch_refuses_a_hostile_url_and_runs_nothing() {
     assert!(!marker.exists());
     assert!(!dir
         .path()
-        .join(".config/pocket-herdr/mods-work/git-fetch")
+        .join(".config/pocketdevdesk/mods-work/git-fetch")
         .exists());
 }
 

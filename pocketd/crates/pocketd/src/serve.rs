@@ -786,7 +786,7 @@ impl Session {
                 } else {
                     known_argv(param_str(params, "kind")?).await?
                 };
-                let mut labels = json!({"pocket-herdr": "1"});
+                let mut labels = json!({ (agents::STARTED_LABEL): "1" });
                 if shell {
                     labels["pocket-kind"] = json!("shell");
                 }
@@ -2307,7 +2307,7 @@ impl Session {
                 continue;
             };
             id.get_or_insert_with(|| identity(t));
-            t.labels.insert("pocket-herdr".into(), "1".into());
+            t.labels.insert(agents::STARTED_LABEL.into(), "1".into());
             if *shell {
                 t.labels.insert("pocket-kind".into(), "shell".into());
             }

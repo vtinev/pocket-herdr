@@ -202,7 +202,9 @@ pub async fn sync(socket: PathBuf, home: PathBuf, extra: Vec<(String, String)>) 
                 known.space_names.insert(space.clone(), name.to_string());
             }
         }
-        if t.labels.get("pocket-herdr").map(String::as_str) == Some("1") && t.state != "finished" {
+        if t.labels.get(agents::STARTED_LABEL).map(String::as_str) == Some("1")
+            && t.state != "finished"
+        {
             mine.push((t.address.clone(), t.cwd.clone()));
         }
     }

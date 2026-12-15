@@ -176,7 +176,7 @@ pub fn write(path: &Path, text: &str, size: u64, modified: u64) -> Result<Value,
         ));
     };
     let tmp = dir.join(format!(
-        ".{}.pocket-herdr-{}",
+        ".{}.pocketdevdesk-{}",
         name.to_string_lossy(),
         std::process::id()
     ));

@@ -1,4 +1,4 @@
-//! Mods: folders at `~/.config/pocket-herdr/mods/<name>/` with a `mod.json`. pocketd lists
+//! Mods: folders at `~/.config/pocketdevdesk/mods/<name>/` with a `mod.json`. pocketd lists
 //! them and runs their `collect` by argv, never through a shell, with a timeout and caps.
 
 use crate::wire_io::{RpcError, INVALID_PARAMS};
@@ -40,7 +40,7 @@ pub struct Collect {
 }
 
 pub fn mods_dir(home: &Path) -> PathBuf {
-    home.join(".config/pocket-herdr/mods")
+    home.join(".config/pocketdevdesk/mods")
 }
 
 /// A mod is a folder name: no path, never `.` or `..`.

@@ -2,6 +2,9 @@ use crate::proc::Proc;
 use crate::{Agent, AgentKind, Phase};
 use hc::types::Terminal;
 
+/// herdr-core label on terminals the phone started.
+pub const STARTED_LABEL: &str = "pocketdevdesk";
+
 /// The agent running in an hc terminal. A terminal that runs no agent is a plain shell
 /// (kind `shell`), which is never waiting on the person; a finished one stays only when
 /// the phone started it, so it can be seen ended and removed.
@@ -20,7 +23,7 @@ pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
                 Some(k) => k,
                 // Started by the phone and not yet recognised: left out until it is, so a
                 // chat opened right after launch never starts as a terminal.
-                None if t.labels.contains_key("pocket-herdr") => return None,
+                None if t.labels.contains_key(STARTED_LABEL) => return None,
                 None if t.status.is_none() => return Some(shell(t, shell_phase(t))),
                 None => AgentKind::Other,
             },
@@ -416,12 +419,12 @@ mod tests {
     #[test]
     fn a_just_started_pocket_agent_is_not_a_shell() {
         // Launched by the phone, not yet reporting a status or a recognised foreground.
-        let t = term(json!({"labels": {"pocket-herdr": "1"},
+        let t = term(json!({"labels": {"pocketdevdesk": "1"},
             "foreground": {"pid": 9, "name": "zsh", "argv": ["zsh", "-lic"], "cwd": "/w"}}));
         let a = agent_from_terminal(&t);
         assert!(a.is_none_or(|a| a.kind != AgentKind::Shell));
         // The phone's own shell is still a shell.
-        let s = term(json!({"labels": {"pocket-herdr": "1", "pocket-kind": "shell"}}));
+        let s = term(json!({"labels": {"pocketdevdesk": "1", "pocket-kind": "shell"}}));
         assert_eq!(agent_from_terminal(&s).unwrap().kind, AgentKind::Shell);
     }
 }

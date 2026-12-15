@@ -227,7 +227,7 @@ fn entry(home: &Path, m: &GalleryMod) -> Value {
 
 /// Private to pocketd, beside the mods folder (so a rename between them is atomic).
 fn work_dir(home: &Path) -> PathBuf {
-    home.join(".config/pocket-herdr/mods-work")
+    home.join(".config/pocketdevdesk/mods-work")
 }
 
 fn io_error(what: &str, e: std::io::Error) -> RpcError {

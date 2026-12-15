@@ -62,7 +62,7 @@ fn start_takes_cwd_verbatim() {
         run["argv"],
         json!(["/bin/sh", "-lic", "exec \"$0\"", "claude"])
     );
-    assert_eq!(run["labels"]["pocket-herdr"], "1");
+    assert_eq!(run["labels"]["pocketdevdesk"], "1");
     assert!(!dir.path().join("pwned").exists());
 }
 
@@ -110,7 +110,7 @@ fn a_shell_starts_in_the_folder_with_no_program() {
     );
     assert!(run["line"].is_null());
     assert_eq!(run["cwd"], json!(dir.path()));
-    assert_eq!(run["labels"]["pocket-herdr"], "1");
+    assert_eq!(run["labels"]["pocketdevdesk"], "1");
     assert_eq!(run["labels"]["pocket-kind"], "shell");
 
     let bad = phone.call(
@@ -151,7 +151,7 @@ fn phone_sessions_missing_from_the_desk_are_added_once() {
     let dir = tempfile::tempdir().unwrap();
     let cwd = dir.path().to_string_lossy().to_string();
     let mut mine = claude_terminal("t5", &cwd, "idle");
-    mine["labels"] = json!({"pocket-herdr": "1"});
+    mine["labels"] = json!({"pocketdevdesk": "1"});
     let other = claude_terminal("t6", &cwd, "idle");
     let hc = FakeHc::start(dir.path(), vec![mine, other]);
     hc.set_doc(
