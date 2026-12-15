@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.11.0](https://github.com/vtinev/pocket-herdr/compare/v0.10.1...v0.11.0) (2026-12-15)
+
+
+### Features
+
+* **app:** add a true black OLED theme ([30f68c3](https://github.com/vtinev/pocket-herdr/commit/30f68c3d2070b7a1912bba1d3f517e0d1ff9182d))
+* **app:** carry agent run ids in links ([f51ad5c](https://github.com/vtinev/pocket-herdr/commit/f51ad5cae5b5c162aaafa2abb414c56528bfeba2))
+* **app:** carry run ids in pocketd writes ([b5ba369](https://github.com/vtinev/pocket-herdr/commit/b5ba369f676655bf80580a403e9946ba96c33b49))
+* **app:** handle changed host keys in the machine form ([a7d049d](https://github.com/vtinev/pocket-herdr/commit/a7d049d315c2ffc1d2a3a04c718ac3d576bb545e))
+* **app:** restore drafts for the right chat run ([e11ab7c](https://github.com/vtinev/pocket-herdr/commit/e11ab7c348f2fec551eb8e007e1cea052bb9a1e4))
+* **app:** show and confirm changed SSH host keys ([13a01a7](https://github.com/vtinev/pocket-herdr/commit/13a01a7a890fc0fe9e5a3fcf9ccaae8395c9831b))
+* **app:** show when a chat agent ends or is replaced ([3b72dbd](https://github.com/vtinev/pocket-herdr/commit/3b72dbd34f465d21cd0f621e9eec051b7d820120))
+* **app:** store draft identity and waiting drafts ([ed3694c](https://github.com/vtinev/pocket-herdr/commit/ed3694c40adb2a0b6969ed8439bd7d7a1ca8827b))
+* **pocketd:** mint agent run ids ([6514bc9](https://github.com/vtinev/pocket-herdr/commit/6514bc9eb8bb4e62230413d3445bd97ff59e8387))
+* **ssh:** replace a confirmed host key pin ([86ee89c](https://github.com/vtinev/pocket-herdr/commit/86ee89cdc83fa5e85e0cf0578c8a4e5932553080))
+* **ssh:** report the presented key on a pin mismatch ([5b2153f](https://github.com/vtinev/pocket-herdr/commit/5b2153f787d63416aa93c9b10b93a0d0a04e3a03))
+* **wire:** carry optional agent run ids ([c23632d](https://github.com/vtinev/pocket-herdr/commit/c23632ded9f7253395dd22faebccc8333474e9d4))
+
+
+### Fixes
+
+* **app:** bind answers to the displayed agent run ([af95825](https://github.com/vtinev/pocket-herdr/commit/af958259a9c350dd8c94674acbb2269bbcdc3412))
+* **app:** bind chat writes to agent runs ([40576f7](https://github.com/vtinev/pocket-herdr/commit/40576f762b1834845b55061c41237d20d64be214))
+* **app:** fit long trust prompts and mark partial diffs ([f7bb76b](https://github.com/vtinev/pocket-herdr/commit/f7bb76b9d218ea73659510491b5846026d81b6c4))
+* **app:** follow the agent list across reconnects ([8a13103](https://github.com/vtinev/pocket-herdr/commit/8a13103454fc2f155a7f6e1019f62d7c6c7a703f))
+* **app:** keep chat menu actions current ([7196d48](https://github.com/vtinev/pocket-herdr/commit/7196d4858faa064ddd7ed720c20d5df64f5fa624))
+* **app:** keep prompt refusal reasons visible ([3f1e054](https://github.com/vtinev/pocket-herdr/commit/3f1e0543dc438c1f000960a7551785dcc8525927))
+* **app:** keep the folder open when a typed path fails ([236f022](https://github.com/vtinev/pocket-herdr/commit/236f022dcb52a88bcaaf58721902abe0e160afe6))
+* **pocketd:** an agent with no start time never shows an old chat ([572886c](https://github.com/vtinev/pocket-herdr/commit/572886cb2ff21b7529f1f72d181073cdccbb1e2d))
+* **pocketd:** read a wrapped folder-trust path whole ([892bae5](https://github.com/vtinev/pocket-herdr/commit/892bae53113b456e02d901c2168fd0777200fd94))
+* **pocketd:** reject writes for stale agent runs ([fa506db](https://github.com/vtinev/pocket-herdr/commit/fa506dbb611596c6d8dbf3787c46dc1c49b097c8))
+* **pocketd:** wait only until the next activity refresh ([8d884a2](https://github.com/vtinev/pocket-herdr/commit/8d884a2194614bb4d6a6913c4dc38267973c012d))
+
+
+### Performance
+
+* **app:** limit retained paused chats ([7449fb9](https://github.com/vtinev/pocket-herdr/commit/7449fb902ec304740519daa9ad5f569db820b989))
+
 ## [0.10.1](https://github.com/vtinev/pocket-herdr/compare/v0.10.0...v0.10.1) (2026-12-13)
 
 
