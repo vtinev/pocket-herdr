@@ -7,6 +7,11 @@ JSON. The program can be anything: Python, a shell script, a compiled binary.
 `pocketd` lists the mods on a machine and runs them when the phone asks. Nothing runs
 until you turn the mod on for that machine in **Settings → Mods**.
 
+**A mod is a program that runs as you on your machine.** It can read and change anything
+you can. pocket-herdr never runs one by itself: every mod arrives switched off, and runs only
+after you switch it on for that machine. Read a mod's files (at least `mod.json` and the
+program it names) before you switch it on, as you would any script from the internet.
+
 ![A mod page with meters next to the Python script that draws it](images/pocket-herdr-mods.png)
 
 ## Your first mod in five minutes
@@ -37,7 +42,7 @@ cd ~/.config/pocket-herdr/mods/disk
 ```python
 import json, shutil
 
-used, total, free = shutil.disk_usage("/")
+total, used, free = shutil.disk_usage("/")
 pct = round(100 * used / total)
 tone = "bad" if pct >= 90 else "warn" if pct >= 75 else "ok"
 
@@ -67,6 +72,17 @@ switch it on. It gets its own page, and its line appears on the home screen.
 
 That's it. Change `collect.py` and pull to refresh; there is nothing to restart.
 
+### Or start from a starter
+
+```bash
+~/.pocket-herdr/bin/pocketd-* mod new my-mod
+```
+
+`mod new` writes `~/.config/pocket-herdr/mods/my-mod/` with a `mod.json` and a `collect.py`
+that already work (the Disk example above, with every place and one of each common block),
+then prints the folder and the two commands to try it. It refuses a name that is not a plain
+folder name, and a folder that already exists.
+
 ## The folder
 
 ```
@@ -81,7 +97,7 @@ That's it. Change `collect.py` and pull to refresh; there is nothing to restart.
 
 | Key | Required | What it is |
 |---|---|---|
-| `name` | yes | The folder name. |
+| `name` | yes | The folder name. A mod shared by git installs under this name, which must be 1 to 64 letters, digits, `-`, `_` or `.`, starting with a letter or digit. |
 | `title` | yes | What the app shows. |
 | `version` | yes | `1.2.3`. A bundled mod is replaced only by a higher bundled version. |
 | `collect.argv` | yes | The program and its arguments, as a list. |
@@ -197,6 +213,68 @@ A button can never answer an agent: approving what agents do stays with the card
 If the program fails, times out, or prints something that is not JSON, the error shows
 on the mod's own page with Try again. Nothing else in the app is affected.
 
+## The gallery
+
+Four mods come with pocketd. Install them from the app: **Settings → Mods**, then
+**Add mods** under the machine. They need Python 3 (Git work also needs git), and use only
+its standard library.
+
+| Mod | Shows | Widget |
+|---|---|---|
+| Plan Quotas | Plan limits and usage of the coding agents on the machine. pocketd writes it by itself, as before, so it has no Install or Remove. | `rings` |
+| Disk | How full the disks are (the example above). | `stat` |
+| Git work | For each git repository one level under your project folders: the branch, uncommitted files and commits not pushed. It never fetches. | `list` |
+| System load | Load against the number of cores, memory in use, temperatures and uptime. | `meters` |
+
+Git work looks in `~/Projects`, `~/src`, `~/code`, `~/work` and `~/dev` (those that exist)
+and shows at most 30 repositories. To choose the folders, put a `config.json` beside its
+`collect.py`: `{"roots": ["~/Projects"]}`. Installing an update keeps that file.
+
+Installing writes `~/.config/pocket-herdr/mods/<name>/` and runs nothing; the mod arrives
+switched off. When pocketd offers a newer version, the app shows **Update**. A gallery mod you
+changed on the machine is shown as changed and left alone: move your copy away to get the
+gallery's version again. **Remove** is a hold, and removes only an unchanged gallery copy.
+
+## Add a mod from git
+
+A mod someone shares as a git repository installs in two steps: fetch, read, then install.
+
+**At the machine:**
+
+```bash
+~/.pocket-herdr/bin/pocketd-* mod add https://github.com/someone/disk-mod
+```
+
+It prints what it fetched: the mod's title, version and name, where it came from, the commit,
+the exact program line it will run once you switch it on, and every file with its size. Type
+`y` and Enter to install; anything else installs nothing and deletes what was fetched.
+
+**From the phone:** **Settings → Mods → Add mods** under the machine, then **Add from a git
+URL**. Paste the URL and tap **Fetch**: the app shows the same facts. Hold **Install on
+<machine>** to install. Nothing installs from a tap, or while the machine is unreachable.
+
+What pocketd accepts and does:
+
+- Only `https://<host>/<path>`, with letters, digits, `.`, `_`, `~`, `-` and `/`. No user
+  name, port, query, `ssh://`, `git://` or `file://`. Private repositories that need a
+  password are not supported.
+- It runs `git clone` by argv, shallow, without tags or submodules, with hooks, templates,
+  credential helpers and every transport but https switched off, for at most 60 seconds, into
+  pocketd's private work folder beside the mods folder. Nothing from the repository runs, while fetching or
+  installing.
+- The fetched folder must hold a `mod.json` at the top with `name`, `title`, `version` and
+  `collect.argv`, no symlinks, no submodules, at most 200 files and 5 MiB in all. Its `name`
+  must be free on the machine.
+- Installed, the mod's folder has a `.pocket-origin.json` with the URL, the commit and a
+  digest of its files.
+
+**Updating:** add the same URL again. pocketd shows the installed commit, the new one and the
+files that changed. A mod you changed on the machine since it was installed is not updated: move
+your copy away first.
+
+**Every install and update arrives switched off.** The app keeps a mod's switch per version, so
+a new version never runs because the old one was on: read it, then switch it on again.
+
 ## Tips
 
 - **Be quick.** The home strip runs when a machine connects and then at most every five
@@ -208,6 +286,18 @@ on the mod's own page with Try again. Nothing else in the app is affected.
 
 ## Share your mod
 
-Made something useful? Open a pull request adding it under `pocketd/mods/` (if it is
-broadly useful and has no dependencies beyond Python's standard library), or link it
-in a discussion so others can copy the folder. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+Made something useful? Put it in a public git repository so others can add it by URL. The
+repository is the mod folder itself, with `mod.json` at the top:
+
+```
+disk-mod/          (the repository)
+  mod.json         "name" is the folder it installs as
+  collect.py       (or any program; argv[0] "./collect.py" is a file in the folder)
+  README.md        (optional; it is copied too)
+```
+
+No symlinks, no submodules, at most 200 files and 5 MiB. Tell people the URL, and that they
+should read it before switching it on.
+
+If it is broadly useful and needs nothing beyond Python's standard library, you can also open
+a pull request adding it under `pocketd/mods/`. See [CONTRIBUTING.md](../CONTRIBUTING.md).

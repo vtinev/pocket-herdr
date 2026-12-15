@@ -19,8 +19,16 @@ your machines, so its security matters as much as its features.
 - **Self-updates are verified.** An in-app update is downloaded over HTTPS from the
   GitHub release, checked against the release's `SHA256SUMS`, and installed by Android,
   which refuses any APK not signed with the app's own key.
-- **Mods run only when turned on,** per machine, from folders you put there. A mod
-  button can never answer an agent.
+- **Mods are programs that run as you.** A mod runs only after you switch it on, per
+  machine, and a mod button can never answer an agent. Mods come from folders you put
+  there, the gallery that ships with pocketd, or a git URL (`pocketd mod add <url>` at the
+  machine, or pasted in the app). From git, pocketd accepts only `https://` URLs, runs git by
+  argv with hooks, templates, credential helpers and every other transport switched off, runs
+  nothing from the repository, and checks the folder (no symlinks or submodules, at most 200
+  files and 5 MiB) before installing it. The phone sends only the URL; you see the exact
+  program line and the files before a hold installs it. Every install or update arrives
+  switched off, so a new version never runs because the old one was on. Read a mod before
+  you switch it on.
 
 ## Reporting a vulnerability
 

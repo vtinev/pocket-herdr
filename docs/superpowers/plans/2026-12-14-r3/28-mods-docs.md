@@ -33,7 +33,7 @@ If one of these is missing, stop and report which: the text below describes them
 
 ## Steps
 
-- [ ] 1. **What a mod is.** In `docs/MODS.md`, directly after the paragraph that ends
+- [x] 1. **What a mod is.** In `docs/MODS.md`, directly after the paragraph that ends
   ``until you turn the mod on for that machine in **Settings → Mods**.`` insert (one empty line
   before and after):
 
@@ -46,7 +46,7 @@ program it names) before you switch it on, as you would any script from the inte
 
   Check: `grep -c 'A mod is a program that runs as you on your machine' docs/MODS.md` prints `1`.
 
-- [ ] 2. **Fix the Disk example.** `shutil.disk_usage` returns `(total, used, free)`; the example
+- [x] 2. **Fix the Disk example.** `shutil.disk_usage` returns `(total, used, free)`; the example
   unpacks it in the wrong order. In `docs/MODS.md` replace the line
 
 ```python
@@ -63,7 +63,7 @@ total, used, free = shutil.disk_usage("/")
   `grep -c 'used, total, free' docs/MODS.md` prints `0`. (Plan 10's starter has its own copy of
   this script; not this plan's file.)
 
-- [ ] 3. **The starter.** Directly after the line
+- [x] 3. **The starter.** Directly after the line
   ``That's it. Change `collect.py` and pull to refresh; there is nothing to restart.`` insert
   (one empty line before and after):
 
@@ -82,7 +82,7 @@ folder name, and a folder that already exists.
 
   Check: `grep -c '^### Or start from a starter$' docs/MODS.md` prints `1`.
 
-- [ ] 4. **The `name` row.** In the `mod.json` table replace the row
+- [x] 4. **The `name` row.** In the `mod.json` table replace the row
 
 ```markdown
 | `name` | yes | The folder name. |
@@ -96,7 +96,7 @@ folder name, and a folder that already exists.
 
   Check: `grep -c 'A mod shared by git installs under this name' docs/MODS.md` prints `1`.
 
-- [ ] 5. **Gallery and git.** Directly above the line `## Tips` insert (one empty line after):
+- [x] 5. **Gallery and git.** Directly above the line `## Tips` insert (one empty line after):
 
 ````markdown
 ## The gallery
@@ -165,7 +165,7 @@ a new version never runs because the old one was on: read it, then switch it on 
 
   Check: `grep -c '^## Add a mod from git$' docs/MODS.md` and `grep -c '^## The gallery$' docs/MODS.md` each print `1`.
 
-- [ ] 6. **Sharing.** Replace the whole `## Share your mod` section (the heading and the paragraph
+- [x] 6. **Sharing.** Replace the whole `## Share your mod` section (the heading and the paragraph
   under it, to the end of the file):
 
 ```markdown
@@ -200,7 +200,7 @@ a pull request adding it under `pocketd/mods/`. See [CONTRIBUTING.md](../CONTRIB
 
   Check: `grep -c 'Put it in a public git repository' docs/MODS.md` prints `1`.
 
-- [ ] 7. **SECURITY.md.** Replace the bullet
+- [x] 7. **SECURITY.md.** Replace the bullet
 
 ```markdown
 - **Mods run only when turned on,** per machine, from folders you put there. A mod
