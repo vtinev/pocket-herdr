@@ -194,8 +194,8 @@ lost during a send, `tmux kill-server`, a tmux-only machine.
 Findings 1–4 fixed (812e0f8, cb5c36a). On the phone: tmux panes read "tmux 0:0.0" and
 "tmux 1:0.0" on the list and "t2 · tmux pocket:0.0" in the header; New agent with tmux only
 opened the Claude chat at once (no "Connecting…"); the chat said "Working…" with Stop while the
-first answer streamed. Not seen on the phone yet: the "It's gone" note (covered by a widget
-test).
+first answer streamed; with its screen open, closing the pane said "It's gone" and turned
+typing off.
 
 Prompt card, the owner's manual-mode Claude in herdr-core: the approval shows the whole
 command, Yes is one tap, "Yes, and switch to auto mode" is a red hold (a tap only says "Hold to
@@ -210,7 +210,11 @@ Found and fixed:
    the question text (0d43b6b).
 7. Claude 2.1.348 draws no status line while it streams a long answer, only "esc to
    interrupt" in its footer: the tmux agent dropped back from working and Stop went away
-   (8b4b7d4). Stop on tmux still to be tried on the phone with this build.
+   (8b4b7d4). With that build: "Working…" and Stop showed while Claude streamed with no
+   status line, and Stop interrupted it ("[Request interrupted by user]").
+8. Closing the pane under an open screen said "It's gone" twice, above and below the screen
+   (bacd692: above says "Closed on the machine — showing the last screen", below why typing
+   is off).
 
 Noted: on the list a long question shows twice (the summary line and the card); the list
 scrolls, so nothing is lost.
