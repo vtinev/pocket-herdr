@@ -246,6 +246,20 @@ fn is_activity(line: &str) -> bool {
     line.contains("esc to interrupt") || line.starts_with(['✻', '✶', '✳', '✢', '✽', '·'])
 }
 
+/// The first paragraph after row `head` and before row `end`: its rows trimmed and joined with
+/// nothing between them, because a path too long for the terminal wraps onto the next rows.
+fn paragraph_after(lines: &[&str], head: usize, end: usize) -> Option<String> {
+    let rest = &lines[head + 1..end];
+    let start = rest.iter().position(|l| !l.trim().is_empty())?;
+    Some(
+        rest[start..]
+            .iter()
+            .take_while(|l| !l.trim().is_empty())
+            .map(|l| l.trim())
+            .collect(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -463,6 +477,40 @@ mod tests {
         assert_eq!(p.ask.risk, Risk::High);
         assert_eq!(p.keys_for["1"], ["esc"]);
         assert_eq!(p.keys_for["2"], ["down", "enter"]);
+    }
+
+    #[test]
+    fn a_long_trust_path_is_read_whole() {
+        let p = parse_prompt(
+            AgentKind::Claude,
+            &screen("claude/trust-long-path/screens/01-blocked.txt"),
+        )
+        .expect("trust prompt");
+        assert_eq!(p.ask.subject, "/tmp/pocket-trust/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccc/dddddddddddddddddddddddddddddddddddddddddddddddddd");
+        assert_eq!(p.ask.risk, Risk::High);
+    }
+
+    #[test]
+    fn agy_long_trust_path_is_read_whole() {
+        let p = agy_prompt("trust-long-path/screens/01-first-option");
+        assert_eq!(p.ask.subject, "/tmp/pocket-trust/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccc/dddddddddddddddddddddddddddddddddddddddddddddddddd");
+        assert_eq!(p.ask.risk, Risk::High);
+    }
+
+    #[test]
+    fn a_paragraph_joins_its_rows_and_stops_at_a_blank_row() {
+        let lines = ["head:", "", "  /a/b", "  /c", "", "next"];
+        assert_eq!(
+            paragraph_after(&lines, 0, lines.len()).as_deref(),
+            Some("/a/b/c")
+        );
+        let one = ["head:", "", " /work/demo", "", "text"];
+        assert_eq!(
+            paragraph_after(&one, 0, one.len()).as_deref(),
+            Some("/work/demo")
+        );
+        let none = ["head:", "", ""];
+        assert_eq!(paragraph_after(&none, 0, none.len()), None);
     }
 
     #[test]

@@ -42,11 +42,7 @@ fn parse_trust(lines: &[&str]) -> Option<Parsed> {
     let head = lines[..first]
         .iter()
         .rposition(|l| l.trim() == "Accessing workspace:")?;
-    let folder = lines[head + 1..first]
-        .iter()
-        .map(|l| l.trim())
-        .find(|l| !l.is_empty())?
-        .to_string();
+    let folder = super::paragraph_after(lines, head, first)?;
     let cursor = [first, second]
         .iter()
         .position(|&i| lines[i].trim_start().starts_with(CURSORS))?;

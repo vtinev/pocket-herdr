@@ -23,3 +23,9 @@ Same block with checkboxes `> 1. [ ] cheese`, `[x]` when ticked. Footer `↑/↓
 
 ## plan-text-only
 In auto mode a "plan for approval" request wrote implementation_plan.md and printed "Review it with /artifact and reply to approve ..." with a footer `1 artifact · /artifact to review`. No blocking screen; approval is a normal text reply.
+
+## trust-long-path (captured 2026-12-15, agy 1.5.30, 200x120)
+The trust prompt for a folder whose path (221 characters) is wider than the terminal:
+`/tmp/pocket-trust/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccc/dddddddddddddddddddddddddddddddddddddddddddddddddd`.
+agy word-wraps it onto three rows and breaks after the hyphen (`/tmp/pocket-` then `trust/...`),
+so joining the rows with nothing between them gives the path back. No ellipsis. Answered No, exit: agy exited.
