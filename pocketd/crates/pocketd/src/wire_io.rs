@@ -31,6 +31,8 @@ pub const AGENT_CHANGED: i64 = -32044;
 /// The agent's backend cannot do this (yet): data `{"capability": <name>}`, the
 /// message says why.
 pub const UNSUPPORTED: i64 = -32045;
+/// tmux failed: data `{"kind": "missing" | "no_server" | "failed" | "timeout"}`.
+pub const TMUX_ERROR: i64 = -32051;
 
 /// A JSON-RPC error to send back.
 #[derive(Debug, Clone, PartialEq)]

@@ -16,6 +16,9 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 pub const LIST_FORMAT: &str = "#{pane_id} #{pane_pid} #{pane_dead} #{pid} #{start_time}";
 /// One line per pane: the pane id first, then the title (tmux never puts a newline in it).
 pub const TITLE_FORMAT: &str = "#{pane_id} #{pane_title}";
+/// A pane's server and process, with the pane id to prove tmux found it: for a pane that
+/// is gone `display-message` still answers (exit 0), with the pane's fields empty.
+pub const IDENTITY_FORMAT: &str = "#{pid} #{start_time} #{pane_id} #{pane_pid}";
 
 /// A tmux server's identity: its pid and when it started (epoch seconds). Pane ids start
 /// again at `%0` when the server restarts; these two change with it.
@@ -122,6 +125,55 @@ pub fn parse_titles(text: &str, panes: &[u32]) -> HashMap<u32, String> {
     out
 }
 
+/// One line of `display-message -p IDENTITY_FORMAT` asked of pane `pane`: its server and
+/// its process. `NoPane` when the line names no pane or another one.
+fn parse_identity(text: &str, pane: u32) -> Result<(Server, i32), TmuxError> {
+    let line = text.lines().next().unwrap_or("");
+    let unreadable = || {
+        let shown: String = line.chars().take(STDERR_LINE).collect();
+        TmuxError::Failed(format!("unreadable pane identity: {shown}"))
+    };
+    let f: Vec<&str> = line.split(' ').collect();
+    if f.len() != 4 {
+        return Err(unreadable());
+    }
+    if pane_number(f[2]) != Some(pane) {
+        return Err(TmuxError::NoPane);
+    }
+    let pid: i32 = f[0]
+        .parse()
+        .ok()
+        .filter(|p| *p > 0)
+        .ok_or_else(unreadable)?;
+    let start: u64 = f[1].parse().map_err(|_| unreadable())?;
+    let pane_pid: i32 = f[3]
+        .parse()
+        .ok()
+        .filter(|p| *p > 0)
+        .ok_or_else(unreadable)?;
+    Ok((Server { pid, start }, pane_pid))
+}
+
+/// Who a listed pane is: its number, and the server and process its record names (the
+/// `tmux-server` and `tmux-pane-pid` labels).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaneId {
+    pub pane: u32,
+    pub server: String,
+    pub pane_pid: String,
+}
+
+impl PaneId {
+    /// The identity a tmux pane's record names; `None` for any other record.
+    pub fn of(t: &Terminal) -> Option<PaneId> {
+        Some(PaneId {
+            pane: pane_of(&t.address)?,
+            server: t.labels.get("tmux-server")?.clone(),
+            pane_pid: t.labels.get("tmux-pane-pid")?.clone(),
+        })
+    }
+}
+
 /// The terminal record of a pane, so everything built on herdr-core's records works on
 /// it. What runs in the pane, where and since when come from `/proc`, never from tmux's text.
 pub fn terminal(row: &PaneRow, title: Option<&str>, proc: &Proc) -> Terminal {
@@ -222,6 +274,7 @@ pub enum TmuxError {
 }
 
 /// Runs the tmux binary by argv, bounded in time and output. Never through a shell.
+#[derive(Clone)]
 pub struct Tmux {
     program: OsString,
     timeout: Duration,
@@ -319,6 +372,49 @@ impl Tmux {
                 terminal(r, title, proc)
             })
             .collect())
+    }
+
+    /// The text of pane `pane`: its visible screen, with the last `lines` of history above
+    /// it when `lines` > 0; colours and attributes as escape sequences when `escapes`.
+    pub async fn capture(&self, pane: u32, lines: u64, escapes: bool) -> Result<String, TmuxError> {
+        let target = format!("%{pane}");
+        let start = format!("-{lines}");
+        let mut args = vec!["capture-pane", "-p", "-t", target.as_str()];
+        if escapes {
+            args.push("-e");
+        }
+        if lines > 0 {
+            args.extend(["-S", start.as_str()]);
+        }
+        self.run(&args).await
+    }
+
+    /// The server and the process of pane `pane` now.
+    pub async fn identity(&self, pane: u32) -> Result<(Server, i32), TmuxError> {
+        let target = format!("%{pane}");
+        let text = self
+            .run(&["display-message", "-p", "-t", &target, IDENTITY_FORMAT])
+            .await?;
+        parse_identity(&text, pane)
+    }
+
+    /// `Ok` while pane `id.pane` is still the one its record names: the same server (not
+    /// restarted) and the same process (not respawned). Else `NoPane`.
+    pub async fn check(&self, id: &PaneId) -> Result<(), TmuxError> {
+        let (server, pane_pid) = self.identity(id.pane).await?;
+        if server.label() == id.server && pane_pid.to_string() == id.pane_pid {
+            Ok(())
+        } else {
+            Err(TmuxError::NoPane)
+        }
+    }
+
+    /// [`Tmux::capture`] of the pane `id` names, checked after the capture: text of a pane
+    /// replaced meanwhile is never shown as this one's (`NoPane`).
+    pub async fn read(&self, id: &PaneId, lines: u64, escapes: bool) -> Result<String, TmuxError> {
+        let text = self.capture(id.pane, lines, escapes).await?;
+        self.check(id).await?;
+        Ok(text)
     }
 }
 
@@ -581,6 +677,95 @@ mod tests {
             );
         }
         assert_eq!(Tmux::from_vars(Some("".into()), None).program, "tmux");
+    }
+
+    #[test]
+    fn the_identity_line_must_name_the_pane_asked_for() {
+        let server = Server { pid: 9, start: 100 };
+        assert_eq!(parse_identity("9 100 %3 55\n", 3), Ok((server, 55)));
+        // A pane that is gone: tmux still answers, with the pane's fields empty.
+        assert_eq!(parse_identity("9 100  \n", 3), Err(TmuxError::NoPane));
+        assert_eq!(parse_identity("9 100 %4 55\n", 3), Err(TmuxError::NoPane));
+        assert_eq!(
+            parse_identity("x 100 %3 55\n", 3),
+            Err(TmuxError::Failed(
+                "unreadable pane identity: x 100 %3 55".into()
+            ))
+        );
+        assert_eq!(
+            parse_identity("", 3),
+            Err(TmuxError::Failed("unreadable pane identity: ".into()))
+        );
+    }
+
+    #[test]
+    fn a_pane_id_comes_from_a_tmux_record_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = terminal(&row(3, 55, false), None, &Proc::at(dir.path()));
+        assert_eq!(
+            PaneId::of(&t),
+            Some(PaneId {
+                pane: 3,
+                server: "9-100".into(),
+                pane_pid: "55".into()
+            })
+        );
+        let mut hc = t.clone();
+        hc.address = "t3".into();
+        assert_eq!(PaneId::of(&hc), None);
+        let mut unlabelled = t;
+        unlabelled.labels.remove("tmux-server");
+        assert_eq!(PaneId::of(&unlabelled), None);
+    }
+
+    #[tokio::test]
+    async fn a_read_captures_then_checks_the_pane_is_still_the_listed_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("calls");
+        let t = tmux(
+            dir.path(),
+            &format!(
+                "printf '%s ' \"$@\" >> '{}'; echo >> '{}'
+case \"$1\" in
+  capture-pane) echo 'screen text' ;;
+  display-message) cat '{}' ;;
+esac",
+                log.display(),
+                log.display(),
+                dir.path().join("identity").display()
+            ),
+        );
+        let id = PaneId {
+            pane: 3,
+            server: "9-100".into(),
+            pane_pid: "55".into(),
+        };
+        std::fs::write(dir.path().join("identity"), "9 100 %3 55\n").unwrap();
+        assert_eq!(t.read(&id, 0, false).await, Ok("screen text\n".into()));
+        assert_eq!(t.read(&id, 120, true).await, Ok("screen text\n".into()));
+        assert_eq!(
+            calls(dir.path()),
+            [
+                "capture-pane -p -t %3 ".to_string(),
+                format!("display-message -p -t %3 {IDENTITY_FORMAT} "),
+                "capture-pane -p -t %3 -e -S -120 ".to_string(),
+                format!("display-message -p -t %3 {IDENTITY_FORMAT} "),
+            ]
+        );
+        // Respawned (another process) or another server: not the listed pane.
+        for other in [
+            "9 100 %3 56\n",
+            "8 100 %3 55\n",
+            "9 101 %3 55\n",
+            "9 100  \n",
+        ] {
+            std::fs::write(dir.path().join("identity"), other).unwrap();
+            assert_eq!(
+                t.read(&id, 0, false).await,
+                Err(TmuxError::NoPane),
+                "{other}"
+            );
+        }
     }
 
     /// A fake `/proc` entry for `pid`: its `stat` (process group `tpgid` in front of its

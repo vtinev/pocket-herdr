@@ -226,6 +226,113 @@ impl Drop for PrivateTmux {
     }
 }
 
+impl PrivateTmux {
+    /// A private tmux folder `<dir>/tmux`, and a wrapper for pocketd at
+    /// `<dir>/tmux/bin/tmux` that logs each call to `<dir>/tmux/calls.log`, drops `TMUX`
+    /// (it names the person's own server) and sets `TMUX_TMPDIR`. `None` unless real tmux
+    /// tests are asked for.
+    fn start(dir: &Path) -> Option<PrivateTmux> {
+        if !real_tmux() {
+            return None;
+        }
+        let tmpdir = dir.join("tmux");
+        fs::create_dir_all(&tmpdir).unwrap();
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let real = std::env::split_paths(&path)
+            .map(|d| d.join("tmux"))
+            .find(|p| p.is_file())
+            .unwrap();
+        fake_bin(
+            &tmpdir.join("bin"),
+            "tmux",
+            &format!(
+                "printf '%s\\n' \"$*\" >> '{t}/calls.log'\nunset TMUX\nTMUX_TMPDIR='{t}' exec '{r}' -f /dev/null \"$@\"",
+                t = tmpdir.display(),
+                r = real.display()
+            ),
+        );
+        Some(PrivateTmux { tmpdir })
+    }
+
+    /// The wrapper pocketd runs as its tmux (`POCKET_TMUX`).
+    fn wrapper(&self) -> String {
+        self.tmpdir.join("bin/tmux").to_string_lossy().into_owned()
+    }
+
+    /// `tmux <args>` on the private server; its stdout. A failure fails the test.
+    fn run(&self, args: &[&str]) -> String {
+        let out = self.tmux(args);
+        assert!(out.status.success(), "tmux {args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    /// Every call pocketd made through the wrapper, one line of arguments each.
+    fn calls(&self) -> Vec<String> {
+        fs::read_to_string(self.tmpdir.join("calls.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Waits until pane `pane` (`%n`) runs `program` as its argv[0]; its pid.
+    fn wait_for(&self, pane: &str, program: &str) -> i32 {
+        let pid: i32 = self
+            .run(&["display-message", "-p", "-t", pane, "#{pane_pid}"])
+            .trim()
+            .parse()
+            .unwrap();
+        until(|| {
+            fs::read(format!("/proc/{pid}/cmdline"))
+                .is_ok_and(|c| c.split(|b| *b == 0).next() == Some(program.as_bytes()))
+        });
+        pid
+    }
+
+    /// Waits until pane `pane` shows `text`.
+    fn wait_text(&self, pane: &str, text: &str) {
+        until(|| self.run(&["capture-pane", "-p", "-t", pane]).contains(text));
+    }
+
+    /// Stops the private server and waits until it is gone.
+    fn stop(&self) {
+        self.run(&["kill-server"]);
+        until(|| !self.tmux(&["list-sessions"]).status.success());
+    }
+}
+
+/// Polls `done` until it holds; fails after `WAIT`.
+fn until(done: impl Fn() -> bool) {
+    let start = std::time::Instant::now();
+    while !done() {
+        assert!(start.elapsed() < WAIT, "condition not met within {WAIT:?}");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// A folder of the test's own under `dir`, by its real path (as `/proc` gives it).
+fn folder(dir: &Path, name: &str) -> String {
+    let path = dir.join(name);
+    fs::create_dir_all(&path).unwrap();
+    path.canonicalize().unwrap().to_string_lossy().into_owned()
+}
+
+/// `pocketd serve --backend <backend>` on the private server, reading the real `/proc`,
+/// asking tmux again every `poll_ms` while watched.
+fn serve_real(dir: &Path, private: &PrivateTmux, backend: &str, poll_ms: &str) -> Phone {
+    let tmux = private.wrapper();
+    Phone::start_serve(
+        dir,
+        &dir.join("none.sock"),
+        &["--backend", backend],
+        &[
+            ("POCKET_TMUX", tmux.as_str()),
+            ("POCKET_PROC_ROOT", "/proc"),
+            ("POCKET_TMUX_POLL_MS", poll_ms),
+        ],
+    )
+}
+
 #[test]
 fn a_real_tmux_is_found_and_no_server_is_started() {
     if !real_tmux() {
@@ -369,13 +476,13 @@ fn assert_unsupported(r: &Value, capability: &str) {
 }
 
 #[test]
-fn a_tmux_pane_cannot_be_read_yet() {
+fn a_pane_that_is_not_listed_is_no_terminal() {
     let dir = tempfile::tempdir().unwrap();
     for backend in ["tmux", "both"] {
         let mut phone = serve_with(dir.path(), &dir.path().join("none.sock"), backend);
         phone.hello();
         let r = phone.call("screen.read", json!({"terminal": "tmux-3"}));
-        assert_unsupported(&r, "screen");
+        assert_eq!(r["error"]["code"], -32040, "{r}");
     }
     // A herdr-core terminal is still read from herdr-core.
     let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/a", "working")]);
@@ -653,6 +760,255 @@ fn herdr_core_stopping_still_ends_a_herdr_core_link() {
     hc.close_subscribers();
     let status = phone.child.wait().unwrap();
     assert_eq!(status.code(), Some(1));
+}
+
+#[test]
+fn a_tmux_that_fails_a_read_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    two_panes(dir.path());
+    // The fake answers only `list-panes`: the capture fails.
+    let tmux = fake_panes(dir.path(), ROWS, TITLES);
+    let mut phone = serve_panes(dir.path(), &dir.path().join("none.sock"), "tmux", &tmux);
+    phone.hello();
+    let r = phone.call("screen.read", json!({"terminal": "tmux-1"}));
+    assert_eq!(r["error"]["code"], -32051, "{r}");
+    assert_eq!(r["error"]["data"], json!({"kind": "failed"}));
+    assert_eq!(r["error"]["message"], "unexpected: capture-pane -p -t %1");
+}
+
+/// Claude Code's files for its session `id`, run as `pid` in `cwd`:
+/// `~/.claude/sessions/<pid>.json` and the session's log holding `lines`.
+fn claude_session(home: &Path, pid: i32, cwd: &str, id: &str, lines: &[&str]) {
+    let sessions = home.join(".claude/sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    fs::write(
+        sessions.join(format!("{pid}.json")),
+        json!({"pid": pid, "sessionId": id, "cwd": cwd}).to_string(),
+    )
+    .unwrap();
+    let slug: String = cwd
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let dir = home.join(".claude/projects").join(slug);
+    fs::create_dir_all(&dir).unwrap();
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    fs::write(dir.join(format!("{id}.jsonl")), text).unwrap();
+}
+
+#[test]
+fn real_a_pane_is_read_only_while_it_is_the_one_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    let shown = |word: &str| format!("echo {word}; exec sleep 100000");
+    let first = shown("first-pane");
+    private.run(&[
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-c",
+        &cwd,
+        "--",
+        "sh",
+        "-c",
+        &first,
+    ]);
+    private.wait_text("%0", "first-pane");
+    // No poll: the phone's list stays the one hello took.
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call("screen.read", json!({"terminal": "tmux-0"}));
+    assert!(
+        r["result"]["text"].as_str().unwrap().contains("first-pane"),
+        "{r}"
+    );
+    assert_eq!(
+        r["result"]["screen_hash"].as_str().unwrap().len(),
+        16,
+        "{r}"
+    );
+
+    // The same pane, another process (respawned): never read as the listed one.
+    let again = shown("respawned");
+    private.run(&["respawn-pane", "-k", "-t", "%0", "--", "sh", "-c", &again]);
+    private.wait_text("%0", "respawned");
+    let r = phone.call("screen.read", json!({"terminal": "tmux-0"}));
+    assert_eq!(r["error"]["code"], -32040, "{r}");
+
+    // Another server, whose first pane has the same id.
+    private.stop();
+    let other = shown("other-server");
+    private.run(&[
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-c",
+        &cwd,
+        "--",
+        "sh",
+        "-c",
+        &other,
+    ]);
+    private.wait_text("%0", "other-server");
+    let r = phone.call("screen.read", json!({"terminal": "tmux-0"}));
+    assert_eq!(r["error"]["code"], -32040, "{r}");
+    let r = phone.call("screen.read", json!({"terminal": "tmux-5"}));
+    assert_eq!(r["error"]["code"], -32040, "{r}");
+
+    // Listed again: the new pane is read.
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call("screen.read", json!({"terminal": "tmux-0", "lines": 50}));
+    assert!(
+        r["result"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("other-server"),
+        "{r}"
+    );
+    // Reading never attaches, resizes or selects anything.
+    for c in private.calls() {
+        let ok = ["list-panes ", "capture-pane ", "display-message "]
+            .iter()
+            .any(|p| c.starts_with(p));
+        assert!(ok, "{c}");
+    }
+}
+
+#[test]
+fn real_the_chat_of_an_agent_in_a_pane_is_its_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    private.run(&[
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-c",
+        &cwd,
+        "--",
+        "bash",
+        "-c",
+        "exec -a claude sleep 100003",
+    ]);
+    let pid = private.wait_for("%0", "claude");
+    claude_session(
+        dir.path(),
+        pid,
+        &cwd,
+        "s1",
+        &[&user_line("u1", "hello from the pane")],
+    );
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call("agents.subscribe", json!({}));
+    assert_eq!(r["result"]["agents"][0]["kind"], "claude", "{r}");
+    assert_eq!(r["result"]["agents"][0]["terminal"], "tmux-0");
+    let r = phone.call("chat.subscribe", json!({"terminal": "tmux-0"}));
+    assert_eq!(
+        texts(&r["result"]["events"]),
+        ["hello from the pane"],
+        "{r}"
+    );
+}
+
+#[test]
+fn real_a_new_agent_under_a_reused_pane_id_empties_the_open_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    private.run(&[
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-c",
+        &cwd,
+        "--",
+        "bash",
+        "-c",
+        "exec -a claude sleep 100004",
+    ]);
+    let pid = private.wait_for("%0", "claude");
+    claude_session(
+        dir.path(),
+        pid,
+        &cwd,
+        "s1",
+        &[&user_line("u1", "the first agent")],
+    );
+    let mut phone = serve_real(dir.path(), &private, "tmux", "20");
+    phone.hello();
+    let r = phone.call("chat.subscribe", json!({"terminal": "tmux-0"}));
+    assert_eq!(texts(&r["result"]["events"]), ["the first agent"], "{r}");
+
+    // The server restarts; its first pane is `%0` again, with another agent in it.
+    private.stop();
+    private.run(&[
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-c",
+        &cwd,
+        "--",
+        "bash",
+        "-c",
+        "exec -a claude sleep 100005",
+    ]);
+    private.wait_for("%0", "claude");
+    // The chat is emptied: the first agent's conversation is not shown as the new one's.
+    let n = phone.notification("chat.events");
+    assert_eq!(n["params"]["events"], json!([]), "{n}");
+    assert_eq!(n["params"]["cursor"]["file"], "");
+}
+
+#[test]
+fn real_the_live_part_of_an_agent_in_a_pane_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    let rel = "claude/live/04-status-reading.txt";
+    let file = format!("{}/../../../fixtures/{rel}", env!("CARGO_MANIFEST_DIR"));
+    // A fake Claude (argv[0] `claude`) that printed a captured working screen.
+    private.run(&[
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-x",
+        "200",
+        "-y",
+        "120",
+        "-c",
+        &cwd,
+        "--",
+        "bash",
+        "-c",
+        "cat \"$0\"; exec -a claude sleep 100006",
+        &file,
+    ]);
+    private.wait_for("%0", "claude");
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call("chat.subscribe", json!({"terminal": "tmux-0"}));
+    assert_eq!(r["result"]["waiting"], true, "{r}");
+    let want = agents::live::live_text(agents::AgentKind::Claude, &fixture_screen(rel));
+    assert!(want.is_some());
+    let n = phone.notification("chat.live");
+    assert_eq!(n["params"]["text"].as_str(), want.as_deref(), "{n}");
 }
 
 #[test]

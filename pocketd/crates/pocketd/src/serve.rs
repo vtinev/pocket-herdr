@@ -2,7 +2,7 @@
 
 use crate::backend::Backend;
 use crate::state::AgentTable;
-use crate::tmux::Tmux;
+use crate::tmux::{PaneId, Tmux, TmuxError};
 use crate::wire_io::*;
 use agents::agy::{AgyLocator, AgyMapper};
 use agents::ask::parse_prompt;
@@ -1474,13 +1474,26 @@ impl Session {
     /// `tmux-` address is a tmux pane; anything else is read from herdr-core as before.
     async fn term_read(&self, t: &str, lines: u64) -> Result<String, RpcError> {
         if t.starts_with("tmux-") {
-            return Err(unsupported("screen"));
+            let pane = self.pane_id(t)?;
+            return self
+                .tmux
+                .read(&pane, lines, false)
+                .await
+                .map_err(tmux_error);
         }
         let read: hc::types::ReadResult = connected(&self.hc)?
             .call("terminal.read", json!({"terminal": t, "lines": lines}))
             .await
             .map_err(|e| hc_error(&e))?;
         Ok(read.text)
+    }
+
+    /// Who the pane at `t` is, as the list last said (tmux is not asked here).
+    fn pane_id(&self, t: &str) -> Result<PaneId, RpcError> {
+        self.table
+            .terminal(t)
+            .and_then(PaneId::of)
+            .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no pane {t}")))
     }
 
     /// Types `bytes` into `t`. A failure says whether they may have landed (`true` once
@@ -2510,7 +2523,7 @@ impl Session {
                 (sub.terminal.clone(), sub.live_reading)
             };
             match self.table.agent(&terminal) {
-                Some(a) if a.phase == Phase::Working && agents::live::has_live(a.kind) => {
+                Some(a) if live_phase(a) && agents::live::has_live(a.kind) => {
                     if reading {
                         continue;
                     }
@@ -2518,25 +2531,44 @@ impl Session {
                         sub.live_reading = true;
                     }
                     let (kind, socket, input) = (a.kind, self.socket.clone(), self.input.clone());
+                    // A tmux pane is read through tmux, checked against its record.
+                    let pane = self
+                        .table
+                        .terminal(&terminal)
+                        .and_then(PaneId::of)
+                        .map(|p| (self.tmux.clone(), p));
                     tokio::spawn(async move {
-                        let text = match Hc::connect(&socket).await {
-                            Ok(hc) => match hc
-                                .call::<hc::types::ReadResult>(
-                                    "terminal.read",
-                                    json!({"terminal": terminal, "lines": LIVE_READ_LINES}),
-                                )
-                                .await
-                            {
-                                Ok(r) => agents::live::live_text(kind, &r.text),
-                                Err(e) => {
-                                    // Old text would stay up as if it were current.
-                                    eprintln!(
-                                        "pocketd: reading the screen of {terminal} failed: {e}"
-                                    );
-                                    None
+                        let text = match pane {
+                            Some((tmux, pane)) => {
+                                match tmux.read(&pane, LIVE_READ_LINES, false).await {
+                                    Ok(text) => agents::live::live_text(kind, &text),
+                                    Err(e) => {
+                                        eprintln!(
+                                            "pocketd: reading the screen of {terminal} failed: {e:?}"
+                                        );
+                                        None
+                                    }
                                 }
+                            }
+                            None => match Hc::connect(&socket).await {
+                                Ok(hc) => match hc
+                                    .call::<hc::types::ReadResult>(
+                                        "terminal.read",
+                                        json!({"terminal": terminal, "lines": LIVE_READ_LINES}),
+                                    )
+                                    .await
+                                {
+                                    Ok(r) => agents::live::live_text(kind, &r.text),
+                                    Err(e) => {
+                                        // Old text would stay up as if it were current.
+                                        eprintln!(
+                                            "pocketd: reading the screen of {terminal} failed: {e}"
+                                        );
+                                        None
+                                    }
+                                },
+                                Err(_) => None,
                             },
-                            Err(_) => None,
                         };
                         let _ = input.send(Input::Live { sub: id, text });
                     });
@@ -2548,11 +2580,10 @@ impl Session {
 
     /// A live part read (or `None`: the agent is not working): sent when it changed.
     fn live_read(&mut self, id: &str, text: Option<String>) {
-        let working = self.subs.get(id).is_some_and(|s| {
-            self.table
-                .agent(&s.terminal)
-                .is_some_and(|a| a.phase == Phase::Working)
-        });
+        let working = self
+            .subs
+            .get(id)
+            .is_some_and(|s| self.table.agent(&s.terminal).is_some_and(live_phase));
         let Some(sub) = self.subs.get_mut(id) else {
             return;
         };
@@ -2847,6 +2878,27 @@ fn opt_subagent(params: &Value) -> Result<Option<String>, RpcError> {
         Some(Value::String(s)) => Ok(Some(s.clone())),
         Some(_) => Err(RpcError::new(INVALID_PARAMS, "subagent: a string")),
     }
+}
+
+/// Whether an agent may be mid-turn, so its screen may have a live part: working, or in
+/// a tmux pane, which reports no phase (the screen itself then says if there is one).
+fn live_phase(a: &agents::Agent) -> bool {
+    a.phase == Phase::Working || (a.phase == Phase::Unknown && a.backend.as_deref() == Some("tmux"))
+}
+
+/// What a failed tmux command means to the phone: a pane that is gone, or is not the one
+/// listed, is `NO_SUCH_TERMINAL`; anything else `TMUX_ERROR` with its kind.
+fn tmux_error(e: TmuxError) -> RpcError {
+    let (kind, message) = match e {
+        TmuxError::NoPane => {
+            return RpcError::new(NO_SUCH_TERMINAL, "this pane is gone or was replaced")
+        }
+        TmuxError::Missing => ("missing", "tmux is not installed".to_string()),
+        TmuxError::NoServer => ("no_server", "tmux is not running".to_string()),
+        TmuxError::Failed(m) => ("failed", m),
+        TmuxError::Timeout => ("timeout", "tmux did not answer".to_string()),
+    };
+    RpcError::new(TMUX_ERROR, message).with_data(json!({"kind": kind}))
 }
 
 /// What a tmux pane cannot do yet: `UNSUPPORTED`, naming the capability.
