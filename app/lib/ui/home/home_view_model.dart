@@ -125,6 +125,9 @@ class HomeViewModel extends ChangeNotifier {
 
   bool isAnswering(MachineAgent a) => _answerer.isAnswering(a);
 
+  /// Why the last answer to this prompt was refused, until the prompt changes.
+  String? refusalFor(MachineAgent a) => _answerer.refusalFor(a);
+
   Future<void> answer(MachineAgent a, String choiceId) =>
       _answerer.answer(a, choiceId);
 

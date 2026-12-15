@@ -13,6 +13,7 @@ class AskCard extends StatefulWidget {
     required this.enabled,
     required this.onChoose,
     this.onSubmit,
+    this.refusal,
   });
 
   final Ask ask;
@@ -23,6 +24,9 @@ class AskCard extends StatefulWidget {
 
   /// A multi-select question: the ids ticked when the person submits.
   final ValueChanged<List<String>>? onSubmit;
+
+  /// Why the last answer was refused, shown under the choices until it no longer applies.
+  final String? refusal;
 
   static final _approves = RegExp(
     r'^\s*(yes|allow|approve|run|accept)\b',
@@ -328,6 +332,15 @@ class _AskCardState extends State<AskCard> {
                         style: TextStyle(color: Tk.muted, fontSize: 13),
                       ),
                     ),
+              if (widget.refusal case final why?)
+                Padding(
+                  padding: const EdgeInsets.only(top: Tk.s8),
+                  child: Text(
+                    why,
+                    key: const Key('ask-refusal'),
+                    style: TextStyle(color: Tk.muted, fontSize: 13),
+                  ),
+                ),
             ],
           ),
         ),

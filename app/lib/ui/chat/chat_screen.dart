@@ -547,6 +547,7 @@ class _Chat extends StatelessWidget {
                 enabled: !vm.item.stale && !vm.answering,
                 onChoose: vm.answer,
                 onSubmit: vm.answerMany,
+                refusal: vm.refusal,
               ),
             ),
           ),

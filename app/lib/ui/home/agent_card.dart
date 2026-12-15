@@ -33,6 +33,7 @@ class AgentCard extends StatelessWidget {
     this.onAnswerMany,
     this.onOpenScreen,
     this.info,
+    this.refusal,
   });
 
   final MachineAgent item;
@@ -50,6 +51,9 @@ class AgentCard extends StatelessWidget {
 
   /// The project's git branch, beside its name; none without it.
   final ProjectInfoBackend? info;
+
+  /// Why the last answer to [ask] was refused; shown under its choices.
+  final String? refusal;
 
   /// Nothing written by a working agent for this long shows as quiet.
   static const _quietAfter = Duration(minutes: 10);
@@ -193,6 +197,7 @@ class AgentCard extends StatelessWidget {
                   enabled: !item.stale && !answering,
                   onChoose: onAnswer,
                   onSubmit: onAnswerMany,
+                  refusal: refusal,
                 ),
               ],
             ],

@@ -139,7 +139,11 @@ class ChatViewModel extends ChangeNotifier {
 
   /// The draft the composer starts with. A draft of another run is parked FIRST, so
   /// text typed meanwhile never overwrites it.
-  String _takeDraft(Drafts? drafts, MachineAgent initial, String? sendWhenReady) {
+  String _takeDraft(
+    Drafts? drafts,
+    MachineAgent initial,
+    String? sendWhenReady,
+  ) {
     if (drafts == null) return '';
     final key = Drafts.keyOf(initial.machineId, initial.agent.terminal);
     final current = drafts.entry(key).current;
@@ -290,6 +294,9 @@ class ChatViewModel extends ChangeNotifier {
   /// The prompt the agent waits on, until it is answered or found gone.
   Ask? get pinnedAsk => _answerer.askFor(_item);
   bool get answering => _answerer.isAnswering(_item);
+
+  /// Why the last answer to [pinnedAsk] was refused, until the prompt changes.
+  String? get refusal => _answerer.refusalFor(_item);
 
   /// Stop is offered while the agent works and the copy is live.
   bool get canStop => agent.phase == Phase.working && !_item.stale;
