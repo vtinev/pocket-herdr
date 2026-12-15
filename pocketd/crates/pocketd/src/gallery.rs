@@ -414,6 +414,38 @@ pub fn install(home: &Path, params: &Value) -> Result<Value, RpcError> {
     Ok(entry(home, m))
 }
 
+/// `gallery.remove {id, expect}`: remove an unmodified gallery mod, all at once.
+pub fn remove(home: &Path, params: &Value) -> Result<Value, RpcError> {
+    let m = find(params)?;
+    let Some(expect) = params["expect"].as_str() else {
+        return Err(RpcError::new(
+            INVALID_PARAMS,
+            "expect: the digest gallery.status gave",
+        ));
+    };
+    let _lock = lock(home)?;
+    recover(home, m.id);
+    let found = inspect(home, m);
+    check_expect(home, m, &found, Some(expect))?;
+    let dest = mods_dir(home).join(m.id);
+    if !found.settings.is_empty() {
+        return Err(mods_error(
+            "has_files",
+            format!(
+                "{} holds {} that you added; remove the folder yourself",
+                dest.display(),
+                found.settings.join(", ")
+            ),
+        ));
+    }
+    let work = work_dir(home);
+    let removing = work.join(format!("removing-{}", m.id));
+    fs::rename(&dest, &removing).map_err(|e| io_error("removing", e))?;
+    let _ = fs::remove_dir_all(&removing);
+    let _ = fs::remove_dir_all(work.join(format!("previous-{}", m.id)));
+    Ok(entry(home, m))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

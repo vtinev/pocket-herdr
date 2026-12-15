@@ -762,3 +762,82 @@ fn gallery_changes_wait_for_each_other() {
     // hold a copy of this file handle for a moment.
     drop(held);
 }
+
+#[test]
+fn gallery_remove_takes_only_what_the_phone_saw() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call(
+        "gallery.install",
+        json!({"id": "system-load", "expect": null}),
+    );
+    let digest = r["result"]["digest"].as_str().unwrap().to_string();
+    let r = phone.call(
+        "gallery.remove",
+        json!({"id": "system-load", "expect": "sha256:old"}),
+    );
+    assert_eq!(r["error"]["data"]["kind"], "stale", "{r}");
+    assert!(mods_dir(dir.path()).join("system-load/mod.json").is_file());
+    let r = phone.call(
+        "gallery.remove",
+        json!({"id": "system-load", "expect": digest}),
+    );
+    assert_eq!(r["result"]["state"], "absent", "{r}");
+    assert!(!mods_dir(dir.path()).join("system-load").exists());
+    assert!(!work_dir(dir.path()).join("removing-system-load").exists());
+
+    // A settings file the person added is never removed with the mod.
+    phone.call("gallery.install", json!({"id": "git-work", "expect": null}));
+    let config = mods_dir(dir.path()).join("git-work/config.json");
+    fs::write(&config, r#"{"roots": ["~/code"]}"#).unwrap();
+    let e = gallery_entry(&mut phone, "git-work");
+    assert_eq!(e["state"], "managed", "settings are not a change: {e}");
+    let r = phone.call(
+        "gallery.remove",
+        json!({"id": "git-work", "expect": e["digest"]}),
+    );
+    assert_eq!(r["error"]["data"]["kind"], "has_files", "{r}");
+    assert!(config.is_file());
+}
+
+#[test]
+fn gallery_remove_refuses_what_it_does_not_own() {
+    let dir = tempfile::tempdir().unwrap();
+    make_mod(
+        dir.path(),
+        "disk",
+        manifest("disk", json!(["./collect.sh"]), None),
+        "echo '{}'",
+    );
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("gallery.remove", json!({"id": "disk", "expect": null}));
+    assert_eq!(r["error"]["code"], -32602, "expect is a digest: {r}");
+    let r = phone.call(
+        "gallery.remove",
+        json!({"id": "plan-quotas", "expect": "x"}),
+    );
+    assert_eq!(r["error"]["data"]["kind"], "bundled", "{r}");
+    let r = phone.call("gallery.remove", json!({"id": "nope", "expect": "x"}));
+    assert_eq!(r["error"]["data"]["kind"], "unknown", "{r}");
+    let r = phone.call(
+        "gallery.remove",
+        json!({"id": "disk", "expect": "sha256:0"}),
+    );
+    assert_eq!(r["error"]["data"]["kind"], "unmanaged", "{r}");
+    assert!(mods_dir(dir.path()).join("disk/collect.sh").is_file());
+
+    // A gallery mod the person changed.
+    let r = phone.call(
+        "gallery.install",
+        json!({"id": "system-load", "expect": null}),
+    );
+    let digest = r["result"]["digest"].clone();
+    let notes = mods_dir(dir.path()).join("system-load/notes.txt");
+    fs::write(&notes, "mine").unwrap();
+    let r = phone.call(
+        "gallery.remove",
+        json!({"id": "system-load", "expect": digest}),
+    );
+    assert_eq!(r["error"]["data"]["kind"], "modified", "{r}");
+    assert!(notes.is_file());
+}

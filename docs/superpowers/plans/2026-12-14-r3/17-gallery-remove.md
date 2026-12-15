@@ -25,7 +25,7 @@ grep -q 'pub fn install(home: &Path, params: &Value) -> Result<Value, RpcError>'
 
 ## Steps
 
-- [ ] 1. Add the tests. At the END of `pocketd/crates/pocketd/tests/mods.rs`, append exactly:
+- [x] 1. Add the tests. At the END of `pocketd/crates/pocketd/tests/mods.rs`, append exactly:
 
 ```rust
 #[test]
@@ -114,7 +114,7 @@ Style: plan 16's `gallery_install_writes_a_fresh_mod_once`. Run them; they must 
 (cd pocketd && cargo test -p pocketd --test mods gallery_remove) && echo 'UNEXPECTED PASS' || echo 'fails as expected'
 ```
 
-- [ ] 2. In `pocketd/crates/pocketd/src/gallery.rs`, find the end of `pub fn install` and the test module after it:
+- [x] 2. In `pocketd/crates/pocketd/src/gallery.rs`, find the end of `pub fn install` and the test module after it:
 
 ```rust
     recover(home, m.id); // the old copy becomes previous-<id>
@@ -162,7 +162,7 @@ pub fn remove(home: &Path, params: &Value) -> Result<Value, RpcError> {
 
 ```
 
-- [ ] 3. In `pocketd/crates/pocketd/src/serve.rs`, find:
+- [x] 3. In `pocketd/crates/pocketd/src/serve.rs`, find:
 
 ```rust
             "gallery.install" => crate::gallery::install(&self.home, params),
@@ -174,7 +174,7 @@ and add right after it:
             "gallery.remove" => crate::gallery::remove(&self.home, params),
 ```
 
-- [ ] 4. Run the tests; all 28 in `mods` must pass:
+- [x] 4. Run the tests; all 28 in `mods` must pass:
 
 ```sh
 (cd pocketd && cargo test -p pocketd --test mods)
@@ -182,7 +182,7 @@ and add right after it:
 
 Expected: `test result: ok. 28 passed`. Never change the tests.
 
-- [ ] 5. Format and lint:
+- [x] 5. Format and lint:
 
 ```sh
 (cd pocketd && cargo fmt && cargo fmt --check && cargo clippy --all-targets -- -D warnings)
