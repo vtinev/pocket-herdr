@@ -49,10 +49,88 @@ class _GalleryPageState extends State<GalleryPage> {
   /// Per gallery mod, what its last action said when it failed.
   final Map<String, String> _errors = {};
 
+  /// The git URL as typed; kept when a fetch or an install fails.
+  final _url = TextEditingController();
+
+  /// What the last fetch staged, and the URL it came from. Only this is installed.
+  ModFetch? _fetched;
+  String? _fetchedUrl;
+  bool _fetching = false;
+  bool _installing = false;
+  String? _gitError;
+  String? _gitDone;
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _url.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fetch() async {
+    final url = _url.text.trim();
+    if (url.isEmpty || _fetching || !_ready) return;
+    setState(() {
+      _fetching = true;
+      _fetched = null;
+      _gitError = null;
+      _gitDone = null;
+    });
+    try {
+      final f = await widget.installer.fetch(widget.machineId, url);
+      if (!mounted) return;
+      setState(() {
+        _fetched = f;
+        _fetchedUrl = url;
+      });
+    } on ModException catch (e) {
+      if (mounted) setState(() => _gitError = e.describe);
+    } finally {
+      if (mounted) setState(() => _fetching = false);
+    }
+  }
+
+  Future<void> _install() async {
+    final f = _fetched;
+    if (f == null || _installing) return;
+    // The hold may end after the machine went away: say so, install nothing.
+    if (!_ready) {
+      setState(
+        () => _gitError =
+            '${widget.machineName} is not reachable now; nothing was installed.',
+      );
+      return;
+    }
+    setState(() {
+      _installing = true;
+      _gitError = null;
+    });
+    try {
+      await widget.installer.install(widget.machineId, f);
+      // It arrives switched off, also when it replaced a mod that was on.
+      await widget.controller.setEnabled(widget.machineId, f.name, false);
+      if (!mounted) return;
+      setState(
+        () => _gitDone =
+            'Installed ${f.title} on ${widget.machineName}. It is off: turn it '
+            'on under Mods once you have read it.',
+      );
+    } on ModException catch (e) {
+      if (mounted) setState(() => _gitError = e.describe);
+    } finally {
+      // Installed or refused, that stage is gone: a retry starts with a new fetch.
+      if (mounted) {
+        setState(() {
+          _installing = false;
+          _fetched = null;
+        });
+      }
+    }
   }
 
   bool get _ready =>
@@ -118,6 +196,62 @@ class _GalleryPageState extends State<GalleryPage> {
               child: Text(p, style: TextStyle(color: Tk.muted)),
             ),
           for (final e in _entries) _galleryTile(e),
+          _heading('Add from a git URL'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('git-url'),
+                    controller: _url,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      hintText: 'https://github.com/you/your-mod',
+                    ),
+                    // What was fetched belongs to the URL it came from.
+                    onChanged: (t) {
+                      if (_fetched != null && t.trim() != _fetchedUrl) {
+                        setState(() => _fetched = null);
+                      }
+                    },
+                    onSubmitted: (_) => _fetch(),
+                  ),
+                ),
+                const SizedBox(width: Tk.s8),
+                TextButton(
+                  key: const Key('git-fetch'),
+                  onPressed: _fetching || !_ready ? null : _fetch,
+                  child: const Text('Fetch'),
+                ),
+              ],
+            ),
+          ),
+          if (_fetching)
+            const Padding(
+              padding: EdgeInsets.all(Tk.s16),
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+          if (_gitError case final e?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, 0),
+              child: Text(
+                e,
+                key: const Key('git-error'),
+                style: TextStyle(color: Tk.danger),
+              ),
+            ),
+          if (_gitDone case final d?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, 0),
+              child: Text(
+                d,
+                key: const Key('git-done'),
+                style: TextStyle(color: Tk.text),
+              ),
+            ),
+          if (_fetched case final f?) _facts(f),
           Padding(
             padding: const EdgeInsets.all(Tk.s16),
             child: Text(
@@ -142,6 +276,57 @@ class _GalleryPageState extends State<GalleryPage> {
       ),
     ),
   );
+
+  Widget _fact(String text) =>
+      Text(text, style: TextStyle(color: Tk.muted, fontSize: 12));
+
+  /// What was fetched, all of it, above the hold that installs exactly that.
+  Widget _facts(ModFetch f) {
+    final mono = TextStyle(
+      fontFamily: Tk.fontMono,
+      color: Tk.text,
+      fontSize: 12,
+    );
+    return Padding(
+      key: const Key('git-facts'),
+      padding: const EdgeInsets.all(Tk.s16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${f.title} ${f.version} (${f.name})',
+            style: TextStyle(color: Tk.text, fontWeight: FontWeight.w600),
+          ),
+          _fact('Source: ${_fetchedUrl ?? ''}'),
+          _fact('Commit: ${f.commit}'),
+          if (f.replaces case final r?) ...[
+            _fact('Replaces commit: ${r.commit}'),
+            _fact(
+              'Changed: ${r.changed.isEmpty ? 'nothing' : r.changed.join(', ')}',
+            ),
+          ],
+          const SizedBox(height: Tk.s8),
+          _fact('Runs when you switch it on:'),
+          Text(f.argvLine, key: const Key('git-argv'), style: mono),
+          const SizedBox(height: Tk.s8),
+          _fact('Files:'),
+          for (final file in f.files)
+            Text('${file.path}  ${file.size} B', style: mono),
+          const SizedBox(height: Tk.s12),
+          if (!_ready)
+            _fact(
+              '${widget.machineName} is not reachable now; nothing installs.',
+            ),
+          HoldButton(
+            key: const Key('git-install'),
+            label: 'Install on ${widget.machineName}',
+            enabled: _ready && !_installing,
+            onFire: _install,
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _galleryTile(GalleryEntry e) {
     // pocketd writes Plan Quotas by itself and refuses to install or remove it.

@@ -16,7 +16,7 @@ grep -q "key: const Key('git-install')" app/lib/ui/mods/gallery_page.dart && ! g
 
 Copy the block exactly: every test, in this order, nothing added.
 
-- [ ] 1. **Add the tests.** At the end of `main()` in `app/test/mods_test.dart` (before
+- [x] 1. **Add the tests.** At the end of `main()` in `app/test/mods_test.dart` (before
   its last closing `}`, after the tests plan 26 added) add:
 
 ```dart
@@ -198,7 +198,7 @@ Copy the block exactly: every test, in this order, nothing added.
   });
 ```
 
-- [ ] 2. **Run them.** All must pass:
+- [x] 2. **Run them.** All must pass:
 
 ```sh
 export PATH="$HOME/development/flutter/bin:$PATH"
@@ -209,7 +209,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
   character by character. Never change `lib/`, never loosen an expectation. If it still fails,
   stop and say which test and why.
 
-- [ ] 3. **Format and analyze.** `(cd app && dart format test/mods_test.dart)`, then
+- [x] 3. **Format and analyze.** `(cd app && dart format test/mods_test.dart)`, then
   `(cd app && flutter analyze)` must say `No issues found!`; never add `// ignore:`.
 
 ## Final check

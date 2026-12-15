@@ -48,7 +48,7 @@ grep -q "class GalleryPage extends StatefulWidget" app/lib/ui/mods/gallery_page.
 
 Copy the code block exactly as written: do not rename, reorder or "improve" anything.
 
-- [ ] 1. **The page.** Replace the whole content of `app/lib/ui/mods/gallery_page.dart` with
+- [x] 1. **The page.** Replace the whole content of `app/lib/ui/mods/gallery_page.dart` with
   (it is plan 26's page plus the git section; the gallery part is unchanged):
 
 ```dart
@@ -498,7 +498,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/mods_test.dart)
 ```
 
-- [ ] 2. **Format and analyze.** `(cd app && dart format lib/ui/mods/gallery_page.dart test/mods_test.dart)`,
+- [x] 2. **Format and analyze.** `(cd app && dart format lib/ui/mods/gallery_page.dart test/mods_test.dart)`,
   then `(cd app && flutter analyze)` must say `No issues found!`; never add `// ignore:`.
 
 ## Final check
