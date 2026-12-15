@@ -51,6 +51,9 @@ class Agent {
     this.activeMs,
     this.ask,
     this.runId,
+    this.backend = 'hc',
+    this.capabilities,
+    this.unavailableReasons = const {},
   });
 
   factory Agent.fromJson(Map<String, Object?> json) {
@@ -75,6 +78,18 @@ class Agent {
           : Ask.fromJson(json['ask']! as Map<String, Object?>),
       hasChat: json['has_chat']! as bool,
       runId: json['run_id'] as String?,
+      backend: json['backend'] as String? ?? 'hc',
+      capabilities: switch (json['capabilities']) {
+        final List<Object?> names => names.whereType<String>().toSet(),
+        _ => null,
+      },
+      unavailableReasons: switch (json['unavailable_reasons']) {
+        final Map<String, Object?> m => {
+          for (final e in m.entries)
+            if (e.value case final String reason) e.key: reason,
+        },
+        _ => const {},
+      },
     );
   }
 
@@ -112,6 +127,38 @@ class Agent {
   /// Absent when pocketd cannot tell.
   final String? runId;
 
+  /// Where this agent runs: `hc` (herdr-core, also when pocketd leaves it out) or `tmux`.
+  final String backend;
+
+  /// What the phone may do with this agent; `null` means everything (herdr-core).
+  final Set<String>? capabilities;
+
+  /// Why a capability is missing, by name, as pocketd words it.
+  final Map<String, String> unavailableReasons;
+
+  /// Every capability name this app knows; any other name grants nothing.
+  static const capabilityNames = {
+    'screen',
+    'history',
+    'keys',
+    'send',
+    'answer',
+    'launch',
+    'interrupt',
+    'end',
+    'model',
+  };
+
+  /// Whether the phone may [capability] this agent.
+  bool can(String capability) =>
+      capabilityNames.contains(capability) &&
+      (capabilities == null || capabilities!.contains(capability));
+
+  /// Why [capability] is not available, or `null` when it is.
+  String? whyNot(String capability) => can(capability)
+      ? null
+      : unavailableReasons[capability] ?? 'Not available for this agent';
+
   Map<String, Object?> toJson() => {
     'terminal': terminal,
     'kind': kind.wire,
@@ -126,5 +173,9 @@ class Agent {
     if (ask != null) 'ask': ask!.toJson(),
     'has_chat': hasChat,
     if (runId != null) 'run_id': runId,
+    if (backend != 'hc') 'backend': backend,
+    if (capabilities != null) 'capabilities': capabilities!.toList(),
+    if (unavailableReasons.isNotEmpty)
+      'unavailable_reasons': unavailableReasons,
   };
 }

@@ -61,6 +61,88 @@ void main() {
     expect(present.toJson(), json);
   });
 
+  group('capabilities', () {
+    Map<String, Object?> agentJson() =>
+        jsonDecode(File('../fixtures/wire/agent.json').readAsStringSync())
+            as Map<String, Object?>;
+
+    test('absent_fields_mean_herdr_core_with_everything_granted', () {
+      final agent = Agent.fromJson(agentJson());
+      expect(agent.backend, 'hc');
+      expect(agent.capabilities, isNull);
+      expect(agent.unavailableReasons, isEmpty);
+      for (final name in Agent.capabilityNames) {
+        expect(agent.can(name), isTrue, reason: name);
+        expect(agent.whyNot(name), isNull, reason: name);
+      }
+      final out = agent.toJson();
+      expect(out.containsKey('backend'), isFalse);
+      expect(out.containsKey('capabilities'), isFalse);
+      expect(out.containsKey('unavailable_reasons'), isFalse);
+    });
+
+    test('an_unknown_capability_name_grants_nothing', () {
+      final all = Agent.fromJson(agentJson());
+      expect(all.can('teleport'), isFalse);
+      expect(all.whyNot('teleport'), 'Not available for this agent');
+
+      final json = agentJson()..['capabilities'] = ['teleport', 'screen'];
+      final some = Agent.fromJson(json);
+      expect(some.can('teleport'), isFalse);
+      expect(some.can('screen'), isTrue);
+      expect(some.can('send'), isFalse);
+    });
+
+    test('a_tmux_agent_decodes_its_grants_and_reasons_and_round_trips', () {
+      final json = agentJson()
+        ..['terminal'] = 'tmux-7'
+        ..['backend'] = 'tmux'
+        ..['capabilities'] = ['screen', 'history']
+        ..['unavailable_reasons'] = {
+          'answer': 'Not available for tmux yet',
+          'end': 'Not available for tmux yet',
+          'interrupt': 'Not available for tmux yet',
+          'keys': 'Not available for tmux yet',
+          'model': "Model control isn't available for tmux yet",
+          'send': 'Not available for tmux yet',
+        };
+      final agent = Agent.fromJson(json);
+      expect(agent.terminal, 'tmux-7');
+      expect(agent.backend, 'tmux');
+      expect(agent.capabilities, {'screen', 'history'});
+      expect(agent.can('screen'), isTrue);
+      expect(agent.can('history'), isTrue);
+      expect(agent.whyNot('screen'), isNull);
+      expect(agent.can('send'), isFalse);
+      expect(agent.whyNot('send'), 'Not available for tmux yet');
+      expect(
+        agent.whyNot('model'),
+        "Model control isn't available for tmux yet",
+      );
+      expect(agent.can('launch'), isFalse);
+      expect(agent.whyNot('launch'), 'Not available for this agent');
+      expect(agent.toJson(), json);
+    });
+
+    test('malformed_capability_fields_never_crash', () {
+      final json = agentJson()
+        ..['capabilities'] = ['send', 3, null]
+        ..['unavailable_reasons'] = {'end': 'gone', 'keys': 4};
+      final agent = Agent.fromJson(json);
+      expect(agent.capabilities, {'send'});
+      expect(agent.unavailableReasons, {'end': 'gone'});
+      expect(agent.whyNot('keys'), 'Not available for this agent');
+
+      final odd = Agent.fromJson(
+        agentJson()
+          ..['capabilities'] = 'screen'
+          ..['unavailable_reasons'] = ['x'],
+      );
+      expect(odd.capabilities, isNull);
+      expect(odd.unavailableReasons, isEmpty);
+    });
+  });
+
   test('chat events replace by type and id', () {
     final a = ChatEvent.fromJson({
       'type': 'tool',
