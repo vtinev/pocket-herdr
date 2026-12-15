@@ -218,7 +218,7 @@ class ChatScreen extends StatelessWidget {
   }
 }
 
-/// Why End is dimmed: the agent's machine is not reachable.
+/// Why a menu row is dimmed: the agent's machine is not reachable.
 Widget? _menuReason(ChatViewModel vm) =>
     vm.item.stale ? Text(vm.item.offlineReason ?? 'Offline') : null;
 
@@ -227,56 +227,61 @@ Future<void> _showMenu(BuildContext context, ChatViewModel vm) =>
       context: context,
       backgroundColor: Tk.sheet,
       showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (vm.files case final files?)
-              ListTile(
-                leading: const Icon(Icons.folder_outlined),
-                title: const Text('Files'),
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => FilesScreen(
-                        files: files,
-                        machineId: vm.machineId,
-                        machineName: vm.item.machineName,
-                        path: vm.agent.cwd,
+      builder: (_) => ListenableBuilder(
+        listenable: vm,
+        builder: (sheet, _) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (vm.files case final files?)
+                ListTile(
+                  leading: const Icon(Icons.folder_outlined),
+                  title: const Text('Files'),
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => FilesScreen(
+                          files: files,
+                          machineId: vm.machineId,
+                          machineName: vm.item.machineName,
+                          path: vm.agent.cwd,
+                        ),
                       ),
-                    ),
-                  );
-                },
-              ),
-            if (vm.canSwitchModel)
+                    );
+                  },
+                ),
+              if (vm.canSwitchModel)
+                ListTile(
+                  key: const Key('menu-model'),
+                  enabled: !vm.item.stale,
+                  leading: const Icon(Icons.tune),
+                  title: const Text('Model'),
+                  subtitle:
+                      _menuReason(vm) ??
+                      (vm.shownModel == null ? null : Text(vm.shownModel!)),
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    showModelSheet(context, vm);
+                  },
+                ),
               ListTile(
-                key: const Key('menu-model'),
                 enabled: !vm.item.stale,
-                leading: const Icon(Icons.tune),
-                title: const Text('Model'),
-                subtitle: vm.shownModel == null ? null : Text(vm.shownModel!),
+                leading: Icon(Icons.stop_circle_outlined, color: Tk.danger),
+                title: Text(
+                  vm.item.agent.kind == AgentKind.shell
+                      ? 'End terminal'
+                      : 'End agent',
+                  style: TextStyle(color: Tk.danger),
+                ),
+                subtitle: _menuReason(vm),
                 onTap: () {
                   Navigator.of(sheet).pop();
-                  showModelSheet(context, vm);
+                  _confirmEnd(context, vm);
                 },
               ),
-            ListTile(
-              enabled: !vm.item.stale,
-              leading: Icon(Icons.stop_circle_outlined, color: Tk.danger),
-              title: Text(
-                vm.item.agent.kind == AgentKind.shell
-                    ? 'End terminal'
-                    : 'End agent',
-                style: TextStyle(color: Tk.danger),
-              ),
-              subtitle: _menuReason(vm),
-              onTap: () {
-                Navigator.of(sheet).pop();
-                _confirmEnd(context, vm);
-              },
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -286,48 +291,60 @@ Future<void> _confirmEnd(BuildContext context, ChatViewModel vm) =>
       context: context,
       backgroundColor: Tk.sheet,
       showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(Tk.s16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                vm.item.agent.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+      builder: (_) => ListenableBuilder(
+        listenable: vm,
+        builder: (sheet, _) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(Tk.s16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  vm.item.agent.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              const SizedBox(height: Tk.s8),
-              Text(
-                "Ends the program in its terminal. This can't be undone.",
-                style: TextStyle(color: Tk.muted),
-              ),
-              const SizedBox(height: Tk.s16),
-              HoldButton(
-                label: vm.item.agent.kind == AgentKind.shell
-                    ? 'End terminal'
-                    : 'End agent',
-                onFire: () async {
-                  Navigator.of(sheet).pop();
-                  // This chat's own route: never whatever is on top by now (a
-                  // subagent thread opened meanwhile). Covered, it is removed
-                  // from underneath.
-                  final route = ModalRoute.of(context);
-                  if (await vm.end() && context.mounted && route != null) {
-                    if (route.isCurrent) {
-                      Navigator.of(context).pop();
-                    } else {
-                      Navigator.of(context).removeRoute(route);
+                const SizedBox(height: Tk.s8),
+                Text(
+                  "Ends the program in its terminal. This can't be undone.",
+                  style: TextStyle(color: Tk.muted),
+                ),
+                const SizedBox(height: Tk.s16),
+                HoldButton(
+                  label: vm.item.agent.kind == AgentKind.shell
+                      ? 'End terminal'
+                      : 'End agent',
+                  onFire: () async {
+                    Navigator.of(sheet).pop();
+                    // This chat's own route: never whatever is on top by now (a
+                    // subagent thread opened meanwhile). Covered, it is removed
+                    // from underneath.
+                    final route = ModalRoute.of(context);
+                    if (await vm.end() && context.mounted && route != null) {
+                      if (route.isCurrent) {
+                        Navigator.of(context).pop();
+                      } else {
+                        Navigator.of(context).removeRoute(route);
+                      }
                     }
-                  }
-                },
-              ),
-            ],
+                  },
+                  enabled: !vm.item.stale,
+                ),
+                if (vm.item.stale) ...[
+                  const SizedBox(height: Tk.s8),
+                  Text(
+                    vm.item.offlineReason ?? 'Offline',
+                    key: const Key('end-reason'),
+                    style: TextStyle(color: Tk.muted),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

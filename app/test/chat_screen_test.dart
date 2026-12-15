@@ -1009,6 +1009,99 @@ void main() {
       expect(backend.ends, isEmpty);
     });
 
+    testWidgets('the_open_menu_follows_the_link', (tester) async {
+      final live = _Live([onMachine('m1', agent)]);
+      final (_, backend) = await open(tester, a: agent, source: live);
+      await openMenu(tester);
+      final end = find.widgetWithText(ListTile, 'End agent');
+      final model = find.byKey(const Key('menu-model'));
+      expect(tester.widget<ListTile>(end).enabled, isTrue);
+      expect(tester.widget<ListTile>(model).enabled, isTrue);
+
+      live.ctrl.add([onMachine('m1', agent, stale: true, reason: 'Offline')]);
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<ListTile>(end).enabled, isFalse);
+      expect(tester.widget<ListTile>(model).enabled, isFalse);
+      expect(
+        find.descendant(of: end, matching: find.text('Offline')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: model, matching: find.text('Offline')),
+        findsOneWidget,
+      );
+      await tester.tap(end);
+      await tester.pumpAndSettle();
+      expect(find.byType(HoldButton), findsNothing);
+      expect(backend.ends, isEmpty);
+
+      live.ctrl.add([onMachine('m1', agent)]);
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<ListTile>(end).enabled, isTrue);
+      expect(tester.widget<ListTile>(model).enabled, isTrue);
+      expect(
+        find.descendant(of: end, matching: find.text('Offline')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('the_end_hold_follows_the_link', (tester) async {
+      final live = _Live([onMachine('m1', agent)]);
+      final (_, backend) = await open(tester, a: agent, source: live);
+      await openMenu(tester);
+      await tester.tap(find.text('End agent'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<HoldButton>(find.byType(HoldButton)).enabled,
+        isTrue,
+      );
+
+      live.ctrl.add([onMachine('m1', agent, stale: true, reason: 'Offline')]);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<HoldButton>(find.byType(HoldButton)).enabled,
+        isFalse,
+      );
+      expect(find.byKey(const Key('end-reason')), findsOneWidget);
+      final hold = await tester.startGesture(
+        tester.getCenter(find.byType(HoldButton)),
+      );
+      await tester.pump();
+      await tester.pump(HoldButton.holdTime + const Duration(milliseconds: 50));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(backend.ends, isEmpty, reason: 'an offline hold ends nothing');
+
+      final resumed = Agent(
+        terminal: 't1',
+        kind: AgentKind.claude,
+        title: 'Refactor auth, resumed',
+        cwd: '/w/app',
+        phase: Phase.idle,
+        phaseSinceMs: 2,
+        hasChat: true,
+      );
+      live.ctrl.add([onMachine('m1', resumed)]);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<HoldButton>(find.byType(HoldButton)).enabled,
+        isTrue,
+      );
+      expect(find.byKey(const Key('end-reason')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Refactor auth, resumed'),
+        ),
+        findsOneWidget,
+        reason: 'the sheet shows the agent from the fresh list',
+      );
+    });
+
     testWidgets('ending_needs_a_hold', (tester) async {
       final (_, backend) = await open(tester, a: agent);
       await openMenu(tester);
