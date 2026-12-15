@@ -406,6 +406,15 @@ async fn clone_and_check(
         ));
     }
     let files = file_hashes(dest)?;
+    if matches!(
+        std::fs::symlink_metadata(dest.join("mod.json")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound
+    ) {
+        return Err(error(
+            "bad_mod",
+            "This repository has no mod.json at the top, so it is not a mod",
+        ));
+    }
     let manifest = crate::mods::read_manifest(dest).map_err(|e| error("bad_mod", e))?;
     let raw: Value = std::fs::read_to_string(dest.join("mod.json"))
         .ok()
@@ -531,6 +540,15 @@ pub fn discard(home: &Path, stage: &str) {
     }
 }
 
+/// The line that says what an install replaces.
+fn replaces_line(commit: &str, changed: &[&str]) -> String {
+    if changed.is_empty() {
+        format!("replaces commit {commit}; no files changed")
+    } else {
+        format!("replaces commit {commit}; changed: {}", changed.join(", "))
+    }
+}
+
 /// argv as one line to read: an empty item or one with whitespace is quoted.
 pub fn argv_line(argv: &[String]) -> String {
     argv.iter()
@@ -593,9 +611,8 @@ pub async fn add(
             .collect();
         let _ = writeln!(
             out,
-            "replaces commit {}; changed: {}",
-            r["commit"].as_str().unwrap_or(""),
-            changed.join(", ")
+            "{}",
+            replaces_line(r["commit"].as_str().unwrap_or(""), &changed)
         );
     }
     let _ = write!(
@@ -979,6 +996,31 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let src = repo(tmp.path(), &[("README.md", "no mod here")]);
         refused(&home, &src, "bad_mod").await;
+    }
+
+    #[tokio::test]
+    async fn a_repository_without_mod_json_says_so() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let src = repo(tmp.path(), &[("README.md", "no mod here")]);
+        let e = fetch(&home, &Source::Local(src)).await.unwrap_err();
+        assert_eq!(kind(&e), "bad_mod");
+        assert_eq!(
+            e.message,
+            "This repository has no mod.json at the top, so it is not a mod"
+        );
+    }
+
+    #[test]
+    fn the_replaces_line_names_changes_or_says_none() {
+        assert_eq!(
+            replaces_line("abc", &[]),
+            "replaces commit abc; no files changed"
+        );
+        assert_eq!(
+            replaces_line("abc", &["a.py", "mod.json"]),
+            "replaces commit abc; changed: a.py, mod.json"
+        );
     }
 
     #[tokio::test]
