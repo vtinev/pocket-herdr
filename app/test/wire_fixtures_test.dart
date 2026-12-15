@@ -69,6 +69,7 @@ void main() {
     test('absent_fields_mean_herdr_core_with_everything_granted', () {
       final agent = Agent.fromJson(agentJson());
       expect(agent.backend, 'hc');
+      expect(agent.paneLabel, isNull);
       expect(agent.capabilities, isNull);
       expect(agent.unavailableReasons, isEmpty);
       for (final name in Agent.capabilityNames) {
@@ -97,6 +98,7 @@ void main() {
       final json = agentJson()
         ..['terminal'] = 'tmux-7'
         ..['backend'] = 'tmux'
+        ..['place'] = 'work:1.0'
         ..['capabilities'] = ['screen', 'history']
         ..['unavailable_reasons'] = {
           'answer': 'Not available for tmux yet',
@@ -109,6 +111,8 @@ void main() {
       final agent = Agent.fromJson(json);
       expect(agent.terminal, 'tmux-7');
       expect(agent.backend, 'tmux');
+      expect(agent.place, 'work:1.0');
+      expect(agent.paneLabel, 'tmux work:1.0');
       expect(agent.capabilities, {'screen', 'history'});
       expect(agent.can('screen'), isTrue);
       expect(agent.can('history'), isTrue);
@@ -122,6 +126,14 @@ void main() {
       expect(agent.can('launch'), isFalse);
       expect(agent.whyNot('launch'), 'Not available for this agent');
       expect(agent.toJson(), json);
+    });
+
+    test('a_tmux_pane_without_its_place_is_still_labelled_tmux', () {
+      final json = agentJson()..['backend'] = 'tmux';
+      final agent = Agent.fromJson(json);
+      expect(agent.place, isNull);
+      expect(agent.paneLabel, 'tmux');
+      expect(agent.toJson().containsKey('place'), isFalse);
     });
 
     test('malformed_capability_fields_never_crash', () {

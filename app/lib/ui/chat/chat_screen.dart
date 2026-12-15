@@ -47,7 +47,11 @@ class ChatScreen extends StatelessWidget {
         final switchable =
             vm.canSwitchModel && !vm.item.stale && a.can('model');
         // The chevron follows the model it switches; the rest comes after it.
-        final where = [a.projectName, vm.item.machineName].join(' · ');
+        final where = [
+          a.projectName,
+          ?a.paneLabel,
+          vm.item.machineName,
+        ].join(' · ');
         final subtitle = model == null
             ? where
             : switchable

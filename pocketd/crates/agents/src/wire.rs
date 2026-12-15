@@ -73,6 +73,9 @@ pub struct Agent {
     /// Where the terminal lives: `"tmux"`; absent for herdr-core.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backend: Option<String>,
+    /// Which pane it is, as tmux's status line names it: `session:window.pane`. Only tmux.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
     /// The names of [`CAPABILITIES`] this agent grants; absent means all of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<Vec<String>>,

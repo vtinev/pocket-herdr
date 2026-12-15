@@ -87,8 +87,13 @@ struct Session {
     hc_terms: Vec<Terminal>,
     /// The records tmux gave last; kept, marked stale, when it stops answering.
     tmux_terms: Vec<Terminal>,
-    /// Pane address -> (the ask id of the prompt it shows, when that prompt was first seen).
+    /// Pane address -> (the state its screen shows, `working` or `ask:<id>` for a prompt,
+    /// when that state was first seen).
     tmux_blocked: HashMap<String, (String, u64)>,
+    /// Panes the phone started: address -> (the pane's identity, `server/pane pid`, once
+    /// seen; whether it is the phone's shell). They carry the labels herdr-core gives a
+    /// launch, so a pane whose agent is still starting is never shown as a shell.
+    tmux_launched: HashMap<String, (Option<String>, bool)>,
     table: AgentTable,
     agents_subscribed: bool,
     /// Blocked terminal -> (its status time, the prompt read then): read again only when it changes.
@@ -149,6 +154,7 @@ pub async fn run(session: &str, backend: Backend) -> i32 {
         hc_terms: Vec::new(),
         tmux_terms: Vec::new(),
         tmux_blocked: HashMap::new(),
+        tmux_launched: HashMap::new(),
         table: AgentTable::default(),
         agents_subscribed: false,
         asks: HashMap::new(),
@@ -1600,6 +1606,8 @@ impl Session {
             known_argv(kind).await?
         };
         let t = self.tmux.launch(&cwd, &argv).await.map_err(tmux_error)?;
+        self.tmux_launched
+            .insert(t.clone(), (None, kind == "shell"));
         self.refresh_tmux().await;
         Ok(json!({"terminal": t}))
     }
@@ -2264,7 +2272,10 @@ impl Session {
     /// no panes.
     async fn refresh_tmux(&mut self) {
         match self.tmux.list(&Proc::system()).await {
-            Ok(list) => self.tmux_terms = self.blocked(list).await,
+            Ok(mut list) => {
+                self.mark_launched(&mut list);
+                self.tmux_terms = self.blocked(list).await;
+            }
             Err(e) => {
                 eprintln!("pocketd: tmux list-panes failed: {e:?}");
                 stale(
@@ -2276,9 +2287,38 @@ impl Session {
         self.publish().await;
     }
 
+    /// Gives the panes the phone started the labels of a herdr-core launch. A pane is the
+    /// one started while its identity holds: one that is gone, or a new pane at the same
+    /// address, is forgotten.
+    fn mark_launched(&mut self, list: &mut [Terminal]) {
+        let identity = |t: &Terminal| {
+            format!(
+                "{}/{}",
+                t.labels.get("tmux-server").map_or("", String::as_str),
+                t.labels.get("tmux-pane-pid").map_or("", String::as_str)
+            )
+        };
+        self.tmux_launched.retain(|address, (id, _)| {
+            list.iter()
+                .any(|t| t.address == *address && id.as_ref().is_none_or(|id| *id == identity(t)))
+        });
+        for t in list.iter_mut() {
+            let Some((id, shell)) = self.tmux_launched.get_mut(&t.address) else {
+                continue;
+            };
+            id.get_or_insert_with(|| identity(t));
+            t.labels.insert("pocket-herdr".into(), "1".into());
+            if *shell {
+                t.labels.insert("pocket-kind".into(), "shell".into());
+            }
+        }
+    }
+
     /// tmux has no status hook: the screen of each agent that has a prompt parser says
-    /// when it is blocked. Its record then gets the status herdr-core would give it
-    /// (`blocked`, its app), dated when that prompt (the same ask id) was first seen.
+    /// when it is blocked, or working (its status line shows, as the live part reads it).
+    /// Its record then gets the status herdr-core would give it (`blocked` or `working`,
+    /// its app), dated when that state (for a prompt, the same ask id) was first seen. A
+    /// screen that shows neither gives no status: the phone is not told it is idle.
     async fn blocked(&mut self, mut list: Vec<Terminal>) -> Vec<Terminal> {
         let mut seen = HashMap::new();
         for t in list.iter_mut() {
@@ -2298,18 +2338,22 @@ impl Session {
                     continue;
                 }
             };
-            let Some(prompt) = parse_prompt(kind, &text) else {
-                continue;
+            let (state, key) = match parse_prompt(kind, &text) {
+                Some(prompt) => ("blocked", format!("ask:{}", prompt.ask.id)),
+                None if agents::live::live_text(kind, &text).is_some() => {
+                    ("working", "working".to_string())
+                }
+                None => continue,
             };
             let since = match self.tmux_blocked.get(&t.address) {
-                Some((id, ms)) if *id == prompt.ask.id => *ms,
+                Some((k, ms)) if *k == key => *ms,
                 _ => std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_millis() as u64),
             };
-            seen.insert(t.address.clone(), (prompt.ask.id, since));
+            seen.insert(t.address.clone(), (key, since));
             t.status = Some(hc::types::Status {
-                state: "blocked".into(),
+                state: state.into(),
                 kind: None,
                 msg: None,
                 title: None,

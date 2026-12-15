@@ -138,6 +138,7 @@ class AgentCard extends StatelessWidget {
                     [
                       a.projectName,
                       ?p?.branchLabel,
+                      ?a.paneLabel,
                       item.machineName,
                       age,
                     ].join(' · '),

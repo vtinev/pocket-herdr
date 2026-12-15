@@ -59,6 +59,7 @@ pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
         ),
         run_id: None,
         backend: None,
+        place: t.labels.get("tmux-place").cloned(),
         capabilities: None,
         unavailable_reasons: Default::default(),
     })
@@ -115,6 +116,7 @@ fn shell(t: &Terminal, phase: Phase) -> Agent {
         has_chat: false,
         run_id: None,
         backend: None,
+        place: t.labels.get("tmux-place").cloned(),
         capabilities: None,
         unavailable_reasons: Default::default(),
     }

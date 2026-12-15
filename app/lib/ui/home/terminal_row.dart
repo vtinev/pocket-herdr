@@ -24,7 +24,12 @@ class TerminalRow extends StatelessWidget {
         leading: Icon(Icons.terminal, color: Tk.muted),
         title: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
-          [a.cwd, item.machineName, if (ended) 'ended'].join(' · '),
+          [
+            a.cwd,
+            ?a.paneLabel,
+            item.machineName,
+            if (ended) 'ended',
+          ].join(' · '),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(color: Tk.muted, fontSize: 12),

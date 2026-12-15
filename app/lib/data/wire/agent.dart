@@ -52,6 +52,7 @@ class Agent {
     this.ask,
     this.runId,
     this.backend = 'hc',
+    this.place,
     this.capabilities,
     this.unavailableReasons = const {},
   });
@@ -79,6 +80,7 @@ class Agent {
       hasChat: json['has_chat']! as bool,
       runId: json['run_id'] as String?,
       backend: json['backend'] as String? ?? 'hc',
+      place: json['place'] as String?,
       capabilities: switch (json['capabilities']) {
         final List<Object?> names => names.whereType<String>().toSet(),
         _ => null,
@@ -130,6 +132,17 @@ class Agent {
   /// Where this agent runs: `hc` (herdr-core, also when pocketd leaves it out) or `tmux`.
   final String backend;
 
+  /// Which tmux pane it is, as tmux's status line names it: `session:window.pane`.
+  final String? place;
+
+  /// What tells a tmux pane apart from a herdr-core terminal in the same folder:
+  /// `tmux 1:0.0`, or `tmux` without its place; `null` for herdr-core.
+  String? get paneLabel => backend != 'tmux'
+      ? null
+      : place == null
+      ? 'tmux'
+      : 'tmux $place';
+
   /// What the phone may do with this agent; `null` means everything (herdr-core).
   final Set<String>? capabilities;
 
@@ -174,6 +187,7 @@ class Agent {
     'has_chat': hasChat,
     if (runId != null) 'run_id': runId,
     if (backend != 'hc') 'backend': backend,
+    if (place != null) 'place': place,
     if (capabilities != null) 'capabilities': capabilities!.toList(),
     if (unavailableReasons.isNotEmpty)
       'unavailable_reasons': unavailableReasons,

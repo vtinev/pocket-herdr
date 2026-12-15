@@ -13,8 +13,10 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// One line per pane: only numbers, so nothing a program can set lands in a field.
 pub const LIST_FORMAT: &str = "#{pane_id} #{pane_pid} #{pane_dead} #{pid} #{start_time}";
-/// One line per pane: the pane id first, then the title (tmux never puts a newline in it).
-pub const TITLE_FORMAT: &str = "#{pane_id} #{pane_title}";
+/// One line per pane: the pane id, `window.pane`, then `session:title` (tmux never puts a
+/// newline in either, nor a `:` in a session name).
+pub const TITLE_FORMAT: &str =
+    "#{pane_id} #{window_index}.#{pane_index} #{session_name}:#{pane_title}";
 /// A pane's server and process, with the pane id to prove tmux found it: for a pane that
 /// is gone `display-message` still answers (exit 0), with the pane's fields empty.
 pub const IDENTITY_FORMAT: &str = "#{pid} #{start_time} #{pane_id} #{pane_pid}";
@@ -119,19 +121,45 @@ pub fn parse_rows(text: &str) -> Vec<PaneRow> {
     out
 }
 
-/// The titles of `list-panes -a -F TITLE_FORMAT` for the panes in `panes`: each line is
-/// `%<n> <title>`. A line whose pane is not in `panes` is left out; the first line of a
-/// pane wins.
-pub fn parse_titles(text: &str, panes: &[u32]) -> HashMap<u32, String> {
+/// A pane's name as tmux's status line gives it, and its title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaneNames {
+    /// `session:window.pane`, when the line held one.
+    pub place: Option<String>,
+    pub title: String,
+}
+
+/// The names of `list-panes -a -F TITLE_FORMAT` for the panes in `panes`: each line is
+/// `%<n> <window>.<pane> <session>:<title>`. A line whose pane is not in `panes` is left
+/// out; the first line of a pane wins. A line without the place keeps all of its rest
+/// as the title.
+pub fn parse_titles(text: &str, panes: &[u32]) -> HashMap<u32, PaneNames> {
     let mut out = HashMap::new();
     for line in text.lines() {
-        let (id, title) = line.split_once(' ').unwrap_or((line, ""));
+        let (id, rest) = line.split_once(' ').unwrap_or((line, ""));
         let Some(pane) = pane_number(id) else {
             continue;
         };
-        if panes.contains(&pane) {
-            out.entry(pane).or_insert_with(|| title.to_string());
+        if !panes.contains(&pane) {
+            continue;
         }
+        let names = rest
+            .split_once(' ')
+            .and_then(|(wp, rest)| {
+                let (w, p) = wp.split_once('.')?;
+                number(w)?;
+                number(p)?;
+                let (session, title) = rest.split_once(':')?;
+                (!session.is_empty()).then(|| PaneNames {
+                    place: Some(format!("{session}:{wp}")),
+                    title: title.to_string(),
+                })
+            })
+            .unwrap_or_else(|| PaneNames {
+                place: None,
+                title: rest.to_string(),
+            });
+        out.entry(pane).or_insert(names);
     }
     out
 }
@@ -208,7 +236,7 @@ impl PaneId {
 
 /// The terminal record of a pane, so everything built on herdr-core's records works on
 /// it. What runs in the pane, where and since when come from `/proc`, never from tmux's text.
-pub fn terminal(row: &PaneRow, title: Option<&str>, proc: &Proc) -> Terminal {
+pub fn terminal(row: &PaneRow, title: Option<&str>, place: Option<&str>, proc: &Proc) -> Terminal {
     let pid = row.pane_pid;
     let cwd = |pid: i32| {
         proc.cwd(pid)
@@ -221,11 +249,14 @@ pub fn terminal(row: &PaneRow, title: Option<&str>, proc: &Proc) -> Terminal {
         argv: proc.cmdline(fg),
         cwd: cwd(fg),
     });
-    let labels = HashMap::from([
+    let mut labels = HashMap::from([
         ("pocket-backend".to_string(), "tmux".to_string()),
         ("tmux-server".to_string(), row.server.label()),
         ("tmux-pane-pid".to_string(), pid.to_string()),
     ]);
+    if let Some(place) = place {
+        labels.insert("tmux-place".to_string(), place.to_string());
+    }
     Terminal {
         address: format!("tmux-{}", row.pane),
         argv: proc.cmdline(pid),
@@ -424,11 +455,11 @@ impl Tmux {
         Ok(rows
             .iter()
             .map(|r| {
-                let title = titles
-                    .get(&r.pane)
-                    .map(String::as_str)
+                let names = titles.get(&r.pane);
+                let title = names
+                    .map(|n| n.title.as_str())
                     .filter(|t| Some(*t) != host.as_deref());
-                terminal(r, title, proc)
+                terminal(r, title, names.and_then(|n| n.place.as_deref()), proc)
             })
             .collect())
     }
@@ -704,14 +735,30 @@ mod tests {
 
     #[test]
     fn titles_come_after_the_pane_id_and_unknown_panes_are_left_out() {
-        // `%0` has an empty title; `%2`'s title holds a space, a pane id and Unicode.
-        let text = "%0 \n%1 DESKTOP-ArcPC\n%2 hé %9 x\n%0 later\n%5 not asked\nnoise\n";
-        let titles = parse_titles(text, &[0, 1, 2, 9]);
-        assert_eq!(titles.len(), 3);
-        assert_eq!(titles[&0], "");
-        assert_eq!(titles[&1], "DESKTOP-ArcPC");
-        assert_eq!(titles[&2], "hé %9 x");
-        assert_eq!(parse_titles("%1", &[1])[&1], "");
+        // `%0` has an empty title; `%2`'s title holds a space, a colon, a pane id and
+        // Unicode; `%3`'s session a space.
+        let text = "%0 0.0 1:\n%1 2.1 work:DESKTOP-ArcPC\n%2 0.3 a:hé: %9 x\n%3 1.0 my s:t\n%0 0.0 1:later\n%5 0.0 x:not asked\nnoise\n";
+        let titles = parse_titles(text, &[0, 1, 2, 3, 9]);
+        assert_eq!(titles.len(), 4);
+        let names = |place: &str, title: &str| PaneNames {
+            place: Some(place.into()),
+            title: title.into(),
+        };
+        assert_eq!(titles[&0], names("1:0.0", ""));
+        assert_eq!(titles[&1], names("work:2.1", "DESKTOP-ArcPC"));
+        assert_eq!(titles[&2], names("a:0.3", "hé: %9 x"));
+        assert_eq!(titles[&3], names("my s:1.0", "t"));
+        // No place (an older line, or one that is not numbers): all of the rest is the title.
+        let bare = |title: &str| PaneNames {
+            place: None,
+            title: title.into(),
+        };
+        assert_eq!(parse_titles("%1", &[1])[&1], bare(""));
+        assert_eq!(
+            parse_titles("%1 hello there", &[1])[&1],
+            bare("hello there")
+        );
+        assert_eq!(parse_titles("%1 0.x s:t", &[1])[&1], bare("0.x s:t"));
     }
 
     #[test]
@@ -871,7 +918,7 @@ mod tests {
     #[test]
     fn a_pane_id_comes_from_a_tmux_record_only() {
         let dir = tempfile::tempdir().unwrap();
-        let t = terminal(&row(3, 55, false), None, &Proc::at(dir.path()));
+        let t = terminal(&row(3, 55, false), None, None, &Proc::at(dir.path()));
         assert_eq!(
             PaneId::of(&t),
             Some(PaneId {
@@ -1196,7 +1243,12 @@ esac",
             &["claude", "--resume", "x"],
             "/w/a/sub",
         );
-        let t = terminal(&row(3, 100, false), Some("hé 漢"), &Proc::at(root));
+        let t = terminal(
+            &row(3, 100, false),
+            Some("hé 漢"),
+            Some("my s:1.0"),
+            &Proc::at(root),
+        );
         assert_eq!(t.address, "tmux-3");
         assert_eq!(t.argv, ["-zsh"]);
         assert_eq!(t.cwd, "/w/a");
@@ -1211,6 +1263,7 @@ esac",
                 ("pocket-backend".to_string(), "tmux".to_string()),
                 ("tmux-server".to_string(), "9-100".to_string()),
                 ("tmux-pane-pid".to_string(), "100".to_string()),
+                ("tmux-place".to_string(), "my s:1.0".to_string()),
             ])
         );
         assert_eq!(
@@ -1231,7 +1284,7 @@ esac",
     #[test]
     fn a_pane_without_proc_or_title_is_still_a_record() {
         let dir = tempfile::tempdir().unwrap();
-        let t = terminal(&row(0, 4242, true), Some(""), &Proc::at(dir.path()));
+        let t = terminal(&row(0, 4242, true), Some(""), None, &Proc::at(dir.path()));
         assert_eq!(t.address, "tmux-0");
         assert!(t.argv.is_empty());
         assert_eq!((t.cwd.as_str(), t.created_ms), ("", 0));

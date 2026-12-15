@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/repositories/agents_repository.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/ui/home/agent_card.dart';
+import 'package:pocket_herdr/ui/home/terminal_row.dart';
 import 'package:pocket_herdr/ui/theme/tokens.dart';
 
 import 'support/home_fakes.dart';
@@ -95,5 +96,39 @@ void main() {
     );
     await show(tester, item, taps: []);
     expect(find.text('Offline · last seen 12m ago'), findsOneWidget);
+  });
+
+  testWidgets('a_tmux_pane_says_which_pane_it_is_on_the_card_and_the_row', (
+    tester,
+  ) async {
+    Agent pane(AgentKind kind) => Agent(
+      terminal: 'tmux-2',
+      kind: kind,
+      title: 'proj',
+      cwd: '/home/me/proj',
+      phase: Phase.idle,
+      phaseSinceMs: 1000,
+      hasChat: kind != AgentKind.shell,
+      backend: 'tmux',
+      place: '1:0.0',
+    );
+    MachineAgent item(AgentKind kind) => MachineAgent(
+      machineId: 'a',
+      machineName: 'WSL',
+      agent: pane(kind),
+      stale: false,
+    );
+    await show(tester, item(AgentKind.claude), taps: []);
+    expect(find.textContaining('tmux 1:0.0 · WSL'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          body: TerminalRow(item: item(AgentKind.shell), onOpen: () {}),
+        ),
+      ),
+    );
+    expect(find.text('/home/me/proj · tmux 1:0.0 · WSL'), findsOneWidget);
   });
 }

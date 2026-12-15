@@ -501,7 +501,7 @@ printf '%s\\n' \"$*\" >> \"$b/tmux.log\"
 [ -e \"$b/fail\" ] && {{ echo 'server exited unexpectedly' >&2; exit 1; }}
 case \"$1 $4\" in
   'list-panes #{{pane_id}} #{{pane_pid}} #{{pane_dead}} #{{pid}} #{{start_time}}') cat \"$b/rows\" ;;
-  'list-panes #{{pane_id}} #{{pane_title}}') cat \"$b/titles\" ;;
+  'list-panes #{{pane_id}} #{{window_index}}.#{{pane_index}} #{{session_name}}:#{{pane_title}}') cat \"$b/titles\" ;;
   *) echo \"unexpected: $*\" >&2; exit 1 ;;
 esac",
             bin.display()
@@ -554,7 +554,7 @@ fn two_panes(dir: &Path) {
 }
 
 const ROWS: &str = "%1 101 0 9 100\n%2 102 0 9 100\n";
-const TITLES: &str = "%1 fix the build\n%2 \n";
+const TITLES: &str = "%1 0.0 work:fix the build\n%2 0.1 work:\n";
 
 /// `pocketd serve --backend <backend>` with the fake tmux of [`fake_panes`], asked every
 /// 20 ms while watched.
@@ -625,6 +625,7 @@ fn tmux_panes_are_listed_with_what_they_can_do() {
     let claude = &agents[0];
     assert_eq!(claude["kind"], "claude");
     assert_eq!(claude["title"], "fix the build");
+    assert_eq!(claude["place"], "work:0.0");
     assert_eq!(claude["cwd"], "/w/a");
     assert_eq!(claude["backend"], "tmux");
     assert_eq!(claude["capabilities"], json!(GRANTED));
@@ -669,7 +670,11 @@ fn a_change_in_tmux_reaches_the_watching_phone() {
     let mut phone = serve_panes(dir.path(), &dir.path().join("none.sock"), "tmux", &tmux);
     phone.hello();
     phone.call("agents.subscribe", json!({}));
-    set_panes(dir.path(), "%1 101 0 9 100\n", "%1 fix the build\n");
+    set_panes(
+        dir.path(),
+        "%1 101 0 9 100\n",
+        "%1 0.0 work:fix the build\n",
+    );
     let n = phone.notification("agents.changed");
     assert_eq!(n["params"]["removed"], json!(["tmux-2"]), "{n}");
 }
@@ -767,7 +772,11 @@ fn herdr_core_stopping_keeps_tmux_going_in_both() {
         "herdr-core stopped: reconnect to see its agents"
     );
     // The link is still up and tmux's panes are still served.
-    set_panes(dir.path(), "%1 101 0 9 100\n", "%1 fix the build\n");
+    set_panes(
+        dir.path(),
+        "%1 101 0 9 100\n",
+        "%1 0.0 work:fix the build\n",
+    );
     let n = phone.notification("agents.changed");
     assert_eq!(n["params"]["removed"], json!(["tmux-2"]), "{n}");
     let r = phone.call("agents.subscribe", json!({}));
@@ -1117,6 +1126,51 @@ fn real_a_prompt_on_screen_blocks_a_tmux_agent_and_carries_its_ask() {
     assert_eq!(shell["kind"], "shell", "{r}");
     assert!(shell["ask"].is_null(), "{r}");
     assert_ne!(shell["phase"], "needs_you");
+}
+
+#[test]
+fn real_a_working_screen_makes_a_tmux_agent_working() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    let claude = fake_agent("claude", "claude/live/04-status-reading.txt");
+    let mut args = vec![
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-x",
+        "200",
+        "-y",
+        "120",
+        "-c",
+        &cwd,
+        "--",
+    ];
+    args.extend(claude.iter().map(String::as_str));
+    private.run(&args);
+    private.wait_for("%0", "claude");
+    let mut phone = serve_real(dir.path(), &private, "tmux", "20");
+    phone.hello();
+    let r = phone.call("agents.subscribe", json!({}));
+    assert_eq!(r["result"]["agents"][0]["phase"], "unknown", "{r}");
+    // Named as tmux's status line names it, so it is told apart from a twin in the folder.
+    assert_eq!(r["result"]["agents"][0]["place"], "a:0.0", "{r}");
+
+    // Its status line shows: the next poll says it works, so the phone offers Stop.
+    private.run(&["send-keys", "-t", "%0", "Enter"]);
+    let n = phone.notification("agents.changed");
+    let agent = &n["params"]["upsert"][0];
+    assert_eq!(agent["terminal"], "tmux-0", "{n}");
+    assert_eq!(agent["phase"], "working", "{n}");
+    assert!(agent["ask"].is_null());
+    let since = agent["phase_since_ms"].clone();
+
+    // Still working: the same time.
+    let r = phone.call("agents.subscribe", json!({}));
+    assert_eq!(r["result"]["agents"][0]["phase_since_ms"], since, "{r}");
 }
 
 fn unbase64(s: &str) -> Vec<u8> {
@@ -1698,16 +1752,33 @@ fn real_a_restart_between_list_and_end_ends_nothing() {
 /// reading `$HOME/.profile`) finds a fake `claude` in `$HOME/bin` and nothing else. The fake
 /// writes the folder it started in to `$HOME/started`, then waits.
 fn serve_launcher(home: &Path, private: &PrivateTmux, backend: &str) -> Phone {
+    serve_launcher_with(home, private, backend, "", "600000")
+}
+
+/// [`serve_launcher`] whose login shell first runs `before` (shell code, in `.profile`),
+/// polling tmux every `poll_ms`.
+fn serve_launcher_with(
+    home: &Path,
+    private: &PrivateTmux,
+    backend: &str,
+    before: &str,
+    poll_ms: &str,
+) -> Phone {
     let bin = home.join("bin");
     fs::create_dir_all(&bin).unwrap();
     let claude = bin.join("claude");
+    // Named `claude` once it runs, as the real one is.
     fs::write(
         &claude,
-        "#!/bin/sh\npwd > \"$HOME/started\"\nexec sleep 100021\n",
+        "#!/bin/bash\npwd > \"$HOME/started\"\nexec -a claude sleep 100021\n",
     )
     .unwrap();
     fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
-    fs::write(home.join(".profile"), "export PATH=\"$HOME/bin:$PATH\"\n").unwrap();
+    fs::write(
+        home.join(".profile"),
+        format!("{before}\nexport PATH=\"$HOME/bin:$PATH\"\n"),
+    )
+    .unwrap();
     let tmux = private.wrapper();
     Phone::start_serve(
         home,
@@ -1716,10 +1787,63 @@ fn serve_launcher(home: &Path, private: &PrivateTmux, backend: &str) -> Phone {
         &[
             ("POCKET_TMUX", tmux.as_str()),
             ("POCKET_PROC_ROOT", "/proc"),
-            ("POCKET_TMUX_POLL_MS", "600000"),
+            ("POCKET_TMUX_POLL_MS", poll_ms),
             ("SHELL", "/bin/sh"),
         ],
     )
+}
+
+#[test]
+fn real_a_started_agent_is_never_listed_as_a_shell_while_it_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let home = dir.path();
+    let cwd = folder(home, "w");
+    let out = Command::new(private.wrapper())
+        .args(["new-session", "-d", "-s", "desk", "--", "sleep", "100024"])
+        .env("HOME", home)
+        .env("SHELL", "/bin/sh")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    // The agent takes a while to start: until `go` exists, its pane runs a login shell
+    // (only in a pane: the check that claude is installed reads the same profile).
+    let mut phone = serve_launcher_with(
+        home,
+        &private,
+        "tmux",
+        "[ -n \"$TMUX_PANE\" ] && while [ ! -e \"$HOME/go\" ]; do sleep 0.05; done",
+        "20",
+    );
+    phone.hello();
+    phone.call("agents.subscribe", json!({}));
+    let r = phone.call("agent.start", json!({"kind": "claude", "cwd": cwd}));
+    let t = r["result"]["terminal"].as_str().unwrap().to_string();
+    // While it starts, polls go on: the pane is left out, never told as a shell (the phone
+    // would open a terminal where it meant the chat).
+    let r = phone.call("agents.subscribe", json!({}));
+    let listed = r["result"]["agents"].as_array().unwrap();
+    assert!(!listed.iter().any(|a| a["terminal"] == t.as_str()), "{r}");
+    fs::write(home.join("go"), "").unwrap();
+    // Then it shows up as what it is.
+    loop {
+        let n = phone.notification("agents.changed");
+        let up = n["params"]["upsert"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            !up.iter()
+                .any(|a| a["terminal"] == t.as_str() && a["kind"] == "shell"),
+            "{n}"
+        );
+        if let Some(a) = up.iter().find(|a| a["terminal"] == t.as_str()) {
+            assert_eq!(a["kind"], "claude", "{n}");
+            break;
+        }
+    }
 }
 
 #[test]
@@ -1761,10 +1885,17 @@ fn real_start_opens_a_window_in_session_pocket_and_leaves_the_desktop_alone() {
     let r = phone.call("agent.start", json!({"kind": "claude", "cwd": cwd}));
     assert_eq!(r["result"], json!({"terminal": "tmux-2"}), "{r}");
     until(|| fs::read_to_string(home.join("started")).is_ok_and(|s| s == format!("{cwd}\n")));
-    // Listed at once: the chat the phone opens next can read it.
+    // Listed as soon as it is the agent, never before as a shell: the chat the phone opens
+    // next can read it.
     let r = phone.call("agents.subscribe", json!({}));
     let listed = r["result"]["agents"].as_array().unwrap();
-    assert!(listed.iter().any(|a| a["terminal"] == "tmux-2"), "{r}");
+    assert!(
+        listed
+            .iter()
+            .filter(|a| a["terminal"] == "tmux-2")
+            .all(|a| a["kind"] == "claude"),
+        "{r}"
+    );
     // The login shell, as herdr-core starts it for `shell`.
     let r = phone.call("agent.start", json!({"kind": "shell", "cwd": cwd}));
     assert_eq!(r["result"], json!({"terminal": "tmux-3"}), "{r}");
