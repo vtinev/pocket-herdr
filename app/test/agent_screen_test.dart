@@ -218,7 +218,7 @@ void main() {
     expect(shown(tester), contains('last screen'));
     expect(
       find.textContaining("It's gone: the terminal was closed"),
-      findsWidgets,
+      findsOneWidget,
     );
     expect(find.textContaining('Waiting for the screen'), findsNothing);
     expect(composerOn(tester), isFalse);

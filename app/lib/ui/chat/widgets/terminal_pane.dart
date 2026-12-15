@@ -253,7 +253,10 @@ class _TerminalPaneState extends State<TerminalPane>
           child: LiveTerminal(
             updates: _stream ?? const Stream.empty(),
             paused: widget.stale || closed != null,
-            note: widget.stale ? null : closed,
+            // What the screen shows; the line under it says why typing is off.
+            note: widget.stale || closed == null
+                ? null
+                : 'Closed on the machine — showing the last screen',
             onHash: _onHash,
             onClosed: (reason) {
               if (mounted) setState(() => _closed = reason);
