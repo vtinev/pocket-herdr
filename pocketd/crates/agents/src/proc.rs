@@ -135,4 +135,99 @@ impl Proc {
     pub fn net(&self, name: &str) -> Option<String> {
         std::fs::read_to_string(self.root.join("net").join(name)).ok()
     }
+
+    /// The process group in front of `pid`'s terminal: field 8 (`tpgid`) of
+    /// `/proc/<pid>/stat`. For a tmux pane's shell this is the job it runs now, the agent.
+    /// `None` without a terminal (`-1`), or when the file cannot be read.
+    pub fn foreground(&self, pid: i32) -> Option<i32> {
+        let stat = std::fs::read_to_string(self.root.join(pid.to_string()).join("stat")).ok()?;
+        // The name (field 2) is in parentheses and may hold spaces: count after the last `)`.
+        let rest = &stat[stat.rfind(')')? + 1..];
+        let tpgid: i32 = rest.split_whitespace().nth(5)?.parse().ok()?;
+        (tpgid > 0).then_some(tpgid)
+    }
+
+    /// The arguments `pid` was started with, from `/proc/<pid>/cmdline` (NUL-separated,
+    /// with a NUL after the last). Empty when the file cannot be read.
+    pub fn cmdline(&self, pid: i32) -> Vec<String> {
+        let Ok(bytes) = std::fs::read(self.root.join(pid.to_string()).join("cmdline")) else {
+            return Vec::new();
+        };
+        let mut out: Vec<String> = bytes
+            .split(|b| *b == 0)
+            .map(|a| String::from_utf8_lossy(a).into_owned())
+            .collect();
+        if out.last().is_some_and(String::is_empty) {
+            out.pop();
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `/proc/<pid>/stat` in `root` for a process named `name` whose `tpgid` is `tpgid`.
+    /// The other fields are copied from a real zsh's line.
+    fn stat(root: &Path, pid: i32, name: &str, tpgid: i32) {
+        let dir = root.join(pid.to_string());
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("stat"),
+            format!("{pid} ({name}) S 2194 {pid} {pid} 34816 {tpgid} 4194304 239 724 0 0 0 0 0 0 20 0 1 0 7754194 7954432 997\n"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_foreground_is_the_terminals_process_group() {
+        let dir = tempfile::tempdir().unwrap();
+        stat(dir.path(), 100, "zsh", 4242);
+        // A name with spaces and a `)` is still read after its last `)`.
+        stat(dir.path(), 101, "my ) shell 7", 77);
+        stat(dir.path(), 102, "sshd", -1);
+        stat(dir.path(), 103, "init", 0);
+        let proc = Proc::at(dir.path());
+        assert_eq!(proc.foreground(100), Some(4242));
+        assert_eq!(proc.foreground(101), Some(77));
+        assert_eq!(proc.foreground(102), None);
+        assert_eq!(proc.foreground(103), None);
+        assert_eq!(proc.foreground(999), None);
+    }
+
+    #[test]
+    fn a_cut_off_stat_has_no_foreground() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("5")).unwrap();
+        std::fs::write(dir.path().join("5/stat"), "5 (zsh) S 1 5 5").unwrap();
+        assert_eq!(Proc::at(dir.path()).foreground(5), None);
+    }
+
+    #[test]
+    fn the_command_line_is_split_on_nul() {
+        let dir = tempfile::tempdir().unwrap();
+        let cases: [(i32, &[u8], &[&str]); 5] = [
+            (
+                1,
+                b"claude\0--resume\0x y\0",
+                &["claude", "--resume", "x y"],
+            ),
+            // A process that rewrote its arguments may leave out the last NUL.
+            (2, b"node\0/usr/bin/codex", &["node", "/usr/bin/codex"]),
+            (3, b"", &[]),
+            (4, b"a\0\0b\0", &["a", "", "b"]),
+            (5, b"caf\xe9\0", &["caf\u{fffd}"]),
+        ];
+        for (pid, bytes, _) in &cases {
+            let p = dir.path().join(pid.to_string());
+            std::fs::create_dir_all(&p).unwrap();
+            std::fs::write(p.join("cmdline"), bytes).unwrap();
+        }
+        let proc = Proc::at(dir.path());
+        for (pid, _, want) in cases {
+            assert_eq!(proc.cmdline(pid), want, "pid {pid}");
+        }
+        assert!(proc.cmdline(999).is_empty());
+    }
 }
