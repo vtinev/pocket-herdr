@@ -83,12 +83,24 @@ class ModsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool isEnabled(String machineId, String name) =>
-      _enabled[machineId]?.contains(name) ?? false;
+  /// What is kept for a mod that is on: its name, or `name#digest` when it has a digest,
+  /// so a mod replaced by another version (another digest) is off until turned on again.
+  static String _entry(String name, String? digest) =>
+      digest == null ? name : '$name#$digest';
 
-  Future<void> setEnabled(String machineId, String name, bool on) async {
+  bool isEnabled(String machineId, String name, {String? digest}) =>
+      _enabled[machineId]?.contains(_entry(name, digest)) ?? false;
+
+  Future<void> setEnabled(
+    String machineId,
+    String name,
+    bool on, {
+    String? digest,
+  }) async {
     final set = _enabled.putIfAbsent(machineId, () => {});
-    on ? set.add(name) : set.remove(name);
+    // Any version that was on before is forgotten: at most this one stays on.
+    set.removeWhere((e) => e == name || e.startsWith('$name#'));
+    if (on) set.add(_entry(name, digest));
     if (!on) {
       strips = [
         for (final s in strips)
@@ -127,7 +139,9 @@ class ModsController extends ChangeNotifier {
       if (on == null || on.isEmpty) continue;
       try {
         for (final m in await backend.list(id)) {
-          if (!on.contains(m.name) || m.error != null) continue;
+          if (!on.contains(_entry(m.name, m.digest)) || m.error != null) {
+            continue;
+          }
           if (!m.onHome && !m.hasWidget) continue;
           try {
             final o = await backend.run(id, m.name);

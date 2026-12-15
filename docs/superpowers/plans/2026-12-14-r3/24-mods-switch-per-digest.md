@@ -36,7 +36,7 @@ If plan 25 or another plan already added other things to `mods.dart`, that is fi
 
 ## Steps
 
-- [ ] 1. **Add the failing tests.** In `app/test/support/mods_fakes.dart`, give `modInfo` a
+- [x] 1. **Add the failing tests.** In `app/test/support/mods_fakes.dart`, give `modInfo` a
   `digest` parameter: change
 
 ```dart
@@ -165,7 +165,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/mods_test.dart 2>&1 | grep -q "digest" && echo "fails as expected")
 ```
 
-- [ ] 2. **`ModInfo.digest`.** In `app/lib/data/wire/mods.dart`, in `class ModInfo`:
+- [x] 2. **`ModInfo.digest`.** In `app/lib/data/wire/mods.dart`, in `class ModInfo`:
   change
 
 ```dart
@@ -207,7 +207,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
   final String? digest;
 ```
 
-- [ ] 3. **The controller.** In `app/lib/ui/mods/mods_controller.dart` replace
+- [x] 3. **The controller.** In `app/lib/ui/mods/mods_controller.dart` replace
 
 ```dart
   bool isEnabled(String machineId, String name) =>
@@ -255,7 +255,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
           }
 ```
 
-- [ ] 4. **Settings.** In `app/lib/ui/mods/mods_settings.dart`, in `_tile`, replace
+- [x] 4. **Settings.** In `app/lib/ui/mods/mods_settings.dart`, in `_tile`, replace
 
 ```dart
     final on = c.isEnabled(widget.id, m.name);
@@ -288,7 +288,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/mods_test.dart test/widget_feed_test.dart)
 ```
 
-- [ ] 5. **Format and analyze.** Run
+- [x] 5. **Format and analyze.** Run
   `(cd app && dart format lib/data/wire/mods.dart lib/ui/mods/mods_controller.dart test/mods_test.dart test/support/mods_fakes.dart)`.
   Do NOT run `dart format` on `mods_settings.dart`: it reflows an `Icon(` call this plan does
   not own; the two edits above are already formatted. Then `(cd app && flutter analyze)` must say

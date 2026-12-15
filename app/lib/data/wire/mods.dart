@@ -7,6 +7,7 @@ class ModInfo {
     required this.places,
     this.icon,
     this.error,
+    this.digest,
   });
 
   factory ModInfo.fromJson(Map<String, Object?> j) => ModInfo(
@@ -16,6 +17,7 @@ class ModInfo {
     places: [for (final p in j['places'] as List? ?? const []) p as String],
     icon: j['icon'] as String?,
     error: j['error'] as String?,
+    digest: j['digest'] as String?,
   );
 
   final String name;
@@ -26,6 +28,10 @@ class ModInfo {
 
   /// Why it cannot run (a broken mod.json); shown, never hidden.
   final String? error;
+
+  /// The digest of its files when it was installed from git; null otherwise. Its switch
+  /// is kept per name and digest, so a replaced mod starts switched off.
+  final String? digest;
 
   bool get onHome => places.contains('home_strip');
 

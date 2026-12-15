@@ -111,7 +111,7 @@ class _MachineModsState extends State<_MachineMods> {
 
   Widget _tile(BuildContext context, ModInfo m) {
     final c = widget.controller;
-    final on = c.isEnabled(widget.id, m.name);
+    final on = c.isEnabled(widget.id, m.name, digest: m.digest);
     final broken = m.error != null;
     return ListTile(
       minTileHeight: 60,
@@ -134,7 +134,9 @@ class _MachineModsState extends State<_MachineMods> {
       trailing: Switch(
         key: Key('mod-${widget.id}-${m.name}'),
         value: on && !broken,
-        onChanged: broken ? null : (v) => c.setEnabled(widget.id, m.name, v),
+        onChanged: broken
+            ? null
+            : (v) => c.setEnabled(widget.id, m.name, v, digest: m.digest),
       ),
       onTap: on && !broken
           ? () => Navigator.of(context).push(

@@ -23,6 +23,7 @@ ModInfo modInfo(
   List<String> places = const ['page', 'home_strip'],
   String? error,
   String? icon,
+  String? digest,
 }) => ModInfo(
   name: name,
   title: name == 'plan-quotas' ? 'Plan Quotas' : name,
@@ -30,4 +31,5 @@ ModInfo modInfo(
   places: places,
   error: error,
   icon: icon,
+  digest: digest,
 );

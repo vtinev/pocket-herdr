@@ -280,4 +280,90 @@ void main() {
       reason: 'only what needs the person is loud',
     );
   });
+
+  test('a_replaced_mod_starts_off', () async {
+    final mods = FakeMods()
+      ..mods['m1'] = [modInfo('disk', digest: 'd1')]
+      ..outputs['disk'] = quotas;
+    final prefs = MemoryPrefs();
+    final c = ModsController(
+      backend: mods,
+      prefs: prefs,
+      machines: () => const [('m1', 'WSL')],
+    );
+    await c.load();
+    await c.setEnabled('m1', 'disk', true, digest: 'd1');
+    expect(c.isEnabled('m1', 'disk', digest: 'd1'), isTrue);
+    expect(
+      c.isEnabled('m1', 'disk'),
+      isFalse,
+      reason: 'the name alone is not it',
+    );
+    await c.refreshStrips(force: true);
+    expect(mods.runs, hasLength(1));
+
+    // The machine now has another version of it: nothing of it runs.
+    mods.mods['m1'] = [modInfo('disk', digest: 'd2')];
+    await c.refreshStrips(force: true);
+    expect(mods.runs, hasLength(1));
+    expect(c.strips, isEmpty);
+    expect(c.isEnabled('m1', 'disk', digest: 'd2'), isFalse);
+
+    // Turned on again, only the new one is kept, also after a restart.
+    await c.setEnabled('m1', 'disk', true, digest: 'd2');
+    final again = ModsController(
+      backend: mods,
+      prefs: prefs,
+      machines: () => const [('m1', 'WSL')],
+    );
+    await again.load();
+    expect(again.isEnabled('m1', 'disk', digest: 'd2'), isTrue);
+    expect(again.isEnabled('m1', 'disk', digest: 'd1'), isFalse);
+  });
+
+  test('switching_a_mod_off_stops_its_strip_and_widget_at_once', () async {
+    final mods = FakeMods()
+      ..mods['m1'] = [
+        modInfo('plan-quotas', places: const ['page', 'home_strip', 'widget']),
+      ]
+      ..outputs['plan-quotas'] = {
+        ...quotas,
+        'widget': {
+          'type': 'rings',
+          'items': [
+            {'label': 'Claude', 'value': 42, 'max': 100},
+          ],
+        },
+      };
+    final c = ModsController(
+      backend: mods,
+      prefs: MemoryPrefs(),
+      machines: () => const [('m1', 'WSL')],
+    );
+    await c.load();
+    await c.setEnabled('m1', 'plan-quotas', true);
+    await c.refreshStrips(force: true);
+    expect(c.strips, hasLength(1));
+    expect(c.widgets, hasLength(1));
+    await c.setEnabled('m1', 'plan-quotas', false);
+    expect(c.strips, isEmpty);
+    expect(c.widgets, isEmpty);
+    await c.refreshStrips(force: true);
+    expect(mods.runs, hasLength(1), reason: 'nothing runs once it is off');
+  });
+
+  testWidgets('the_settings_switch_is_kept_per_digest', (tester) async {
+    final mods = FakeMods()..mods['m1'] = [modInfo('disk', digest: 'd1')];
+    final c = ModsController(
+      backend: mods,
+      prefs: MemoryPrefs(),
+      machines: () => const [('m1', 'WSL')],
+    );
+    await c.load();
+    await show(tester, ModsSettings(controller: c));
+    await tester.tap(find.byKey(const Key('mod-m1-disk')));
+    await tester.pumpAndSettle();
+    expect(c.isEnabled('m1', 'disk', digest: 'd1'), isTrue);
+    expect(c.isEnabled('m1', 'disk'), isFalse);
+  });
 }
