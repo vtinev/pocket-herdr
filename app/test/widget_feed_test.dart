@@ -8,6 +8,7 @@ import 'package:pocket_herdr/data/services/home_widgets.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/data/wire/mods.dart';
 import 'package:pocket_herdr/ui/mods/mods_controller.dart';
+import 'package:pocket_herdr/ui/theme/tokens.dart';
 import 'package:pocket_herdr/ui/widgets/widget_controller.dart';
 import 'package:pocket_herdr/ui/widgets/widget_feed.dart';
 
@@ -195,6 +196,93 @@ void main() {
     );
   });
 
+  group('mod widget kinds', () {
+    test('a_stat_widget_sends_its_figures_as_text_with_their_colour', () {
+      final w =
+          ModWidget.fromJson({
+                'type': 'stat',
+                'items': [
+                  {'label': 'Root', 'value': '26%', 'tone': 'bad'},
+                  {'label': 'Free', 'value': 693},
+                  {'label': 'Note', 'value': 'x', 'tone': 'muted'},
+                ],
+              })!
+              as StatWidget;
+      expect(statItems(w), [
+        {'label': 'Root', 'value': '26%', 'color': Tk.attention.toARGB32()},
+        {'label': 'Free', 'value': '693', 'color': Tk.text.toARGB32()},
+        {'label': 'Note', 'value': 'x', 'color': Tk.muted.toARGB32()},
+      ]);
+      final d = modWidgetData(
+        kind: 'stat',
+        items: statItems(w),
+        link: 'pocketherdr://mod/m1/disk',
+        title: 'Disk',
+        at: _now,
+      );
+      expect(d['kind'], 'stat');
+      expect(d['items'], hasLength(3));
+      expect(d.containsKey('rings'), isFalse);
+      expect(d['asOf'], 'as of 14:02');
+      expect(d['bg'], isA<int>());
+    });
+
+    test('a_list_widget_sends_its_lines', () {
+      final w =
+          ModWidget.fromJson({
+                'type': 'list',
+                'items': [
+                  'plain',
+                  {'text': 'dirty: 2 uncommitted', 'tone': 'warn'},
+                ],
+              })!
+              as ListWidget;
+      expect(listItems(w), [
+        {'text': 'plain', 'color': Tk.text.toARGB32()},
+        {'text': 'dirty: 2 uncommitted', 'color': Tk.text.toARGB32()},
+      ]);
+    });
+
+    test('a_meters_widget_sends_percent_and_unit_as_text_beside_its_bars', () {
+      final w =
+          ModWidget.fromJson({
+                'type': 'meters',
+                'unit': 'used',
+                'items': [
+                  {'label': 'Load', 'value': 3, 'max': 24},
+                  {'label': 'Memory', 'value': 95},
+                ],
+              })!
+              as MetersWidget;
+      expect(meterItems(w, ['/b/1.png', '/b/2.png']), [
+        {
+          'label': 'Load',
+          'value': '13% used',
+          'color': Tk.text.toARGB32(),
+          'bar': '/b/1.png',
+        },
+        {
+          'label': 'Memory',
+          'value': '95% used',
+          'color': Tk.attention.toARGB32(),
+          'bar': '/b/2.png',
+        },
+      ]);
+    });
+
+    test('rings_keep_their_pictures_and_say_their_kind', () {
+      final d = modWidgetData(
+        rings: ['/r/1.png'],
+        link: 'pocketherdr://mod/m1/quota',
+        title: 'Plan Quotas',
+        at: _now,
+      );
+      expect(d['kind'], 'rings');
+      expect(d['rings'], ['/r/1.png']);
+      expect(d.containsKey('items'), isFalse);
+    });
+  });
+
   test('modLink_round_trips', () {
     expect(parseModLink(modLink('m 1', 'plan-quotas')), ('m 1', 'plan-quotas'));
   });
@@ -372,6 +460,104 @@ void main() {
         mods.strips,
         isEmpty,
         reason: 'a widget-only mod has no home strip',
+      );
+    });
+
+    test(
+      'stat_and_list_widgets_are_written_at_once_without_pictures',
+      () async {
+        backend.mods['m1'] = [
+          modInfo('disk', places: ['page', 'widget']),
+          modInfo('git', places: ['page', 'widget']),
+        ];
+        backend.outputs['disk'] = {
+          'blocks': <Object?>[],
+          'widget': {
+            'type': 'stat',
+            'items': [
+              {'label': 'Root', 'value': '26%'},
+            ],
+          },
+        };
+        backend.outputs['git'] = {
+          'blocks': <Object?>[],
+          'widget': {
+            'type': 'list',
+            'items': ['dirty: 2 uncommitted'],
+          },
+        };
+        start(_Stream());
+        await mods.load();
+        await mods.setEnabled('m1', 'disk', true);
+        await mods.setEnabled('m1', 'git', true);
+        await mods.refreshStrips();
+        await pumpEventQueue();
+        final disk = out.writes.lastWhere((w) => w.$1 == 'mod:m1/disk').$2;
+        expect(disk['kind'], 'stat');
+        expect((disk['items']! as List).single, containsPair('value', '26%'));
+        expect(disk['link'], 'pocketherdr://mod/m1/disk');
+        final git = out.writes.lastWhere((w) => w.$1 == 'mod:m1/git').$2;
+        expect(git['kind'], 'list');
+        expect(
+          (git['items']! as List).single,
+          containsPair('text', 'dirty: 2 uncommitted'),
+        );
+        expect(out.saved, isEmpty, reason: 'text needs no picture');
+        final list = out.writes.lastWhere((w) => w.$1 == 'mod_list').$2;
+        expect(list['mods'], hasLength(2));
+      },
+    );
+
+    test('a_meters_widget_is_written_once_its_bars_are_drawn', () async {
+      backend.mods['m1'] = [
+        modInfo('load', places: ['page', 'widget']),
+      ];
+      backend.outputs['load'] = {
+        'blocks': <Object?>[],
+        'widget': {
+          'type': 'meters',
+          'items': [
+            {'label': 'Load', 'value': 3, 'max': 24},
+            {'label': 'Memory', 'value': 40},
+          ],
+        },
+      };
+      final bars = <ModRing>[];
+      final gate = Completer<void>();
+      HomeWidgetsController(
+        out: out,
+        source: _Stream(),
+        links: links.stream,
+        live: () => live,
+        mods: mods,
+        theme: theme,
+        clock: () => now,
+        paintIcon: (p, k) async => Uint8List(1),
+        paintBar: (m) async {
+          bars.add(m);
+          await gate.future;
+          return Uint8List(1);
+        },
+      ).start();
+      await mods.load();
+      await mods.setEnabled('m1', 'load', true);
+      await mods.refreshStrips();
+      await pumpEventQueue();
+      expect(bars.map((b) => b.label), ['Load', 'Memory']);
+      expect(
+        out.writes.where((w) => w.$1 == 'mod:m1/load'),
+        isEmpty,
+        reason: 'not before every bar is drawn',
+      );
+      gate.complete();
+      await pumpEventQueue();
+      final w = out.writes.lastWhere((w) => w.$1 == 'mod:m1/load').$2;
+      expect(w['kind'], 'meters');
+      final items = (w['items']! as List).cast<Map<String, Object?>>();
+      expect(items.map((i) => i['value']), ['13%', '40%']);
+      expect(
+        items.map((i) => i['bar']),
+        everyElement(startsWith('/files/widgets/b')),
       );
     });
   });

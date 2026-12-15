@@ -256,3 +256,30 @@ Future<Uint8List> paintRing(ModRing r, {String unit = ''}) async {
   picture?.picture.dispose();
   return png;
 }
+
+/// Size of one meter bar picture in dp; Android stretches it across the widget.
+const meterBarWidth = 240.0;
+const meterBarHeight = 6.0;
+
+/// One bar of a `meters` widget: a track and the fill, white like the rings (the
+/// attention colour when [m] is `bad`).
+Future<Uint8List> paintMeterBar(ModRing m) =>
+    _png(meterBarWidth, meterBarHeight, (c) {
+      const radius = Radius.circular(meterBarHeight / 2);
+      c.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(0, 0, meterBarWidth, meterBarHeight),
+          radius,
+        ),
+        Paint()..color = Tk.muted.withValues(alpha: 0.22),
+      );
+      if (m.fraction > 0) {
+        c.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(0, 0, meterBarWidth * m.fraction, meterBarHeight),
+            radius,
+          ),
+          Paint()..color = m.shownTone == ModTone.bad ? Tk.attention : Tk.text,
+        );
+      }
+    });

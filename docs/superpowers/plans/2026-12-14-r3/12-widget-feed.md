@@ -36,7 +36,7 @@ Every mod widget write (`HomeWidgets.write('mod:<machine>/<name>', data)`) now h
 
 ## Steps
 
-- [ ] 1. Add the tests to `app/test/widget_feed_test.dart`.
+- [x] 1. Add the tests to `app/test/widget_feed_test.dart`.
 
   a. After the line `import 'package:pocket_herdr/ui/mods/mods_controller.dart';` add:
 
@@ -267,7 +267,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/widget_feed_test.dart test/widget_painter_test.dart) && echo 'UNEXPECTED PASS' || echo 'fails as expected'
 ```
 
-- [ ] 2. `app/lib/ui/widgets/widget_feed.dart`.
+- [x] 2. `app/lib/ui/widgets/widget_feed.dart`.
 
   a. After `import '../../data/wire/agent.dart';` add `import '../../data/wire/mods.dart';`.
 
@@ -343,7 +343,7 @@ List<Map<String, Object?>> meterItems(MetersWidget w, List<String> bars) => [
 ];
 ```
 
-- [ ] 3. `app/lib/ui/widgets/widget_painter.dart`: append at the END of the file (after `paintRing`):
+- [x] 3. `app/lib/ui/widgets/widget_painter.dart`: append at the END of the file (after `paintRing`):
 
 ```dart
 /// Size of one meter bar picture in dp; Android stretches it across the widget.
@@ -374,7 +374,7 @@ Future<Uint8List> paintMeterBar(ModRing m) =>
     });
 ```
 
-- [ ] 4. `app/lib/ui/widgets/widget_controller.dart`.
+- [x] 4. `app/lib/ui/widgets/widget_controller.dart`.
 
   a. In the constructor, find `    this.paintPill = paintRing,` and add after it:
 
@@ -472,7 +472,7 @@ Future<Uint8List> paintMeterBar(ModRing m) =>
 
 Note: `continue` inside a `case` continues the `for` loop (Dart has no fall-through), exactly as the old `if (...) continue;` did.
 
-- [ ] 5. Run the tests; all must pass:
+- [x] 5. Run the tests; all must pass:
 
 ```sh
 export PATH="$HOME/development/flutter/bin:$PATH"
@@ -481,7 +481,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 
 Expected: `All tests passed!`. Never change a test to make it pass; compare your code with the blocks above.
 
-- [ ] 6. Format and analyze:
+- [x] 6. Format and analyze:
 
 ```sh
 export PATH="$HOME/development/flutter/bin:$PATH"

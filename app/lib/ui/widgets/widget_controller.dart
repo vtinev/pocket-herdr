@@ -48,6 +48,7 @@ class HomeWidgetsController {
     this.clock = DateTime.now,
     this.paintIcon = _paintIcon,
     this.paintPill = paintRing,
+    this.paintBar = paintMeterBar,
   });
 
   final HomeWidgets out;
@@ -64,6 +65,7 @@ class HomeWidgetsController {
   final DateTime Function() clock;
   final Future<Uint8List> Function(ProjectLook, AgentKind) paintIcon;
   final Future<Uint8List> Function(ModRing, {String unit}) paintPill;
+  final Future<Uint8List> Function(ModRing) paintBar;
 
   static Future<Uint8List> _paintIcon(ProjectLook p, AgentKind k) =>
       paintRowIcon(p, k, card: Tk.raised);
@@ -187,35 +189,81 @@ class HomeWidgetsController {
     final used = <String>{};
     final list = <Map<String, Object?>>[];
     for (final w in mods.widgets) {
-      final widget = w.widget;
-      if (widget is! RingsWidget) continue;
       final key = 'mod:${w.machineId}/${w.mod.name}';
       list.add({'key': key, 'title': w.mod.title, 'machine': w.machineName});
-      final paths = <String>[];
-      final names = <String>{};
-      for (final r in widget.rings) {
-        final name =
-            'r${_hash('${jsonEncode([r.label, r.logo, r.fraction, r.shownTone.name, widget.unit])}|${_themeKey()}')}';
-        used.add(name);
-        names.add(name);
-        final p = _image(
-          name,
-          () => paintPill(r, unit: widget.unit),
-          _pushMods,
-        );
-        if (p != null) paths.add(p);
+      final link = modLink(w.machineId, w.mod.name);
+      final widget = w.widget;
+      switch (widget) {
+        case StatWidget():
+          _modShown[key] = {};
+          _write(
+            key,
+            modWidgetData(
+              kind: 'stat',
+              items: statItems(widget),
+              link: link,
+              title: w.mod.title,
+              at: at,
+            ),
+          );
+        case ListWidget():
+          _modShown[key] = {};
+          _write(
+            key,
+            modWidgetData(
+              kind: 'list',
+              items: listItems(widget),
+              link: link,
+              title: w.mod.title,
+              at: at,
+            ),
+          );
+        case RingsWidget():
+          final paths = <String>[];
+          final names = <String>{};
+          for (final r in widget.rings) {
+            final name =
+                'r${_hash('${jsonEncode([r.label, r.logo, r.fraction, r.shownTone.name, widget.unit])}|${_themeKey()}')}';
+            used.add(name);
+            names.add(name);
+            final p = _image(
+              name,
+              () => paintPill(r, unit: widget.unit),
+              _pushMods,
+            );
+            if (p != null) paths.add(p);
+          }
+          if (paths.length < widget.rings.length) continue;
+          _modShown[key] = names;
+          _write(
+            key,
+            modWidgetData(rings: paths, link: link, title: w.mod.title, at: at),
+          );
+        case MetersWidget():
+          final paths = <String>[];
+          final names = <String>{};
+          for (final m in widget.items) {
+            final name =
+                'b${_hash('${jsonEncode([m.fraction, m.shownTone.name])}|${_themeKey()}')}';
+            used.add(name);
+            names.add(name);
+            final p = _image(name, () => paintBar(m), _pushMods);
+            if (p != null) paths.add(p);
+          }
+          // Written once every bar is drawn, as for rings.
+          if (paths.length < widget.items.length) continue;
+          _modShown[key] = names;
+          _write(
+            key,
+            modWidgetData(
+              kind: 'meters',
+              items: meterItems(widget, paths),
+              link: link,
+              title: w.mod.title,
+              at: at,
+            ),
+          );
       }
-      if (paths.length < widget.rings.length) continue;
-      _modShown[key] = names;
-      _write(
-        key,
-        modWidgetData(
-          rings: paths,
-          link: modLink(w.machineId, w.mod.name),
-          title: w.mod.title,
-          at: at,
-        ),
-      );
     }
     _modImages = used;
     final keys = {for (final m in list) m['key']};

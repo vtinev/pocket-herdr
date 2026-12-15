@@ -27,6 +27,17 @@ void main() {
       ]) {
         expect(await _size(await paintRing(r, unit: 'used')), (ring, ring));
       }
+      final bar = (
+        (meterBarWidth * widgetScale).round(),
+        (meterBarHeight * widgetScale).round(),
+      );
+      for (final m in const [
+        ModRing(label: 'Empty', value: 0, max: 100),
+        ModRing(label: 'Full', value: 300, max: 100),
+        ModRing(label: 'Bad', value: 10, max: 100, tone: ModTone.bad),
+      ]) {
+        expect(await _size(await paintMeterBar(m)), bar);
+      }
       final icon = (rowIconSize * widgetScale).round();
       expect(
         await _size(

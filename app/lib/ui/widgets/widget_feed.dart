@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/agents_repository.dart';
 import '../../data/wire/agent.dart';
+import '../../data/wire/mods.dart';
 import '../notify/notify_policy.dart';
 import '../theme/tokens.dart';
 
@@ -150,21 +151,59 @@ Map<String, Object?> agentsData(
 String modLink(String machineId, String name) =>
     'pocketherdr://mod/${Uri.encodeComponent(machineId)}/${Uri.encodeComponent(name)}';
 
-/// The mod widget: one picture per ring (Android shows as many as its width holds,
-/// on a pill of the theme's colour), the time they were read, and the mod it opens.
+/// A mod widget for Android, by [kind]: `rings` sends one picture per ring (Android
+/// shows as many as its width holds, on a pill of the theme's colour); `stat`, `list`
+/// and `meters` send [items] as text (see [statItems], [listItems], [meterItems]). With
+/// them the time they were read and the mod it opens.
 Map<String, Object?> modWidgetData({
-  required List<String> rings,
+  String kind = 'rings',
+  List<String> rings = const [],
+  List<Map<String, Object?>> items = const [],
   required String link,
   required String title,
   required DateTime at,
 }) => {
-  'rings': rings,
+  'kind': kind,
+  if (kind == 'rings') 'rings': rings else 'items': items,
   'link': link,
   'title': title,
   'asOf': 'as of ${_clock(at)}',
   'writtenAt': at.millisecondsSinceEpoch,
   ...widgetColors(),
 };
+
+/// A mod widget's text colour: as on the rings, white unless `bad`; `muted` stays muted.
+int widgetToneColor(ModTone? tone) => switch (tone) {
+  ModTone.bad => Tk.attention,
+  ModTone.muted => Tk.muted,
+  _ => Tk.text,
+}.toARGB32();
+
+/// A `stat` widget's figures: text, so Android scales them with the font size.
+List<Map<String, Object?>> statItems(StatWidget w) => [
+  for (final i in w.items)
+    {'label': i.label, 'value': i.value, 'color': widgetToneColor(i.tone)},
+];
+
+/// A `list` widget's lines.
+List<Map<String, Object?>> listItems(ListWidget w) => [
+  for (final i in w.items) {'text': i.text, 'color': widgetToneColor(i.tone)},
+];
+
+/// A `meters` widget's rows: the label, the percentage (and unit) as text, and [bars],
+/// the bar pictures in the same order.
+List<Map<String, Object?>> meterItems(MetersWidget w, List<String> bars) => [
+  for (final (n, m) in w.items.indexed)
+    {
+      'label': m.label,
+      'value': [
+        '${(m.fraction * 100).round()}%',
+        if (w.unit.isNotEmpty) w.unit,
+      ].join(' '),
+      'color': widgetToneColor(m.shownTone == ModTone.bad ? ModTone.bad : null),
+      'bar': bars[n],
+    },
+];
 
 /// `pocketherdr://mod/<machine>/<name>`, from a widget tap.
 (String, String)? parseModLink(String link) {
