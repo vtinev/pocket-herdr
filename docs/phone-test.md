@@ -159,8 +159,9 @@ Found: a repository without a mod says `mod.json: No such file or directory (os 
 on the phone and at the machine; `mod add` again with nothing changed prints `changed: ` and
 nothing after it; Git work's home line and every row of its page are in the warning colour,
 although unpushed work is a normal, resting state (principle 1). All three fixed the same day: a clear message, "no files changed", and Git work
-1.0.1 is quiet (warnings only when git fails). Not run: home-screen widgets
-(placing them needs the launcher by hand), airplane mode before the hold.
+1.0.1 is quiet (warnings only when git fails). Home-screen widgets, placed by
+the owner: stat, list and meters all work ("a bit dull": their look is to be improved). Not run:
+airplane mode before the hold.
 
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
 1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
