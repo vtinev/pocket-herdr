@@ -30,6 +30,12 @@ enum Command {
         #[arg(long, default_value = "default")]
         session: String,
     },
+    /// Print what this machine has (herdr-core, tmux) as one JSON line; changes nothing.
+    Backends {
+        /// The herdr-core session to look for.
+        #[arg(long, default_value = "default")]
+        session: String,
+    },
     /// Work with mods.
     Mod {
         #[command(subcommand)]
@@ -79,6 +85,13 @@ fn main() {
             "{}",
             serde_json::to_string_pretty(&gallery::catalogue_json()).expect("json")
         ),
+        Command::Backends { session } => {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            println!("{}", runtime.block_on(backend::detect(&session)));
+        }
         Command::Serve { session } => {
             // One thread is plenty for one phone, and keeps an idle process cheap.
             let runtime = tokio::runtime::Builder::new_current_thread()
