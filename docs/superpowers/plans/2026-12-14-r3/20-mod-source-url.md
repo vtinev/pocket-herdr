@@ -56,7 +56,7 @@ Test table for rule 1 (computed by running the code below):
 
 ## Steps
 
-- [ ] 1. **Add the failing tests.** In `pocketd/crates/pocketd/src/main.rs` add the line
+- [x] 1. **Add the failing tests.** In `pocketd/crates/pocketd/src/main.rs` add the line
   `mod mod_source;` directly above the line `mod mods;` (the `mod` lines are alphabetical).
   Create `pocketd/crates/pocketd/src/mod_source.rs` holding only this test module, exactly:
 
@@ -163,7 +163,7 @@ mod tests {
 (cd pocketd && cargo test -p pocketd --bin pocketd mod_source 2>&1 | grep -q 'cannot find' && echo "fails as expected")
 ```
 
-- [ ] 2. **Write the code.** Insert this block at the very top of `mod_source.rs`, above the line
+- [x] 2. **Write the code.** Insert this block at the very top of `mod_source.rs`, above the line
   `#[cfg(test)]`, with one empty line between the block and `#[cfg(test)]`:
 
 ```rust
@@ -297,7 +297,7 @@ pub fn valid_source_name(name: &str) -> bool {
 (cd pocketd && cargo test -p pocketd --bin pocketd mod_source 2>&1 | grep 'test result')
 ```
 
-- [ ] 3. **Format and lint.** Run `(cd pocketd && cargo fmt)`; then
+- [x] 3. **Format and lint.** Run `(cd pocketd && cargo fmt)`; then
   `(cd pocketd && cargo clippy -p pocketd --all-targets -- -D warnings -A dead_code)` must print
   no `warning` or `error`.
   `-A dead_code` is on the command line only in this plan and plans 21 and 22: nothing calls

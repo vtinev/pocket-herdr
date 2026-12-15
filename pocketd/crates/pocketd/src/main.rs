@@ -1,6 +1,7 @@
 mod fs;
 mod gallery;
 mod layout;
+mod mod_source;
 mod mods;
 mod preview;
 mod project;
