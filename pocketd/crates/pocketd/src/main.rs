@@ -29,6 +29,9 @@ enum Command {
         /// The herdr-core session to talk to.
         #[arg(long, default_value = "default")]
         session: String,
+        /// Which terminals to serve: herdr-core's, tmux's, or both.
+        #[arg(long, value_enum, default_value_t = backend::Backend::Hc)]
+        backend: backend::Backend,
     },
     /// Print what this machine has (herdr-core, tmux) as one JSON line; changes nothing.
     Backends {
@@ -92,13 +95,13 @@ fn main() {
                 .expect("tokio runtime");
             println!("{}", runtime.block_on(backend::detect(&session)));
         }
-        Command::Serve { session } => {
+        Command::Serve { session, backend } => {
             // One thread is plenty for one phone, and keeps an idle process cheap.
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .expect("tokio runtime");
-            let code = runtime.block_on(serve::run(&session));
+            let code = runtime.block_on(serve::run(&session, backend));
             // Stdin's blocking reader would hold a normal runtime drop open.
             runtime.shutdown_background();
             std::process::exit(code);

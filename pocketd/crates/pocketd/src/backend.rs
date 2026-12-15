@@ -1,6 +1,4 @@
 //! Which terminals pocketd serves: herdr-core's, tmux's, or both.
-// Used from plan 06 on (serve --backend), which removes this line.
-#![allow(dead_code)]
 
 use crate::tmux::{Tmux, TmuxError};
 use serde_json::{json, Value};

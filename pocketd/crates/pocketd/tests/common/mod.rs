@@ -624,8 +624,14 @@ impl Phone {
 
     /// With extra environment, such as the login shell pocketd starts agents through.
     pub fn start_with(home: &Path, socket: &Path, env: &[(&str, &str)]) -> Phone {
+        Phone::start_serve(home, socket, &[], env)
+    }
+
+    /// As [`Phone::start_with`], with arguments after `serve` (`--backend tmux`).
+    pub fn start_serve(home: &Path, socket: &Path, args: &[&str], env: &[(&str, &str)]) -> Phone {
         let mut child = Command::new(env!("CARGO_BIN_EXE_pocketd"))
             .arg("serve")
+            .args(args)
             .env("POCKET_HC_SOCKET", socket)
             .env("HOME", home)
             // No real processes: a test's fake pids never match one on this machine.

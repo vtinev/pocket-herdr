@@ -256,3 +256,107 @@ fn a_real_tmux_is_found_and_no_server_is_started() {
     let found = backends(Path::new(&path), dir.path(), &socket, &env);
     assert_eq!(found["tmux"]["server"], true);
 }
+
+/// `pocketd serve --backend <backend>` with a fake tmux that has no server (`POCKET_TMUX`)
+/// and herdr-core's socket at `socket`; the fake's folder is returned for its call log.
+fn serve_with(dir: &Path, socket: &Path, backend: &str) -> Phone {
+    let bin = dir.join("bin");
+    fake_tmux(&bin, NO_SERVER);
+    let tmux = bin.join("tmux").to_string_lossy().into_owned();
+    Phone::start_serve(
+        dir,
+        socket,
+        &["--backend", backend],
+        &[("POCKET_TMUX", tmux.as_str())],
+    )
+}
+
+#[test]
+fn tmux_alone_says_hello_without_herdr_core() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut phone = serve_with(dir.path(), &dir.path().join("none.sock"), "tmux");
+    let r = phone.call("agents.subscribe", json!({}));
+    assert_eq!(r["error"]["code"], -32002, "{r}");
+
+    let r = phone.hello();
+    assert_eq!(r["result"]["backend"], "tmux", "{r}");
+    assert_eq!(r["result"]["hc_version"], Value::Null);
+    assert_eq!(r["result"]["launch"], Value::Null);
+    assert_eq!(r["result"]["down"], json!([]));
+    assert_eq!(r["result"]["pocketd_version"], VERSION);
+
+    let r = phone.call("agents.subscribe", json!({}));
+    assert_eq!(r["result"]["agents"], json!([]), "{r}");
+    // A herdr-core terminal cannot be read: there is no herdr-core on this link.
+    let r = phone.call("screen.read", json!({"terminal": "t1"}));
+    assert_eq!(r["error"]["code"], -32030, "{r}");
+    assert_eq!(r["error"]["message"], "herdr-core is not connected");
+}
+
+#[test]
+fn both_without_herdr_core_says_hello_with_herdr_core_down() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut phone = serve_with(dir.path(), &dir.path().join("none.sock"), "both");
+    let r = phone.hello();
+    assert_eq!(r["result"]["backend"], "both", "{r}");
+    assert_eq!(r["result"]["down"], json!(["hc"]));
+    assert_eq!(r["result"]["hc_version"], Value::Null);
+    assert_eq!(r["result"]["launch"], Value::Null);
+    let r = phone.call("agents.subscribe", json!({}));
+    assert_eq!(r["result"]["agents"], json!([]), "{r}");
+    // A second hello still finds it down, and says so once.
+    let r = phone.hello();
+    assert_eq!(r["result"]["down"], json!(["hc"]), "{r}");
+}
+
+#[test]
+fn both_with_herdr_core_serves_its_agents() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/a", "working")]);
+    let mut phone = serve_with(dir.path(), &hc.path, "both");
+    let r = phone.hello();
+    assert_eq!(r["result"]["backend"], "both", "{r}");
+    assert_eq!(r["result"]["down"], json!([]));
+    assert_eq!(r["result"]["hc_version"], "0.1.23");
+    assert_eq!(r["result"]["launch"], "hc");
+    let r = phone.call("agents.subscribe", json!({}));
+    assert_eq!(r["result"]["agents"][0]["terminal"], "t1", "{r}");
+}
+
+#[test]
+fn herdr_core_is_the_default_backend() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    let r = phone.hello();
+    assert_eq!(r["result"]["backend"], "hc", "{r}");
+    assert_eq!(r["result"]["launch"], "hc");
+    assert_eq!(r["result"]["down"], json!([]));
+    assert_eq!(r["result"]["hc_version"], "0.1.23");
+
+    // Without herdr-core it fails at hello, as before.
+    let mut phone = serve_with(dir.path(), &dir.path().join("none.sock"), "hc");
+    let r = phone.hello();
+    assert_eq!(r["error"]["code"], -32030, "{r}");
+}
+
+/// `pocketd serve --session <session> --backend <backend>` with stdin closed and no
+/// `POCKET_HC_SOCKET`: whether it ran (and stopped at end of input) or refused to start.
+fn serve_session(session: &str, backend: &str) -> bool {
+    Command::new(env!("CARGO_BIN_EXE_pocketd"))
+        .args(["serve", "--session", session, "--backend", backend])
+        .stdin(std::process::Stdio::null())
+        .env_remove("POCKET_HC_SOCKET")
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+#[test]
+fn tmux_alone_never_looks_for_a_herdr_core_socket() {
+    // An unsafe session name is refused only where herdr-core's socket is looked for.
+    assert!(serve_session("a b", "tmux"));
+    assert!(!serve_session("a b", "both"));
+    assert!(!serve_session("a b", "hc"));
+}

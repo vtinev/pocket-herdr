@@ -1,5 +1,6 @@
 //! `pocketd serve`: one phone on stdin/stdout, one herdr-core behind it.
 
+use crate::backend::Backend;
 use crate::state::AgentTable;
 use crate::wire_io::*;
 use agents::agy::{AgyLocator, AgyMapper};
@@ -18,7 +19,7 @@ use agents::{
     Locator, Mapper, Phase, Role,
 };
 use hc::types::Terminal;
-use hc::{Env, EventStream, Hc, HcError};
+use hc::{EventStream, Hc, HcError};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -73,6 +74,12 @@ struct Session {
     home: PathBuf,
     input: mpsc::UnboundedSender<Input>,
     hc: Option<Hc>,
+    /// Which terminals this link serves (`serve --backend`).
+    backend: Backend,
+    /// A hello succeeded: every other request is answered from now on.
+    ready: bool,
+    /// Sources that failed at hello (`both` only): their agents are missing, not gone.
+    down: Vec<&'static str>,
     table: AgentTable,
     agents_subscribed: bool,
     /// Blocked terminal -> (its status time, the prompt read then): read again only when it changes.
@@ -102,16 +109,18 @@ struct Session {
 }
 
 /// Run until the phone closes stdin (exit 0) or herdr-core goes away (exit 1).
-pub async fn run(session: &str) -> i32 {
-    let socket = match std::env::var_os("POCKET_HC_SOCKET") {
-        Some(p) => PathBuf::from(p),
-        None => match hc::socket_path(session, &Env::from_process()) {
+pub async fn run(session: &str, backend: Backend) -> i32 {
+    // tmux alone needs no herdr-core socket, not even a valid session name for one.
+    let socket = if backend.hc() {
+        match crate::backend::hc_socket(session) {
             Ok(p) => p,
             Err(e) => {
                 eprintln!("pocketd: {e}");
                 return 1;
             }
-        },
+        }
+    } else {
+        PathBuf::new()
     };
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -124,6 +133,9 @@ pub async fn run(session: &str) -> i32 {
         home,
         input: tx,
         hc: None,
+        backend,
+        ready: false,
+        down: Vec::new(),
         table: AgentTable::default(),
         agents_subscribed: false,
         asks: HashMap::new(),
@@ -582,7 +594,7 @@ impl Session {
 
     fn spawn_mod_run(&self, id: &Value, params: &Value) {
         let args = (|| {
-            if self.hc.is_none() {
+            if !self.ready {
                 return Err(hello_first());
             }
             Ok((
@@ -629,6 +641,11 @@ impl Session {
         if method == "hello" {
             return self.hello(params).await;
         }
+        // Needs neither hello nor herdr-core.
+        if method == "preview.ports" {
+            return Ok(json!({"ports": crate::preview::listening(&Proc::system())}));
+        }
+        self.ready()?;
         if method == "ask.answer" {
             return self.answer(params).await;
         }
@@ -641,10 +658,6 @@ impl Session {
         if method == "agent.set_model" {
             return self.set_model(params).await;
         }
-        if method == "preview.ports" {
-            return Ok(json!({"ports": crate::preview::listening(&Proc::system())}));
-        }
-        let hc = connected(&self.hc)?;
         match method {
             "agents.subscribe" => {
                 self.agents_subscribed = true;
@@ -659,6 +672,7 @@ impl Session {
             "agent.interrupt" => {
                 let t = param_str(params, "terminal")?;
                 self.check_run(t, params).await?;
+                let hc = connected(&self.hc)?;
                 hc.call::<Value>("terminal.interrupt", json!({"terminal": t}))
                     .await
                     .map_err(|e| hc_error(&e))?;
@@ -667,12 +681,14 @@ impl Session {
             "agent.end" => {
                 let t = param_str(params, "terminal")?;
                 self.check_run(t, params).await?;
+                let hc = connected(&self.hc)?;
                 hc.call::<Value>("terminal.kill", json!({"terminal": t}))
                     .await
                     .map_err(|e| hc_error(&e))?;
                 Ok(json!({}))
             }
             "agents.kinds" => {
+                let hc = connected(&self.hc)?;
                 let installed = crate::start::installed().await;
                 let agents: Vec<Value> = crate::start::KNOWN
                     .iter()
@@ -693,6 +709,7 @@ impl Session {
                 Ok(json!({"agents": agents, "templates": templates}))
             }
             "agent.start" => {
+                let hc = connected(&self.hc)?;
                 let cwd = crate::fs::resolve(param_str(params, "cwd")?, &self.home)?;
                 if !cwd.is_dir() {
                     return Err(RpcError::new(INVALID_PARAMS, "cwd: not a folder"))
@@ -756,6 +773,7 @@ impl Session {
             "agent.put" => {
                 let t = param_str(params, "terminal")?;
                 self.check_run(t, params).await?;
+                let hc = connected(&self.hc)?;
                 let name = param_str(params, "name")?;
                 let data = param_str(params, "data")?;
                 // A bare file name: hc keeps it, and a path in it would be a path.
@@ -829,6 +847,7 @@ impl Session {
             "agent.keys" => {
                 let t = param_str(params, "terminal")?;
                 self.check_run(t, params).await?;
+                let hc = connected(&self.hc)?;
                 let keys = nav_keys(&params["keys"])?;
                 self.guard(hc, t, params, Stage::Keys).await?;
                 let bytes: Vec<u8> = keys
@@ -866,6 +885,7 @@ impl Session {
             }
             "screen.read" => {
                 let t = param_str(params, "terminal")?;
+                let hc = connected(&self.hc)?;
                 let lines = params["lines"].as_u64().unwrap_or(SCREEN_READ_LINES);
                 let read: hc::types::ReadResult = hc
                     .call("terminal.read", json!({"terminal": t, "lines": lines}))
@@ -2045,35 +2065,62 @@ impl Session {
             )
             .with_data(json!({"pocketd_version": VERSION})));
         }
-        if self.hc.is_none() {
-            let hc = Hc::connect(&self.socket).await.map_err(|e| hc_error(&e))?;
-            let (terminals, events) = Hc::subscribe(&self.socket, json!({}))
-                .await
-                .map_err(|e| hc_error(&e))?;
-            self.hc = Some(hc);
-            let asks = self.read_asks(&terminals).await;
-            self.table.replace(terminals, &asks);
-            let active = self.log_times();
-            self.table.set_active(&active);
-            forward_events(events, self.input.clone());
-            // Sessions the phone started that the desk app does not show yet.
-            tokio::spawn(crate::layout::sync(
-                self.socket.clone(),
-                self.home.clone(),
-                Vec::new(),
-            ));
+        if self.backend.hc() && self.hc.is_none() {
+            match self.connect_hc().await {
+                Ok(()) => self.down.retain(|d| *d != "hc"),
+                // With tmux too, the link works without herdr-core: its agents are missing.
+                Err(e) if self.backend.tmux() => {
+                    eprintln!("pocketd: herdr-core: {}", e.message);
+                    if !self.down.contains(&"hc") {
+                        self.down.push("hc");
+                    }
+                }
+                Err(e) => return Err(e),
+            }
         }
-        let hc = self.hc.as_ref().expect("connected above");
-        let core: Value = hc
-            .call("hello", json!({"generation": 1}))
-            .await
-            .map_err(|e| hc_error(&e))?;
+        self.ready = true;
+        let hc_version = match self.hc.as_ref() {
+            Some(hc) => {
+                let core: Value = hc
+                    .call("hello", json!({"generation": 1}))
+                    .await
+                    .map_err(|e| hc_error(&e))?;
+                core["version"].clone()
+            }
+            None => Value::Null,
+        };
+        // Where `agent.start` goes: herdr-core while it is connected (tmux: plan 22).
+        let launch = self.hc.as_ref().map(|_| "hc");
         Ok(json!({
             "pocketd_version": VERSION,
-            "hc_version": core["version"],
+            "hc_version": hc_version,
             "machine": machine_name(),
             "user": std::env::var("USER").unwrap_or_else(|_| "unknown".into()),
+            "backend": self.backend.as_str(),
+            "launch": launch,
+            "down": self.down,
         }))
+    }
+
+    /// Connect to herdr-core, take its terminals into the table and follow its events.
+    async fn connect_hc(&mut self) -> Result<(), RpcError> {
+        let hc = Hc::connect(&self.socket).await.map_err(|e| hc_error(&e))?;
+        let (terminals, events) = Hc::subscribe(&self.socket, json!({}))
+            .await
+            .map_err(|e| hc_error(&e))?;
+        self.hc = Some(hc);
+        let asks = self.read_asks(&terminals).await;
+        self.table.replace(terminals, &asks);
+        let active = self.log_times();
+        self.table.set_active(&active);
+        forward_events(events, self.input.clone());
+        // Sessions the phone started that the desk app does not show yet.
+        tokio::spawn(crate::layout::sync(
+            self.socket.clone(),
+            self.home.clone(),
+            Vec::new(),
+        ));
+        Ok(())
     }
 
     /// Re-read hc's terminals after it reports a change, tell the phone what differs and
@@ -2724,8 +2771,22 @@ fn hello_first() -> RpcError {
     RpcError::new(HELLO_REQUIRED, "send hello first")
 }
 
+impl Session {
+    /// The gate for everything but `hello` and `preview.ports`.
+    fn ready(&self) -> Result<(), RpcError> {
+        if self.ready {
+            Ok(())
+        } else {
+            Err(hello_first())
+        }
+    }
+}
+
+/// herdr-core, for a request that needs it. Behind [`Session::ready`]: `None` means this
+/// link has no herdr-core (`--backend tmux`, or it was down at hello in `both`).
 fn connected(hc: &Option<Hc>) -> Result<&Hc, RpcError> {
-    hc.as_ref().ok_or_else(hello_first)
+    hc.as_ref()
+        .ok_or_else(|| RpcError::new(HC_NOT_RUNNING, "herdr-core is not connected"))
 }
 
 /// Where an agent works: its program's directory, else where the terminal started.
