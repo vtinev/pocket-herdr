@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/models/chat_state.dart';
+import 'package:pocket_herdr/data/services/drafts.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
@@ -12,6 +14,26 @@ import 'package:pocket_herdr/ui/shell/toast.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/home_fakes.dart';
+
+/// Counts its disposals, to see each evicted chat disposed exactly once.
+class _Counted extends ChatViewModel {
+  _Counted({
+    required super.backend,
+    required super.source,
+    required super.initial,
+    required super.toasts,
+    super.sendWhenReady,
+    super.drafts,
+  });
+
+  int disposals = 0;
+
+  @override
+  void dispose() {
+    disposals++;
+    super.dispose();
+  }
+}
 
 class _Streamed extends FakeSource {
   _Streamed(super.list, this.stream);
@@ -109,5 +131,130 @@ void main() {
     final vm = chats.open(item(Phase.needsYou), sendWhenReady: 'fix the build');
     expect(vm.draft, 'fix the build');
     chats.close(vm);
+  });
+
+  group('memory', () {
+    late List<_Counted> made;
+    Drafts? drafts;
+    late ChatViewModels kept;
+    MachineAgent at(String t, {Phase phase = Phase.idle}) =>
+        onMachine('m1', agent(t, phase: phase));
+
+    setUp(() {
+      made = [];
+      drafts = null;
+      final source = _Streamed([at('t0')], agents.stream);
+      kept = ChatViewModels((initial, sendWhenReady) {
+        final vm = _Counted(
+          backend: backend,
+          source: source,
+          initial: initial,
+          toasts: Toasts(),
+          sendWhenReady: sendWhenReady,
+          drafts: drafts,
+        );
+        made.add(vm);
+        return vm;
+      });
+    });
+
+    /// Opens and leaves chats t1..t9: nine clean chats.
+    void cycleNine() {
+      for (var i = 1; i <= 9; i++) {
+        kept.close(kept.open(at('t$i')));
+      }
+    }
+
+    test(
+      'the_oldest_of_nine_clean_chats_is_built_again_a_recent_one_is_reused',
+      () {
+        for (var i = 0; i <= 8; i++) {
+          kept.close(kept.open(at('t$i')));
+        }
+        final oldest = made.first;
+        final recent = made.last;
+        expect(oldest.disposals, 1);
+        expect([for (final vm in made.skip(1)) vm.disposals], everyElement(0));
+        final again = kept.open(at('t0'));
+        expect(again, isNot(same(oldest)));
+        expect(kept.open(at('t8')), same(recent));
+        expect(oldest.disposals, 1, reason: 'disposed exactly once');
+        kept.close(again);
+      },
+    );
+
+    test('opening_a_chat_again_makes_it_the_most_recent', () {
+      for (var i = 0; i <= 7; i++) {
+        kept.close(kept.open(at('t$i')));
+      }
+      final t0 = made[0];
+      final t1 = made[1];
+      kept.close(kept.open(at('t0')));
+      kept.close(kept.open(at('t8')));
+      expect(t1.disposals, 1);
+      expect(t0.disposals, 0);
+    });
+
+    test('a_chat_open_twice_and_closed_once_is_never_evicted', () {
+      final vm = kept.open(at('t0')) as _Counted;
+      kept.open(at('t0'));
+      kept.close(vm);
+      cycleNine();
+      expect(vm.disposals, 0);
+      expect(kept.open(at('t0')), same(vm));
+    });
+
+    test('unsaved_text_keeps_a_chat', () {
+      final vm = kept.open(at('t0')) as _Counted;
+      vm.edit('half typed');
+      kept.close(vm);
+      cycleNine();
+      expect(vm.disposals, 0);
+      expect(kept.open(at('t0')).draft, 'half typed');
+    });
+
+    test('text_already_on_disk_does_not_keep_a_chat_and_comes_back', () async {
+      drafts = Drafts(MemoryPrefs());
+      final vm = kept.open(at('t0')) as _Counted;
+      vm.edit('half typed');
+      kept.close(vm);
+      await drafts!.saved;
+      cycleNine();
+      expect(vm.disposals, 1);
+      final again = kept.open(at('t0'));
+      expect(again, isNot(same(vm)));
+      expect(again.draft, 'half typed');
+    });
+
+    test('photos_keep_a_chat', () {
+      final vm = kept.open(at('t0')) as _Counted;
+      vm.attachments.add(Attachment(name: 'a.png', bytes: Uint8List(1)));
+      kept.close(vm);
+      cycleNine();
+      expect(vm.disposals, 0);
+    });
+
+    test('a_first_message_still_waiting_keeps_a_chat', () {
+      final vm = kept.open(
+        at('t0', phase: Phase.needsYou),
+        sendWhenReady: 'go',
+      ) as _Counted;
+      kept.close(vm);
+      cycleNine();
+      expect(vm.disposals, 0);
+    });
+
+    test('a_message_of_uncertain_delivery_keeps_a_chat', () async {
+      final vm = kept.open(at('t0')) as _Counted;
+      backend.sendError = const Unconfirmed("Couldn't tell if it was sent");
+      vm.edit('run the tests');
+      await vm.send();
+      backend.sendError = null;
+      expect(vm.outbox.single.state, OutgoingState.unsure);
+      kept.close(vm);
+      cycleNine();
+      expect(vm.disposals, 0);
+      expect(kept.open(at('t0')).outbox.single.state, OutgoingState.unsure);
+    });
   });
 }

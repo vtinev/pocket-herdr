@@ -326,6 +326,21 @@ class ChatViewModel extends ChangeNotifier {
 
   bool _paused = false;
 
+  /// Whether this paused chat can be dropped and built again later without losing
+  /// anything: no text that is not on disk yet, no photos, no first message waiting,
+  /// no message on its way or unresolved, nothing in flight, no parked draft being
+  /// matched.
+  bool get canEvict =>
+      (_draft.trim().isEmpty || (_drafts != null && !_drafts.dirty)) &&
+      attachments.isEmpty &&
+      _sendWhenReady == null &&
+      outbox.isEmpty &&
+      !sending &&
+      !loadingOlder &&
+      !_loadingCommands &&
+      !answering &&
+      _matching == null;
+
   /// The app went to the background: the chat stream goes, the page stays.
   void suspend() {
     _drafts?.save();
