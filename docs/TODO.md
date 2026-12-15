@@ -56,9 +56,6 @@ captured from the real agent:
 ## 5. Known gaps (small, deferred)
 
 Left from the 0.3.0 review and phone run:
-- A changed machine or jump host key can only be re-trusted by removing the
-  machine and adding it again (the hint says so); a "trust the new key" action
-  with the fingerprint and a hold is a design decision.
 - The activity refresh can come up to twice as late as intended.
 - Chats kept in memory are never released (one per chat opened per run).
 - A mistyped path in the folder browser opens a "Not found" page with only Back.

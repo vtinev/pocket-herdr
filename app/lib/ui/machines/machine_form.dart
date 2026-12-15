@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/repositories/machines_repository.dart';
+import '../shell/hold_button.dart';
+import '../theme/tokens.dart';
 import 'machine_form_view_model.dart';
 
 /// Add or edit a machine: fields, a sign-in method, Test, Save.
@@ -168,6 +170,7 @@ class _MachineFormState extends State<MachineForm> {
                 if (vm.testFailureDetail case final d? when d.isNotEmpty)
                   Text(d, style: Theme.of(context).textTheme.bodySmall),
               ],
+              if (vm.keyChange case final change?) _keyChange(change),
               const SizedBox(height: 16),
               FilledButton(
                 key: const Key('save-button'),
@@ -177,6 +180,57 @@ class _MachineFormState extends State<MachineForm> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Both keys in full, a warning, and a hold to trust the new one.
+  Widget _keyChange(KeyChange change) {
+    const mono = TextStyle(fontFamily: Tk.fontMono);
+    final muted = TextStyle(color: Tk.muted);
+    return Padding(
+      key: const Key('key-change'),
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            change.jump
+                ? "The jump host's key changed"
+                : "The machine's key changed",
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Text('Was', style: muted),
+          SelectableText(
+            change.pinned,
+            key: const Key('key-was'),
+            style: mono,
+          ),
+          const SizedBox(height: 4),
+          Text('Now', style: muted),
+          SelectableText(
+            change.presented,
+            key: const Key('key-now'),
+            style: mono,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Trust it only if you know why it changed, such as a reinstall.',
+          ),
+          const SizedBox(height: 8),
+          HoldButton(
+            key: const Key('trust-key'),
+            label: 'Trust the new key',
+            enabled: vm.canTrustNewKey,
+            onFire: vm.trustNewKey,
+          ),
+          if (!vm.canTrustNewKey && !vm.trusting)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('Test again', style: muted),
+            ),
+        ],
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/services/machine_store.dart';
 import 'package:pocket_herdr/ui/machines/machine_form.dart';
 import 'package:pocket_herdr/ui/machines/machine_form_view_model.dart';
+import 'package:pocket_herdr/ui/shell/hold_button.dart';
 import 'package:pocket_herdr/ui/shell/toast.dart';
 
 import 'support/fakes.dart';
@@ -432,6 +433,127 @@ void main() {
       await vm.runTest();
       expect(vm.keyChange, isNull);
       expect(vm.canTrustNewKey, isFalse);
+    });
+  });
+
+  group('the changed key card', () {
+    // 16 bytes of fingerprint, as the SSH worker writes it: `type:hex`.
+    const was = 'ssh-ed25519:00112233445566778899aabbccddeeff';
+    const now = 'ssh-ed25519:ffeeddccbbaa99887766554433221100';
+    const saved = MachineProfile(
+      id: 'm',
+      name: 'Desk',
+      host: 'desk.local',
+      user: 'me',
+      auth: PasswordAuth('pw'),
+      hostKey: was,
+    );
+
+    Future<(MachineFormViewModel, MachinesRepository, KeyServer)> failedTest(
+      WidgetTester tester, {
+      MachineProfile profile = saved,
+      List<String> jump = const [],
+    }) async {
+      final server = KeyServer(machine: [now], jump: jump);
+      final (vm, repository, _, _) = await keyForm(server, saved: profile);
+      await tester.pumpWidget(MaterialApp(home: MachineForm(viewModel: vm)));
+      await tester.ensureVisible(find.byKey(const Key('test-button')));
+      await tester.tap(find.byKey(const Key('test-button')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('trust-key')));
+      await tester.pumpAndSettle();
+      return (vm, repository, server);
+    }
+
+    Future<void> hold(WidgetTester tester) async {
+      final g = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('trust-key'))),
+      );
+      await tester.pump();
+      await tester.pump(HoldButton.holdTime + const Duration(milliseconds: 50));
+      await g.up();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows_both_keys_in_full_and_the_warning', (tester) async {
+      tester.view.physicalSize = const Size(600, 2400);
+      tester.view.devicePixelRatio = 2; // 300 dp wide: the keys must wrap
+      addTearDown(tester.view.reset);
+      await failedTest(tester);
+      expect(find.text("The machine's key changed"), findsOneWidget);
+      expect(find.text('Was'), findsOneWidget);
+      expect(find.text('Now'), findsOneWidget);
+      expect(find.text(was), findsOneWidget);
+      expect(find.text(now), findsOneWidget);
+      expect(
+        find.text(
+          'Trust it only if you know why it changed, such as a reinstall.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Hold: Trust the new key'), findsOneWidget);
+      expect(
+        find.text(
+          'A key changed since the first connection. Compare the fingerprints before trusting the new one.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull, reason: 'nothing overflows');
+    });
+
+    testWidgets('a_tap_without_the_hold_does_nothing', (tester) async {
+      final (_, repository, server) = await failedTest(tester);
+      await tester.tap(find.byKey(const Key('trust-key')));
+      await tester.pumpAndSettle();
+      expect(repository.machines.single.hostKey, was);
+      expect(server.connects, 1, reason: 'no second Test');
+      expect(find.byKey(const Key('key-change')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3)); // the hint's timer
+    });
+
+    testWidgets('a_hold_trusts_the_new_key_and_tests_again', (tester) async {
+      final (_, repository, server) = await failedTest(tester);
+      await hold(tester);
+      expect(repository.machines.single.hostKey, now);
+      expect(server.connects, 2);
+      expect(find.byKey(const Key('key-change')), findsNothing);
+    });
+
+    testWidgets('an_edit_after_the_test_disables_the_hold', (tester) async {
+      final (_, repository, _) = await failedTest(tester);
+      expect(find.text('Test again'), findsNothing);
+      await tester.enterText(find.byKey(const Key('field-host')), 'other.local');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('trust-key')));
+      await tester.pumpAndSettle();
+      expect(find.text('Test again'), findsOneWidget);
+      expect(
+        tester.widget<HoldButton>(find.byKey(const Key('trust-key'))).enabled,
+        isFalse,
+      );
+      await hold(tester);
+      expect(repository.machines.single.hostKey, was);
+    });
+
+    testWidgets('the_jump_host_case_never_shows_the_machines_key', (
+      tester,
+    ) async {
+      final (_, repository, _) = await failedTest(
+        tester,
+        profile: saved.copyWith(
+          jumpHost: 'me@bastion',
+          jumpHostKey: 'ssh-ed25519:j1',
+        ),
+        jump: ['ssh-ed25519:j2'],
+      );
+      expect(find.text("The jump host's key changed"), findsOneWidget);
+      expect(find.text('ssh-ed25519:j1'), findsOneWidget);
+      expect(find.text('ssh-ed25519:j2'), findsOneWidget);
+      expect(find.text(now), findsNothing);
+      expect(find.text(was), findsNothing);
+      await hold(tester);
+      expect(repository.machines.single.jumpHostKey, 'ssh-ed25519:j2');
+      expect(repository.machines.single.hostKey, was);
     });
   });
 }
