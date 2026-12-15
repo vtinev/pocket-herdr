@@ -29,11 +29,11 @@ PocketDevDesk is an Android app for people who let coding agents work on their o
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/pocketdevdesk-themes.png" alt="The agent list in six themes: Dark, Light, Terminal, Nord, Gruvbox and Catppuccin"></td>
+    <td width="50%"><img src="docs/images/pocketdevdesk-themes.png" alt="The agent list in seven themes: Dark, OLED, Light, Terminal, Nord, Gruvbox and Catppuccin"></td>
     <td width="50%"><img src="docs/images/pocketdevdesk-mods.png" alt="A Plan Quotas mod page with usage meters, the Python script that draws it, and the Settings screen"></td>
   </tr>
   <tr>
-    <td><strong>Six themes, one loud colour.</strong> Dark, Light and Terminal, plus Nord, Gruvbox and Catppuccin. In every theme only what needs you stands out. Chat and terminal text sizes are yours to set.</td>
+    <td><strong>Seven themes, one loud colour.</strong> Dark, true-black OLED, Light and Terminal, plus Nord, Gruvbox and Catppuccin. In every theme only what needs you stands out. Chat and terminal text sizes are yours to set.</td>
     <td><strong>Mods.</strong> Add your own pages and home screen lines with any script that prints JSON: plan quotas, disk space, CI status, whatever you watch.</td>
   </tr>
   <tr>
@@ -75,7 +75,8 @@ What tmux cannot do yet:
 
 - Only tmux's default server is read (the one plain `tmux` starts); servers on their own socket (`tmux -L` or `-S`) are not.
 - Model control is unavailable for an agent in a pane: the model row says why. Photos and files cannot be attached.
-- An agent's state is read from its screen: a prompt shows as needing you, a shell as idle, anything else as unknown rather than guessed.
+- An agent's state is read from its screen: a prompt shows as needing you, an agent at work as working (so Stop is offered), a shell as idle, anything else as unknown rather than guessed.
+- Each pane is labelled with where it lives, such as `tmux work:1.0` (session, window, pane), so two agents in the same folder are told apart.
 - The live screen is redrawn from tmux about four times a second.
 - pocketd never attaches, resizes or changes focus. A new agent opens in a window of a session named `pocket`, behind its current window. End closes that pane and nothing else.
 - When tmux stops answering, its panes stay listed, dimmed, as the last state seen.
@@ -104,7 +105,7 @@ You need:
 - An Android phone (Android 7 or later).
 - A Linux machine (or WSL) with `sshd`, running your agents under [herdr-core](https://herdr.dev) or in tmux.
 
-1. **Install the app.** Download `pocketdevdesk-<version>.apk` from the [latest release](https://github.com/vtinev/pocketdevdesk/releases/latest) and open it. Later updates install from inside the app (Settings, Updates).
+1. **Install the app.** Download `pocketdevdesk-<version>.apk` from the [latest release](https://github.com/vtinev/pocketdevdesk/releases/latest) and open it. It shows as PocketDev under its icon. Later updates install from inside the app (Settings, Updates).
 2. **Add a machine.** In Machines, tap Add and fill in the host, user and port. Let the app make a new SSH key and add the line it shows to `~/.ssh/authorized_keys` on the machine, import a key you have, or use a password. A jump host and a herdr-core session name are optional.
 3. **Test it.** Test checks SSH, installs `pocketd`, and looks for herdr-core and tmux. Confirm where the agents come from (see [Backends](#backends)) and Save. If anything fails it says what and what to do.
 4. **Watch.** Your agents appear on the Agents tab. Turn on notifications in Settings to hear about the ones that need you.
@@ -123,7 +124,12 @@ A mod is a folder on a machine with a `mod.json` and any program that prints JSO
 
 **[Write your first mod in five minutes →](docs/MODS.md)**
 
-PocketDevDesk ships one mod, [Plan Quotas](pocketd/mods/plan-quotas), which shows how much of your Claude Code, Codex, Copilot, Antigravity and other plans you have used, on a page and as a home screen widget.
+PocketDevDesk ships four mods, each with a page, a home screen line and a widget. Install them from Settings, Mods:
+
+- [Plan Quotas](pocketd/mods/plan-quotas): how much of your Claude Code, Codex, Copilot, Antigravity and other plans you have used.
+- [Git work](pocketd/mods/git-work): for each repository under your project folders, the branch, uncommitted files and commits not pushed. It never fetches.
+- [System load](pocketd/mods/system-load): load against the cores, memory in use, temperatures and uptime.
+- [Disk](pocketd/mods/disk): how full the root disk is, and home when it is a disk of its own.
 
 ## Web preview
 
@@ -148,6 +154,7 @@ tool/check.sh            # format, clippy, cargo test, flutter analyze, flutter 
 tool/check.sh --quick    # the fast subset
 tool/dev-apk.sh          # a signed release APK with freshly built pocketd binaries
 tool/previews.sh         # the README images, rendered from the real widgets
+tool/launch.sh           # the launch gallery in docs/images/launch
 ```
 
 You need Flutter (stable), Rust with the `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` targets, and the Android SDK.
