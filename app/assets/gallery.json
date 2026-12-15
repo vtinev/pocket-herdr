@@ -2,7 +2,7 @@
   "mods": [
     {
       "about": "Plan limits and usage of the coding agents on the machine.",
-      "digest": "sha256:3c03fc252133e5fadd51da3dc41a8a7196203219482a83083f274e73f3f00c34",
+      "digest": "sha256:b4bc2cc53a10691d8ffb5076261a410dfe33d165c398e43da10af3cb08d03b59",
       "icon": "gauge",
       "id": "plan-quotas",
       "needs": [
@@ -18,7 +18,7 @@
     },
     {
       "about": "How full the disks are.",
-      "digest": "sha256:ea85dca491154456e19fc693519cc8ed2078291f1e7241e61bbc7fe7638f6a22",
+      "digest": "sha256:2c346c6538498bf554ca84a6f583bfee57bae6f1a02f04f4f7dbc80a1dc70a3b",
       "icon": "disk",
       "id": "disk",
       "needs": [
@@ -34,7 +34,7 @@
     },
     {
       "about": "Uncommitted and unpushed work in your git repositories.",
-      "digest": "sha256:0958489a25d6d0be61dab504fbb7b1aab13f8d6cec49d8df44d8af8194f91140",
+      "digest": "sha256:4899607fe0485f1382886d69a9ac5c9c0553a4dce2841a5c3c98562d6c05998b",
       "icon": "git",
       "id": "git-work",
       "needs": [
@@ -51,7 +51,7 @@
     },
     {
       "about": "Load, memory, temperatures and uptime.",
-      "digest": "sha256:ac2c0fb06403d60848ede2f93a7ed5548bceeb17ed6173b873ff6146a50ea44a",
+      "digest": "sha256:369c5c5742273f37cdbf1abc1cabfb5552094f9018d26dc781374bd1f222cdcb",
       "icon": "cpu",
       "id": "system-load",
       "needs": [

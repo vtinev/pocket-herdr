@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Git work for pocket-herdr: for each git repository one level under its roots, the
+# Git work for PocketDevDesk: for each git repository one level under its roots, the
 # branch, uncommitted files and commits not pushed. It never fetches. Python standard
 # library only. Roots come from config.json beside this file: {"roots": ["~/Projects"]}.
 import json

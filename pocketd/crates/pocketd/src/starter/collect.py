@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# A starter mod for pocket-herdr, made by `pocketd mod new`: it shows how full the root
+# A starter mod for PocketDevDesk, made by `pocketd mod new`: it shows how full the root
 # disk is. Make it yours. It prints one JSON document and exits; every block it can
-# print is listed in docs/MODS.md of the pocket-herdr repository.
+# print is listed in docs/MODS.md of the PocketDevDesk repository.
 import json
 import shutil
 import sys

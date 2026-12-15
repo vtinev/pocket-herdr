@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# System load for pocket-herdr: load against the cores, memory in use, temperatures and
+# System load for PocketDevDesk: load against the cores, memory in use, temperatures and
 # uptime, from /proc and /sys. Python standard library only. Takes no arguments.
 import glob
 import json

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Disk for pocket-herdr: how full the root disk is, and home when it is a disk of its
+# Disk for PocketDevDesk: how full the root disk is, and home when it is a disk of its
 # own. Python standard library only. Takes no arguments (a button may pass "refresh").
 import json
 import os

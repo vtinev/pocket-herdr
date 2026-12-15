@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Plan Quotas for pocket-herdr: reads each installed agent's plan limits and usage on this
+# Plan Quotas for PocketDevDesk: reads each installed agent's plan limits and usage on this
 # machine and prints view blocks. Apache-2.0. Takes no arguments.
 import os, sys, json, glob, time, re, shutil, sqlite3, subprocess, tempfile, urllib.request, urllib.error
 from datetime import datetime
@@ -88,7 +88,7 @@ class SameHost(urllib.request.HTTPRedirectHandler):
 web = urllib.request.build_opener(SameHost)
 
 def get(url, headers):
-    req = urllib.request.Request(url, headers={"User-Agent": "pocket-herdr-plan-quotas/1.0", "Accept": "application/json", **headers})
+    req = urllib.request.Request(url, headers={"User-Agent": "pocketdevdesk-plan-quotas/1.0", "Accept": "application/json", **headers})
     with web.open(req, timeout=8) as r:
         return json.loads(r.read().decode("utf-8"))
 
@@ -103,7 +103,7 @@ def claude():
     if not os.path.exists(at(".claude", ".credentials.json")): return None
     oauth = load(".claude", ".credentials.json").get("claudeAiOauth") or {}
     if not oauth.get("accessToken"): return None
-    cache = at(".cache", "pocket-herdr", "plan-quotas", "claude.json")
+    cache = at(".cache", "pocketdevdesk", "plan-quotas", "claude.json")
     try:
         with open(cache, encoding="utf-8") as fh: saved = json.load(fh)
     except Exception:
@@ -173,7 +173,7 @@ def codex():
 def antigravity():
     if not shutil.which("agy"): return None
     # agy takes a few seconds, so its answer is kept for five minutes.
-    cache = at(".cache", "pocket-herdr", "plan-quotas", "antigravity.json")
+    cache = at(".cache", "pocketdevdesk", "plan-quotas", "antigravity.json")
     data = None
     try:
         if now - os.path.getmtime(cache) < 300:
