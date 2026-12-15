@@ -36,14 +36,18 @@ host, hot reload over WebSocket, Back returning to the chat.
 | 7b | `16b-gallery-install-tests.md` | 16a |
 | 8 | `17-gallery-remove.md` | 16b |
 | 9 | `20-mod-source-url.md` | |
-| 10 | `21-mod-source-fetch.md` | 20 |
-| 11 | `22-mod-source-install.md` | 21 |
+| 10 | `21a-mod-source-fetch-code.md` | 20 |
+| 10b | `21b-mod-source-fetch-tests.md` | 21a |
+| 11 | `22-mod-source-install.md` | 21b |
 | 12 | `23-mods-fetch-install-rpc-cli.md` | 22 |
 | 13 | `24-mods-switch-per-digest.md` | |
-| 14 | `25-mods-install-client.md` | 24 |
-| 15 | `26-gallery-page.md` | 25, 17 |
-| 16 | `27-add-from-git-url.md` | 26 |
-| 17 | `28-mods-docs.md` | 23, 27, 13 |
+| 14 | `25a-mods-install-client-code.md` | 24 |
+| 14b | `25b-mods-install-client-tests.md` | 25a |
+| 15 | `26a-gallery-page-code.md` | 25b, 17 |
+| 15b | `26b-gallery-page-tests.md` | 26a |
+| 16 | `27a-add-from-git-url-code.md` | 26b |
+| 16b | `27b-add-from-git-url-tests.md` | 27a |
+| 17 | `28-mods-docs.md` | 23, 27b, 13 |
 
 Phone only (owner): each widget layout at the smallest and largest size and with large text.
 

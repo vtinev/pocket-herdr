@@ -1,13 +1,14 @@
-# 27. "Add from a git URL" on the Add mods page, installed only by a hold
+# 27a. "Add from a git URL" on the Add mods page, installed only by a hold (the code)
 
-**Scope:** `app/lib/ui/mods/gallery_page.dart`, `app/test/mods_test.dart`.
-Do not touch anything else. Do not commit.
+**Scope:** `app/lib/ui/mods/gallery_page.dart`. Do not touch anything else (not the tests: plan
+27b adds them). Do not commit.
 
-Executes release plan `../2026-12-14-previews-gallery.md` §B5, second bullet, and its tests
-"fetch then install", "a commit that changed between the two is refused", "a tap without the hold
-does nothing", "the switch is off after install".
+Executes release plan `../2026-12-14-previews-gallery.md` §B5, second bullet. Plan 27 was split in
+two so each half fits one session: this one writes the page, 27b adds the tests "fetch then
+install", "a commit that changed between the two is refused", "a tap without the hold does
+nothing", "the switch is off after install".
 
-**Prerequisites:** plan 26 done (pocketd's side is plan 23; the tests use fakes). Proof (must
+**Prerequisites:** plans 26a and 26b done (pocketd's side is plan 23; the tests use fakes). Proof (must
 print `ok`):
 
 ```sh
@@ -42,198 +43,12 @@ grep -q "class GalleryPage extends StatefulWidget" app/lib/ui/mods/gallery_page.
 7. After an install, failed or not, the facts are dropped (pocketd removed that stage either way):
    a retry starts with Fetch. A refusal (e.g. the commit moved) shows pocketd's message.
 
+
 ## Steps
 
-- [ ] 1. **Add the failing tests.** At the end of `main()` in `app/test/mods_test.dart` (before
-  its last closing `}`, after the tests plan 26 added) add:
+Copy the code block exactly as written: do not rename, reorder or "improve" anything.
 
-```dart
-  final diskFetch = ModFetch.fromJson({
-    'stage': '0123456789abcdef',
-    'name': 'disk',
-    'title': 'Disk',
-    'version': '1.0.0',
-    'commit': 'c' * 40,
-    'argv': ['python3', './collect.py'],
-    'files': [
-      {'path': 'collect.py', 'size': 120},
-      {'path': 'mod.json', 'size': 80},
-    ],
-  });
-
-  Future<ModsController> gitOn(
-    WidgetTester tester,
-    FakeInstaller installer, {
-    List<(String, String)> Function()? machines,
-  }) async {
-    final c = ModsController(
-      backend: FakeMods(),
-      prefs: MemoryPrefs(),
-      machines: machines ?? () => const [('m1', 'WSL')],
-      installer: installer,
-    );
-    await c.load();
-    await show(
-      tester,
-      GalleryPage(
-        controller: c,
-        installer: installer,
-        machineId: 'm1',
-        machineName: 'WSL',
-        gallery: () async => const [],
-      ),
-    );
-    return c;
-  }
-
-  Future<void> fetchUrl(WidgetTester tester, String url) async {
-    await tester.enterText(find.byKey(const Key('git-url')), url);
-    await tester.tap(find.byKey(const Key('git-fetch')));
-    await tester.pumpAndSettle();
-  }
-
-  Future<void> hold(WidgetTester tester, Finder button) async {
-    await tester.ensureVisible(button);
-    await tester.pumpAndSettle();
-    final gesture = await tester.startGesture(tester.getCenter(button));
-    await tester.pump();
-    await tester.pump(HoldButton.holdTime + const Duration(milliseconds: 50));
-    await gesture.up();
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets('a_git_url_shows_what_it_fetched_and_installs_only_by_a_hold', (
-    tester,
-  ) async {
-    final installer = FakeInstaller()..fetched = diskFetch;
-    final c = await gitOn(tester, installer);
-    await c.setEnabled('m1', 'disk', true);
-    await fetchUrl(tester, 'https://example.com/me/disk');
-    expect(installer.calls, ['fetch https://example.com/me/disk']);
-    expect(find.text('Disk 1.0.0 (disk)'), findsOneWidget);
-    expect(find.text('Source: https://example.com/me/disk'), findsOneWidget);
-    expect(find.text('Commit: ${'c' * 40}'), findsOneWidget);
-    expect(find.text('python3 ./collect.py'), findsOneWidget);
-    expect(find.text('collect.py  120 B'), findsOneWidget);
-    expect(find.text('Hold: Install on WSL'), findsOneWidget);
-
-    final install = find.byKey(const Key('git-install'));
-    await tester.ensureVisible(install);
-    await tester.tap(install);
-    await tester.pump(const Duration(seconds: 3));
-    expect(installer.calls, hasLength(1), reason: 'a tap installs nothing');
-
-    await hold(tester, install);
-    expect(installer.calls.last, 'mod-install 0123456789abcdef ${'c' * 40}');
-    expect(find.byKey(const Key('git-done')), findsOneWidget);
-    expect(find.byKey(const Key('git-facts')), findsNothing);
-    expect(c.isEnabled('m1', 'disk'), isFalse, reason: 'it arrives off');
-  });
-
-  testWidgets('a_failed_fetch_says_why_and_keeps_the_url', (tester) async {
-    final installer = FakeInstaller()
-      ..error = const ModException(
-        ModErrorKind.other,
-        'not a URL pocketd accepts: it must start with https://',
-      );
-    await gitOn(tester, installer);
-    await fetchUrl(tester, 'git://example.com/me/disk');
-    expect(
-      find.text('not a URL pocketd accepts: it must start with https://'),
-      findsOneWidget,
-    );
-    expect(find.text('git://example.com/me/disk'), findsOneWidget);
-    expect(find.byKey(const Key('git-install')), findsNothing);
-  });
-
-  testWidgets('a_refused_install_says_why_and_asks_for_a_new_fetch', (
-    tester,
-  ) async {
-    final installer = FakeInstaller()..fetched = diskFetch;
-    await gitOn(tester, installer);
-    await fetchUrl(tester, 'https://example.com/me/disk');
-    installer.error = const ModException(
-      ModErrorKind.other,
-      'the repository is not at the commit you saw; fetch it again',
-    );
-    await hold(tester, find.byKey(const Key('git-install')));
-    expect(
-      find.text('the repository is not at the commit you saw; fetch it again'),
-      findsOneWidget,
-    );
-    expect(find.byKey(const Key('git-install')), findsNothing);
-    expect(find.text('https://example.com/me/disk'), findsOneWidget);
-  });
-
-  testWidgets('an_update_shows_the_old_commit_and_the_changed_files', (
-    tester,
-  ) async {
-    final installer = FakeInstaller()
-      ..fetched = ModFetch.fromJson({
-        'stage': '0123456789abcdef',
-        'name': 'disk',
-        'title': 'Disk',
-        'version': '1.1.0',
-        'commit': 'c' * 40,
-        'argv': ['python3', './collect.py'],
-        'files': const [],
-        'replaces': {
-          'commit': 'b' * 40,
-          'changed': ['collect.py', 'extra.txt'],
-        },
-      });
-    await gitOn(tester, installer);
-    await fetchUrl(tester, 'https://example.com/me/disk');
-    expect(find.text('Replaces commit: ${'b' * 40}'), findsOneWidget);
-    expect(find.text('Changed: collect.py, extra.txt'), findsOneWidget);
-  });
-
-  testWidgets('editing_the_url_drops_what_was_fetched', (tester) async {
-    final installer = FakeInstaller()..fetched = diskFetch;
-    await gitOn(tester, installer);
-    await fetchUrl(tester, 'https://example.com/me/disk');
-    expect(find.byKey(const Key('git-facts')), findsOneWidget);
-    await tester.enterText(
-      find.byKey(const Key('git-url')),
-      'https://example.com/me/other',
-    );
-    await tester.pump();
-    expect(find.byKey(const Key('git-facts')), findsNothing);
-  });
-
-  testWidgets('nothing_installs_while_the_machine_is_unreachable', (
-    tester,
-  ) async {
-    var reachable = true;
-    final installer = FakeInstaller()..fetched = diskFetch;
-    await gitOn(
-      tester,
-      installer,
-      machines: () => reachable ? const [('m1', 'WSL')] : const [],
-    );
-    await fetchUrl(tester, 'https://example.com/me/disk');
-    reachable = false;
-    await hold(tester, find.byKey(const Key('git-install')));
-    expect(
-      find.text('WSL is not reachable now; nothing was installed.'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('WSL is not reachable now; nothing installs.'),
-      findsOneWidget,
-    );
-    expect(installer.calls, ['fetch https://example.com/me/disk']);
-  });
-```
-
-  Check (must FAIL: the page has no `git-url` field yet):
-
-```sh
-export PATH="$HOME/development/flutter/bin:$PATH"
-(cd app && flutter test test/mods_test.dart 2>&1 | grep -q "Some tests failed" && echo "fails as expected")
-```
-
-- [ ] 2. **The page.** Replace the whole content of `app/lib/ui/mods/gallery_page.dart` with
+- [ ] 1. **The page.** Replace the whole content of `app/lib/ui/mods/gallery_page.dart` with
   (it is plan 26's page plus the git section; the gallery part is unchanged):
 
 ```dart
@@ -683,7 +498,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/mods_test.dart)
 ```
 
-- [ ] 3. **Format and analyze.** `(cd app && dart format lib/ui/mods/gallery_page.dart test/mods_test.dart)`,
+- [ ] 2. **Format and analyze.** `(cd app && dart format lib/ui/mods/gallery_page.dart test/mods_test.dart)`,
   then `(cd app && flutter analyze)` must say `No issues found!`; never add `// ignore:`.
 
 ## Final check
@@ -698,6 +513,7 @@ dart format --output=none --set-exit-if-changed lib/ui/mods/gallery_page.dart te
 grep -q "key: const Key('git-install')" lib/ui/mods/gallery_page.dart
 grep -q "label: 'Install on \${widget.machineName}'" lib/ui/mods/gallery_page.dart
 grep -q "widget.installer.install(widget.machineId, f)" lib/ui/mods/gallery_page.dart
-grep -q "a_git_url_shows_what_it_fetched_and_installs_only_by_a_hold" test/mods_test.dart
-echo "plan 27 ok"
+git diff --quiet -- test
+echo "plan 27a ok"
 ```
+
