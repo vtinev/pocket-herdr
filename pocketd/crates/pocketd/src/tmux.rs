@@ -3,7 +3,9 @@
 // Used from plan 04 on; the last of these items is used by plan 21, which removes this line.
 #![allow(dead_code)]
 
+use agents::proc::Proc;
 use agents::AgentKind;
+use hc::types::{Foreground, Terminal};
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::process::Stdio;
@@ -120,6 +122,50 @@ pub fn parse_titles(text: &str, panes: &[u32]) -> HashMap<u32, String> {
     out
 }
 
+/// The terminal record of a pane, so everything built on herdr-core's records works on
+/// it. What runs in the pane, where and since when come from `/proc`, never from tmux's text.
+pub fn terminal(row: &PaneRow, title: Option<&str>, proc: &Proc) -> Terminal {
+    let pid = row.pane_pid;
+    let cwd = |pid: i32| {
+        proc.cwd(pid)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let foreground = proc.foreground(pid).map(|fg| Foreground {
+        pid: fg,
+        name: proc.comm(fg).unwrap_or_default(),
+        argv: proc.cmdline(fg),
+        cwd: cwd(fg),
+    });
+    let labels = HashMap::from([
+        ("pocket-backend".to_string(), "tmux".to_string()),
+        ("tmux-server".to_string(), row.server.label()),
+        ("tmux-pane-pid".to_string(), pid.to_string()),
+    ]);
+    Terminal {
+        address: format!("tmux-{}", row.pane),
+        argv: proc.cmdline(pid),
+        cwd: cwd(pid),
+        created_ms: proc.started_ms(pid).unwrap_or(0),
+        name: None,
+        title: title.filter(|t| !t.is_empty()).map(str::to_string),
+        labels,
+        state: if row.dead { "finished" } else { "live" }.to_string(),
+        status: None,
+        status_ms: None,
+        foreground,
+        exit_code: None,
+        finished_ms: None,
+    }
+}
+
+/// The machine's host name: tmux titles a pane with it until a program sets another.
+fn host_name() -> Option<String> {
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname").ok()?;
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
 /// The byte that stops an agent's turn in a tmux pane: Esc for an agent, Ctrl-C for a
 /// shell or an unknown program.
 pub fn stop_key(kind: AgentKind) -> &'static [u8] {
@@ -218,6 +264,37 @@ impl Tmux {
         tokio::time::timeout(self.timeout, work)
             .await
             .unwrap_or(Err(TmuxError::Timeout))
+    }
+
+    /// Every pane of the server as a terminal record, in tmux's order, each pane once. No
+    /// server is no panes. A title equal to the host name (tmux's default) is no title.
+    pub async fn list(&self, proc: &Proc) -> Result<Vec<Terminal>, TmuxError> {
+        let rows = match self.run(&["list-panes", "-a", "-F", LIST_FORMAT]).await {
+            Ok(text) => parse_rows(&text),
+            Err(TmuxError::NoServer) => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let panes: Vec<u32> = rows.iter().map(|r| r.pane).collect();
+        let titles = match self.run(&["list-panes", "-a", "-F", TITLE_FORMAT]).await {
+            Ok(text) => parse_titles(&text, &panes),
+            // The server stopped between the two questions: its panes are gone.
+            Err(TmuxError::NoServer) => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        let host = host_name();
+        Ok(rows
+            .iter()
+            .map(|r| {
+                let title = titles
+                    .get(&r.pane)
+                    .map(String::as_str)
+                    .filter(|t| Some(*t) != host.as_deref());
+                terminal(r, title, proc)
+            })
+            .collect())
     }
 }
 
@@ -480,5 +557,496 @@ mod tests {
             );
         }
         assert_eq!(Tmux::from_vars(Some("".into()), None).program, "tmux");
+    }
+
+    /// A fake `/proc` entry for `pid`: its `stat` (process group `tpgid` in front of its
+    /// terminal, started `ticks` after boot), `comm`, `cmdline` and `cwd` link.
+    fn fake_proc(
+        root: &std::path::Path,
+        pid: i32,
+        tpgid: i32,
+        ticks: u64,
+        argv: &[&str],
+        cwd: &str,
+    ) {
+        let dir = root.join(pid.to_string());
+        std::fs::create_dir_all(&dir).unwrap();
+        let name = argv[0].rsplit('/').next().unwrap();
+        std::fs::write(
+            dir.join("stat"),
+            format!("{pid} ({name}) S 1 {pid} {pid} 34816 {tpgid} 4194560 0 0 0 0 0 0 0 0 20 0 1 0 {ticks} 0 0\n"),
+        )
+        .unwrap();
+        std::fs::write(dir.join("comm"), format!("{name}\n")).unwrap();
+        let cmdline: String = argv.iter().map(|a| format!("{a}\0")).collect();
+        std::fs::write(dir.join("cmdline"), cmdline).unwrap();
+        std::os::unix::fs::symlink(cwd, dir.join("cwd")).unwrap();
+    }
+
+    fn row(pane: u32, pane_pid: i32, dead: bool) -> PaneRow {
+        PaneRow {
+            pane,
+            pane_pid,
+            dead,
+            server: Server { pid: 9, start: 100 },
+        }
+    }
+
+    #[test]
+    fn a_pane_becomes_a_terminal_record_from_proc() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("stat"), "cpu 1 2 3\nbtime 1000\n").unwrap();
+        // The pane runs a login zsh (pid 100); in front of it runs Claude (pid 200).
+        fake_proc(root, 100, 200, 500, &["-zsh"], "/w/a");
+        fake_proc(
+            root,
+            200,
+            200,
+            700,
+            &["claude", "--resume", "x"],
+            "/w/a/sub",
+        );
+        let t = terminal(&row(3, 100, false), Some("hé 漢"), &Proc::at(root));
+        assert_eq!(t.address, "tmux-3");
+        assert_eq!(t.argv, ["-zsh"]);
+        assert_eq!(t.cwd, "/w/a");
+        assert_eq!(t.created_ms, 1_005_000);
+        assert_eq!(t.title.as_deref(), Some("hé 漢"));
+        assert_eq!(t.name, None);
+        assert_eq!(t.state, "live");
+        assert_eq!(t.status, None);
+        assert_eq!(
+            t.labels,
+            HashMap::from([
+                ("pocket-backend".to_string(), "tmux".to_string()),
+                ("tmux-server".to_string(), "9-100".to_string()),
+                ("tmux-pane-pid".to_string(), "100".to_string()),
+            ])
+        );
+        assert_eq!(
+            t.foreground,
+            Some(Foreground {
+                pid: 200,
+                name: "claude".into(),
+                argv: vec!["claude".into(), "--resume".into(), "x".into()],
+                cwd: "/w/a/sub".into(),
+            })
+        );
+        // The same code as for herdr-core's records tells the agent.
+        let agent = agents::agent_from_terminal(&t).unwrap();
+        assert_eq!(agent.kind, AgentKind::Claude);
+        assert_eq!(agent.title, "hé 漢");
+    }
+
+    #[test]
+    fn a_pane_without_proc_or_title_is_still_a_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = terminal(&row(0, 4242, true), Some(""), &Proc::at(dir.path()));
+        assert_eq!(t.address, "tmux-0");
+        assert!(t.argv.is_empty());
+        assert_eq!((t.cwd.as_str(), t.created_ms), ("", 0));
+        assert_eq!(t.title, None);
+        assert_eq!(t.foreground, None);
+        // A dead pane is finished: no agent is shown for it.
+        assert_eq!(t.state, "finished");
+        assert!(agents::agent_from_terminal(&t).is_none());
+    }
+
+    /// A fake tmux that logs its arguments to `dir/calls` and answers `list-panes` with
+    /// `rows` for the list format and `titles` for the title format.
+    fn lister(dir: &std::path::Path, rows: &str, titles: &str) -> Tmux {
+        let log = dir.join("calls");
+        tmux(
+            dir,
+            &format!(
+                "printf '%s|' \"$@\" >> '{}'; echo >> '{}'
+case \"$4\" in
+  '{LIST_FORMAT}') {rows} ;;
+  '{TITLE_FORMAT}') {titles} ;;
+  *) echo \"unexpected: $*\" >&2; exit 1 ;;
+esac",
+                log.display(),
+                log.display()
+            ),
+        )
+    }
+
+    fn calls(dir: &std::path::Path) -> Vec<String> {
+        std::fs::read_to_string(dir.join("calls"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn list_asks_the_numbers_then_the_titles() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = host_name().unwrap_or_default();
+        let t = lister(
+            dir.path(),
+            "printf '%%4 10 0 9 100\\n%%5 11 0 9 100\\n%%4 10 0 9 100\\n'",
+            &format!("printf '%%4 {host}\\n%%5 build: x;y\\n'"),
+        );
+        let list = t.list(&Proc::at(dir.path())).await.unwrap();
+        let got: Vec<(&str, Option<&str>)> = list
+            .iter()
+            .map(|t| (t.address.as_str(), t.title.as_deref()))
+            .collect();
+        // tmux's default title, the host name, is no title.
+        assert_eq!(got, [("tmux-4", None), ("tmux-5", Some("build: x;y"))]);
+        assert_eq!(
+            calls(dir.path()),
+            [
+                format!("list-panes|-a|-F|{LIST_FORMAT}|"),
+                format!("list-panes|-a|-F|{TITLE_FORMAT}|"),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn no_server_is_no_panes() {
+        let dir = tempfile::tempdir().unwrap();
+        let none = "echo 'no server running on /tmp/tmux-1000/default' >&2; exit 1";
+        let t = lister(dir.path(), none, "exit 0");
+        assert_eq!(t.list(&Proc::at(dir.path())).await, Ok(vec![]));
+        assert_eq!(calls(dir.path()).len(), 1);
+        // The server stopped between the two questions: its panes are gone too.
+        let t = lister(dir.path(), "echo '%1 10 0 9 100'", none);
+        assert_eq!(t.list(&Proc::at(dir.path())).await, Ok(vec![]));
+        // No pane at all: the titles are not asked.
+        let t = lister(dir.path(), "exit 0", "exit 1");
+        assert_eq!(t.list(&Proc::at(dir.path())).await, Ok(vec![]));
+    }
+
+    #[tokio::test]
+    async fn a_failing_tmux_is_an_error_not_an_empty_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = lister(
+            dir.path(),
+            "echo 'server exited unexpectedly' >&2; exit 1",
+            "exit 0",
+        );
+        assert_eq!(
+            t.list(&Proc::at(dir.path())).await,
+            Err(TmuxError::Failed("server exited unexpectedly".into()))
+        );
+    }
+
+    /// The real tmux on `PATH`, or `None` when real tmux tests are not asked for
+    /// (`POCKET_TEST_TMUX=1`). Asked for and missing is a failure.
+    fn real_tmux() -> Option<std::path::PathBuf> {
+        if std::env::var("POCKET_TEST_TMUX").as_deref() != Ok("1") {
+            return None;
+        }
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let found = std::env::split_paths(&path)
+            .map(|d| d.join("tmux"))
+            .find(|p| p.is_file());
+        assert!(
+            found.is_some(),
+            "POCKET_TEST_TMUX=1 but tmux is not on PATH"
+        );
+        found
+    }
+
+    /// A tmux server of the test's own: every command goes through a wrapper that sets a
+    /// private `TMUX_TMPDIR` (and drops `TMUX`, which would name the person's server).
+    /// Dropping it kills that server only.
+    struct Private {
+        dir: tempfile::TempDir,
+        tmux: Tmux,
+    }
+
+    impl Private {
+        fn start() -> Option<Private> {
+            let real = real_tmux()?;
+            let dir = tempfile::tempdir().unwrap();
+            let sockets = dir.path().join("sockets");
+            std::fs::create_dir(&sockets).unwrap();
+            let program = fake(
+                dir.path(),
+                &format!(
+                    "unset TMUX\nTMUX_TMPDIR='{}' exec '{}' -f /dev/null \"$@\"",
+                    sockets.display(),
+                    real.display()
+                ),
+            );
+            Some(Private {
+                dir,
+                tmux: Tmux::from_vars(Some(program), None),
+            })
+        }
+
+        /// `tmux <args>` on the private server; its stdout. A failure fails the test.
+        fn run(&self, args: &[&str]) -> String {
+            let out = self.command(args);
+            assert!(out.status.success(), "tmux {args:?}: {out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        }
+
+        fn command(&self, args: &[&str]) -> std::process::Output {
+            std::process::Command::new(&self.tmux.program)
+                .args(args)
+                .output()
+                .unwrap()
+        }
+
+        /// A folder of the test's own, its real path (as `/proc` gives it).
+        fn folder(&self, name: &str) -> String {
+            let path = self.dir.path().join(name);
+            std::fs::create_dir_all(&path).unwrap();
+            path.canonicalize().unwrap().to_string_lossy().into_owned()
+        }
+
+        /// Waits until the pane `pane` (`%n`) runs `program`: tmux starts the pane's
+        /// process before it answers, but the process may not have exec'd yet.
+        fn wait_for(&self, pane: &str, program: &str) -> i32 {
+            let pid: i32 = self
+                .run(&["display-message", "-p", "-t", pane, "#{pane_pid}"])
+                .trim()
+                .parse()
+                .unwrap();
+            until(|| Proc::system().cmdline(pid).first().map(String::as_str) == Some(program));
+            pid
+        }
+    }
+
+    impl Drop for Private {
+        fn drop(&mut self) {
+            let _ = self.command(&["kill-server"]);
+        }
+    }
+
+    /// Polls `done` until it holds; fails after 20 s.
+    fn until(done: impl Fn() -> bool) {
+        let start = std::time::Instant::now();
+        while !done() {
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "condition not met in 20 s"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[tokio::test]
+    async fn real_no_server_is_no_panes() {
+        let Some(private) = Private::start() else {
+            return;
+        };
+        assert_eq!(private.tmux.list(&Proc::system()).await, Ok(vec![]));
+        // Listing never starts a server.
+        assert!(!private.command(&["list-sessions"]).status.success());
+    }
+
+    #[tokio::test]
+    async fn real_two_panes_in_one_folder_stay_distinct() {
+        let Some(private) = Private::start() else {
+            return;
+        };
+        let cwd = private.folder("same");
+        private.run(&[
+            "new-session",
+            "-d",
+            "-s",
+            "a",
+            "-c",
+            &cwd,
+            "--",
+            "sleep",
+            "100001",
+        ]);
+        private.run(&[
+            "split-window",
+            "-t",
+            "=a:",
+            "-c",
+            &cwd,
+            "--",
+            "sleep",
+            "100002",
+        ]);
+        let first = private.wait_for("%0", "sleep");
+        let second = private.wait_for("%1", "sleep");
+        let list = private.tmux.list(&Proc::system()).await.unwrap();
+        assert_eq!(list.len(), 2, "{list:?}");
+        assert_eq!(
+            (list[0].address.as_str(), list[1].address.as_str()),
+            ("tmux-0", "tmux-1")
+        );
+        assert_eq!(
+            (list[0].cwd.as_str(), list[1].cwd.as_str()),
+            (cwd.as_str(), cwd.as_str())
+        );
+        assert_eq!(list[0].argv, ["sleep", "100001"]);
+        assert_eq!(list[1].argv, ["sleep", "100002"]);
+        assert_eq!(list[0].foreground.as_ref().unwrap().pid, first);
+        assert_eq!(list[1].foreground.as_ref().unwrap().pid, second);
+        assert_eq!(list[0].labels["tmux-pane-pid"], first.to_string());
+        assert_eq!(list[1].labels["tmux-pane-pid"], second.to_string());
+        assert_eq!(list[0].labels["tmux-server"], list[1].labels["tmux-server"]);
+        // tmux's default title is the host name: no title.
+        assert_eq!(list[0].title, None);
+        assert!(list[0].created_ms > 0);
+    }
+
+    #[tokio::test]
+    async fn real_a_linked_window_lists_its_pane_once() {
+        let Some(private) = Private::start() else {
+            return;
+        };
+        let cwd = private.folder("w");
+        private.run(&[
+            "new-session",
+            "-d",
+            "-s",
+            "a",
+            "-c",
+            &cwd,
+            "--",
+            "sleep",
+            "100003",
+        ]);
+        private.run(&[
+            "new-session",
+            "-d",
+            "-s",
+            "b",
+            "-c",
+            &cwd,
+            "--",
+            "sleep",
+            "100004",
+        ]);
+        private.run(&["link-window", "-s", "=a:0", "-t", "=b:5"]);
+        // tmux itself lists the linked pane twice.
+        let raw = private.run(&["list-panes", "-a", "-F", "#{pane_id}"]);
+        assert_eq!(raw.lines().count(), 3, "{raw}");
+        let list = private.tmux.list(&Proc::system()).await.unwrap();
+        let addresses: Vec<&str> = list.iter().map(|t| t.address.as_str()).collect();
+        assert_eq!(addresses, ["tmux-0", "tmux-1"]);
+    }
+
+    #[tokio::test]
+    async fn real_titles_keep_unicode_and_never_split_a_record() {
+        let Some(private) = Private::start() else {
+            return;
+        };
+        let cwd = private.folder("w");
+        private.run(&[
+            "new-session",
+            "-d",
+            "-s",
+            "a",
+            "-c",
+            &cwd,
+            "--",
+            "sleep",
+            "100005",
+        ]);
+        private.run(&[
+            "split-window",
+            "-t",
+            "=a:",
+            "-c",
+            &cwd,
+            "--",
+            "sleep",
+            "100006",
+        ]);
+        private.run(&["select-pane", "-t", "%0", "-T", "hé 漢 ✓ $(x);'q'"]);
+        private.run(&["select-pane", "-t", "%1", "-T", "one\n%7 0 0 1 1\ttwo"]);
+        let list = private.tmux.list(&Proc::system()).await.unwrap();
+        assert_eq!(list.len(), 2, "{list:?}");
+        assert_eq!(list[0].title.as_deref(), Some("hé 漢 ✓ $(x);'q'"));
+        let second = list[1].title.clone().unwrap_or_default();
+        assert!(
+            !second.contains('\n') && !second.contains('\t'),
+            "{second:?}"
+        );
+        assert_eq!(list[1].address, "tmux-1");
+    }
+
+    #[tokio::test]
+    async fn real_a_removed_pane_leaves_the_list() {
+        let Some(private) = Private::start() else {
+            return;
+        };
+        let cwd = private.folder("w");
+        private.run(&[
+            "new-session",
+            "-d",
+            "-s",
+            "a",
+            "-c",
+            &cwd,
+            "--",
+            "sleep",
+            "100007",
+        ]);
+        private.run(&[
+            "split-window",
+            "-t",
+            "=a:",
+            "-c",
+            &cwd,
+            "--",
+            "sleep",
+            "100008",
+        ]);
+        assert_eq!(private.tmux.list(&Proc::system()).await.unwrap().len(), 2);
+        private.run(&["kill-pane", "-t", "%1"]);
+        let list = private.tmux.list(&Proc::system()).await.unwrap();
+        let addresses: Vec<&str> = list.iter().map(|t| t.address.as_str()).collect();
+        assert_eq!(addresses, ["tmux-0"]);
+    }
+
+    #[tokio::test]
+    async fn real_a_restarted_server_has_a_new_identity() {
+        let Some(private) = Private::start() else {
+            return;
+        };
+        let cwd = private.folder("w");
+        private.run(&[
+            "new-session",
+            "-d",
+            "-s",
+            "a",
+            "-c",
+            &cwd,
+            "--",
+            "sleep",
+            "100009",
+        ]);
+        let before = private.tmux.list(&Proc::system()).await.unwrap();
+        private.run(&["kill-server"]);
+        until(|| !private.command(&["list-sessions"]).status.success());
+        private.run(&[
+            "new-session",
+            "-d",
+            "-s",
+            "a",
+            "-c",
+            &cwd,
+            "--",
+            "sleep",
+            "100010",
+        ]);
+        let after = private.tmux.list(&Proc::system()).await.unwrap();
+        // Pane ids start again: the same address, another server and another process.
+        assert_eq!(
+            (before[0].address.as_str(), after[0].address.as_str()),
+            ("tmux-0", "tmux-0")
+        );
+        assert_ne!(
+            before[0].labels["tmux-server"],
+            after[0].labels["tmux-server"]
+        );
+        assert_ne!(
+            before[0].labels["tmux-pane-pid"],
+            after[0].labels["tmux-pane-pid"]
+        );
     }
 }
