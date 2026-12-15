@@ -545,6 +545,11 @@ impl Session {
             self.spawn_mod_run(id, &req["params"]);
             return;
         }
+        // A clone may take a minute: on its own task too.
+        if method == "mods.fetch" && !id.is_null() {
+            self.spawn_mod_fetch(id, &req["params"]);
+            return;
+        }
         // `git` may be slow: answered on its own task too.
         if method == "project.info" && !id.is_null() {
             self.spawn_project_info(id, &req["params"]);
@@ -591,6 +596,26 @@ impl Session {
                 Ok((name, arg)) => crate::mods::run(&home, &name, arg.as_deref())
                     .await
                     .map(|blocks| json!({"blocks": blocks})),
+                Err(e) => Err(e),
+            };
+            match result {
+                Ok(v) => out.response(&id, v),
+                Err(e) => out.error(&id, &e),
+            }
+        });
+    }
+
+    fn spawn_mod_fetch(&self, id: &Value, params: &Value) {
+        let source = (|| {
+            if self.hc.is_none() {
+                return Err(hello_first());
+            }
+            crate::mod_source::parse_url(param_str(params, "url")?)
+        })();
+        let (out, id, home) = (self.out.clone(), id.clone(), self.home.clone());
+        tokio::spawn(async move {
+            let result = match source {
+                Ok(source) => crate::mod_source::fetch(&home, &source).await,
                 Err(e) => Err(e),
             };
             match result {
@@ -783,6 +808,11 @@ impl Session {
                 )
             }
             "mods.list" => Ok(crate::mods::list(&self.home)),
+            "mods.install" => crate::mod_source::install(
+                &self.home,
+                param_str(params, "stage")?,
+                param_str(params, "commit")?,
+            ),
             "gallery.status" => Ok(crate::gallery::status(&self.home)),
             "gallery.install" => crate::gallery::install(&self.home, params),
             "gallery.remove" => crate::gallery::remove(&self.home, params),

@@ -48,7 +48,7 @@ never starts, so nothing reaches the network), `install_takes_only_a_stage_pocke
 
 ## Steps
 
-- [ ] 1. **Add the failing tests.** In `mod_source.rs`, at the end of `mod tests` (before its
+- [x] 1. **Add the failing tests.** In `mod_source.rs`, at the end of `mod tests` (before its
   closing `}`, the last line of the file), add:
 
 ```rust
@@ -169,7 +169,7 @@ fn mod_add_at_the_machine_refuses_a_bad_url() {
 (cd pocketd && cargo test -p pocketd --test mods fetch_ 2>&1 | grep -q 'FAILED' && echo "rpc fails as expected")
 ```
 
-- [ ] 2. **The command's code.** In `mod_source.rs` insert this block above the two lines
+- [x] 2. **The command's code.** In `mod_source.rs` insert this block above the two lines
   `#[cfg(test)]` / `mod tests {` at the start of a line (NOT the indented `#[cfg(test)]` lines),
   directly after `fn discard`, with one empty line before `#[cfg(test)]`:
 
@@ -296,7 +296,7 @@ pub fn add_cli(url: &str) -> i32 {
 
 ```
 
-- [ ] 3. **`main.rs`.** In `enum ModCommand`, after the `Check { ... },` variant (and after any
+- [x] 3. **`main.rs`.** In `enum ModCommand`, after the `Check { ... },` variant (and after any
   other variant another plan added), add as the last variant:
 
 ```rust
@@ -323,7 +323,7 @@ pub fn add_cli(url: &str) -> i32 {
         } => std::process::exit(mod_source::add_cli(&url)),
 ```
 
-- [ ] 4. **`serve.rs`.** Three edits in `pocketd/crates/pocketd/src/serve.rs`:
+- [x] 4. **`serve.rs`.** Three edits in `pocketd/crates/pocketd/src/serve.rs`:
   (a) in `async fn handle`, directly above these lines
 
 ```rust
@@ -388,7 +388,7 @@ pub fn add_cli(url: &str) -> i32 {
 
   The first must say `ok. 18 passed`, the second `0 failed`.
 
-- [ ] 5. **Format and lint, now without `-A dead_code`.** `(cd pocketd && cargo fmt)`, then
+- [x] 5. **Format and lint, now without `-A dead_code`.** `(cd pocketd && cargo fmt)`, then
   `(cd pocketd && cargo clippy -p pocketd --all-targets -- -D warnings)` prints no `warning` or
   `error`. Everything in `mod_source.rs` is used now; if clippy reports dead code, a step above
   was missed: do it, do not delete code and do not add `#[allow(...)]`.

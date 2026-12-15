@@ -52,6 +52,11 @@ enum ModCommand {
     /// Print the gallery catalogue as JSON, for tool/build-gallery.sh.
     #[command(hide = true)]
     GalleryJson,
+    /// Fetch a mod from an https git URL, show what it is, install it after a typed y.
+    Add {
+        /// https://<host>/<path> of a git repository with a mod.json at the top.
+        url: String,
+    },
 }
 
 fn main() {
@@ -60,6 +65,9 @@ fn main() {
         Command::Mod {
             command: ModCommand::Check { dir },
         } => std::process::exit(mods::check(&dir)),
+        Command::Mod {
+            command: ModCommand::Add { url },
+        } => std::process::exit(mod_source::add_cli(&url)),
         Command::Mod {
             command: ModCommand::New { name },
         } => std::process::exit(mods::new_cli(&name)),

@@ -531,6 +531,126 @@ pub fn discard(home: &Path, stage: &str) {
     }
 }
 
+/// argv as one line to read: an empty item or one with whitespace is quoted.
+pub fn argv_line(argv: &[String]) -> String {
+    argv.iter()
+        .map(|a| {
+            if a.is_empty() || a.chars().any(char::is_whitespace) {
+                format!("{a:?}")
+            } else {
+                a.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `pocketd mod add`: fetch, print what was fetched, install only after a typed `y`.
+/// Returns the exit code.
+pub async fn add(
+    home: &Path,
+    source: &Source,
+    input: &mut impl std::io::BufRead,
+    out: &mut impl std::io::Write,
+) -> i32 {
+    let v = match fetch(home, source).await {
+        Ok(v) => v,
+        Err(e) => {
+            let _ = writeln!(out, "{}", e.message);
+            return 1;
+        }
+    };
+    let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+    let argv: Vec<String> = v["argv"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a.as_str().map(str::to_string))
+        .collect();
+    let _ = writeln!(out, "{} {} ({})", s("title"), s("version"), s("name"));
+    let _ = writeln!(out, "from    {}", source.url());
+    let _ = writeln!(out, "commit  {}", s("commit"));
+    let _ = writeln!(
+        out,
+        "runs    {}  (only once you switch it on)",
+        argv_line(&argv)
+    );
+    let _ = writeln!(out, "files:");
+    for f in v["files"].as_array().into_iter().flatten() {
+        let _ = writeln!(
+            out,
+            "  {} ({} bytes)",
+            f["path"].as_str().unwrap_or(""),
+            f["size"]
+        );
+    }
+    if let Some(r) = v.get("replaces") {
+        let changed: Vec<&str> = r["changed"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let _ = writeln!(
+            out,
+            "replaces commit {}; changed: {}",
+            r["commit"].as_str().unwrap_or(""),
+            changed.join(", ")
+        );
+    }
+    let _ = write!(
+        out,
+        "Install it on this machine? Type y and Enter to install: "
+    );
+    let _ = out.flush();
+    let mut answer = String::new();
+    let _ = input.read_line(&mut answer);
+    if answer.trim() != "y" {
+        discard(home, &s("stage"));
+        let _ = writeln!(out, "Nothing installed.");
+        return 1;
+    }
+    match install(home, &s("stage"), &s("commit")) {
+        Ok(_) => {
+            let _ = writeln!(
+                out,
+                "Installed in ~/.config/pocket-herdr/mods/{}. It is off: switch it on in the app, Settings > Mods.",
+                s("name")
+            );
+            0
+        }
+        Err(e) => {
+            let _ = writeln!(out, "{}", e.message);
+            1
+        }
+    }
+}
+
+/// `pocketd mod add <url>` at the machine: the exit code.
+pub fn add_cli(url: &str) -> i32 {
+    let source = match parse_url(url) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{}", e.message);
+            return 1;
+        }
+    };
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    let stdin = std::io::stdin();
+    runtime.block_on(add(
+        &home,
+        &source,
+        &mut stdin.lock(),
+        &mut std::io::stdout(),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -990,5 +1110,41 @@ mod tests {
         clear_stale_stages(home, now);
         assert!(!old.exists());
         assert!(fresh.exists());
+    }
+
+    #[test]
+    fn argv_reads_as_one_line() {
+        let argv = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            argv_line(&argv(&["python3", "./collect.py"])),
+            "python3 ./collect.py"
+        );
+        assert_eq!(
+            argv_line(&argv(&["sh", "-c", "rm -rf ~"])),
+            "sh -c \"rm -rf ~\""
+        );
+        assert_eq!(argv_line(&argv(&["a", ""])), "a \"\"");
+    }
+
+    #[tokio::test]
+    async fn mod_add_installs_only_after_y() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let src = repo(tmp.path(), &[("mod.json", &manifest("disk"))]);
+        let source = Source::Local(src.clone());
+        let mut out = Vec::new();
+        let code = add(&home, &source, &mut "n\n".as_bytes(), &mut out).await;
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(code, 1);
+        assert!(text.contains("Disk 1.0.0 (disk)"), "{text}");
+        assert!(text.contains(&format!("commit  {}", head(&src))), "{text}");
+        assert!(text.contains("runs    python3 ./collect.py"), "{text}");
+        assert!(text.contains("Nothing installed."), "{text}");
+        assert!(!mods_dir(&home).join("disk").exists());
+        assert_eq!(stages(&home), 0);
+        let mut out = Vec::new();
+        let code = add(&home, &source, &mut "y\n".as_bytes(), &mut out).await;
+        assert_eq!(code, 0, "{}", String::from_utf8_lossy(&out));
+        assert!(mods_dir(&home).join("disk/mod.json").exists());
     }
 }

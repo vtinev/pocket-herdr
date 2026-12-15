@@ -873,3 +873,71 @@ fn list_gives_a_git_mods_digest_and_clears_old_stages() {
     assert!(find(&r, "byhand")["digest"].is_null());
     assert!(!old.exists(), "a stage left over for two hours is removed");
 }
+
+#[test]
+fn fetch_refuses_a_hostile_url_and_runs_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("marker");
+    let (_hc, mut phone) = phone(dir.path());
+    for url in [
+        format!("ext::sh -c touch% {}", marker.display()),
+        format!("--upload-pack=touch {}", marker.display()),
+        "file:///etc".to_string(),
+        "ssh://git@example.com/a/b".to_string(),
+    ] {
+        let r = phone.call("mods.fetch", json!({"url": url}));
+        assert_eq!(r["error"]["code"], -32061, "{r}");
+        assert_eq!(r["error"]["data"]["kind"], "bad_url", "{r}");
+    }
+    assert!(!marker.exists());
+    assert!(!dir
+        .path()
+        .join(".config/pocket-herdr/mods-work/git-fetch")
+        .exists());
+}
+
+#[test]
+fn fetch_without_git_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let empty = dir.path().join("empty-path");
+    fs::create_dir_all(&empty).unwrap();
+    let hc = FakeHc::start(dir.path(), vec![]);
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("PATH", empty.to_str().unwrap())]);
+    phone.hello();
+    // A valid URL: refused only because git cannot start, so nothing reaches the network.
+    let r = phone.call("mods.fetch", json!({"url": "https://example.invalid/a/b"}));
+    assert_eq!(r["error"]["data"]["kind"], "no_git", "{r}");
+    assert_eq!(
+        r["error"]["message"],
+        "git is not installed on this machine"
+    );
+}
+
+#[test]
+fn install_takes_only_a_stage_pocketd_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone) = phone(dir.path());
+    for stage in ["../../.ssh", "0123456789abcdef", ""] {
+        let r = phone.call(
+            "mods.install",
+            json!({"stage": stage, "commit": "0".repeat(40)}),
+        );
+        assert_eq!(r["error"]["data"]["kind"], "no_stage", "{stage:?}: {r}");
+    }
+    let r = phone.call("mods.install", json!({"stage": "0123456789abcdef"}));
+    assert_eq!(r["error"]["code"], -32602, "commit is required: {r}");
+}
+
+#[test]
+fn mod_add_at_the_machine_refuses_a_bad_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_pocketd"))
+        .args(["mod", "add", "ssh://git@example.com/a/b"])
+        .env("HOME", dir.path())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("https://"), "{err}");
+    assert!(!mods_dir(dir.path()).exists());
+}
