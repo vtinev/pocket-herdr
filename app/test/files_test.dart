@@ -225,4 +225,79 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('nginx.conf'), findsOneWidget);
   });
+
+  testWidgets('a_mistyped_path_stays_in_the_folder_with_its_text', (
+    tester,
+  ) async {
+    files.dirs['/w'] = [dir('src')];
+    files.dirs['/etc/nginx'] = [file('nginx.conf', 10)];
+    await show(
+      tester,
+      FilesScreen(files: files, machineId: 'm', machineName: 'WSL', path: '/w'),
+    );
+    await tester.enterText(find.byKey(const Key('go-or-filter')), '/etc/ngnix');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(FilesScreen, skipOffstage: false),
+      findsOneWidget,
+      reason: 'no screen is opened for a path that does not list',
+    );
+    expect(
+      find.text('src'),
+      findsOneWidget,
+      reason: 'the last good folder stays',
+    );
+    expect(
+      find.text('/etc/ngnix'),
+      findsOneWidget,
+      reason: 'the text stays editable',
+    );
+    expect(find.text('Not found on WSL.'), findsOneWidget);
+    expect(find.byKey(const Key('go-retry')), findsOneWidget);
+
+    // Fixing the text clears the error; Go then opens the folder.
+    await tester.enterText(find.byKey(const Key('go-or-filter')), '/etc/nginx');
+    await tester.pump();
+    expect(find.byKey(const Key('go-error')), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.text('nginx.conf'), findsOneWidget);
+  });
+
+  testWidgets('try_again_opens_the_path_once_it_lists', (tester) async {
+    files.dirs['/w'] = [dir('src')];
+    await show(
+      tester,
+      FilesScreen(files: files, machineId: 'm', machineName: 'WSL', path: '/w'),
+    );
+    await tester.enterText(find.byKey(const Key('go-or-filter')), '/mnt/usb');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.text('Not found on WSL.'), findsOneWidget);
+    files.dirs['/mnt/usb'] = [file('photo.jpg', 10)];
+    await tester.tap(find.byKey(const Key('go-retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('photo.jpg'), findsOneWidget);
+  });
+
+  testWidgets('a_second_go_while_checking_opens_one_screen', (tester) async {
+    files.dirs['/w'] = [dir('src')];
+    files.dirs['/etc/nginx'] = [file('nginx.conf', 10)];
+    await show(
+      tester,
+      FilesScreen(files: files, machineId: 'm', machineName: 'WSL', path: '/w'),
+    );
+    files.listGate = Completer<void>();
+    await tester.enterText(find.byKey(const Key('go-or-filter')), '/etc/nginx');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pump();
+    files.listGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(FilesScreen, skipOffstage: false), findsNWidgets(2));
+    expect(find.text('nginx.conf'), findsOneWidget);
+  });
 }

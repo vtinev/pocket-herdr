@@ -14,6 +14,7 @@ class FilesScreen extends StatefulWidget {
     required this.machineName,
     required this.path,
     this.onPick,
+    this.listing,
   });
 
   final FilesBackend files;
@@ -23,6 +24,9 @@ class FilesScreen extends StatefulWidget {
 
   /// Picking a folder: folders open, files are dimmed, and a button takes this one.
   final void Function(String path)? onPick;
+
+  /// The listing of [path] when the caller already has it (a typed path checked before opening).
+  final FsListing? listing;
 
   @override
   State<FilesScreen> createState() => _FilesScreenState();
@@ -37,10 +41,43 @@ class _FilesScreenState extends State<FilesScreen> {
   String _typed = '';
   bool get _isPath => _typed.startsWith('/') || _typed.startsWith('~');
 
+  /// A typed path being checked before it opens.
+  bool _going = false;
+
+  /// The typed path that did not open, and why. This folder stays on screen.
+  ({String path, FsException error})? _goFailed;
+
   @override
   void initState() {
     super.initState();
-    _load();
+    final given = widget.listing;
+    if (given != null) {
+      _listing = given;
+    } else {
+      _load();
+    }
+  }
+
+  /// Opens a typed path only after it lists; a failure stays here with the text.
+  Future<void> _go(String typed) async {
+    final path = typed.trim();
+    if (_going || path.isEmpty) return;
+    setState(() {
+      _going = true;
+      _goFailed = null;
+    });
+    try {
+      final l = await widget.files.list(widget.machineId, path);
+      if (!mounted) return;
+      setState(() => _going = false);
+      _push(path, FsKind.dir, listing: l);
+    } on FsException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _going = false;
+        _goFailed = (path: path, error: e);
+      });
+    }
   }
 
   Future<void> _load() async {
@@ -64,7 +101,7 @@ class _FilesScreenState extends State<FilesScreen> {
   /// The folder above, from the real path (`~` is the home folder, whose parent is not `/`).
   void _up(String parent) => _push(parent, FsKind.dir);
 
-  void _push(String path, FsKind kind) {
+  void _push(String path, FsKind kind, {FsListing? listing}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => kind == FsKind.dir
@@ -74,6 +111,7 @@ class _FilesScreenState extends State<FilesScreen> {
                 machineName: widget.machineName,
                 path: path,
                 onPick: widget.onPick,
+                listing: listing,
               )
             : FileViewer(
                 files: widget.files,
@@ -139,10 +177,13 @@ class _FilesScreenState extends State<FilesScreen> {
               padding: const EdgeInsets.fromLTRB(Tk.s12, Tk.s8, Tk.s12, 0),
               child: TextField(
                 key: const Key('go-or-filter'),
-                onChanged: (v) => setState(() => _typed = v),
+                onChanged: (v) => setState(() {
+                  _typed = v;
+                  _goFailed = null;
+                }),
                 textInputAction: TextInputAction.go,
                 onSubmitted: (v) {
-                  if (_isPath) _push(v.trim(), FsKind.dir);
+                  if (_isPath) _go(v);
                 },
                 autocorrect: false,
                 enableSuggestions: false,
@@ -152,6 +193,27 @@ class _FilesScreenState extends State<FilesScreen> {
                   hintText: 'Filter, or type a path',
                   hintStyle: TextStyle(color: Tk.muted),
                 ),
+              ),
+            ),
+          if (_going) const LinearProgressIndicator(minHeight: 2),
+          if (_goFailed case final failed?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      fsErrorText(failed.error, widget.machineName),
+                      key: const Key('go-error'),
+                      style: TextStyle(color: Tk.danger),
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('go-retry'),
+                    onPressed: () => _go(failed.path),
+                    child: const Text('Try again'),
+                  ),
+                ],
               ),
             ),
           Expanded(child: _body(listing, entries, hiddenCount, pick)),
@@ -290,6 +352,15 @@ class PathTitle extends StatelessWidget {
   }
 }
 
+/// What went wrong reading a file or folder, in words.
+String fsErrorText(FsException error, String machineName) =>
+    switch (error.kind) {
+      FsErrorKind.notFound => 'Not found on $machineName.',
+      FsErrorKind.denied => "$machineName doesn't let you read this.",
+      FsErrorKind.offline => '$machineName is not reachable right now.',
+      _ => "Couldn't read it: ${error.message}",
+    };
+
 /// What went wrong reading a file or folder, and what to do.
 class FsErrorView extends StatelessWidget {
   const FsErrorView({
@@ -305,12 +376,7 @@ class FsErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = switch (error.kind) {
-      FsErrorKind.notFound => 'Not found on $machineName.',
-      FsErrorKind.denied => "$machineName doesn't let you read this.",
-      FsErrorKind.offline => '$machineName is not reachable right now.',
-      _ => "Couldn't read it: ${error.message}",
-    };
+    final text = fsErrorText(error, machineName);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(Tk.s24),
