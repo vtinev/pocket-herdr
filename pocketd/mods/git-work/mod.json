@@ -1,0 +1,1 @@
+{"name":"git-work","title":"Git work","version":"1.0.0","icon":"git","collect":{"argv":["python3","./collect.py"],"timeout_s":30},"places":["page","home_strip","widget"]}

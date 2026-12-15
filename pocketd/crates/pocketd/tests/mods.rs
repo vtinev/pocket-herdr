@@ -307,3 +307,172 @@ fn mod_new_refuses_a_bad_name_and_writes_nothing() {
     assert!(!dir.path().join(".config").exists(), "nothing written");
     assert!(!dir.path().join("x").exists());
 }
+
+/// The gallery mods' source folders, `pocketd/mods/<id>`.
+fn gallery_src(id: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../mods")
+        .join(id)
+}
+
+/// Runs a gallery mod's collect.py with HOME at `home`, and parses what it prints.
+fn run_collect(id: &str, home: &Path, env: &[(&str, &str)]) -> Value {
+    let out = std::process::Command::new("python3")
+        .arg(gallery_src(id).join("collect.py"))
+        .env("HOME", home)
+        .envs(env.iter().copied())
+        .output()
+        .expect("python3");
+    assert!(
+        out.status.success(),
+        "{id}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{id}: {e}"))
+}
+
+#[test]
+fn the_gallery_mods_pass_mod_check() {
+    // Plan Quotas is left out: it looks for every agent installed on this machine.
+    let home = tempfile::tempdir().unwrap();
+    for id in ["disk", "git-work", "system-load"] {
+        let dir = gallery_src(id);
+        let out = pocketd(home.path(), &["mod", "check", dir.to_str().unwrap()]);
+        assert!(
+            out.status.success(),
+            "{id}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(String::from_utf8_lossy(&out.stdout).starts_with("OK "));
+        let m: Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("mod.json")).unwrap()).unwrap();
+        assert_eq!(m["name"], id);
+        assert_eq!(m["places"], json!(["page", "home_strip", "widget"]), "{id}");
+    }
+}
+
+#[test]
+fn disk_prints_a_strip_blocks_and_a_stat_widget() {
+    let home = tempfile::tempdir().unwrap();
+    let v = run_collect("disk", home.path(), &[]);
+    assert!(v["strip"]["text"].as_str().unwrap().starts_with("Disk "));
+    assert!(!v["blocks"].as_array().unwrap().is_empty());
+    assert_eq!(v["widget"]["type"], "stat");
+    let items = v["widget"]["items"].as_array().unwrap();
+    assert!((1..=3).contains(&items.len()), "{v}");
+    for i in items {
+        assert!(i["label"].is_string() && i["value"].is_string(), "{i}");
+    }
+}
+
+#[test]
+fn system_load_prints_meters_or_says_it_has_no_proc() {
+    let home = tempfile::tempdir().unwrap();
+    let v = run_collect("system-load", home.path(), &[]);
+    assert!(v["strip"]["text"].as_str().unwrap().starts_with("Load "));
+    assert!(["ok", "warn"].contains(&v["strip"]["tone"].as_str().unwrap()));
+    assert_eq!(v["widget"]["type"], "meters");
+    let items = v["widget"]["items"].as_array().unwrap();
+    assert!((2..=4).contains(&items.len()), "{v}");
+    for i in items {
+        assert!(i["label"].is_string(), "{i}");
+        assert!(i["value"].is_number() && i["max"].is_number(), "{i}");
+    }
+    let none = run_collect(
+        "system-load",
+        home.path(),
+        &[("POCKET_PROC_ROOT", "/nonexistent-proc")],
+    );
+    let blocks = none.as_array().expect("a bare list of blocks");
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0]["type"], "text");
+    assert!(blocks[0]["text"].as_str().unwrap().contains("/proc"));
+}
+
+/// `git <args>` in `dir`, with no config from the machine; panics on failure.
+fn git(dir: &Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "init.defaultBranch=main",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .expect("git");
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn git_work_reports_clean_dirty_and_unpushed_repositories() {
+    let home = tempfile::tempdir().unwrap();
+    let projects = home.path().join("Projects");
+    fs::create_dir_all(&projects).unwrap();
+    git(home.path(), &["init", "-q", "--bare", "remote.git"]);
+    for name in ["clean", "dirty", "ahead"] {
+        git(&projects, &["clone", "-q", "../remote.git", name]);
+        let repo = projects.join(name);
+        fs::write(repo.join("a.txt"), name).unwrap();
+        git(&repo, &["add", "a.txt"]);
+        git(&repo, &["commit", "-q", "-m", "one"]);
+        git(
+            &repo,
+            &["push", "-q", "origin", &format!("HEAD:refs/heads/{name}")],
+        );
+        git(
+            &repo,
+            &[
+                "branch",
+                "-q",
+                "--set-upstream-to",
+                &format!("origin/{name}"),
+            ],
+        );
+    }
+    fs::write(projects.join("dirty/a.txt"), "changed").unwrap();
+    fs::write(projects.join("dirty/new.txt"), "new").unwrap();
+    git(
+        &projects.join("ahead"),
+        &["commit", "-q", "--allow-empty", "-m", "two"],
+    );
+    // Not a repository: not listed.
+    fs::create_dir_all(projects.join("notes")).unwrap();
+
+    let v = run_collect("git-work", home.path(), &[]);
+    assert_eq!(v["strip"]["text"], "2 repos with work not pushed", "{v}");
+    assert_eq!(v["strip"]["tone"], "warn");
+    let card = |title: &str| {
+        v["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["title"] == title)
+            .unwrap_or_else(|| panic!("no card {title}: {v}"))
+            .clone()
+    };
+    assert_eq!(card("dirty")["children"][0]["text"], "main · 2 uncommitted");
+    assert_eq!(card("ahead")["children"][0]["text"], "main · 1 not pushed");
+    assert_eq!(
+        card("Clean")["children"][0]["items"],
+        json!(["clean (main)"])
+    );
+    assert!(v["blocks"].to_string().find("notes").is_none(), "{v}");
+    assert_eq!(v["widget"]["type"], "list");
+    assert_eq!(
+        v["widget"]["items"],
+        json!([
+            {"text": "ahead: 1 not pushed", "tone": "warn"},
+            {"text": "dirty: 2 uncommitted", "tone": "warn"},
+        ])
+    );
+}

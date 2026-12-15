@@ -1,0 +1,1 @@
+{"name":"system-load","title":"System load","version":"1.0.0","icon":"cpu","collect":{"argv":["python3","./collect.py"],"timeout_s":20},"places":["page","home_strip","widget"]}

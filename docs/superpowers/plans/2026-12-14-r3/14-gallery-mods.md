@@ -28,7 +28,7 @@ grep -q 'fn pocketd(home: &Path, args: &\[&str\]) -> std::process::Output' pocke
 
 ## Steps
 
-- [ ] 1. Add the tests. At the END of `pocketd/crates/pocketd/tests/mods.rs` (after plan 10's `mod_new_refuses_a_bad_name_and_writes_nothing`), append exactly:
+- [x] 1. Add the tests. At the END of `pocketd/crates/pocketd/tests/mods.rs` (after plan 10's `mod_new_refuses_a_bad_name_and_writes_nothing`), append exactly:
 
 ```rust
 /// The gallery mods' source folders, `pocketd/mods/<id>`.
@@ -209,7 +209,7 @@ Style: `mod_new_writes_a_starter_that_passes_mod_check` (plan 10). Plan Quotas i
 
 Expected: the 4 new tests fail (the 12 older ones pass).
 
-- [ ] 2. Create the Disk mod. `pocketd/mods/disk/mod.json`, exactly one line plus a newline:
+- [x] 2. Create the Disk mod. `pocketd/mods/disk/mod.json`, exactly one line plus a newline:
 
 ```json
 {"name":"disk","title":"Disk","version":"1.0.0","icon":"disk","collect":{"argv":["python3","./collect.py"],"timeout_s":20},"places":["page","home_strip","widget"]}
@@ -265,7 +265,7 @@ print(json.dumps({
 }))
 ```
 
-- [ ] 3. Create the Git work mod. `pocketd/mods/git-work/mod.json`:
+- [x] 3. Create the Git work mod. `pocketd/mods/git-work/mod.json`:
 
 ```json
 {"name":"git-work","title":"Git work","version":"1.0.0","icon":"git","collect":{"argv":["python3","./collect.py"],"timeout_s":30},"places":["page","home_strip","widget"]}
@@ -391,7 +391,7 @@ print(json.dumps({
 }))
 ```
 
-- [ ] 4. Create the System load mod. `pocketd/mods/system-load/mod.json`:
+- [x] 4. Create the System load mod. `pocketd/mods/system-load/mod.json`:
 
 ```json
 {"name":"system-load","title":"System load","version":"1.0.0","icon":"cpu","collect":{"argv":["python3","./collect.py"],"timeout_s":20},"places":["page","home_strip","widget"]}
@@ -478,7 +478,7 @@ print(json.dumps({
 }))
 ```
 
-- [ ] 5. Make the scripts executable and try each by hand:
+- [x] 5. Make the scripts executable and try each by hand:
 
 ```sh
 chmod 755 pocketd/mods/disk/collect.py pocketd/mods/git-work/collect.py pocketd/mods/system-load/collect.py
@@ -488,7 +488,7 @@ POCKET_PROC_ROOT=/nonexistent python3 pocketd/mods/system-load/collect.py
 
 Expected: `disk ok`, `git-work ok`, `system-load ok`, then `[{"type": "text", "tone": "muted", "text": "System load reads /proc, which this machine does not have."}]`.
 
-- [ ] 6. Run the tests; all 16 in `mods` must pass:
+- [x] 6. Run the tests; all 16 in `mods` must pass:
 
 ```sh
 (cd pocketd && cargo test -p pocketd --test mods)
@@ -496,7 +496,7 @@ Expected: `disk ok`, `git-work ok`, `system-load ok`, then `[{"type": "text", "t
 
 Expected: `test result: ok. 16 passed`. Needs `python3` and `git` on PATH. If `git_work_reports_clean_dirty_and_unpushed_repositories` fails, the message shows the whole output: compare `collect.py` with step 3. Never change the tests.
 
-- [ ] 7. Format and lint the tests:
+- [x] 7. Format and lint the tests:
 
 ```sh
 (cd pocketd && cargo fmt && cargo fmt --check && cargo clippy --all-targets -- -D warnings)
