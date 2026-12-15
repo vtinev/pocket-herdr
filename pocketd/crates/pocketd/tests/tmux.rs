@@ -1096,6 +1096,134 @@ fn real_a_prompt_on_screen_blocks_a_tmux_agent_and_carries_its_ask() {
     assert_ne!(shell["phase"], "needs_you");
 }
 
+fn unbase64(s: &str) -> Vec<u8> {
+    let val = |c: u8| match c {
+        b'A'..=b'Z' => c - b'A',
+        b'a'..=b'z' => c - b'a' + 26,
+        b'0'..=b'9' => c - b'0' + 52,
+        b'+' => 62,
+        _ => 63,
+    };
+    let mut out = Vec::new();
+    for chunk in s.trim_end_matches('=').as_bytes().chunks(4) {
+        let mut n = 0u32;
+        for (i, c) in chunk.iter().enumerate() {
+            n |= u32::from(val(*c)) << (18 - 6 * i);
+        }
+        out.extend_from_slice(&n.to_be_bytes()[1..=chunk.len() - 1]);
+    }
+    out
+}
+
+/// The next `screen.data` of `sub` that shows `text`: its seq and its bytes as text.
+fn screen_with(phone: &mut Phone, sub: &Value, text: &str) -> (Value, String) {
+    loop {
+        let n = phone.notification("screen.data");
+        if n["params"]["sub"] != *sub {
+            continue;
+        }
+        let shown =
+            String::from_utf8_lossy(&unbase64(n["params"]["b64"].as_str().unwrap())).into_owned();
+        if shown.contains(text) {
+            return (n["params"]["seq"].clone(), shown);
+        }
+    }
+}
+
+#[test]
+fn real_a_viewed_pane_streams_full_redraws_and_stops_with_its_viewer() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    for (session, word) in [("a", "first-line"), ("b", "other-pane")] {
+        let script = format!("echo {word}; exec cat");
+        private.run(&[
+            "new-session",
+            "-d",
+            "-s",
+            session,
+            "-x",
+            "100",
+            "-y",
+            "30",
+            "-c",
+            &cwd,
+            "--",
+            "sh",
+            "-c",
+            &script,
+        ]);
+    }
+    private.wait_text("%0", "first-line");
+    private.wait_text("%1", "other-pane");
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call("screen.subscribe", json!({"terminal": "tmux-0"}));
+    assert_eq!(
+        (r["result"]["cols"].clone(), r["result"]["rows"].clone()),
+        (json!(100), json!(30)),
+        "{r}"
+    );
+    let sub = r["result"]["sub"].clone();
+
+    // A full redraw, then the hash `screen.read` gives for that screen.
+    let (seq, shown) = screen_with(&mut phone, &sub, "first-line");
+    assert!(shown.starts_with("\x1b[0m\x1b[H\x1b[2J"), "{shown:?}");
+    let h = phone.notification("screen.hash");
+    assert_eq!(
+        (&h["params"]["sub"], &h["params"]["seq"]),
+        (&sub, &seq),
+        "{h}"
+    );
+    let read = phone.call("screen.read", json!({"terminal": "tmux-0"}));
+    assert_eq!(h["params"]["hash"], read["result"]["screen_hash"]);
+
+    // The desk types: the next redraw has both lines.
+    private.run(&["send-keys", "-t", "%0", "-l", "second-line"]);
+    let (_, shown) = screen_with(&mut phone, &sub, "second-line");
+    assert!(shown.contains("first-line"), "{shown:?}");
+
+    // The desk resizes its window: the phone is told, then gets a redraw.
+    private.run(&["resize-window", "-t", "=a:", "-x", "120", "-y", "40"]);
+    let n = phone.notification("screen.resize");
+    assert_eq!(n["params"], json!({"sub": sub, "cols": 120, "rows": 40}));
+
+    // Closed: pane %0 is not captured any more. Proven by watching the other pane change
+    // twice; between the two, not one more capture of %0.
+    phone.call("screen.unsubscribe", json!({"sub": sub}));
+    let r = phone.call("screen.subscribe", json!({"terminal": "tmux-1"}));
+    let other = r["result"]["sub"].clone();
+    screen_with(&mut phone, &other, "other-pane");
+    let captures = || {
+        private
+            .calls()
+            .iter()
+            .filter(|c| c.starts_with("capture-pane") && c.contains("-t %0"))
+            .count()
+    };
+    private.run(&["send-keys", "-t", "%1", "-l", "one"]);
+    screen_with(&mut phone, &other, "one");
+    let before = captures();
+    private.run(&["send-keys", "-t", "%1", "-l", "two"]);
+    screen_with(&mut phone, &other, "onetwo");
+    assert_eq!(captures(), before);
+
+    // A pane that goes away closes its stream.
+    private.run(&["kill-pane", "-t", "%1"]);
+    let n = phone.notification("screen.closed");
+    assert_eq!(n["params"], json!({"sub": other, "reason": "gone"}));
+
+    // Viewing only reads: nothing attached, resized or selected.
+    for c in private.calls() {
+        let ok = ["list-panes ", "capture-pane ", "display-message "]
+            .iter()
+            .any(|p| c.starts_with(p));
+        assert!(ok, "{c}");
+    }
+}
+
 #[test]
 fn a_tmux_pane_cannot_be_stopped_or_ended_yet() {
     let dir = tempfile::tempdir().unwrap();

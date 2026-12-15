@@ -2875,6 +2875,22 @@ impl Session {
     async fn screen_subscribe(&mut self, params: &Value) -> Result<Value, RpcError> {
         let terminal = param_str(params, "terminal")?;
         self.screens.retain(|_, s| !s.finished());
+        if terminal.starts_with("tmux-") {
+            let pane = self.pane_id(terminal)?;
+            let shape = self.tmux.shape(&pane).await.map_err(tmux_error)?;
+            let size = (shape.cols, shape.rows);
+            let sub = format!("s{}", self.next_sub);
+            self.next_sub += 1;
+            let stream = crate::screen::Stream::tmux(
+                sub.clone(),
+                self.tmux.clone(),
+                pane,
+                self.out.clone(),
+                size,
+            );
+            self.screens.insert(sub.clone(), stream);
+            return Ok(json!({"sub": sub, "cols": size.0, "rows": size.1}));
+        }
         let view = hc::view::View::open(&self.socket, terminal)
             .await
             .map_err(|e| hc_error(&e))?;

@@ -19,6 +19,18 @@ pub const TITLE_FORMAT: &str = "#{pane_id} #{pane_title}";
 /// A pane's server and process, with the pane id to prove tmux found it: for a pane that
 /// is gone `display-message` still answers (exit 0), with the pane's fields empty.
 pub const IDENTITY_FORMAT: &str = "#{pid} #{start_time} #{pane_id} #{pane_pid}";
+/// The identity, then what a viewer needs besides the text: the pane's size and cursor.
+pub const SHAPE_FORMAT: &str =
+    "#{pid} #{start_time} #{pane_id} #{pane_pid} #{pane_width} #{pane_height} #{cursor_x} #{cursor_y}";
+
+/// A pane's size and where its cursor is (0-based).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shape {
+    pub cols: u16,
+    pub rows: u16,
+    pub x: u16,
+    pub y: u16,
+}
 
 /// A tmux server's identity: its pid and when it started (epoch seconds). Pane ids start
 /// again at `%0` when the server restarts; these two change with it.
@@ -152,6 +164,27 @@ fn parse_identity(text: &str, pane: u32) -> Result<(Server, i32), TmuxError> {
         .filter(|p| *p > 0)
         .ok_or_else(unreadable)?;
     Ok((Server { pid, start }, pane_pid))
+}
+
+/// One line of `display-message -p SHAPE_FORMAT` asked of pane `pane`: the identity
+/// first (`NoPane` as in [`parse_identity`]), then four numbers, the size above 0.
+fn parse_shape(text: &str, pane: u32) -> Result<(Server, i32, Shape), TmuxError> {
+    let line = text.lines().next().unwrap_or("");
+    let f: Vec<&str> = line.splitn(5, ' ').collect();
+    let (server, pane_pid) = parse_identity(&f[..f.len().min(4)].join(" "), pane)?;
+    let n: Vec<u16> = f
+        .get(4)
+        .map(|rest| rest.split(' ').filter_map(|x| x.parse().ok()).collect())
+        .unwrap_or_default();
+    match n[..] {
+        [cols, rows, x, y] if cols > 0 && rows > 0 => {
+            Ok((server, pane_pid, Shape { cols, rows, x, y }))
+        }
+        _ => {
+            let shown: String = line.chars().take(STDERR_LINE).collect();
+            Err(TmuxError::Failed(format!("unreadable pane shape: {shown}")))
+        }
+    }
 }
 
 /// Who a listed pane is: its number, and the server and process its record names (the
@@ -415,6 +448,20 @@ impl Tmux {
         let text = self.capture(id.pane, lines, escapes).await?;
         self.check(id).await?;
         Ok(text)
+    }
+
+    /// The size and cursor of the pane `id` names; `NoPane` when it is not that pane now.
+    pub async fn shape(&self, id: &PaneId) -> Result<Shape, TmuxError> {
+        let target = format!("%{}", id.pane);
+        let text = self
+            .run(&["display-message", "-p", "-t", &target, SHAPE_FORMAT])
+            .await?;
+        let (server, pane_pid, shape) = parse_shape(&text, id.pane)?;
+        if server.label() == id.server && pane_pid.to_string() == id.pane_pid {
+            Ok(shape)
+        } else {
+            Err(TmuxError::NoPane)
+        }
     }
 }
 
@@ -766,6 +813,39 @@ esac",
                 "{other}"
             );
         }
+    }
+
+    #[test]
+    fn the_shape_line_names_the_pane_then_its_size_and_cursor() {
+        let server = Server { pid: 9, start: 100 };
+        let shape = Shape {
+            cols: 80,
+            rows: 24,
+            x: 3,
+            y: 5,
+        };
+        assert_eq!(
+            parse_shape("9 100 %3 55 80 24 3 5\n", 3),
+            Ok((server, 55, shape))
+        );
+        // A pane that is gone: every pane field is empty.
+        assert_eq!(parse_shape("9 100      \n", 3), Err(TmuxError::NoPane));
+        assert_eq!(
+            parse_shape("9 100 %4 55 80 24 3 5\n", 3),
+            Err(TmuxError::NoPane)
+        );
+        assert_eq!(
+            parse_shape("9 100 %3 55 80 0 3 5\n", 3),
+            Err(TmuxError::Failed(
+                "unreadable pane shape: 9 100 %3 55 80 0 3 5".into()
+            ))
+        );
+        assert_eq!(
+            parse_shape("9 100 %3 55 80 24\n", 3),
+            Err(TmuxError::Failed(
+                "unreadable pane shape: 9 100 %3 55 80 24".into()
+            ))
+        );
     }
 
     /// A fake `/proc` entry for `pid`: its `stat` (process group `tpgid` in front of its

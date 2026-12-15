@@ -3,6 +3,7 @@
 
 use crate::fs::base64;
 use crate::serve::screen_hash;
+use crate::tmux::{PaneId, Shape, Tmux, TmuxError};
 use crate::wire_io::{Flight, Out};
 use hc::view::{View, ViewEvent};
 use hc::Hc;
@@ -127,6 +128,14 @@ impl Stream {
         let size = (view.cols, view.rows);
         Stream {
             task: tokio::spawn(run(view, socket, terminal, sub, out, size)),
+        }
+    }
+
+    /// A viewed tmux pane: captured on a timer, a full redraw sent whenever it changed.
+    /// tmux is only read: nothing is attached, resized or selected.
+    pub fn tmux(sub: String, tmux: Tmux, pane: PaneId, out: Out, size: (u16, u16)) -> Stream {
+        Stream {
+            task: tokio::spawn(run_tmux(tmux, pane, sub, out, size)),
         }
     }
 
@@ -258,6 +267,88 @@ async fn run(
     }
 }
 
+/// How often a viewed tmux pane is captured: 250 ms, or `POCKET_TMUX_SCREEN_MS` (tests).
+fn tmux_screen_poll() -> Duration {
+    std::env::var("POCKET_TMUX_SCREEN_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|ms| *ms > 0)
+        .map_or(Duration::from_millis(250), Duration::from_millis)
+}
+
+async fn run_tmux(tmux: Tmux, pane: PaneId, sub: String, out: Out, mut size: (u16, u16)) {
+    let poll = tmux_screen_poll();
+    let flight = Arc::new(Flight::default());
+    let mut seq = 0u64;
+    let mut shown: Option<String> = None;
+    loop {
+        // The screen, then who the pane is: text of a pane replaced meanwhile is never sent.
+        let read = match tmux.capture(pane.pane, 0, true).await {
+            Ok(text) => tmux.shape(&pane).await.map(|shape| (text, shape)),
+            Err(e) => Err(e),
+        };
+        let (text, shape) = match read {
+            Ok(r) => r,
+            Err(TmuxError::NoPane) => return closed(&out, &sub, "gone"),
+            Err(e) => {
+                eprintln!("pocketd: viewing pane %{}: {e:?}", pane.pane);
+                return closed(&out, &sub, "lost");
+            }
+        };
+        if (shape.cols, shape.rows) != size {
+            size = (shape.cols, shape.rows);
+            out.notify(
+                "screen.resize",
+                json!({"sub": sub, "cols": size.0, "rows": size.1}),
+            );
+            shown = None;
+        }
+        let frame = redraw(&text, shape);
+        if shown.as_deref() != Some(frame.as_str()) {
+            let mut sent = true;
+            for chunk in frame.as_bytes().chunks(MAX_CHUNK) {
+                seq += 1;
+                let params = json!({"sub": sub, "seq": seq, "b64": base64(chunk)});
+                if !out.notify_within(&flight, IN_FLIGHT_BUDGET, "screen.data", params) {
+                    sent = false;
+                    break;
+                }
+            }
+            if !sent {
+                // The phone cannot keep up: once what was queued is written, a full redraw.
+                out.notify("screen.reset", json!({"sub": sub, "reason": "slow"}));
+                flight.drained().await;
+                shown = None;
+                continue;
+            }
+            // The hash `screen.read` gives for this screen (read without escapes).
+            if let Ok(plain) = tmux.capture(pane.pane, 0, false).await {
+                out.notify(
+                    "screen.hash",
+                    json!({"sub": sub, "seq": seq, "hash": screen_hash(&plain)}),
+                );
+            }
+            shown = Some(frame);
+        }
+        tokio::time::sleep(poll).await;
+    }
+}
+
+/// A full redraw of a pane for the phone's terminal: attributes off, home, clear, each line
+/// in its colours (attributes off after each), then the cursor where the pane has it.
+fn redraw(text: &str, shape: Shape) -> String {
+    let mut out = String::from("\x1b[0m\x1b[H\x1b[2J");
+    for (i, line) in text.lines().take(usize::from(shape.rows)).enumerate() {
+        if i > 0 {
+            out.push_str("\r\n");
+        }
+        out.push_str(line);
+        out.push_str("\x1b[0m");
+    }
+    out.push_str(&format!("\x1b[{};{}H", shape.y + 1, shape.x + 1));
+    out
+}
+
 fn closed(out: &Out, sub: &str, reason: &str) {
     out.notify("screen.closed", json!({"sub": sub, "reason": reason}));
 }
@@ -283,6 +374,21 @@ mod tests {
 
     fn ms(t0: Instant, n: u64) -> Instant {
         t0 + Duration::from_millis(n)
+    }
+
+    #[test]
+    fn a_redraw_clears_draws_each_line_and_puts_the_cursor_back() {
+        let shape = crate::tmux::Shape {
+            cols: 10,
+            rows: 2,
+            x: 1,
+            y: 1,
+        };
+        assert_eq!(
+            redraw("a\n\x1b[31mb\nnot shown\n", shape),
+            "\x1b[0m\x1b[H\x1b[2Ja\x1b[0m\r\n\x1b[31mb\x1b[0m\x1b[2;2H"
+        );
+        assert_eq!(redraw("", shape), "\x1b[0m\x1b[H\x1b[2J\x1b[2;2H");
     }
 
     #[test]
