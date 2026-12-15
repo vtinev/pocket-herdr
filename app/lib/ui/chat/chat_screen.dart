@@ -188,12 +188,14 @@ class ChatScreen extends StatelessWidget {
                                   vm.terminal,
                                   text,
                                   screenHash: hash,
+                                  runId: vm.agent.runId,
                                 ),
                                 press: (key, hash) => vm.backend.pressKeys(
                                   vm.machineId,
                                   vm.terminal,
                                   [key],
                                   screenHash: hash,
+                                  runId: vm.agent.runId,
                                 ),
                                 stop: vm.stop,
                                 canStop: vm.canStop,
@@ -366,8 +368,15 @@ class _Shell extends StatelessWidget {
     final vm = viewModel;
     return TerminalPane(
       updates: () => vm.backend.screen(vm.machineId, vm.terminal),
-      send: (text, _) => vm.backend.send(vm.machineId, vm.terminal, text),
-      press: (key, _) => vm.backend.pressKeys(vm.machineId, vm.terminal, [key]),
+      send: (text, _) => vm.backend.send(
+        vm.machineId,
+        vm.terminal,
+        text,
+        runId: vm.agent.runId,
+      ),
+      press: (key, _) => vm.backend.pressKeys(vm.machineId, vm.terminal, [
+        key,
+      ], runId: vm.agent.runId),
       stop: vm.stop,
       canStop: vm.canStop,
       toasts: vm.toasts,

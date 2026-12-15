@@ -46,6 +46,7 @@ class Outgoing {
     required this.text,
     this.typed = '',
     this.photos = const [],
+    this.runId,
   });
 
   final String id;
@@ -56,6 +57,9 @@ class Outgoing {
   /// What the person typed, and the photos with it: what a refusal gives back.
   final String typed;
   final List<Attachment> photos;
+
+  /// The run it was typed for: its first try and every retry go to that run only.
+  final String? runId;
   OutgoingState state = OutgoingState.sending;
 
   /// Why it was refused, in pocketd's words.
@@ -74,8 +78,10 @@ String _words(String s) => s
       (w) =>
           w.isNotEmpty &&
           !RegExp(r'^\[Image$|^#\d+\]$').hasMatch(w) &&
-          !RegExp(r'^[/~].*\.(png|jpe?g|gif|webp)$', caseSensitive: false)
-              .hasMatch(w),
+          !RegExp(
+            r'^[/~].*\.(png|jpe?g|gif|webp)$',
+            caseSensitive: false,
+          ).hasMatch(w),
     )
     .join(' ');
 
@@ -119,6 +125,7 @@ class ChatViewModel extends ChangeNotifier {
     _draft = text;
     _drafts?[Drafts.keyOf(machineId, terminal)] = text;
   }
+
   bool sending = false;
   bool loadingOlder = false;
 
@@ -255,6 +262,7 @@ class ChatViewModel extends ChangeNotifier {
     HcNotRunning() => 'herdr-core is not running there',
     PromptShowing(:final message) => message,
     ScreenChanged() => 'the screen changed, look again',
+    AgentChanged() => 'A new agent started here',
     StateError(:final message) => message,
     _ => 'the connection failed',
   };
@@ -349,7 +357,13 @@ class ChatViewModel extends ChangeNotifier {
     attachments.add(a);
     notifyListeners();
     try {
-      a.path = await backend.put(machineId, terminal, name, bytes);
+      a.path = await backend.put(
+        machineId,
+        terminal,
+        name,
+        bytes,
+        runId: agent.runId,
+      );
     } on Object catch (e) {
       attachments.remove(a);
       toasts.show('Not attached: ${reasonOf(e)}');
@@ -386,7 +400,7 @@ class ChatViewModel extends ChangeNotifier {
   /// Presses navigation keys for a command's panel.
   Future<void> press(List<String> keys) async {
     try {
-      await backend.pressKeys(machineId, terminal, keys);
+      await backend.pressKeys(machineId, terminal, keys, runId: agent.runId);
     } on Unconfirmed catch (e) {
       // The keys may have landed: never "not pressed".
       toasts.show(e.message);
@@ -447,7 +461,12 @@ class ChatViewModel extends ChangeNotifier {
     if (_item.stale) {
       throw StateError('${_item.machineName} is not reachable.');
     }
-    final label = await backend.setModel(machineId, terminal, choice.id);
+    final label = await backend.setModel(
+      machineId,
+      terminal,
+      choice.id,
+      runId: agent.runId,
+    );
     _picked = (label, state.model);
     toasts.show('Now on $label');
     notifyListeners();
@@ -469,6 +488,7 @@ class ChatViewModel extends ChangeNotifier {
       text: text,
       typed: typed,
       photos: List.of(attachments),
+      runId: agent.runId,
     );
     // Before the answer comes (it may never, on a dropped link): the chat's own end of
     // the log is at or before where this message will land.
@@ -487,7 +507,7 @@ class ChatViewModel extends ChangeNotifier {
       if (_item.stale) {
         throw StateError('${_item.machineName} is not reachable.');
       }
-      final r = await backend.send(machineId, terminal, text);
+      final r = await backend.send(machineId, terminal, text, runId: out.runId);
       _arrived(out, r);
       return _panelFor(text);
     } on Object catch (e) {
@@ -513,6 +533,7 @@ class ChatViewModel extends ChangeNotifier {
         machineId,
         terminal,
         out.text,
+        runId: out.runId,
         retry: true,
         since: out.logOffset,
         sinceFile: out.logFile,
@@ -532,7 +553,9 @@ class ChatViewModel extends ChangeNotifier {
   /// Takes a refused or unsure message back into an empty box.
   void takeBack(String id) {
     final out = outbox.where((o) => o.id == id).firstOrNull;
-    if (out == null || draft.trim().isNotEmpty || attachments.isNotEmpty) return;
+    if (out == null || draft.trim().isNotEmpty || attachments.isNotEmpty) {
+      return;
+    }
     outbox.remove(out);
     _giveBack(out);
     notifyListeners();
@@ -569,7 +592,9 @@ class ChatViewModel extends ChangeNotifier {
         out.logFile = e.logFile;
       }
       // Said under the message itself, with its actions: no toast on top.
-      out.reason = e is Unconfirmed ? e.message : "Couldn't tell if it was sent";
+      out.reason = e is Unconfirmed
+          ? e.message
+          : "Couldn't tell if it was sent";
       return;
     }
     toasts.show('Not sent: ${reasonOf(e)}');
@@ -592,8 +617,7 @@ class ChatViewModel extends ChangeNotifier {
       final words = _words(e.text);
       final out = outbox
           .where(
-            (o) =>
-                o.state != OutgoingState.refused && _words(o.text) == words,
+            (o) => o.state != OutgoingState.refused && _words(o.text) == words,
           )
           .firstOrNull;
       if (out != null) {
@@ -605,7 +629,7 @@ class ChatViewModel extends ChangeNotifier {
 
   Future<void> stop() async {
     try {
-      await backend.interrupt(machineId, terminal);
+      await backend.interrupt(machineId, terminal, runId: agent.runId);
     } on Object catch (e) {
       toasts.show("Couldn't stop it: ${reasonOf(e)}");
     }
@@ -615,7 +639,7 @@ class ChatViewModel extends ChangeNotifier {
   /// when it was already gone, so the screen can leave.
   Future<bool> end() async {
     try {
-      await backend.end(machineId, terminal);
+      await backend.end(machineId, terminal, runId: agent.runId);
       toasts.show('Ended');
       return true;
     } on RpcException catch (e) {

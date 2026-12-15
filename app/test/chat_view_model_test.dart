@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/models/chat_state.dart';
+import 'package:pocket_herdr/data/models/model_choice.dart';
+import 'package:pocket_herdr/data/repositories/agents_repository.dart';
 import 'package:pocket_herdr/data/services/pocketd_client.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
@@ -31,6 +34,35 @@ Future<(ChatViewModel, FakeBackend, FakeSource, Toasts)> make({
   vm.start();
   await settle();
   return (vm, backend, source, toasts);
+}
+
+/// A source whose list the test pushes: the first list, then every push.
+class _Feed extends FakeSource {
+  _Feed(super.list);
+  final ctrl = StreamController<List<MachineAgent>>.broadcast();
+
+  @override
+  Stream<List<MachineAgent>> get agents async* {
+    yield list;
+    yield* ctrl.stream;
+  }
+}
+
+Agent _withRun(Agent a, String? run) =>
+    Agent.fromJson({...a.toJson(), 'run_id': ?run});
+
+Future<(ChatViewModel, FakeBackend, _Feed)> _live(Agent a) async {
+  final backend = FakeBackend();
+  final item = onMachine('m1', a);
+  final feed = _Feed([item]);
+  final vm = ChatViewModel(
+    backend: backend,
+    source: feed,
+    initial: item,
+    toasts: Toasts(),
+  )..start();
+  await settle();
+  return (vm, backend, feed);
 }
 
 void main() {
@@ -86,7 +118,9 @@ void main() {
     vm.draft = 'hi';
     await vm.send();
     expect(vm.outbox, hasLength(1), reason: 'seen, but no echo yet');
-    backend.controller.add(const ChatState().apply([userMsg('u1', 'hi')], cur(10)));
+    backend.controller.add(
+      const ChatState().apply([userMsg('u1', 'hi')], cur(10)),
+    );
     await settle();
     expect(vm.outbox, isEmpty);
   });
@@ -97,7 +131,9 @@ void main() {
     await vm.send();
     vm.draft = 'yes';
     await vm.send();
-    backend.controller.add(const ChatState().apply([userMsg('u1', 'yes')], cur(10)));
+    backend.controller.add(
+      const ChatState().apply([userMsg('u1', 'yes')], cur(10)),
+    );
     await settle();
     expect(vm.outbox, hasLength(1));
   });
@@ -156,23 +192,32 @@ void main() {
     await vm.resend(vm.outbox.single.id);
     expect(backend.sendRetries.last, (true, 42));
     expect(backend.sent, ['hi']);
-    expect(vm.outbox.single.state, OutgoingState.sending, reason: 'until its echo');
+    expect(
+      vm.outbox.single.state,
+      OutgoingState.sending,
+      reason: 'until its echo',
+    );
   });
 
-  test('a retry after a dropped link asks the log from the chat\'s cursor', () async {
-    final (vm, backend, _, _) = await make();
-    backend.controller.add(
-      const ChatState().apply([userMsg('u0', 'earlier')], cur(120, 's.jsonl')),
-    );
-    await settle();
-    backend.sendError = const LinkError(LinkFailure.closed);
-    vm.draft = 'hi';
-    await vm.send();
-    backend.sendError = null;
-    await vm.resend(vm.outbox.single.id);
-    expect(backend.sendRetries.last, (true, 120));
-    expect(backend.sendSinceFiles.last, 's.jsonl');
-  });
+  test(
+    'a retry after a dropped link asks the log from the chat\'s cursor',
+    () async {
+      final (vm, backend, _, _) = await make();
+      backend.controller.add(
+        const ChatState().apply([
+          userMsg('u0', 'earlier'),
+        ], cur(120, 's.jsonl')),
+      );
+      await settle();
+      backend.sendError = const LinkError(LinkFailure.closed);
+      vm.draft = 'hi';
+      await vm.send();
+      backend.sendError = null;
+      await vm.resend(vm.outbox.single.id);
+      expect(backend.sendRetries.last, (true, 120));
+      expect(backend.sendSinceFiles.last, 's.jsonl');
+    },
+  );
 
   test('a refused retry stays unsure, never back in the box', () async {
     final (vm, backend, _, _) = await make();
@@ -397,21 +442,88 @@ void main() {
     expect(backend.opens, 2);
   });
 
-  test('a_dropped_link_while_answering_says_look_again_not_try_again', () async {
-    final a = onMachine('m1', agent('t1', phase: Phase.needsYou, ask: ask()));
-    final source = FakeSource([a])
-      ..answerError = const LinkError(LinkFailure.closed, 'gone');
-    final toasts = Toasts();
-    final answerer = Answerer(source: source, toasts: toasts);
-    await answerer.answer(a, '1');
-    expect(toasts.message, isNot(contains('Try again')));
-    expect(toasts.message, contains('look again'));
-  });
+  test(
+    'a_dropped_link_while_answering_says_look_again_not_try_again',
+    () async {
+      final a = onMachine('m1', agent('t1', phase: Phase.needsYou, ask: ask()));
+      final source = FakeSource([a])
+        ..answerError = const LinkError(LinkFailure.closed, 'gone');
+      final toasts = Toasts();
+      final answerer = Answerer(source: source, toasts: toasts);
+      await answerer.answer(a, '1');
+      expect(toasts.message, isNot(contains('Try again')));
+      expect(toasts.message, contains('look again'));
+    },
+  );
 
   test('a_dropped_link_during_a_panel_key_is_unsure', () async {
     final (vm, backend, _, toasts) = await make();
     backend.pressError = const LinkError(LinkFailure.closed, 'gone');
     await vm.press(['down']);
     expect(toasts.message, ChatViewModel.unsureKeys);
+  });
+
+  test('each_tapped_action_names_the_run_on_screen_at_the_tap', () async {
+    final (vm, backend, feed) = await _live(
+      _withRun(agent('t1', phase: Phase.working), 'p1-1'),
+    );
+    backend.modelList = const [ModelChoice(id: 'x', label: 'X')];
+    await vm.stop();
+    await vm.press(['esc']);
+    await vm.setModel(const ModelChoice(id: 'x', label: 'X'));
+    await vm.attach(Uint8List.fromList([1]), 'a.png');
+    expect(await vm.end(), isTrue);
+    expect(backend.runs, [
+      ('interrupt', 'p1-1'),
+      ('pressKeys', 'p1-1'),
+      ('setModel', 'p1-1'),
+      ('put', 'p1-1'),
+      ('end', 'p1-1'),
+    ]);
+    feed.ctrl.add([
+      onMachine('m1', _withRun(agent('t1', phase: Phase.working), 'p2-2')),
+    ]);
+    await settle();
+    backend.runs.clear();
+    await vm.stop();
+    expect(backend.runs, [('interrupt', 'p2-2')]);
+  });
+
+  test('a_retry_goes_to_the_run_it_was_typed_for', () async {
+    final (vm, backend, feed) = await _live(_withRun(agent('t1'), 'p1-1'));
+    backend.sendError = const Unconfirmed();
+    vm.draft = 'hi';
+    await vm.send();
+    expect(vm.outbox.single.runId, 'p1-1');
+    feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p2-2'))]);
+    await settle();
+    backend.sendError = null;
+    await vm.resend(vm.outbox.single.id);
+    expect(backend.runs, [('send', 'p1-1'), ('send', 'p1-1')]);
+  });
+
+  test('a_message_to_an_agent_without_a_run_names_none', () async {
+    final (vm, backend, _, _) = await make();
+    vm.draft = 'hi';
+    await vm.send();
+    expect(backend.runs, [('send', null)]);
+  });
+
+  test('a_replaced_agent_refuses_a_send_and_gives_the_text_back', () async {
+    final (vm, backend, _, toasts) = await make();
+    backend.sendError = const AgentChanged();
+    vm.draft = 'do the thing';
+    await vm.send();
+    expect(toasts.message, 'Not sent: A new agent started here');
+    expect(vm.draft, 'do the thing');
+    expect(vm.outbox, isEmpty);
+    expect(backend.runs, hasLength(1), reason: 'never retried by itself');
+  });
+
+  test('a_replaced_agent_says_so_on_keys', () async {
+    final (vm, backend, _, toasts) = await make();
+    backend.pressError = const AgentChanged();
+    await vm.press(['esc']);
+    expect(toasts.message, 'Not pressed: A new agent started here');
   });
 }
