@@ -34,7 +34,7 @@
     },
     {
       "about": "Uncommitted and unpushed work in your git repositories.",
-      "digest": "sha256:1b7089b44f58d7f0371e1412bade5218ccfbcf12c66210c05c8cea8883ce0762",
+      "digest": "sha256:0958489a25d6d0be61dab504fbb7b1aab13f8d6cec49d8df44d8af8194f91140",
       "icon": "git",
       "id": "git-work",
       "needs": [
@@ -47,7 +47,7 @@
         "widget"
       ],
       "title": "Git work",
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     {
       "about": "Load, memory, temperatures and uptime.",

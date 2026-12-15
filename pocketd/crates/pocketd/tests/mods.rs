@@ -450,7 +450,7 @@ fn git_work_reports_clean_dirty_and_unpushed_repositories() {
 
     let v = run_collect("git-work", home.path(), &[]);
     assert_eq!(v["strip"]["text"], "2 repos with work not pushed", "{v}");
-    assert_eq!(v["strip"]["tone"], "warn");
+    assert_eq!(v["strip"]["tone"], "muted");
     let card = |title: &str| {
         v["blocks"]
             .as_array()
@@ -471,8 +471,8 @@ fn git_work_reports_clean_dirty_and_unpushed_repositories() {
     assert_eq!(
         v["widget"]["items"],
         json!([
-            {"text": "ahead: 1 not pushed", "tone": "warn"},
-            {"text": "dirty: 2 uncommitted", "tone": "warn"},
+            {"text": "ahead: 1 not pushed", "tone": "muted"},
+            {"text": "dirty: 2 uncommitted", "tone": "muted"},
         ])
     );
 }
@@ -538,7 +538,10 @@ fn gallery_status_lists_the_four_with_plan_quotas_already_there() {
     for id in ["disk", "git-work", "system-load"] {
         let e = gallery_entry(&mut phone, id);
         assert_eq!(e["state"], "absent", "{e}");
-        assert_eq!(e["version"], "1.0.0");
+        assert_eq!(
+            e["version"],
+            if id == "git-work" { "1.0.1" } else { "1.0.0" }
+        );
         assert!(e["installed"].is_null() && e["digest"].is_null(), "{e}");
     }
 }
@@ -690,7 +693,7 @@ fn gallery_update_keeps_the_settings_and_the_previous_copy() {
     );
     assert_eq!(r["error"]["data"]["kind"], "stale", "{r}");
     let r = phone.call("gallery.install", json!({"id": "git-work", "expect": old}));
-    assert_eq!(r["result"]["installed"], "1.0.0", "{r}");
+    assert_eq!(r["result"]["installed"], "1.0.1", "{r}");
     assert_eq!(r["result"]["state"], "managed");
     assert_eq!(
         fs::read_to_string(folder.join("config.json")).unwrap(),

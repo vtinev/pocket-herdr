@@ -95,8 +95,8 @@ for repo in shown:
         continue
     text = f"{branch} · " + " · ".join(facts)
     busy.append({"type": "card", "title": name, "logo": "git", "children": [
-        {"type": "text", "text": text, "tone": "warn"}]})
-    lines.append({"text": f"{name}: " + ", ".join(facts), "tone": "warn"})
+        {"type": "text", "text": text, "tone": "muted"}]})
+    lines.append({"text": f"{name}: " + ", ".join(facts), "tone": "muted"})
 
 n = len(lines)
 strip = (f"{n} repo{'s' if n != 1 else ''} with work not pushed" if n
@@ -109,7 +109,7 @@ if len(all_repos) > MAX_REPOS:
                    "text": f"Showing the first {MAX_REPOS} of {len(all_repos)} repositories."})
 blocks.append({"type": "button", "label": "Refresh", "arg": "refresh"})
 print(json.dumps({
-    "strip": {"text": strip, "tone": "warn" if n else "ok"},
+    "strip": {"text": strip, "tone": "muted" if n else "ok"},
     "blocks": blocks,
     "widget": {"type": "list", "items": lines[:5] or [{"text": strip, "tone": "ok"}]},
 }))
