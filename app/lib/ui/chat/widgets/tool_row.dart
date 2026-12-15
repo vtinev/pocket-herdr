@@ -99,6 +99,14 @@ class _ToolRowState extends State<ToolRow> {
                     '−${counts.removed}',
                     style: TextStyle(color: Tk.danger, fontSize: 13),
                   ),
+                  // Counted from the first 4 KB only: the real numbers are larger.
+                  if (t.truncated) ...[
+                    const SizedBox(width: Tk.s4),
+                    Text(
+                      'partial',
+                      style: TextStyle(color: Tk.muted, fontSize: 12),
+                    ),
+                  ],
                 ],
               ],
             ),

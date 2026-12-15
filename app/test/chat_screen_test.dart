@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/data/wire/ask.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/models/chat_state.dart';
 import 'package:pocket_herdr/data/models/slash_command.dart';
@@ -1300,5 +1302,80 @@ void main() {
       tester.widget<TextField>(find.byKey(const Key('composer'))).enabled,
       isTrue,
     );
+  });
+
+  testWidgets(
+    'a_long_trust_path_fits_the_chat_at_narrow_width_and_large_text',
+    (tester) async {
+      const path =
+          '/home/someone/work/clients/acme-corporation/monorepo/packages/'
+          'backend-services/payments-reconciliation-worker/src/main/'
+          'kotlin/com/acme/payments/reconciliation/internal';
+      const trust = Ask(
+        id: 'trust',
+        kind: AskKind.permission,
+        subject: path,
+        risk: Risk.high,
+        choices: [
+          Choice(id: '1', label: 'No, exit', primary: false),
+          Choice(id: '2', label: 'Yes, I trust this folder', primary: true),
+        ],
+      );
+      // The largest text the app allows: the phone's 1.15 times the chat's "Larger".
+      tester.platformDispatcher.textScaleFactorTestValue = 1.15;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      Tk.chatScale = 1.3;
+      addTearDown(() => Tk.chatScale = 1);
+      await open(
+        tester,
+        a: agent('t1', phase: Phase.needsYou, ask: trust),
+        state: const ChatState(),
+      );
+      tester.view.physicalSize = const Size(360, 640);
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: 'nothing overflows');
+      final p = tester.renderObject<RenderParagraph>(find.text(path));
+      expect(p.maxLines, isNull);
+      expect(p.didExceedMaxLines, isFalse);
+      expect(p.overflow, isNot(TextOverflow.ellipsis));
+      // The hold is still there and can be scrolled to inside the card.
+      await tester.ensureVisible(find.byType(HoldButton));
+      await tester.pump();
+      expect(
+        tester.getRect(find.byType(HoldButton)).bottom,
+        lessThanOrEqualTo(640),
+      );
+    },
+  );
+
+  testWidgets('a_cut_diff_marks_its_counts_partial', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        tool(
+          'e',
+          kind: ToolKind.edit,
+          title: 'big.txt',
+          diff: '+one\n+two\n-three',
+          truncated: true,
+        ),
+      ], cur(1)),
+    );
+    expect(find.text('+2'), findsOneWidget);
+    expect(find.text('−1'), findsOneWidget);
+    expect(find.text('partial'), findsOneWidget);
+  });
+
+  testWidgets('a_whole_diff_has_no_partial_mark', (tester) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        tool('e', kind: ToolKind.edit, title: 'small.txt', diff: '+one\n-two'),
+      ], cur(1)),
+    );
+    expect(find.text('+1'), findsOneWidget);
+    expect(find.text('partial'), findsNothing);
   });
 }

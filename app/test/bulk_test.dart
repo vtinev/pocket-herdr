@@ -24,6 +24,9 @@ class LiveSource implements AgentsSource {
   final ctl = StreamController<List<MachineAgent>>.broadcast();
   final answers = <(String, String)>[];
   final runs = <String?>[];
+
+  /// The ask id each answer carried, in order.
+  final askIds = <String?>[];
   final refuse = <String, Object>{};
 
   /// When set, an answer waits for it: a slow link.
@@ -43,6 +46,7 @@ class LiveSource implements AgentsSource {
   @override
   Future<void> answer(MachineAgent a, String choiceId) async {
     answers.add((a.agent.terminal, choiceId));
+    askIds.add(a.agent.ask?.id);
     runs.add(a.agent.runId);
     await gate?.future;
     final e = refuse[a.agent.terminal];
@@ -56,6 +60,7 @@ class LiveSource implements AgentsSource {
 
 MachineAgent waiting(
   String t, {
+  String? id,
   String command = 'ls -la',
   Risk risk = Risk.normal,
 }) => onMachine(
@@ -64,7 +69,7 @@ MachineAgent waiting(
     t,
     phase: Phase.needsYou,
     title: 'Agent $t',
-    ask: ask(id: 'ask-$t', command: command, risk: risk),
+    ask: ask(id: id ?? 'ask-$t', command: command, risk: risk),
   ),
 );
 
@@ -899,5 +904,112 @@ void main() {
     await tester.tap(find.text('Tell it what to do'));
     await tester.tap(find.text('Yes'));
     expect(chosen, ['1']);
+  });
+
+  testWidgets('a_long_trust_path_wraps_whole_at_narrow_width_and_large_text', (
+    tester,
+  ) async {
+    const path =
+        '/home/someone/work/clients/acme-corporation/monorepo/packages/'
+        'backend-services/payments-reconciliation-worker/src/main/'
+        'kotlin/com/acme/payments/reconciliation/internal';
+    const trust = Ask(
+      id: 'trust',
+      kind: AskKind.permission,
+      subject: path,
+      risk: Risk.high,
+      choices: [
+        Choice(id: '1', label: 'No, exit', primary: false),
+        Choice(id: '2', label: 'Yes, I trust this folder', primary: true),
+      ],
+    );
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // Twice the text size: more than the app ever allows (it clamps at 1.15).
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AskCard(ask: trust, enabled: true, onChoose: (_) {}),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull, reason: 'nothing overflows');
+    final p = tester.renderObject<RenderParagraph>(find.text(path));
+    expect(p.maxLines, isNull);
+    expect(p.didExceedMaxLines, isFalse);
+    expect(p.overflow, isNot(TextOverflow.ellipsis));
+    expect(p.text.toPlainText(), path, reason: 'every character kept');
+    expect(find.text('Hold: Yes, I trust this folder'), findsOneWidget);
+  });
+
+  testWidgets('a_prompt_turned_risky_after_the_sheet_opened_is_left_out', (
+    tester,
+  ) async {
+    final (m, source, _) = await setUp([waiting('t1'), waiting('t2')]);
+    await open(tester, m, 'Allow all (2)');
+    await tester.pumpAndSettle();
+    source.push([
+      waiting('t1'),
+      waiting('t2', id: 'ask-t2-new', command: 'rm -rf /', risk: Risk.high),
+    ]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 1'));
+    await tester.pumpAndSettle();
+    expect(source.answers, [('t1', '1')]);
+  });
+
+  testWidgets('a_prompt_changed_after_the_sheet_opened_shows_and_rearms', (
+    tester,
+  ) async {
+    final (m, source, _) = await setUp([
+      waiting('t1'),
+      waiting('t2', command: 'echo old'),
+    ]);
+    await open(tester, m, 'Allow all (2)');
+    await tester.pumpAndSettle();
+    source.push([
+      waiting('t1'),
+      waiting('t2', id: 'ask-t2-new', command: 'echo new'),
+    ]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('echo old'), findsNothing);
+    expect(find.text('echo new'), findsWidgets);
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Allow 2'),
+      warnIfMissed: false,
+    );
+    await tester.pump();
+    expect(source.answers, isEmpty, reason: 'the confirm waits again');
+    await tester.pump(BulkSheet.settle);
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
+    await tester.pumpAndSettle();
+    expect(source.askIds, ['ask-t1', 'ask-t2-new']);
+  });
+
+  testWidgets('a_prompt_changed_while_sending_is_answered_as_confirmed', (
+    tester,
+  ) async {
+    final (m, source, _) = await setUp([waiting('t1'), waiting('t2')]);
+    await open(tester, m, 'Allow all (2)');
+    await tester.pumpAndSettle();
+    source.gate = Completer<void>();
+    await tester.tap(find.widgetWithText(FilledButton, 'Allow 2'));
+    await tester.pump();
+    source.push([
+      waiting('t1'),
+      waiting('t2', id: 'ask-t2-new', command: 'echo new'),
+    ]);
+    await tester.pump();
+    source.gate!.complete();
+    await tester.pumpAndSettle();
+    // The id confirmed is the one sent: pocketd refuses it if the screen moved on.
+    expect(source.askIds, ['ask-t1', 'ask-t2']);
   });
 }

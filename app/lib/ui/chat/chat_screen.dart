@@ -533,14 +533,21 @@ class _Chat extends StatelessWidget {
                 ),
         ),
         if (ask != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Tk.s12),
-            child: AskCard(
-              key: ValueKey('ask/${ask.id}'),
-              ask: ask,
-              enabled: !vm.item.stale && !vm.answering,
-              onChoose: vm.answer,
-              onSubmit: vm.answerMany,
+          // A tall prompt (a deep folder path at large text) scrolls inside this box
+          // instead of pushing the composer off the screen. Nothing in it is cut.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: Tk.s12),
+              child: AskCard(
+                key: ValueKey('ask/${ask.id}'),
+                ask: ask,
+                enabled: !vm.item.stale && !vm.answering,
+                onChoose: vm.answer,
+                onSubmit: vm.answerMany,
+              ),
             ),
           ),
         // Waiting on the person with nothing the phone could read (and not an answer just
