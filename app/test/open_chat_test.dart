@@ -174,7 +174,7 @@ void main() {
       }),
       chatCache: chatCache,
       prefs: MemoryPrefs(),
-      launchLink: 'pocketherdr://agent/m/t1',
+      launchLink: 'pocketdevdesk://agent/m/t1',
     );
     await tester.runAsync(() async {
       await services.machines.save(
@@ -246,7 +246,7 @@ void main() {
       final taps = StreamController<String>.broadcast();
       final a = agent('t1', phase: Phase.working, title: 'Fix the build');
       final services = await _appWith(tester, a, 'p2-2', taps.stream);
-      await _tap(tester, taps, 'pocketherdr://agent/m/t1?run=p1-1');
+      await _tap(tester, taps, 'pocketdevdesk://agent/m/t1?run=p1-1');
       expect(find.byType(ChatScreen), findsOneWidget);
       expect(
         services.toasts.message,
@@ -260,7 +260,7 @@ void main() {
     final taps = StreamController<String>.broadcast();
     final a = agent('t1', phase: Phase.working, title: 'Fix the build');
     final services = await _appWith(tester, a, 'p2-2', taps.stream);
-    await _tap(tester, taps, 'pocketherdr://agent/m/t1?run=p2-2');
+    await _tap(tester, taps, 'pocketdevdesk://agent/m/t1?run=p2-2');
     expect(find.byType(ChatScreen), findsOneWidget);
     expect(services.toasts.message, isNull);
     await tester.pumpWidget(PocketDevDeskApp(services: services));
@@ -270,7 +270,7 @@ void main() {
     final taps = StreamController<String>.broadcast();
     final a = agent('t1', phase: Phase.working, title: 'Fix the build');
     final services = await _appWith(tester, a, 'p2-2', taps.stream);
-    await _tap(tester, taps, 'pocketherdr://agent/m/t1');
+    await _tap(tester, taps, 'pocketdevdesk://agent/m/t1');
     expect(find.byType(ChatScreen), findsOneWidget);
     expect(services.toasts.message, isNull);
     await tester.pumpWidget(PocketDevDeskApp(services: services));
@@ -286,7 +286,7 @@ void main() {
     testWidgets('its_link_opens_its_chat', (tester) async {
       final taps = StreamController<String>.broadcast();
       final services = await _appWith(tester, pane, 'p2-2', taps.stream);
-      await _tap(tester, taps, 'pocketherdr://agent/m/tmux-7?run=p2-2');
+      await _tap(tester, taps, 'pocketdevdesk://agent/m/tmux-7?run=p2-2');
       expect(find.byType(ChatScreen), findsOneWidget);
       expect(
         find.descendant(
@@ -302,7 +302,7 @@ void main() {
     testWidgets('a_link_to_a_run_that_is_gone_says_so', (tester) async {
       final taps = StreamController<String>.broadcast();
       final services = await _appWith(tester, pane, 'p2-2', taps.stream);
-      await _tap(tester, taps, 'pocketherdr://agent/m/tmux-7?run=p1-1');
+      await _tap(tester, taps, 'pocketdevdesk://agent/m/tmux-7?run=p1-1');
       expect(find.byType(ChatScreen), findsOneWidget);
       expect(
         services.toasts.message,

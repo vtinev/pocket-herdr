@@ -42,7 +42,7 @@ class Installer {
   final Map<String, String> sums;
 
   static final _semver = RegExp(r'^\d+\.\d+\.\d+$');
-  static const _dir = r'$HOME/.pocket-herdr/bin';
+  static const _dir = r'$HOME/.pocketdevdesk/bin';
 
   static Map<String, String> parseSums(String text) => {
     for (final line in text.split('\n'))

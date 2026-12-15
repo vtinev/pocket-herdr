@@ -57,7 +57,7 @@ class AndroidNotifier implements Notifier {
   @override
   Stream<void> get closePressed => _closes.stream;
 
-  /// The links of tapped notifications (`pocketherdr://agent/<machine>/<terminal>`).
+  /// The links of tapped notifications (`pocketdevdesk://agent/<machine>/<terminal>`).
   Stream<String> get taps => _taps.stream;
 
   static const _asks = AndroidNotificationDetails(
@@ -86,7 +86,7 @@ class AndroidNotifier implements Notifier {
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'watching',
         channelName: 'Watching agents',
-        channelDescription: 'Shown while pocket-herdr keeps your machines connected in the background.',
+        channelDescription: 'Shown while PocketDevDesk keeps your machines connected in the background.',
         channelImportance: NotificationChannelImportance.LOW,
         priority: NotificationPriority.LOW,
         onlyAlertOnce: true,
@@ -139,7 +139,7 @@ class AndroidNotifier implements Notifier {
         : const <NotificationButton>[];
     if (_watching) {
       await FlutterForegroundTask.updateService(
-        notificationTitle: 'pocket-herdr',
+        notificationTitle: 'PocketDevDesk',
         notificationText: text,
         notificationButtons: buttons,
         callback: closeAction ? serviceTask : null,
@@ -150,10 +150,10 @@ class AndroidNotifier implements Notifier {
     await FlutterForegroundTask.startService(
       serviceId: 7,
       serviceTypes: [ForegroundServiceTypes.specialUse],
-      notificationTitle: 'pocket-herdr',
+      notificationTitle: 'PocketDevDesk',
       notificationText: text,
       notificationIcon: const NotificationIcon(
-        metaDataName: 'dev.pocketherdr.STAT_ICON',
+        metaDataName: 'dev.pocketdevdesk.STAT_ICON',
       ),
       notificationButtons: buttons,
       callback: closeAction ? serviceTask : null,

@@ -1,4 +1,4 @@
-package dev.pocketherdr.pocket_herdr
+package dev.pocketdevdesk.app
 
 import android.app.Activity
 import android.app.PendingIntent
@@ -296,7 +296,7 @@ class ModWidget : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             views.setOnClickPendingIntent(R.id.widget_root, HomeWidgetStore.open(context, 100 + id, data?.text("link")))
             if (data == null) {
-                if (key != null) views.setTextViewText(R.id.mod_empty_text, "Open pocket-herdr to draw this mod")
+                if (key != null) views.setTextViewText(R.id.mod_empty_text, "Open PocketDevDesk to draw this mod")
                 return views
             }
             views.setInt(R.id.widget_bg, "setColorFilter", data.optInt("bg"))
@@ -317,7 +317,7 @@ class ModWidget : AppWidgetProvider() {
                 views.setInt(ring, "setImageAlpha", if (old) 115 else 255)
             }
             views.setViewVisibility(R.id.mod_empty_text, if (shown == 0) View.VISIBLE else View.GONE)
-            if (shown == 0) views.setTextViewText(R.id.mod_empty_text, "Open pocket-herdr to draw this mod")
+            if (shown == 0) views.setTextViewText(R.id.mod_empty_text, "Open PocketDevDesk to draw this mod")
             views.setContentDescription(R.id.rings, data.optString("title"))
             val density = context.resources.displayMetrics.density
             views.setViewPadding(

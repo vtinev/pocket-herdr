@@ -10,7 +10,7 @@ class Keys {
   const Keys._();
 
   static final _rng = Random.secure();
-  static const _comment = 'pocket-herdr';
+  static const _comment = 'pocketdevdesk';
   static const _type = 'ssh-ed25519';
 
   static Future<({String privatePem, String publicLine})>

@@ -73,7 +73,7 @@ void main() {
   });
 
   test('upload_command_has_only_validated_version_inside_quotes', () {
-    const d = r'$HOME/.pocket-herdr/bin';
+    const d = r'$HOME/.pocketdevdesk/bin';
     expect(
       installer.uploadCommand('0.1.0'),
       'sh -c \'mkdir -p "$d" && cat > "$d/pocketd-0.1.0.tmp" && chmod 700 "$d/pocketd-0.1.0.tmp" && mv "$d/pocketd-0.1.0.tmp" "$d/pocketd-0.1.0"\'',
@@ -85,7 +85,7 @@ void main() {
   test(
     'a non-default herdr-core session is passed to the helper, validated',
     () {
-      const d = r'$HOME/.pocket-herdr/bin';
+      const d = r'$HOME/.pocketdevdesk/bin';
       expect(
         installer.serveCommand('0.1.0', session: 'dev-1'),
         'exec "$d/pocketd-0.1.0" serve --session dev-1',
@@ -113,7 +113,7 @@ void main() {
   );
 
   test('the_backend_reaches_serve_only_as_a_literal_flag', () {
-    const d = r'$HOME/.pocket-herdr/bin';
+    const d = r'$HOME/.pocketdevdesk/bin';
     expect(
       installer.serveCommand('0.1.0', backend: MachineBackend.hc),
       'exec "$d/pocketd-0.1.0" serve',
@@ -145,7 +145,7 @@ void main() {
   });
 
   test('the_backends_command_is_validated_like_serve', () {
-    const d = r'$HOME/.pocket-herdr/bin';
+    const d = r'$HOME/.pocketdevdesk/bin';
     expect(
       installer.backendsCommand('0.1.0'),
       'exec "$d/pocketd-0.1.0" backends',

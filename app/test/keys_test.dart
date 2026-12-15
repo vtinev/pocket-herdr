@@ -8,7 +8,7 @@ void main() {
   test('generated_key_is_openssh_ed25519', () async {
     final key = await Keys.generateEd25519();
     expect(key.publicLine, startsWith('ssh-ed25519 '));
-    expect(key.publicLine, endsWith(' pocket-herdr'));
+    expect(key.publicLine, endsWith(' pocketdevdesk'));
     expect(key.privatePem, startsWith('-----BEGIN OPENSSH PRIVATE KEY-----'));
     expect(
       key.privatePem.trimRight(),

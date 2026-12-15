@@ -121,7 +121,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
         _progress = null;
         _status = started
             ? 'Confirm the update in the Android dialog.'
-            : 'Allow installs from pocket-herdr on the page that opened, '
+            : 'Allow installs from PocketDevDesk on the page that opened, '
                   'then tap Update now again.';
       });
     } on Object catch (e) {

@@ -72,7 +72,7 @@ class GithubReleases implements ReleaseSource {
   const GithubReleases();
 
   static const _api =
-      'https://api.github.com/repos/vtinev/pocket-herdr/releases';
+      'https://api.github.com/repos/vtinev/pocketdevdesk/releases';
 
   @override
   Future<Release> latest() => _get(Uri.parse('$_api/latest'));
@@ -88,7 +88,7 @@ class GithubReleases implements ReleaseSource {
       final req = await client.getUrl(url);
       req.headers
         ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json')
-        ..set(HttpHeaders.userAgentHeader, 'pocket-herdr');
+        ..set(HttpHeaders.userAgentHeader, 'pocketdevdesk');
       final res = await req.close().timeout(const Duration(seconds: 15));
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode != 200) {

@@ -31,12 +31,12 @@ class FakeReleases implements ReleaseSource {
 }
 
 const notes = '''
-## [0.5.0](https://github.com/vtinev/pocket-herdr/compare/v0.4.0...v0.5.0) (2026-12-11)
+## [0.5.0](https://github.com/vtinev/pocketdevdesk/compare/v0.4.0...v0.5.0) (2026-12-11)
 
 
 ### Features
 
-* **update:** the app updates itself ([abc1234](https://github.com/vtinev/pocket-herdr/commit/abc1234def))
+* **update:** the app updates itself ([abc1234](https://github.com/vtinev/pocketdevdesk/commit/abc1234def))
 * **theme:** nord, gruvbox and catppuccin ([4a3540f](https://github.com/x/y/commit/4a3540f))
 
 
@@ -52,7 +52,7 @@ const notes = '''
 
 Release rel(String tag) => Release(
   version: tag.replaceFirst('v', ''),
-  apkUrl: 'https://example.invalid/pocket-herdr-$tag.apk',
+  apkUrl: 'https://example.invalid/pocketdevdesk-$tag.apk',
   sumsUrl: 'https://example.invalid/SHA256SUMS',
   pageUrl: 'https://example.invalid/$tag',
   notes: notes,
@@ -169,7 +169,7 @@ void main() {
     expect(find.text('Fixed'), findsOneWidget);
     await tester.tap(find.text('Update now'));
     await tester.pumpAndSettle();
-    expect(updater.installed, ['/cache/updates/pocket-herdr-v0.1.2.apk']);
+    expect(updater.installed, ['/cache/updates/pocketdevdesk-v0.1.2.apk']);
     expect(find.text('Confirm the update in the Android dialog.'), findsOne);
     expect(opened, isEmpty, reason: 'no browser needed');
   });
@@ -179,7 +179,7 @@ void main() {
     updater.allowed = false;
     await tester.tap(find.text('Update now'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Allow installs from pocket-herdr'), findsOne);
+    expect(find.textContaining('Allow installs from PocketDevDesk'), findsOne);
   });
 
   testWidgets('a_failed_download_says_why_and_offers_the_browser', (
@@ -193,7 +193,7 @@ void main() {
     expect(updater.installed, isEmpty);
     expect(find.text('Try again'), findsOneWidget);
     await tester.tap(find.text('Download in the browser'));
-    expect(opened, ['https://example.invalid/pocket-herdr-v0.1.2.apk']);
+    expect(opened, ['https://example.invalid/pocketdevdesk-v0.1.2.apk']);
   });
 
   test('notes_keep_what_people_notice_without_links_or_scopes', () {

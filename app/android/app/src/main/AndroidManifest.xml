@@ -10,7 +10,7 @@
     <!-- The app installs its own updates, after checking them against the release's SHA256SUMS. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
-        android:label="pocket-herdr"
+        android:label="PocketDevDesk"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -58,7 +58,7 @@
             android:value="2" />
         <!-- The "Watching N agents" status bar icon (flutter_foreground_task reads it by name). -->
         <meta-data
-            android:name="dev.pocketherdr.STAT_ICON"
+            android:name="dev.pocketdevdesk.STAT_ICON"
             android:resource="@drawable/ic_stat_crook" />
         <!-- Home-screen widgets: they show what the app last wrote, and never fetch. -->
         <receiver

@@ -77,7 +77,7 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
     refused = null;
     if (on && !await notifier.requestPermission()) {
       refused =
-          'Notifications are turned off for pocket-herdr in Android settings.';
+          'Notifications are turned off for PocketDevDesk in Android settings.';
       enabled = false;
       notifyListeners();
       return;

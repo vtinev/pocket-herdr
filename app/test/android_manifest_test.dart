@@ -38,4 +38,15 @@ void main() {
       contains('android.support.customtabs.action.CustomTabsService'),
     );
   });
+
+  test('the_app_is_named_PocketDevDesk_and_keeps_no_old_id', () {
+    final main = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
+    final gradle = File('android/app/build.gradle.kts').readAsStringSync();
+    expect(main, contains('android:label="PocketDevDesk"'));
+    // Built in two parts so this file does not carry the old name itself.
+    final old = 'pocket' 'herdr';
+    expect(main, isNot(contains(old)));
+    expect(gradle, isNot(contains(old)));
+  });
 }

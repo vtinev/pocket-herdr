@@ -340,7 +340,7 @@ class _GalleryPageState extends State<GalleryPage> {
       if (bundled)
         'Comes with pocketd and stays: switch it off in Mods instead'
       else
-        'Writes ~/.config/pocket-herdr/mods/${e.id}',
+        'Writes ~/.config/pocketdevdesk/mods/${e.id}',
       if (s != null)
         switch (s.state) {
           GalleryState.absent => 'Not installed',

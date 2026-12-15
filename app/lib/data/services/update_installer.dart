@@ -32,7 +32,7 @@ abstract interface class Updater {
 class AndroidUpdater implements Updater {
   const AndroidUpdater();
 
-  static const _channel = MethodChannel('dev.pocketherdr/update');
+  static const _channel = MethodChannel('dev.pocketdevdesk/update');
 
   @override
   Future<String> download(

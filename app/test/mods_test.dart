@@ -462,7 +462,7 @@ void main() {
     expect(find.text('Disk · 1.0.0'), findsOneWidget);
     expect(find.text('Needs python3, git'), findsOneWidget);
     expect(
-      find.text('Writes ~/.config/pocket-herdr/mods/disk'),
+      find.text('Writes ~/.config/pocketdevdesk/mods/disk'),
       findsOneWidget,
     );
     expect(find.text('Not installed'), findsOneWidget);

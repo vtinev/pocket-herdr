@@ -29,7 +29,7 @@ class AndroidHomeWidgets implements HomeWidgets {
   }
 
   final Directory dir;
-  static const _channel = MethodChannel('dev.pocketherdr/widgets');
+  static const _channel = MethodChannel('dev.pocketdevdesk/widgets');
   final _taps = StreamController<String>.broadcast();
   final _refreshes = StreamController<void>.broadcast();
 

@@ -14,7 +14,7 @@ class Show extends NotifyAction {
   final String title;
   final String body;
 
-  /// Opens that agent's chat (`pocketherdr://agent/<machine>/<terminal>[?run=<run>]`).
+  /// Opens that agent's chat (`pocketdevdesk://agent/<machine>/<terminal>[?run=<run>]`).
   final String? link;
 }
 
@@ -128,7 +128,7 @@ class NotifyPolicy {
           summaryKey,
           title:
               '$_summarised more agent${_summarised == 1 ? '' : 's'} need${_summarised == 1 ? 's' : ''} you',
-          body: 'Open pocket-herdr to see them.',
+          body: 'Open PocketDevDesk to see them.',
         ),
       );
     }
@@ -154,7 +154,7 @@ class NotifyPolicy {
 /// agent's run when it has one, so opening it later can tell a replaced agent.
 String agentLink(MachineAgent a) {
   final base =
-      'pocketherdr://agent/${Uri.encodeComponent(a.machineId)}/${Uri.encodeComponent(a.agent.terminal)}';
+      'pocketdevdesk://agent/${Uri.encodeComponent(a.machineId)}/${Uri.encodeComponent(a.agent.terminal)}';
   final run = a.agent.runId;
   return run == null ? base : '$base?run=${Uri.encodeQueryComponent(run)}';
 }
@@ -165,7 +165,7 @@ String agentLink(MachineAgent a) {
   String link,
 ) {
   final u = Uri.tryParse(link);
-  if (u == null || u.scheme != 'pocketherdr' || u.host != 'agent') return null;
+  if (u == null || u.scheme != 'pocketdevdesk' || u.host != 'agent') return null;
   final parts = u.pathSegments;
   if (parts.length != 2 || parts.any((p) => p.isEmpty)) return null;
   final run = u.queryParameters['run'];

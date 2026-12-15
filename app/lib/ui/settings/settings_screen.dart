@@ -146,7 +146,7 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => showLicensePage(
               context: context,
-              applicationName: 'pocket-herdr',
+              applicationName: 'PocketDevDesk',
               applicationVersion: appVersion,
             ),
           ),

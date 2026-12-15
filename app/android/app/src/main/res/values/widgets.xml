@@ -44,7 +44,7 @@
         <item name="android:maxLines">1</item>
         <item name="android:textSize">13.5sp</item>
     </style>
-    <string name="widget_fill_in">Open pocket-herdr once to fill this in</string>
+    <string name="widget_fill_in">Open PocketDevDesk once to fill this in</string>
     <string name="widget_needs_you">Agents</string>
     <string name="widget_needs_you_about">What needs you first, then what is working; a tap opens its chat.</string>
     <string name="widget_mod">Mod</string>

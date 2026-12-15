@@ -5,7 +5,7 @@
     android:description="@string/widget_mod_about"
     android:initialLayout="@layout/widget_mod"
     android:previewImage="@drawable/widget_preview_mod"
-    android:configure="dev.pocketherdr.pocket_herdr.ModWidgetConfigure"
+    android:configure="dev.pocketdevdesk.app.ModWidgetConfigure"
     android:widgetFeatures="reconfigurable"
     android:minWidth="250dp"
     android:minHeight="40dp"

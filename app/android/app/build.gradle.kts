@@ -16,7 +16,7 @@ val signingEnv = listOf("ANDROID_KEYSTORE_B64", "ANDROID_KEYSTORE_PASSWORD", "AN
 val canSignRelease = signingEnv.values.all { !it.isNullOrBlank() }
 
 android {
-    namespace = "dev.pocketherdr.pocket_herdr"
+    namespace = "dev.pocketdevdesk.app"
     // flutter_local_notifications and androidx.core 1.19 compile against 37; targetSdk is unchanged.
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
@@ -35,7 +35,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.pocketherdr.pocket_herdr"
+        applicationId = "dev.pocketdevdesk.app"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = releaseVersionCode

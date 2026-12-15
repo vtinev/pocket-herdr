@@ -147,9 +147,9 @@ Map<String, Object?> agentsData(
   };
 }
 
-/// `pocketherdr://mod/<machine>/<name>`: a mod widget's target.
+/// `pocketdevdesk://mod/<machine>/<name>`: a mod widget's target.
 String modLink(String machineId, String name) =>
-    'pocketherdr://mod/${Uri.encodeComponent(machineId)}/${Uri.encodeComponent(name)}';
+    'pocketdevdesk://mod/${Uri.encodeComponent(machineId)}/${Uri.encodeComponent(name)}';
 
 /// A mod widget for Android, by [kind]: `rings` sends one picture per ring (Android
 /// shows as many as its width holds, on a pill of the theme's colour); `stat`, `list`
@@ -205,10 +205,10 @@ List<Map<String, Object?>> meterItems(MetersWidget w, List<String> bars) => [
     },
 ];
 
-/// `pocketherdr://mod/<machine>/<name>`, from a widget tap.
+/// `pocketdevdesk://mod/<machine>/<name>`, from a widget tap.
 (String, String)? parseModLink(String link) {
   final u = Uri.tryParse(link);
-  if (u == null || u.scheme != 'pocketherdr' || u.host != 'mod') return null;
+  if (u == null || u.scheme != 'pocketdevdesk' || u.host != 'mod') return null;
   final parts = u.pathSegments;
   if (parts.length != 2 || parts.any((p) => p.isEmpty)) return null;
   return (parts[0], parts[1]);

@@ -80,7 +80,7 @@ void main() {
         expect(rows.map((r) => r['title']), ['Older', 'Newer', 'Busy', 'Idle']);
         expect(rows[0]['detail'], 'Run a command · proj');
         expect(rows[0]['age'], '5m');
-        expect(rows[0]['link'], 'pocketherdr://agent/m1/t2');
+        expect(rows[0]['link'], 'pocketdevdesk://agent/m1/t2');
         expect(rows[1]['detail'], 'Needs you · proj');
         expect(rows[2]['detail'], 'Running tests · proj');
         expect(rows[3]['detail'], 'proj');
@@ -100,7 +100,7 @@ void main() {
         now: _now,
       );
       final rows = (d['rows']! as List).cast<Map<String, Object?>>();
-      expect(rows.single['link'], 'pocketherdr://agent/m1/t1?run=p5-6');
+      expect(rows.single['link'], 'pocketdevdesk://agent/m1/t1?run=p5-6');
     });
 
     test('a_tmux_row_links_to_its_pane_and_run', () {
@@ -120,7 +120,7 @@ void main() {
         now: _now,
       );
       final rows = (d['rows']! as List).cast<Map<String, Object?>>();
-      expect(rows.single['link'], 'pocketherdr://agent/m1/tmux-7?run=p42-1700');
+      expect(rows.single['link'], 'pocketdevdesk://agent/m1/tmux-7?run=p42-1700');
     });
 
     test('nothing_waiting_is_all_clear_with_the_working_count', () {
@@ -236,7 +236,7 @@ void main() {
       final d = modWidgetData(
         kind: 'stat',
         items: statItems(w),
-        link: 'pocketherdr://mod/m1/disk',
+        link: 'pocketdevdesk://mod/m1/disk',
         title: 'Disk',
         at: _now,
       );
@@ -293,7 +293,7 @@ void main() {
     test('rings_keep_their_pictures_and_say_their_kind', () {
       final d = modWidgetData(
         rings: ['/r/1.png'],
-        link: 'pocketherdr://mod/m1/quota',
+        link: 'pocketdevdesk://mod/m1/quota',
         title: 'Plan Quotas',
         at: _now,
       );
@@ -308,8 +308,8 @@ void main() {
   });
 
   test('parseModLink_takes_only_mod_links', () {
-    expect(parseModLink('pocketherdr://agent/m1/t1'), isNull);
-    expect(parseModLink('pocketherdr://mod/m1'), isNull);
+    expect(parseModLink('pocketdevdesk://agent/m1/t1'), isNull);
+    expect(parseModLink('pocketdevdesk://mod/m1'), isNull);
     expect(parseModLink('https://mod/m1/x'), isNull);
   });
 
@@ -473,7 +473,7 @@ void main() {
         {'key': 'mod:m1/quota', 'title': 'quota', 'machine': 'Box'},
       ]);
       final w = out.writes.lastWhere((w) => w.$1 == 'mod:m1/quota').$2;
-      expect(w['link'], 'pocketherdr://mod/m1/quota');
+      expect(w['link'], 'pocketdevdesk://mod/m1/quota');
       expect(w['rings'], hasLength(1));
       expect(w['asOf'], 'as of 14:02');
       expect(
@@ -515,7 +515,7 @@ void main() {
         final disk = out.writes.lastWhere((w) => w.$1 == 'mod:m1/disk').$2;
         expect(disk['kind'], 'stat');
         expect((disk['items']! as List).single, containsPair('value', '26%'));
-        expect(disk['link'], 'pocketherdr://mod/m1/disk');
+        expect(disk['link'], 'pocketdevdesk://mod/m1/disk');
         final git = out.writes.lastWhere((w) => w.$1 == 'mod:m1/git').$2;
         expect(git['kind'], 'list');
         expect(

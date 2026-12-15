@@ -38,7 +38,7 @@ void main() {
     final s = a.single as Show;
     expect(s.key, 'm1/t1');
     expect(s.body, contains('rm -rf build'), reason: 'what it wants, seen');
-    expect(s.link, 'pocketherdr://agent/m1/t1');
+    expect(s.link, 'pocketdevdesk://agent/m1/t1');
   });
 
   test('needs_you_without_a_prompt_still_notifies', () {
@@ -51,7 +51,7 @@ void main() {
     final s = a.single as Show;
     expect(s.title, 'Fix it needs you');
     expect(s.body, 'machine m1');
-    expect(s.link, 'pocketherdr://agent/m1/t1');
+    expect(s.link, 'pocketdevdesk://agent/m1/t1');
   });
 
   test('already_blocked_is_not_announced', () {
@@ -137,13 +137,14 @@ void main() {
       p.update([blocked('t1')], t0, foreground: false).single as Show,
     ).$2.link!;
     expect(parseAgentLink(l), (machineId: 'm1', terminal: 't1', runId: null));
-    expect(parseAgentLink('pocketherdr://agent/m%201/t2'), (
+    expect(parseAgentLink('pocketdevdesk://agent/m%201/t2'), (
       machineId: 'm 1',
       terminal: 't2',
       runId: null,
     ));
     expect(parseAgentLink('https://example.com/agent/m/t'), isNull);
-    expect(parseAgentLink('pocketherdr://agent/m'), isNull);
+    expect(parseAgentLink('pocketdevdesk://agent/m'), isNull);
+    expect(parseAgentLink('pocketherdr://agent/m1/t1'), isNull);
   });
 
   test('a_link_carries_the_run_when_the_agent_has_one', () {
@@ -151,22 +152,22 @@ void main() {
       'm1',
       Agent.fromJson({...agent('t1').toJson(), 'run_id': 'p12-34'}),
     );
-    expect(agentLink(ran), 'pocketherdr://agent/m1/t1?run=p12-34');
+    expect(agentLink(ran), 'pocketdevdesk://agent/m1/t1?run=p12-34');
     expect(
       agentLink(onMachine('m1', agent('t1'))),
-      'pocketherdr://agent/m1/t1',
+      'pocketdevdesk://agent/m1/t1',
     );
     expect(parseAgentLink(agentLink(ran)), (
       machineId: 'm1',
       terminal: 't1',
       runId: 'p12-34',
     ));
-    expect(parseAgentLink('pocketherdr://agent/m1/t1?run='), (
+    expect(parseAgentLink('pocketdevdesk://agent/m1/t1?run='), (
       machineId: 'm1',
       terminal: 't1',
       runId: null,
     ), reason: 'an empty run is no run');
-    expect(parseAgentLink('pocketherdr://agent/m1?run=p1-1'), isNull);
+    expect(parseAgentLink('pocketdevdesk://agent/m1?run=p1-1'), isNull);
   });
 
   test('an_alert_links_to_the_run_it_was_about', () {
@@ -177,7 +178,7 @@ void main() {
     p.update([run(working('t1'))], t0, foreground: false);
     final s =
         p.update([run(blocked('t1'))], t0, foreground: false).single as Show;
-    expect(s.link, 'pocketherdr://agent/m1/t1?run=p5-6');
+    expect(s.link, 'pocketdevdesk://agent/m1/t1?run=p5-6');
   });
 
   test('a_tmux_address_round_trips_through_a_link', () {
@@ -192,7 +193,7 @@ void main() {
       }),
     );
     final link = agentLink(onTmux(working('t1')));
-    expect(link, 'pocketherdr://agent/m1/tmux-7?run=p42-1700');
+    expect(link, 'pocketdevdesk://agent/m1/tmux-7?run=p42-1700');
     expect(parseAgentLink(link), (
       machineId: 'm1',
       terminal: 'tmux-7',
@@ -201,6 +202,6 @@ void main() {
     p.update([onTmux(working('t1'))], t0, foreground: false);
     final s =
         p.update([onTmux(blocked('t1'))], t0, foreground: false).single as Show;
-    expect(s.link, 'pocketherdr://agent/m1/tmux-7?run=p42-1700');
+    expect(s.link, 'pocketdevdesk://agent/m1/tmux-7?run=p42-1700');
   });
 }

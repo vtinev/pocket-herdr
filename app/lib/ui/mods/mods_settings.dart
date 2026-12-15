@@ -32,7 +32,7 @@ class ModsSettings extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.all(Tk.s16),
                   child: Text(
-                    'A mod is a folder in ~/.config/pocket-herdr/mods on the machine. '
+                    'A mod is a folder in ~/.config/pocketdevdesk/mods on the machine. '
                     'Nothing runs until you turn it on here.',
                     style: TextStyle(color: Tk.muted, fontSize: 12),
                   ),

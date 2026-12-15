@@ -19,7 +19,7 @@ void main() {
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((req) {
         if (req.uri.path == '/SHA256SUMS') {
-          req.response.write('$sum  pocket-herdr-0.5.0.apk\nabc  pocketd\n');
+          req.response.write('$sum  pocketdevdesk-0.5.0.apk\nabc  pocketd\n');
         } else {
           req.response.contentLength = apk.length;
           req.response.add(apk);
@@ -37,7 +37,7 @@ void main() {
     test('keeps_a_matching_apk', () async {
       final seen = <double>[];
       final path = await downloadVerified(
-        at('pocket-herdr-0.5.0.apk'),
+        at('pocketdevdesk-0.5.0.apk'),
         at('SHA256SUMS'),
         dir: dir,
         progress: seen.add,
@@ -50,7 +50,7 @@ void main() {
       sum = 'f' * 64;
       await expectLater(
         downloadVerified(
-          at('pocket-herdr-0.5.0.apk'),
+          at('pocketdevdesk-0.5.0.apk'),
           at('SHA256SUMS'),
           dir: dir,
           progress: (_) {},
@@ -63,7 +63,7 @@ void main() {
     test('refuses_plain_http_off_this_machine', () async {
       await expectLater(
         downloadVerified(
-          Uri.parse('http://example.com/pocket-herdr-0.5.0.apk'),
+          Uri.parse('http://example.com/pocketdevdesk-0.5.0.apk'),
           Uri.parse('https://example.com/SHA256SUMS'),
           dir: dir,
           progress: (_) {},

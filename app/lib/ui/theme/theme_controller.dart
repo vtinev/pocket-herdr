@@ -55,7 +55,7 @@ class ThemedApp extends StatefulWidget {
     required this.home,
     this.builder,
     this.navigatorKey,
-    this.title = 'pocket-herdr',
+    this.title = 'PocketDevDesk',
   });
 
   final ThemeController controller;

@@ -1,4 +1,4 @@
-package dev.pocketherdr.pocket_herdr
+package dev.pocketdevdesk.app
 
 import android.content.Intent
 import android.net.Uri
@@ -19,7 +19,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         launchLink = widgetLink(intent)
-        widgets = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketherdr/widgets").also {
+        widgets = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketdevdesk/widgets").also {
             running = it
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -39,7 +39,7 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketherdr/update")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketdevdesk/update")
             .setMethodCallHandler { call, result ->
                 if (call.method != "install") {
                     result.notImplemented()
@@ -100,7 +100,7 @@ class MainActivity : FlutterActivity() {
 
 /** Only the app's own links: a widget never opens anything else. */
 private fun widgetLink(intent: Intent?): String? =
-    intent?.data?.takeIf { it.scheme == "pocketherdr" }?.toString()
+    intent?.data?.takeIf { it.scheme == "pocketdevdesk" }?.toString()
 
 /** Shares only the downloaded update with the system installer. */
 class UpdateFileProvider : FileProvider()
