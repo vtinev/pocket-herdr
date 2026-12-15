@@ -136,6 +136,34 @@ void main() {
     );
   });
 
+  test('a_changed_key_test_carries_the_presented_key', () async {
+    for (final jump in [false, true]) {
+      final events = await repo(
+        () => KeyChangedLink(
+          LinkError.keyChanged(
+            'x presented a different host key',
+            presentedKey: 'ssh-ed25519:bb',
+            jump: jump,
+          ),
+        ),
+      ).test(profile).toList();
+      final last = events.last;
+      expect(last.status, TestStatus.failed);
+      expect(last.failure, LinkFailure.hostKeyChanged);
+      expect(last.presentedKey, 'ssh-ed25519:bb', reason: 'jump: $jump');
+      expect(last.jump, jump);
+      expect(last.detail, 'x presented a different host key');
+    }
+  });
+
+  test('other_failures_carry_no_presented_key', () async {
+    final last = (await repo(
+      () => ScriptedLink(LinkFailure.authFailed),
+    ).test(profile).toList()).last;
+    expect(last.presentedKey, isNull);
+    expect(last.jump, isFalse);
+  });
+
   test('saving keeps machines sorted by name and lists them', () async {
     final r = repo(() => ScriptedLink(null));
     await r.save(profile.copyWith(name: 'zeta'));
@@ -308,6 +336,15 @@ void main() {
       expect(links.single.closed, isFalse);
     });
   });
+}
+
+/// A link whose connect fails with the given [LinkError] as is.
+class KeyChangedLink extends FakeLink {
+  KeyChangedLink(this.error);
+  final LinkError error;
+
+  @override
+  Future<void> connect(MachineProfile profile) async => throw error;
 }
 
 class ClosingLink extends FakeLink {

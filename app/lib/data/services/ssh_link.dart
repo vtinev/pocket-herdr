@@ -144,7 +144,16 @@ class SshLink implements Link {
                 : LinkState.closed,
           );
           if (!ready.isCompleted) {
-            ready.completeError(LinkError(kind, msg[2]! as String));
+            final detail = msg[2]! as String;
+            ready.completeError(
+              kind == LinkFailure.hostKeyChanged
+                  ? LinkError.keyChanged(
+                      detail,
+                      presentedKey: msg[3] as String?,
+                      jump: msg[4] == true,
+                    )
+                  : LinkError(kind, detail),
+            );
           }
         case 'asset':
           final name = msg[1]! as String;
@@ -371,10 +380,12 @@ Future<void> _worker(List<Object?> init) async {
     } on SSHAuthFailError catch (e) {
       throw LinkError(LinkFailure.authFailed, e.message);
     } catch (e) {
+      final jump = keyMismatch == 'the jump host';
       throw keyMismatch != null
-          ? LinkError(
-              LinkFailure.hostKeyChanged,
+          ? LinkError.keyChanged(
               '$keyMismatch presented a different host key',
+              presentedKey: jump ? seenJumpKey : seenKey,
+              jump: jump,
             )
           : LinkError(LinkFailure.unreachable, '$e');
     }
@@ -457,10 +468,10 @@ Future<void> _worker(List<Object?> init) async {
     toMain.send(['hostkey', seenKey, seenJumpKey]);
     toMain.send(['ready']);
   } on LinkError catch (e) {
-    toMain.send(['failed', e.kind.name, e.detail]);
+    toMain.send(['failed', e.kind.name, e.detail, e.presentedKey, e.jump]);
     client?.close();
   } on Object catch (e) {
-    toMain.send(['failed', LinkFailure.unreachable.name, '$e']);
+    toMain.send(['failed', LinkFailure.unreachable.name, '$e', null, false]);
     client?.close();
   }
 }

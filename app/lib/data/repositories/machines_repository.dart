@@ -22,6 +22,8 @@ class TestProgress {
     this.detail,
     this.nextStep,
     this.hostKey,
+    this.presentedKey,
+    this.jump = false,
   });
 
   final TestStep step;
@@ -34,6 +36,12 @@ class TestProgress {
 
   /// On success of the last step: the host key the machine presented, to trust on first use.
   final String? hostKey;
+
+  /// On a failed [LinkFailure.hostKeyChanged]: the key presented instead of the pinned one.
+  final String? presentedKey;
+
+  /// On a failed [LinkFailure.hostKeyChanged]: true when it was the jump host's key.
+  final bool jump;
 }
 
 /// The saved machines, one live link to each, and the form's Test.
@@ -263,15 +271,16 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
         );
       }
     } on LinkError catch (e) {
-      yield* _failed(e.kind, e.detail);
+      yield* _failed(e);
     } on Object catch (e) {
-      yield* _failed(LinkFailure.unreachable, '$e');
+      yield* _failed(LinkError(LinkFailure.unreachable, '$e'));
     } finally {
       await link.close();
     }
   }
 
-  Stream<TestProgress> _failed(LinkFailure kind, String detail) async* {
+  Stream<TestProgress> _failed(LinkError e) async* {
+    final kind = e.kind;
     final at = stepOf(kind);
     for (final done in TestStep.values.takeWhile((s) => s != at)) {
       yield TestProgress(done, TestStatus.ok);
@@ -280,8 +289,10 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
       at,
       TestStatus.failed,
       failure: kind,
-      detail: detail,
+      detail: e.detail,
       nextStep: nextStepText(kind),
+      presentedKey: e.presentedKey,
+      jump: e.jump,
     );
   }
 

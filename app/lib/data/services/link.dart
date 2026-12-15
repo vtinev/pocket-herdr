@@ -26,10 +26,26 @@ const linkNeedsAttention = {
 };
 
 class LinkError implements Exception {
-  const LinkError(this.kind, [this.detail = '']);
+  const LinkError(this.kind, [this.detail = ''])
+    : presentedKey = null,
+      jump = false;
+
+  /// A pinned host key did not match: [presentedKey] is the key that was presented
+  /// (`type:hex`), and [jump] is true when the jump host presented it.
+  const LinkError.keyChanged(
+    this.detail, {
+    required this.presentedKey,
+    required this.jump,
+  }) : kind = LinkFailure.hostKeyChanged;
 
   final LinkFailure kind;
   final String detail;
+
+  /// Only for [LinkFailure.hostKeyChanged]: the key presented instead of the pinned one.
+  final String? presentedKey;
+
+  /// Only for [LinkFailure.hostKeyChanged]: true when the jump host's key changed.
+  final bool jump;
 
   @override
   String toString() =>
