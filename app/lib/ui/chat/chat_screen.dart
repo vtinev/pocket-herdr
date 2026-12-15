@@ -8,6 +8,7 @@ import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 import 'agent_screen_page.dart';
 import 'chat_view_model.dart';
+import '../../data/services/drafts.dart' show Draft;
 import '../files/file_viewer.dart';
 import '../files/files_screen.dart';
 import '../files/path_link.dart';
@@ -552,6 +553,8 @@ class _Chat extends StatelessWidget {
             activity: vm.agent.activity,
             live: vm.state.stale ? null : vm.state.live,
           ),
+        if (vm.restoreOffer case final waiting?)
+          _RestoreDraftRow(viewModel: vm, waiting: waiting),
         if (vm.suggestions case final list when list.isNotEmpty)
           CommandSuggestions(commands: list, onPick: vm.pick),
         if (vm.agentNotice case final notice?)
@@ -611,6 +614,47 @@ class _Chat extends StatelessWidget {
           sending: vm.sending,
         ),
       ],
+    );
+  }
+}
+
+/// The newest draft typed to another agent at this address: Restore puts it in the
+/// composer, Discard drops it for good, behind a hold (there is no Undo).
+class _RestoreDraftRow extends StatelessWidget {
+  const _RestoreDraftRow({required this.viewModel, required this.waiting});
+
+  final ChatViewModel viewModel;
+  final Draft waiting;
+
+  @override
+  Widget build(BuildContext context) {
+    final more = viewModel.moreWaiting;
+    return Container(
+      width: double.infinity,
+      color: Tk.raised,
+      padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s4, Tk.s8, Tk.s4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Draft for ${waiting.stamp.title ?? 'an earlier agent'}'
+              '${more > 0 ? ' · +$more more' : ''}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Tk.textSoft, fontSize: 13),
+            ),
+          ),
+          TextButton(
+            onPressed: viewModel.restoreDraft,
+            child: const Text('Restore'),
+          ),
+          HoldButton(
+            label: 'Discard',
+            dense: true,
+            onFire: viewModel.discardDraft,
+          ),
+        ],
+      ),
     );
   }
 }

@@ -99,13 +99,8 @@ class ChatViewModel extends ChangeNotifier {
        _run = initial.agent.runId,
        _sendWhenReady = sendWhenReady,
        _drafts = drafts {
-    _draft =
-        sendWhenReady ??
-        drafts
-            ?.entry(Drafts.keyOf(initial.machineId, initial.agent.terminal))
-            .current
-            ?.text ??
-        '';
+    final kept = _takeDraft(drafts, initial, sendWhenReady);
+    _draft = sendWhenReady ?? kept;
     _answerer = answerer ?? Answerer(source: source, toasts: toasts);
     _answerer.addListener(notifyListeners);
   }
@@ -123,15 +118,86 @@ class ChatViewModel extends ChangeNotifier {
   final Drafts? _drafts;
   String _draft = '';
 
-  /// The text in the box; kept in [Drafts] so it outlives the app.
+  /// The text in the box; kept in [Drafts] so it outlives the app, stamped with the
+  /// run, conversation and title of the agent it is typed to.
   String get draft => _draft;
   set draft(String text) {
     _draft = text;
     _drafts?.setCurrent(
       Drafts.keyOf(machineId, terminal),
       text,
-      const DraftStamp(),
+      DraftStamp(runId: agent.runId, file: _seenFile, title: agent.title),
     );
+  }
+
+  /// The conversation (log file) the last live chat window showed.
+  String? _seenFile;
+
+  /// A draft of another run, parked until the first live chat window says whether it
+  /// is still this conversation.
+  Draft? _matching;
+
+  /// The draft the composer starts with. A draft of another run is parked FIRST, so
+  /// text typed meanwhile never overwrites it.
+  String _takeDraft(Drafts? drafts, MachineAgent initial, String? sendWhenReady) {
+    if (drafts == null) return '';
+    final key = Drafts.keyOf(initial.machineId, initial.agent.terminal);
+    final current = drafts.entry(key).current;
+    if (current == null) return '';
+    if (sendWhenReady != null) {
+      drafts.park(key);
+      return '';
+    }
+    final run = current.stamp.runId;
+    if (run == null || run == initial.agent.runId) return current.text;
+    drafts.park(key);
+    _matching = current;
+    return '';
+  }
+
+  /// The first live chat window (or none to be had) decides a parked draft: the same
+  /// conversation fills a still empty composer; anything else leaves it to the
+  /// Restore row.
+  void _settleMatching(String? file) {
+    final waiting = _matching;
+    if (waiting == null) return;
+    _matching = null;
+    final was = waiting.stamp.file;
+    // An empty file is pocketd's "no log found": it matches nothing.
+    if (was != null && was.isNotEmpty && was == file && _draft.trim().isEmpty) {
+      final back = _drafts?.restoreNewest(Drafts.keyOf(machineId, terminal));
+      if (back != null) draft = back.text;
+    }
+    notifyListeners();
+  }
+
+  /// The newest draft waiting to be restored here, for the Restore row; null when none
+  /// waits or a parked draft is still being matched.
+  Draft? get restoreOffer {
+    if (_matching != null) return null;
+    final waiting = _drafts?.entry(Drafts.keyOf(machineId, terminal)).waiting;
+    return waiting == null || waiting.isEmpty ? null : waiting.last;
+  }
+
+  /// How many more drafts wait behind [restoreOffer].
+  int get moreWaiting {
+    final n = _drafts?.entry(Drafts.keyOf(machineId, terminal)).waiting.length;
+    return n == null || n < 2 ? 0 : n - 1;
+  }
+
+  /// Puts the newest waiting draft in the composer, below any text already there,
+  /// stamped for this agent.
+  void restoreDraft() {
+    final back = _drafts?.restoreNewest(Drafts.keyOf(machineId, terminal));
+    if (back == null) return;
+    draft = _draft.trim().isEmpty ? back.text : '$_draft\n${back.text}';
+    notifyListeners();
+  }
+
+  /// Drops the newest waiting draft for good (behind a hold on screen).
+  void discardDraft() {
+    _drafts?.discardNewest(Drafts.keyOf(machineId, terminal));
+    notifyListeners();
   }
 
   bool sending = false;
@@ -286,7 +352,10 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   void _open() {
-    if (!agent.hasChat) return;
+    if (!agent.hasChat) {
+      _settleMatching(null);
+      return;
+    }
     _chat = backend
         .open(machineId, terminal)
         .listen(
@@ -294,10 +363,16 @@ class ChatViewModel extends ChangeNotifier {
             _settleOutbox(s);
             state = _older.over(s, wasFile: state.cursor?.file);
             error = null;
+            if (!s.stale) {
+              final file = s.cursor?.file;
+              if (file != null && file.isNotEmpty) _seenFile = file;
+              _settleMatching(s.cursor?.file);
+            }
             notifyListeners();
           },
           onError: (Object e) {
             error = e;
+            _settleMatching(null);
             notifyListeners();
           },
         );

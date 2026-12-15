@@ -106,6 +106,7 @@ Agent agent(
   AgentKind kind = AgentKind.claude,
   String? activity,
   bool hasChat = true,
+  String? runId,
 }) => Agent(
   terminal: terminal,
   kind: kind,
@@ -118,6 +119,7 @@ Agent agent(
   hasChat: hasChat,
   ask: ask,
   activity: activity,
+  runId: runId,
 );
 
 Ask ask({
