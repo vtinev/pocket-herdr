@@ -19,20 +19,13 @@ Not renamed, ever:
 - `fixtures/codex/model-picker/00-idle-table.txt`, which was captured from a real agent and
   is never hand-edited.
 
-## 1. Still open (owner)
+## 1. Decided (owner, 2026-12-15)
 
-1. **Release key alias.** *Recommendation: keep the alias `pocket-herdr`; rename only the
-   files.* The alias is a label inside the keystore. Nobody sees it, and Android trusts the
-   key and certificate, not the alias. Renaming it (`keytool -changealias`) rewrites the
-   keystore and needs the CI secret changed in the same step. A mistake there blocks every
-   release build, and the gain is nothing. Phase 8.5 has the exact steps if you want it
-   anyway.
-2. **Launcher label length.** "PocketDevDesk" is 13 characters, and some launchers cut
-   labels at about 10–12. *Recommendation: use it and check on the phone* (Phase 8.3).
-   Change it only if it shows truncated.
-3. **A one-line "Formerly pocket-herdr." under the README title** helps anyone who knew or
-   searched for the old name. *Recommendation: keep that one line*; it is not a shim. Delete
-   it if you want no trace of the old name.
+- **Full rename, no trace of the old name.** The release key alias becomes `pocketdevdesk`
+  too (owner step 8.5: `keytool -changealias`, fingerprint unchanged, CI secret
+  `ANDROID_KEY_ALIAS` set in the same sitting). No "Formerly" line anywhere.
+- **Launcher label** "PocketDevDesk" (13 characters): check on the phone (8.3) that it is
+  not cut; shorten only if it is.
 
 Settled, and no longer open:
 - **Android id.** `applicationId` = `namespace` = Kotlin package = **`dev.pocketdevdesk.app`**.
@@ -99,7 +92,7 @@ external, owner only. **d** = leave alone.
 | `.github/workflows/release.yml:76` `out/pocket-herdr-${TAG#v}.apk` | 1 | release asset; the updater takes any `*.apk` | a |
 | `.github/workflows/release.yml:45-47` secrets `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (and `ANDROID_KEY_PASSWORD` in gradle) | 0 literal | names have no product name. `ANDROID_KEY_ALIAS`'s value is the alias | d (only the value changes, and only if the alias is renamed) |
 | `app/android/app/build.gradle.kts:14-77` signing from env | 0 literal | — | d |
-| `tool/dev-apk.sh:3,11,12` `~/pocket-herdr-release.jks`, `~/pocket-herdr-release.txt`; `:16` `ANDROID_KEY_ALIAS=pocket-herdr`; `:20,21` `~/pocket-herdr-dev.apk` | 6 | owner's local keystore files (**not opened**) | a for the paths and the APK; the alias as Open 1 |
+| `tool/dev-apk.sh:3,11,12` `~/pocket-herdr-release.jks`, `~/pocket-herdr-release.txt`; `:16` `ANDROID_KEY_ALIAS=pocket-herdr`; `:20,21` `~/pocket-herdr-dev.apk` | 6 | owner's local keystore files (**not opened**) | a (paths, APK and alias; the alias also needs owner step 8.5) |
 | `release-please-config.json:6` `package-name` | 1 | release PR title, changelog header (tags have no component) | a |
 | `.github/ISSUE_TEMPLATE/config.yml:4,7` | 2 | repo URLs | a |
 | `.release-please-manifest.json`, `.github/workflows/{ci,release-please}.yml`, `tool/check*.sh`, `tool/build-*.sh`, `Cargo.toml` | 0 | — | d |
@@ -263,14 +256,15 @@ sed -i 's/"package-name": "pocket-herdr"/"package-name": "pocketdevdesk"/' relea
 sed -i 's#vtinev/pocket-herdr#vtinev/pocketdevdesk#g' .github/ISSUE_TEMPLATE/config.yml
 sed -i 's#pocket-herdr-release\.jks#pocketdevdesk-release.jks#g; s#pocket-herdr-release\.txt#pocketdevdesk-release.txt#g; s#pocket-herdr-dev\.apk#pocketdevdesk-dev.apk#g' tool/dev-apk.sh
 ```
+```bash
+sed -i 's#ANDROID_KEY_ALIAS=pocket-herdr#ANDROID_KEY_ALIAS=pocketdevdesk#' tool/dev-apk.sh
+```
 This touches `release.yml:76`, `release-please-config.json:6`, `config.yml:4,7` and
-`tool/dev-apk.sh:3,11,12,20,21`. Leave `tool/dev-apk.sh:16`
-`ANDROID_KEY_ALIAS=pocket-herdr` as it is (Open 1). Add the comment
-`# The key alias keeps the old name: the key must never change.` above it. `dev-apk.sh`
-now expects the renamed files, so the owner renames them in Phase 8.5 before using it.
+`tool/dev-apk.sh:3,11,12,16,20,21`. `dev-apk.sh` now expects the renamed files and alias,
+so it cannot sign until the owner has done Phase 8.5.
 
 Verify: `git grep -n -i -E 'pocket[-_ ]?herdr' -- .github release-please-config.json tool/dev-apk.sh`
-→ only `tool/dev-apk.sh:16`. Then `bash -n tool/dev-apk.sh`.
+→ nothing. Then `bash -n tool/dev-apk.sh`.
 
 ### Phase 6: docs
 
@@ -282,14 +276,13 @@ sed -i 's#vtinev/pocket-herdr#vtinev/pocketdevdesk#g; s#docs/images/pocket-herdr
 sed -i 's/pocket-herdr/PocketDevDesk/g' $F
 ```
 Then fix by hand:
-- `README.md`: after the `# PocketDevDesk` title, add `Formerly pocket-herdr.` (Open 3).
 - `docs/design.md:5,420`: the repo is named `` `pocketdevdesk` `` in lowercase (the sed made it `PocketDevDesk`). `:433`: `- App id: \`dev.pocketdevdesk.app\`.`
 - `CONTRIBUTING.md:24` and `README.md` code blocks: check that URLs and paths are lowercase.
 - `docs/superpowers/plans/2026-12-14-rename.md`: add one line at the top, `Superseded by 2026-12-15-rename/README.md (name chosen: PocketDevDesk; everything renamed, no users yet).`
 - `CHANGELOG.md` and every other plan stay untouched.
 
 Verify: `git grep -n -i -E 'pocket[-_ ]?herdr' -- '*.md' '*.svg' ':!docs/superpowers' ':!CHANGELOG.md'`
-→ only the README "Formerly" line. `git grep -n 'PocketDevDesk' -- docs/design.md README.md CONTRIBUTING.md | grep -E 'github\.com|~/|\.config'`
+→ nothing. `git grep -n 'PocketDevDesk' -- docs/design.md README.md CONTRIBUTING.md | grep -E 'github\.com|~/|\.config'`
 → nothing (no capitalised name in URLs or paths).
 
 ### Phase 7: preview and launch sources, image file names
@@ -323,7 +316,7 @@ pixels still show the old name until 8.6.
    - Install `pocketdevdesk-<version>.apk`.
    - Add each machine again and authorise the new SSH key (comment `pocketdevdesk`).
    - Place the widgets again; turn mods and notifications on again.
-   - Check that the launcher label is not truncated (Open 2), that a notification tap and
+   - Check that the launcher label is not truncated, that a notification tap and
      a widget tap open the right chat or mod, and that Settings > Updates finds the release.
 4. **Each machine, after the new pocketd has run once there** (it creates
    `~/.pocketdevdesk/bin/pocketd-<version>` and `~/.config/pocketdevdesk/mods/plan-quotas`):
@@ -346,14 +339,14 @@ pixels still show the old name until 8.6.
      `POCKET_KEYSTORE_INFO` still override them.
    - The CI secret `ANDROID_KEYSTORE_B64` holds the keystore's bytes, not its name, so it
      stays. `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD` stay too.
-   - Only if you decide to rename the alias (Open 1; not recommended):
+   - Rename the alias (decided; do it before the next `tool/dev-apk.sh` or release):
      1. Back up the `.jks`.
      2. Run `keytool -list -v -keystore ~/pocketdevdesk-release.jks` and note the SHA-256
         fingerprint.
      3. Run `keytool -changealias -alias pocket-herdr -destalias pocketdevdesk -keystore ~/pocketdevdesk-release.jks`.
      4. List the keystore again: the fingerprint must be identical.
      5. In the same sitting, set the repo secret `ANDROID_KEY_ALIAS` to `pocketdevdesk`,
-        and change `tool/dev-apk.sh:16` to `ANDROID_KEY_ALIAS=pocketdevdesk`.
+        (`tool/dev-apk.sh:16` already says `pocketdevdesk` after Phase 5).
      6. Run `tool/dev-apk.sh` and `apksigner verify --print-certs` on the result: the
         certificate digest must equal the previous release's.
    - Also delete `~/pocket-herdr-dev.apk`.
@@ -374,8 +367,6 @@ pixels still show the old name until 8.6.
 git grep -n -i -E 'pocket[-_ ]?herdr' -- ':!docs/superpowers' ':!CHANGELOG.md' ':!fixtures'
 ```
 Expected output, and nothing else:
-- `README.md`: `Formerly pocket-herdr.` (Open 3).
-- `tool/dev-apk.sh:16`: `ANDROID_KEY_ALIAS=pocket-herdr` (Open 1).
 - `app/test/notify_policy_test.dart`: the one negative test that a `pocketherdr://` link is refused.
 
 Then run `tool/check.sh` with `FLUTTER=~/development/flutter/bin/flutter`. It must pass in
