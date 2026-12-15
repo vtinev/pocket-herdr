@@ -179,4 +179,28 @@ void main() {
         p.update([run(blocked('t1'))], t0, foreground: false).single as Show;
     expect(s.link, 'pocketherdr://agent/m1/t1?run=p5-6');
   });
+
+  test('a_tmux_address_round_trips_through_a_link', () {
+    MachineAgent onTmux(MachineAgent a) => onMachine(
+      'm1',
+      Agent.fromJson({
+        ...a.agent.toJson(),
+        'terminal': 'tmux-7',
+        'run_id': 'p42-1700',
+        'backend': 'tmux',
+        'capabilities': ['screen', 'history'],
+      }),
+    );
+    final link = agentLink(onTmux(working('t1')));
+    expect(link, 'pocketherdr://agent/m1/tmux-7?run=p42-1700');
+    expect(parseAgentLink(link), (
+      machineId: 'm1',
+      terminal: 'tmux-7',
+      runId: 'p42-1700',
+    ));
+    p.update([onTmux(working('t1'))], t0, foreground: false);
+    final s =
+        p.update([onTmux(blocked('t1'))], t0, foreground: false).single as Show;
+    expect(s.link, 'pocketherdr://agent/m1/tmux-7?run=p42-1700');
+  });
 }

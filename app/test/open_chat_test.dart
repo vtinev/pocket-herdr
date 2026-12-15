@@ -275,4 +275,40 @@ void main() {
     expect(services.toasts.message, isNull);
     await tester.pumpWidget(PocketHerdrApp(services: services));
   });
+
+  group('a tmux pane', () {
+    final pane = Agent.fromJson({
+      ...agent('tmux-7', phase: Phase.working, title: 'Tidy the docs').toJson(),
+      'backend': 'tmux',
+      'capabilities': ['screen', 'history'],
+    });
+
+    testWidgets('its_link_opens_its_chat', (tester) async {
+      final taps = StreamController<String>.broadcast();
+      final services = await _appWith(tester, pane, 'p2-2', taps.stream);
+      await _tap(tester, taps, 'pocketherdr://agent/m/tmux-7?run=p2-2');
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ChatScreen),
+          matching: find.text('Tidy the docs'),
+        ),
+        findsOneWidget,
+      );
+      expect(services.toasts.message, isNull);
+      await tester.pumpWidget(PocketHerdrApp(services: services));
+    });
+
+    testWidgets('a_link_to_a_run_that_is_gone_says_so', (tester) async {
+      final taps = StreamController<String>.broadcast();
+      final services = await _appWith(tester, pane, 'p2-2', taps.stream);
+      await _tap(tester, taps, 'pocketherdr://agent/m/tmux-7?run=p1-1');
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(
+        services.toasts.message,
+        'A new agent started here since this alert',
+      );
+      await tester.pumpWidget(PocketHerdrApp(services: services));
+    });
+  });
 }
