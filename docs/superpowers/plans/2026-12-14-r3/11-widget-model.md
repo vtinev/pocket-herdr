@@ -41,7 +41,7 @@ A meter reuses `ModRing` (label, value, max default 100, tone; `fraction`, `show
 
 ## Steps
 
-- [ ] 1. Add the decode tests. In `app/test/wire_fixtures_test.dart`, after the line `import 'package:pocket_herdr/data/wire/cursor.dart';` add:
+- [x] 1. Add the decode tests. In `app/test/wire_fixtures_test.dart`, after the line `import 'package:pocket_herdr/data/wire/cursor.dart';` add:
 
 ```dart
 import 'package:pocket_herdr/data/wire/mods.dart';
@@ -188,7 +188,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/wire_fixtures_test.dart) && echo 'UNEXPECTED PASS' || echo 'fails as expected'
 ```
 
-- [ ] 2. In `app/lib/data/wire/mods.dart`, replace the whole of the old class. It starts at the line
+- [x] 2. In `app/lib/data/wire/mods.dart`, replace the whole of the old class. It starts at the line
 
 ```dart
 /// What a mod's home-screen widget shows. Only `rings` so far; others are skipped.
@@ -357,7 +357,7 @@ final class MetersWidget extends ModWidget {
 
 `ModRing`, `ModTone` and `toneOf` above it stay as they are.
 
-- [ ] 3. Keep the controller compiling. In `app/lib/ui/widgets/widget_controller.dart`, method `_pushMods`, find:
+- [x] 3. Keep the controller compiling. In `app/lib/ui/widgets/widget_controller.dart`, method `_pushMods`, find:
 
 ```dart
     for (final w in mods.widgets) {
@@ -407,7 +407,7 @@ Replace it with:
 
 (Only the first two lines are new and `w.widget.` became `widget.`; plan 12 replaces this loop.)
 
-- [ ] 4. Keep the old rings test compiling. In `app/test/widget_feed_test.dart`, test `a_mod_widget_is_read_with_its_unit_and_at_most_six_rings`, find:
+- [x] 4. Keep the old rings test compiling. In `app/test/widget_feed_test.dart`, test `a_mod_widget_is_read_with_its_unit_and_at_most_six_rings`, find:
 
 ```dart
     final rings = o.widget!.rings;
@@ -428,7 +428,7 @@ Replace with:
 
 The rest of that test (tones, `'spark'` is null) stays: rings behave as before.
 
-- [ ] 5. Run the tests; all must pass:
+- [x] 5. Run the tests; all must pass:
 
 ```sh
 export PATH="$HOME/development/flutter/bin:$PATH"
@@ -437,7 +437,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 
 Expected: `All tests passed!`. If a decode test fails, compare `mods.dart` with the block of step 2; never change the tests.
 
-- [ ] 6. Format and analyze:
+- [x] 6. Format and analyze:
 
 ```sh
 export PATH="$HOME/development/flutter/bin:$PATH"

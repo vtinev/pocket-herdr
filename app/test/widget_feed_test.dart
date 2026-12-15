@@ -179,10 +179,11 @@ void main() {
         'unit': 'used',
       },
     });
-    final rings = o.widget!.rings;
-    expect(rings, hasLength(ModWidget.maxRings));
+    final widget = o.widget! as RingsWidget;
+    final rings = widget.rings;
+    expect(rings, hasLength(RingsWidget.maxRings));
     expect(rings.take(3).map((r) => r.label), ['Claude', 'Codex', 'Gemini']);
-    expect(o.widget!.unit, 'used');
+    expect(widget.unit, 'used');
     expect(rings[0].shownTone, ModTone.ok);
     expect(rings[1].shownTone, ModTone.warn);
     expect(rings[2].shownTone, ModTone.ok, reason: 'its own tone wins');

@@ -187,23 +187,25 @@ class HomeWidgetsController {
     final used = <String>{};
     final list = <Map<String, Object?>>[];
     for (final w in mods.widgets) {
+      final widget = w.widget;
+      if (widget is! RingsWidget) continue;
       final key = 'mod:${w.machineId}/${w.mod.name}';
       list.add({'key': key, 'title': w.mod.title, 'machine': w.machineName});
       final paths = <String>[];
       final names = <String>{};
-      for (final r in w.widget.rings) {
+      for (final r in widget.rings) {
         final name =
-            'r${_hash('${jsonEncode([r.label, r.logo, r.fraction, r.shownTone.name, w.widget.unit])}|${_themeKey()}')}';
+            'r${_hash('${jsonEncode([r.label, r.logo, r.fraction, r.shownTone.name, widget.unit])}|${_themeKey()}')}';
         used.add(name);
         names.add(name);
         final p = _image(
           name,
-          () => paintPill(r, unit: w.widget.unit),
+          () => paintPill(r, unit: widget.unit),
           _pushMods,
         );
         if (p != null) paths.add(p);
       }
-      if (paths.length < w.widget.rings.length) continue;
+      if (paths.length < widget.rings.length) continue;
       _modShown[key] = names;
       _write(
         key,
