@@ -1,8 +1,8 @@
-# pocket-herdr: design
+# PocketDevDesk: design
 
 Status: draft for approval, 2026-12-09.
-Name: **pocket-herdr** (app), **pocketd** (machine-side companion).
-Repo: a new public GitHub repo, `pocket-herdr`, written from scratch.
+Name: **PocketDevDesk** (app), **pocketd** (machine-side companion).
+Repo: a new public GitHub repo, `pocketdevdesk`, written from scratch.
 
 ## 1. Intent
 
@@ -199,7 +199,7 @@ Phone (Flutter)                          Machine
   - Builds: Linux x86_64 and arm64 first (WSL counts as Linux), macOS next;
     no native Windows (herdr-core runs in WSL there).
   - **Shipped inside the APK** and uploaded over SSH to
-    `~/.pocket-herdr/bin/pocketd-<app version>`, checksum verified. Shipping
+    `~/.pocketdevdesk/bin/pocketd-<app version>`, checksum verified. Shipping
     it in the APK works on offline machines and keeps one version source.
     The same binaries are also attached to each GitHub release. The app refuses a companion of another
     version.
@@ -295,7 +295,7 @@ One normalised stream per agent; the only thing the chat renders:
 - **Fixtures:** each agent's mapper is tested against session logs and
   prompt screens captured from the real agent by a capture script in the repo.
 - **Coverage:** native chat for Claude Code, Codex, agy and OpenCode (its
-  SQLite sessions mirrored to JSONL under `~/.pocket-herdr/opencode/`); omp, pi
+  SQLite sessions mirrored to JSONL under `~/.pocketdevdesk/opencode/`); omp, pi
   and Gemini not yet (`docs/TODO.md`). Prompts answered from the phone:
   Claude (permissions, folder trust, questions incl. multi-select and tabs),
   Codex (approvals, questions), agy (permissions, folder trust, questions incl.
@@ -328,7 +328,7 @@ Project logos (with branch, ahead/behind) and subagents.
 
 ### 7.6 Mods
 
-- **A mod is a folder** on a machine at `~/.config/pocket-herdr/mods/<name>/`
+- **A mod is a folder** on a machine at `~/.config/pocketdevdesk/mods/<name>/`
   with `mod.json`. pocketd lists them; the phone shows them in Settings →
   Mods; nothing runs until the owner enables it for that machine.
 - `mod.json`: `name, title, icon, version, collect: {argv, interval_s?,
@@ -367,7 +367,7 @@ device.
   minute; what was already blocked when the person left is not announced;
   opening the app clears them; one is withdrawn when its agent stops needing
   the person.
-- Tap opens that agent's chat at the ask (`pocketherdr://agent/<machine>/<terminal>`).
+- Tap opens that agent's chat at the ask (`pocketdevdesk://agent/<machine>/<terminal>`).
 - No answering from the notification in v1 (the command must be seen).
 - The app asks once to be exempt from battery optimisation, saying why. A dead
   link in the background is noticed within minutes and shown.
@@ -417,7 +417,7 @@ GitHub Actions in the public repo (free runner minutes, including macOS):
   omp and agy chats, files and links, new agents and projects. Milestone 3:
   notifications, mods with Plan Quotas, themes including Terminal, automatic
   releases polished.
-- **Repo:** public, `pocket-herdr`, under the owner's GitHub account (owner
+- **Repo:** public, `pocketdevdesk`, under the owner's GitHub account (owner
   allowed public if it makes testing easier; it does: free CI minutes
   including macOS runners for the macOS companion, and anonymous release
   downloads for updates). Secrets stay in repository secrets; PRs from forks
@@ -430,7 +430,7 @@ GitHub Actions in the public repo (free runner minutes, including macOS):
 
 ## 9. Left to the builder
 
-- App id (e.g. `dev.pocketherdr.app`).
+- App id: `dev.pocketdevdesk.app`.
 - Exact default palette (prototype 2-4 palettes).
 - pocketd wire format and framing.
 - Whether to also write new agents/projects into the `herdr-app` doc (with

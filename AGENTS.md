@@ -1,4 +1,4 @@
-# pocket-herdr
+# PocketDevDesk
 
 A phone app for supervising coding agents that run under herdr-core on your
 own machines: one list of every agent, a native chat for each, safe answers in

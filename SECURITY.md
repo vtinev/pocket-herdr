@@ -1,6 +1,6 @@
 # Security
 
-pocket-herdr gives a phone the power to answer coding agents that run commands on
+PocketDevDesk gives a phone the power to answer coding agents that run commands on
 your machines, so its security matters as much as its features.
 
 ## How it is built
@@ -9,7 +9,7 @@ your machines, so its security matters as much as its features.
   an imported key, or a password. Keys and passwords live in Android keystore-backed
   storage. There is no relay server and no account.
 - **One companion, checked.** The only program the app installs is `pocketd`, into
-  `~/.pocket-herdr/bin`, after comparing its SHA-256 with the checksums bundled in the
+  `~/.pocketdevdesk/bin`, after comparing its SHA-256 with the checksums bundled in the
   app.
 - **Nothing approved silently.** No answer is sent by default, on a timeout or from a
   stale screen. Risky commands need a hold; bulk answers show exactly what they allow.
@@ -33,7 +33,7 @@ your machines, so its security matters as much as its features.
 ## Reporting a vulnerability
 
 Please report it privately through
-[GitHub private vulnerability reporting](https://github.com/vtinev/pocket-herdr/security/advisories/new)
+[GitHub private vulnerability reporting](https://github.com/vtinev/pocketdevdesk/security/advisories/new)
 before posting details anywhere public. Include the app and `pocketd` versions, what
 you did, and what happened. Do not put keys, hostnames or other secrets in public
 issues.

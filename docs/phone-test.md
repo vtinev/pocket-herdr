@@ -1,4 +1,4 @@
-# pocket-herdr phone test
+# PocketDevDesk phone test
 
 Run on a real phone, start to end, before a release. Start every agent from the
 phone (New agent) in a scratch folder. Claude trusts any folder under an
@@ -177,7 +177,7 @@ pane leaves the list and typing into its open screen goes off.
 
 Found:
 1. tmux panes and herdr-core terminals in the same folder look the same on the list and in
-   the header ("pocket-herdr · WSL"): nothing says tmux or which pane.
+   the header ("PocketDevDesk · WSL"): nothing says tmux or which pane.
 2. The chat opened by New agent, right after switching the machine to tmux, stayed on
    "Connecting…"; reopening it from the list worked (pocketd answers `chat.subscribe` at once).
 3. A tmux agent never shows as working (`status: None`): while Claude ran a 25-second loop the
@@ -342,7 +342,7 @@ pane (`Ctrl-b %`) a plain shell. Keep that terminal on screen throughout.
 3. Add the **Mod** widget for each: Disk as `stat` (two values), Git work as `list`
    (rows), System load as `meters` (bars). Resize each narrower and wider: nothing is
    cut off, nothing overlaps. Switch theme → they recolour.
-4. On the machine, append a comment to `~/.config/pocket-herdr/mods/disk/collect.py` →
+4. On the machine, append a comment to `~/.config/pocketdevdesk/mods/disk/collect.py` →
    Add mods shows Disk as changed, with no Update or Remove. Undo the change → Remove is
    back; tap it → nothing happens; hold it → Disk is gone from the list.
 5. Add from a git URL: paste a URL with no mod (`https://github.com/octocat/Hello-World`)
@@ -356,4 +356,4 @@ pane (`Ctrl-b %`) a plain shell. Keep that terminal on screen throughout.
 Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`. In
 tmux, `tmux kill-session -t desk` and, if you keep nothing of your own there,
 `tmux kill-session -t pocket`. Remove the test mods from Add mods (or
-`rm -r ~/.config/pocket-herdr/mods/<name>`).
+`rm -r ~/.config/pocketdevdesk/mods/<name>`).

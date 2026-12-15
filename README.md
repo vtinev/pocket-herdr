@@ -2,13 +2,13 @@
 
 <img src="docs/brand/icon-512.png" alt="" width="72" height="72">
 
-# pocket-herdr
+# PocketDevDesk
 
 **Supervise the coding agents on your machines from your phone.**<br>
 One list of every agent, a native chat for each, and safe answers to their questions in seconds.
 
-[![CI](https://github.com/vtinev/pocket-herdr/actions/workflows/ci.yml/badge.svg)](https://github.com/vtinev/pocket-herdr/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/vtinev/pocket-herdr?include_prereleases)](https://github.com/vtinev/pocket-herdr/releases)
+[![CI](https://github.com/vtinev/pocketdevdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/vtinev/pocketdevdesk/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/vtinev/pocketdevdesk?include_prereleases)](https://github.com/vtinev/pocketdevdesk/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 ![Android](https://img.shields.io/badge/Android-7%2B-2b3137?logo=android&logoColor=white)
 
@@ -16,9 +16,9 @@ One list of every agent, a native chat for each, and safe answers to their quest
 
 </div>
 
-![pocket-herdr: a chat with a coding agent and the agent list with two answers waiting](docs/images/pocket-herdr-hero.png)
+![PocketDevDesk: a chat with a coding agent and the agent list with two answers waiting](docs/images/pocketdevdesk-hero.png)
 
-pocket-herdr is an Android app for people who let coding agents work on their own machines while they are somewhere else. It works with [herdr-core](https://herdr.dev), which runs the agents in terminals. The app connects over SSH, installs a small companion (`pocketd`) next to herdr-core, and shows you what every agent is doing.
+PocketDevDesk is an Android app for people who let coding agents work on their own machines while they are somewhere else. It works with [herdr-core](https://herdr.dev), which runs the agents in terminals. The app connects over SSH, installs a small companion (`pocketd`) next to herdr-core, and shows you what every agent is doing.
 
 - **Answers come to you.** An agent waiting for a permission or a question sits at the top of the list, with the exact command it wants to run. Tap to answer, or hold for anything risky.
 - **Every agent, one chat.** Claude Code, Codex, OpenCode and Antigravity show up as the same clean chat, with diffs, tool calls and a live terminal when you need it. Gemini, omp and pi are in the list and open in their live terminal.
@@ -29,16 +29,16 @@ pocket-herdr is an Android app for people who let coding agents work on their ow
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/pocket-herdr-themes.png" alt="The agent list in six themes: Dark, Light, Terminal, Nord, Gruvbox and Catppuccin"></td>
-    <td width="50%"><img src="docs/images/pocket-herdr-mods.png" alt="A Plan Quotas mod page with usage meters, the Python script that draws it, and the Settings screen"></td>
+    <td width="50%"><img src="docs/images/pocketdevdesk-themes.png" alt="The agent list in six themes: Dark, Light, Terminal, Nord, Gruvbox and Catppuccin"></td>
+    <td width="50%"><img src="docs/images/pocketdevdesk-mods.png" alt="A Plan Quotas mod page with usage meters, the Python script that draws it, and the Settings screen"></td>
   </tr>
   <tr>
     <td><strong>Six themes, one loud colour.</strong> Dark, Light and Terminal, plus Nord, Gruvbox and Catppuccin. In every theme only what needs you stands out. Chat and terminal text sizes are yours to set.</td>
     <td><strong>Mods.</strong> Add your own pages and home screen lines with any script that prints JSON: plan quotas, disk space, CI status, whatever you watch.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/pocket-herdr-widgets.png" alt="An Android home screen with a rings widget for plan usage and an agents widget, beside the Plan Quotas page"></td>
-    <td width="50%"><img src="docs/images/pocket-herdr-notes.png" alt="A Markdown note on a machine shown formatted, and the same note being edited with a Save button"></td>
+    <td width="50%"><img src="docs/images/pocketdevdesk-widgets.png" alt="An Android home screen with a rings widget for plan usage and an agents widget, beside the Plan Quotas page"></td>
+    <td width="50%"><img src="docs/images/pocketdevdesk-notes.png" alt="A Markdown note on a machine shown formatted, and the same note being edited with a Save button"></td>
   </tr>
   <tr>
     <td><strong>Home screen widgets.</strong> Every agent with what needs you first, and your plan usage as rings. Resize them, scroll them, refresh with a tap; mods can draw their own.</td>
@@ -50,7 +50,7 @@ pocket-herdr is an Android app for people who let coding agents work on their ow
 
 ```mermaid
 flowchart LR
-    P["pocket-herdr<br/>(Android)"] -->|"SSH"| D["pocketd<br/>(installed by the app)"]
+    P["PocketDevDesk<br/>(Android)"] -->|"SSH"| D["pocketd<br/>(installed by the app)"]
     D -->|"hc socket"| H["herdr-core"]
     H --> A["Claude Code, Codex,<br/>Gemini, OpenCode, ..."]
     D -->|"or tmux"| T["tmux panes"]
@@ -59,7 +59,7 @@ flowchart LR
     D -.->|"runs"| M["your mods"]
 ```
 
-The app never runs anything on a machine except `pocketd`, which it installs into `~/.pocket-herdr/bin` after checking its SHA-256. `pocketd` reads the agents' own logs to build the chat and talks to herdr-core, or tmux, for everything else.
+The app never runs anything on a machine except `pocketd`, which it installs into `~/.pocketdevdesk/bin` after checking its SHA-256. `pocketd` reads the agents' own logs to build the chat and talks to herdr-core, or tmux, for everything else.
 
 ## Backends
 
@@ -104,7 +104,7 @@ You need:
 - An Android phone (Android 7 or later).
 - A Linux machine (or WSL) with `sshd`, running your agents under [herdr-core](https://herdr.dev) or in tmux.
 
-1. **Install the app.** Download `pocket-herdr-<version>.apk` from the [latest release](https://github.com/vtinev/pocket-herdr/releases/latest) and open it. Later updates install from inside the app (Settings, Updates).
+1. **Install the app.** Download `pocketdevdesk-<version>.apk` from the [latest release](https://github.com/vtinev/pocketdevdesk/releases/latest) and open it. Later updates install from inside the app (Settings, Updates).
 2. **Add a machine.** In Machines, tap Add and fill in the host, user and port. Let the app make a new SSH key and add the line it shows to `~/.ssh/authorized_keys` on the machine, import a key you have, or use a password. A jump host and a herdr-core session name are optional.
 3. **Test it.** Test checks SSH, installs `pocketd`, and looks for herdr-core and tmux. Confirm where the agents come from (see [Backends](#backends)) and Save. If anything fails it says what and what to do.
 4. **Watch.** Your agents appear on the Agents tab. Turn on notifications in Settings to hear about the ones that need you.
@@ -114,7 +114,7 @@ You need:
 A mod is a folder on a machine with a `mod.json` and any program that prints JSON. The app draws meters, stats, charts, lists and buttons from it, and can put a line on the app's home screen or a widget on the phone's. Nothing runs until you turn the mod on for that machine.
 
 ```
-~/.config/pocket-herdr/mods/disk/
+~/.config/pocketdevdesk/mods/disk/
   mod.json      {"name": "disk", "title": "Disk", "version": "1.0.0",
                  "collect": {"argv": ["python3", "./collect.py"]},
                  "places": ["page", "home_strip"]}
@@ -123,7 +123,7 @@ A mod is a folder on a machine with a `mod.json` and any program that prints JSO
 
 **[Write your first mod in five minutes →](docs/MODS.md)**
 
-pocket-herdr ships one mod, [Plan Quotas](pocketd/mods/plan-quotas), which shows how much of your Claude Code, Codex, Copilot, Antigravity and other plans you have used, on a page and as a home screen widget.
+PocketDevDesk ships one mod, [Plan Quotas](pocketd/mods/plan-quotas), which shows how much of your Claude Code, Codex, Copilot, Antigravity and other plans you have used, on a page and as a home screen widget.
 
 ## Web preview
 

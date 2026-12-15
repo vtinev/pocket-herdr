@@ -1,6 +1,6 @@
 # Writing a mod
 
-A mod adds your own page to pocket-herdr, and optionally a line on the home screen.
+A mod adds your own page to PocketDevDesk, and optionally a line on the home screen.
 It is a folder on one of your machines with a `mod.json` and a program that prints
 JSON. The program can be anything: Python, a shell script, a compiled binary.
 
@@ -8,11 +8,11 @@ JSON. The program can be anything: Python, a shell script, a compiled binary.
 until you turn the mod on for that machine in **Settings → Mods**.
 
 **A mod is a program that runs as you on your machine.** It can read and change anything
-you can. pocket-herdr never runs one by itself: every mod arrives switched off, and runs only
+you can. PocketDevDesk never runs one by itself: every mod arrives switched off, and runs only
 after you switch it on for that machine. Read a mod's files (at least `mod.json` and the
 program it names) before you switch it on, as you would any script from the internet.
 
-![A mod page with meters next to the Python script that draws it](images/pocket-herdr-mods.png)
+![A mod page with meters next to the Python script that draws it](images/pocketdevdesk-mods.png)
 
 ## Your first mod in five minutes
 
@@ -21,8 +21,8 @@ This one shows how full the root disk is.
 **1. Make the folder** on the machine (the one you added in the app):
 
 ```bash
-mkdir -p ~/.config/pocket-herdr/mods/disk
-cd ~/.config/pocket-herdr/mods/disk
+mkdir -p ~/.config/pocketdevdesk/mods/disk
+cd ~/.config/pocketdevdesk/mods/disk
 ```
 
 **2. Describe it** in `mod.json`:
@@ -60,7 +60,7 @@ print(json.dumps({
 
 ```bash
 python3 collect.py                          # see what it prints
-~/.pocket-herdr/bin/pocketd-* mod check .   # runs it the way the phone will
+~/.pocketdevdesk/bin/pocketd-* mod check .   # runs it the way the phone will
 ```
 
 `mod check` prints `OK Disk 1.0.0`, or what is wrong, and exits non-zero on a
@@ -75,10 +75,10 @@ That's it. Change `collect.py` and pull to refresh; there is nothing to restart.
 ### Or start from a starter
 
 ```bash
-~/.pocket-herdr/bin/pocketd-* mod new my-mod
+~/.pocketdevdesk/bin/pocketd-* mod new my-mod
 ```
 
-`mod new` writes `~/.config/pocket-herdr/mods/my-mod/` with a `mod.json` and a `collect.py`
+`mod new` writes `~/.config/pocketdevdesk/mods/my-mod/` with a `mod.json` and a `collect.py`
 that already work (the Disk example above, with every place and one of each common block),
 then prints the folder and the two commands to try it. It refuses a name that is not a plain
 folder name, and a folder that already exists.
@@ -86,7 +86,7 @@ folder name, and a folder that already exists.
 ## The folder
 
 ```
-~/.config/pocket-herdr/mods/<name>/
+~/.config/pocketdevdesk/mods/<name>/
   mod.json
   collect.py      (or any program)
 ```
@@ -230,7 +230,7 @@ Git work looks in `~/Projects`, `~/src`, `~/code`, `~/work` and `~/dev` (those t
 and shows at most 30 repositories. To choose the folders, put a `config.json` beside its
 `collect.py`: `{"roots": ["~/Projects"]}`. Installing an update keeps that file.
 
-Installing writes `~/.config/pocket-herdr/mods/<name>/` and runs nothing; the mod arrives
+Installing writes `~/.config/pocketdevdesk/mods/<name>/` and runs nothing; the mod arrives
 switched off. When pocketd offers a newer version, the app shows **Update**. A gallery mod you
 changed on the machine is shown as changed and left alone: move your copy away to get the
 gallery's version again. **Remove** is a hold, and removes only an unchanged gallery copy.
@@ -242,7 +242,7 @@ A mod someone shares as a git repository installs in two steps: fetch, read, the
 **At the machine:**
 
 ```bash
-~/.pocket-herdr/bin/pocketd-* mod add https://github.com/someone/disk-mod
+~/.pocketdevdesk/bin/pocketd-* mod add https://github.com/someone/disk-mod
 ```
 
 It prints what it fetched: the mod's title, version and name, where it came from, the commit,

@@ -1,4 +1,4 @@
-# Contributing to pocket-herdr
+# Contributing to PocketDevDesk
 
 Thanks for helping. Bug reports, support for new agent versions, mods, docs and fixes
 are all welcome.
@@ -21,7 +21,7 @@ are all welcome.
 You need Flutter (stable), Rust with the musl targets, and the Android SDK.
 
 ```bash
-git clone https://github.com/vtinev/pocket-herdr && cd pocket-herdr
+git clone https://github.com/vtinev/pocketdevdesk && cd pocketdevdesk
 rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 tool/check.sh --quick     # fast checks while you work
 tool/check.sh             # everything CI runs: fmt, clippy, cargo test, analyze, flutter test
