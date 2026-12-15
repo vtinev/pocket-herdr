@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use agents::proc::Proc;
-use agents::AgentKind;
+use agents::{Agent, AgentKind, CAPABILITIES};
 use hc::types::{Foreground, Terminal};
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -173,6 +173,30 @@ pub fn stop_key(kind: AgentKind) -> &'static [u8] {
         AgentKind::Shell | AgentKind::Other => b"\x03",
         _ => b"\x1b",
     }
+}
+
+/// What an agent in a tmux pane can do in this release. `model` is never granted.
+pub const GRANTS: &[&str] = &["screen", "history"];
+
+/// Why a tmux pane cannot do `capability`, as the phone shows it.
+pub fn why_not(capability: &str) -> &'static str {
+    if capability == "model" {
+        "Model control isn't available for tmux yet"
+    } else {
+        "Not available for tmux yet"
+    }
+}
+
+/// Marks the agent of a tmux pane: its backend, what it can do ([`GRANTS`]) and why not
+/// the rest. `launch` belongs to the machine, not to an agent: it gets no reason.
+pub fn mark(agent: &mut Agent) {
+    agent.backend = Some("tmux".into());
+    agent.capabilities = Some(GRANTS.iter().map(|g| g.to_string()).collect());
+    agent.unavailable_reasons = CAPABILITIES
+        .iter()
+        .filter(|c| **c != "launch" && !GRANTS.contains(c))
+        .map(|c| (c.to_string(), why_not(c).to_string()))
+        .collect();
 }
 
 /// How long one tmux command may take; `POCKET_TMUX_TIMEOUT_MS` changes it (tests).

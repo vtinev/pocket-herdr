@@ -386,6 +386,275 @@ fn a_tmux_pane_cannot_be_read_yet() {
     assert_eq!(hc.reads(), [("t1".to_string(), 0)]);
 }
 
+/// A fake tmux in `dir/bin` that logs each call to `dir/bin/tmux.log` and answers
+/// `list-panes` from the files `dir/bin/rows` (the list format) and `dir/bin/titles` (the
+/// title format). While a file `dir/bin/fail` exists it fails, as a broken tmux would.
+fn fake_panes(dir: &Path, rows: &str, titles: &str) -> String {
+    let bin = dir.join("bin");
+    set_panes(dir, rows, titles);
+    fake_bin(
+        &bin,
+        "tmux",
+        &format!(
+            "b='{}'
+printf '%s\\n' \"$*\" >> \"$b/tmux.log\"
+[ -e \"$b/fail\" ] && {{ echo 'server exited unexpectedly' >&2; exit 1; }}
+case \"$1 $4\" in
+  'list-panes #{{pane_id}} #{{pane_pid}} #{{pane_dead}} #{{pid}} #{{start_time}}') cat \"$b/rows\" ;;
+  'list-panes #{{pane_id}} #{{pane_title}}') cat \"$b/titles\" ;;
+  *) echo \"unexpected: $*\" >&2; exit 1 ;;
+esac",
+            bin.display()
+        ),
+    );
+    bin.join("tmux").to_string_lossy().into_owned()
+}
+
+/// What the fake tmux of [`fake_panes`] lists from now on (each file replaced whole).
+fn set_panes(dir: &Path, rows: &str, titles: &str) {
+    let bin = dir.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    for (name, text) in [("rows", rows), ("titles", titles)] {
+        fs::write(bin.join("next"), text).unwrap();
+        fs::rename(bin.join("next"), bin.join(name)).unwrap();
+    }
+}
+
+/// How many times tmux was asked for its panes' numbers.
+fn pane_lists(dir: &Path) -> usize {
+    tmux_calls(&dir.join("bin"))
+        .iter()
+        .filter(|c| c.starts_with("list-panes -a -F #{pane_id} #{pane_pid}"))
+        .count()
+}
+
+/// A process in the fake `/proc` the served pocketd reads (`<dir>/no-proc`): `argv`,
+/// running in `cwd`, with the process group `tpgid` in front of its terminal.
+fn fake_proc(dir: &Path, pid: i32, tpgid: i32, argv: &[&str], cwd: &str) {
+    let p = dir.join("no-proc").join(pid.to_string());
+    fs::create_dir_all(&p).unwrap();
+    let name = argv[0].trim_start_matches('-');
+    fs::write(
+        p.join("stat"),
+        format!("{pid} ({name}) S 1 {pid} {pid} 34816 {tpgid} 4194560 0 0 0 0 0 0 0 0 20 0 1 0 500 0 0\n"),
+    )
+    .unwrap();
+    fs::write(p.join("comm"), format!("{name}\n")).unwrap();
+    let cmdline: String = argv.iter().map(|a| format!("{a}\0")).collect();
+    fs::write(p.join("cmdline"), cmdline).unwrap();
+    std::os::unix::fs::symlink(cwd, p.join("cwd")).unwrap();
+}
+
+/// Pane `%1`: a login zsh (pid 101) running Claude (pid 201) in `/w/a`. Pane `%2`: a zsh
+/// at its prompt (pid 102) in `/w/b`.
+fn two_panes(dir: &Path) {
+    fake_proc(dir, 101, 201, &["-zsh"], "/w/a");
+    fake_proc(dir, 201, 201, &["claude"], "/w/a");
+    fake_proc(dir, 102, 102, &["-zsh"], "/w/b");
+}
+
+const ROWS: &str = "%1 101 0 9 100\n%2 102 0 9 100\n";
+const TITLES: &str = "%1 fix the build\n%2 \n";
+
+/// `pocketd serve --backend <backend>` with the fake tmux of [`fake_panes`], asked every
+/// 20 ms while watched.
+fn serve_panes(dir: &Path, socket: &Path, backend: &str, tmux: &str) -> Phone {
+    Phone::start_serve(
+        dir,
+        socket,
+        &["--backend", backend],
+        &[("POCKET_TMUX", tmux), ("POCKET_TMUX_POLL_MS", "20")],
+    )
+}
+
+fn terminals(agents: &Value) -> Vec<String> {
+    agents
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["terminal"].as_str().unwrap().to_string())
+        .collect()
+}
+
+fn tmux_reasons() -> Value {
+    let no = "Not available for tmux yet";
+    json!({"keys": no, "send": no, "answer": no, "interrupt": no, "end": no,
+           "model": "Model control isn't available for tmux yet"})
+}
+
+#[test]
+fn tmux_panes_are_listed_with_what_they_can_do() {
+    let dir = tempfile::tempdir().unwrap();
+    two_panes(dir.path());
+    let tmux = fake_panes(dir.path(), ROWS, TITLES);
+    let mut phone = serve_panes(dir.path(), &dir.path().join("none.sock"), "tmux", &tmux);
+    phone.hello();
+    let r = phone.call("agents.subscribe", json!({}));
+    let agents = &r["result"]["agents"];
+    assert_eq!(terminals(agents), ["tmux-1", "tmux-2"], "{r}");
+    let claude = &agents[0];
+    assert_eq!(claude["kind"], "claude");
+    assert_eq!(claude["title"], "fix the build");
+    assert_eq!(claude["cwd"], "/w/a");
+    assert_eq!(claude["backend"], "tmux");
+    assert_eq!(claude["capabilities"], json!(["screen", "history"]));
+    assert_eq!(claude["unavailable_reasons"], tmux_reasons());
+    let shell = &agents[1];
+    assert_eq!(shell["kind"], "shell");
+    assert_eq!(shell["title"], "b");
+    assert_eq!(shell["backend"], "tmux");
+}
+
+#[test]
+fn both_lists_herdr_core_first_and_each_agent_once() {
+    let dir = tempfile::tempdir().unwrap();
+    // Pane %1 runs the very process herdr-core shows as t1 (pid 1): herdr-core's wins.
+    fake_proc(dir.path(), 101, 1, &["-zsh"], "/w/a");
+    fake_proc(dir.path(), 1, 1, &["claude"], "/w/a");
+    fake_proc(dir.path(), 102, 102, &["-zsh"], "/w/b");
+    // A herdr-core terminal named like a pane is left out.
+    let mut odd = claude_terminal("tmux-9", "/w/c", "idle");
+    odd["foreground"]["pid"] = json!(7);
+    let hc = FakeHc::start(
+        dir.path(),
+        vec![claude_terminal("t1", "/w/a", "working"), odd],
+    );
+    let tmux = fake_panes(dir.path(), ROWS, TITLES);
+    let mut phone = serve_panes(dir.path(), &hc.path, "both", &tmux);
+    phone.hello();
+    let r = phone.call("agents.subscribe", json!({}));
+    let agents = &r["result"]["agents"];
+    assert_eq!(terminals(agents), ["t1", "tmux-2"], "{r}");
+    // herdr-core's agent is sent as in release 1: no backend, no capabilities.
+    assert!(agents[0].get("backend").is_none(), "{r}");
+    assert!(agents[0].get("capabilities").is_none(), "{r}");
+    assert_eq!(agents[1]["backend"], "tmux");
+}
+
+#[test]
+fn a_change_in_tmux_reaches_the_watching_phone() {
+    let dir = tempfile::tempdir().unwrap();
+    two_panes(dir.path());
+    let tmux = fake_panes(dir.path(), ROWS, TITLES);
+    let mut phone = serve_panes(dir.path(), &dir.path().join("none.sock"), "tmux", &tmux);
+    phone.hello();
+    phone.call("agents.subscribe", json!({}));
+    set_panes(dir.path(), "%1 101 0 9 100\n", "%1 fix the build\n");
+    let n = phone.notification("agents.changed");
+    assert_eq!(n["params"]["removed"], json!(["tmux-2"]), "{n}");
+}
+
+#[test]
+fn tmux_is_asked_only_while_its_panes_are_watched() {
+    let dir = tempfile::tempdir().unwrap();
+    two_panes(dir.path());
+    let tmux = fake_panes(dir.path(), ROWS, TITLES);
+    let mut phone = Phone::start_serve(
+        dir.path(),
+        &dir.path().join("none.sock"),
+        &["--backend", "tmux"],
+        &[("POCKET_TMUX", tmux.as_str()), ("POCKET_TMUX_POLL_MS", "1")],
+    );
+    let round_trips = |phone: &mut Phone| {
+        for _ in 0..20 {
+            assert!(phone.call("mods.list", json!({}))["result"].is_object());
+        }
+    };
+    phone.hello();
+    // hello lists once; nothing is watched, so nothing more is asked.
+    assert_eq!(pane_lists(dir.path()), 1);
+    round_trips(&mut phone);
+    assert_eq!(pane_lists(dir.path()), 1);
+
+    // An open chat is watched (its agent has no log yet: the chat waits).
+    let r = phone.call("chat.subscribe", json!({"terminal": "tmux-1"}));
+    let sub = r["result"]["sub"].clone();
+    assert_eq!(r["result"]["waiting"], true, "{r}");
+    let start = std::time::Instant::now();
+    while pane_lists(dir.path()) < 3 {
+        assert!(start.elapsed() < WAIT, "tmux was not asked again");
+        std::thread::yield_now();
+    }
+    // Closed: no more questions.
+    phone.call("chat.unsubscribe", json!({"sub": sub}));
+    let asked = pane_lists(dir.path());
+    round_trips(&mut phone);
+    assert_eq!(pane_lists(dir.path()), asked);
+
+    // The list is watched.
+    phone.call("agents.subscribe", json!({}));
+    let start = std::time::Instant::now();
+    while pane_lists(dir.path()) < asked + 2 {
+        assert!(start.elapsed() < WAIT, "tmux was not asked again");
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn a_failing_tmux_keeps_its_panes_dimmed_with_the_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    two_panes(dir.path());
+    let tmux = fake_panes(dir.path(), ROWS, TITLES);
+    let mut phone = serve_panes(dir.path(), &dir.path().join("none.sock"), "tmux", &tmux);
+    phone.hello();
+    phone.call("agents.subscribe", json!({}));
+    fs::write(dir.path().join("bin/fail"), "").unwrap();
+    let n = phone.notification("agents.changed");
+    let upsert = &n["params"]["upsert"];
+    assert_eq!(terminals(upsert), ["tmux-1", "tmux-2"], "{n}");
+    assert_eq!(n["params"]["removed"], json!([]));
+    let why = "tmux isn't answering: this is the last state seen";
+    assert_eq!(upsert[0]["capabilities"], json!([]));
+    assert_eq!(upsert[0]["unavailable_reasons"]["screen"], why);
+    assert_eq!(upsert[0]["unavailable_reasons"]["end"], why);
+    assert!(upsert[0]["unavailable_reasons"].get("launch").is_none());
+    // tmux answers again: the panes can do what they could.
+    fs::remove_file(dir.path().join("bin/fail")).unwrap();
+    let n = phone.notification("agents.changed");
+    assert_eq!(
+        n["params"]["upsert"][0]["capabilities"],
+        json!(["screen", "history"]),
+        "{n}"
+    );
+}
+
+#[test]
+fn herdr_core_stopping_keeps_tmux_going_in_both() {
+    let dir = tempfile::tempdir().unwrap();
+    two_panes(dir.path());
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/x", "working")]);
+    let tmux = fake_panes(dir.path(), ROWS, TITLES);
+    let mut phone = serve_panes(dir.path(), &hc.path, "both", &tmux);
+    phone.hello();
+    phone.call("agents.subscribe", json!({}));
+    hc.close_subscribers();
+    let n = phone.notification("agents.changed");
+    let upsert = &n["params"]["upsert"];
+    assert_eq!(terminals(upsert), ["t1"], "{n}");
+    assert_eq!(upsert[0]["capabilities"], json!([]));
+    assert_eq!(
+        upsert[0]["unavailable_reasons"]["send"],
+        "herdr-core stopped: reconnect to see its agents"
+    );
+    // The link is still up and tmux's panes are still served.
+    set_panes(dir.path(), "%1 101 0 9 100\n", "%1 fix the build\n");
+    let n = phone.notification("agents.changed");
+    assert_eq!(n["params"]["removed"], json!(["tmux-2"]), "{n}");
+    let r = phone.call("agents.subscribe", json!({}));
+    assert_eq!(terminals(&r["result"]["agents"]), ["t1", "tmux-1"], "{r}");
+}
+
+#[test]
+fn herdr_core_stopping_still_ends_a_herdr_core_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/x", "working")]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    hc.close_subscribers();
+    let status = phone.child.wait().unwrap();
+    assert_eq!(status.code(), Some(1));
+}
+
 #[test]
 fn a_tmux_pane_cannot_be_stopped_or_ended_yet() {
     let dir = tempfile::tempdir().unwrap();

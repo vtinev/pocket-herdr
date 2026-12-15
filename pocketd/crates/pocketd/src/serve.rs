@@ -2,6 +2,7 @@
 
 use crate::backend::Backend;
 use crate::state::AgentTable;
+use crate::tmux::Tmux;
 use crate::wire_io::*;
 use agents::agy::{AgyLocator, AgyMapper};
 use agents::ask::parse_prompt;
@@ -80,6 +81,12 @@ struct Session {
     ready: bool,
     /// Sources that failed at hello (`both` only): their agents are missing, not gone.
     down: Vec<&'static str>,
+    /// tmux, run by argv (`POCKET_TMUX` names another binary in tests).
+    tmux: Tmux,
+    /// The records herdr-core gave last; kept, marked stale, when it stops answering.
+    hc_terms: Vec<Terminal>,
+    /// The records tmux gave last; kept, marked stale, when it stops answering.
+    tmux_terms: Vec<Terminal>,
     table: AgentTable,
     agents_subscribed: bool,
     /// Blocked terminal -> (its status time, the prompt read then): read again only when it changes.
@@ -136,6 +143,9 @@ pub async fn run(session: &str, backend: Backend) -> i32 {
         backend,
         ready: false,
         down: Vec::new(),
+        tmux: Tmux::from_env(),
+        hc_terms: Vec::new(),
+        tmux_terms: Vec::new(),
         table: AgentTable::default(),
         agents_subscribed: false,
         asks: HashMap::new(),
@@ -151,18 +161,30 @@ pub async fn run(session: &str, backend: Backend) -> i32 {
     };
     let activity_poll = activity_poll();
     let mut activity_seen = tokio::time::Instant::now();
+    let tmux_poll = tmux_poll();
+    let mut tmux_seen = tokio::time::Instant::now();
     loop {
         // While the phone watches the list, a log that moved updates its agent's time.
         if session.agents_subscribed && activity_seen.elapsed() >= activity_poll {
             activity_seen = tokio::time::Instant::now();
             session.refresh().await;
         }
+        // tmux says nothing when a pane changes: it is asked again on a timer, only while
+        // the list or a chat is watched.
+        let tmux = session.tmux_watched();
+        if tmux && tmux_seen.elapsed() >= tmux_poll {
+            tmux_seen = tokio::time::Instant::now();
+            session.refresh_tmux().await;
+        }
         // Watch the logs on a timer only while some chat is open.
         let chats = !session.subs.is_empty() || session.ask_pending();
         let next = if !chats && !session.agents_subscribed {
             rx.recv().await
         } else {
-            let wait = activity_wait(chats, activity_seen.elapsed(), activity_poll);
+            let mut wait = activity_wait(chats, activity_seen.elapsed(), activity_poll);
+            if tmux {
+                wait = wait.min(tmux_poll.saturating_sub(tmux_seen.elapsed()));
+            }
             match tokio::time::timeout(wait, rx.recv()).await {
                 Ok(next) => next,
                 Err(_) if !chats => continue,
@@ -183,7 +205,11 @@ pub async fn run(session: &str, backend: Backend) -> i32 {
             Some(Input::Live { sub, text }) => session.live_read(&sub, text),
             Some(Input::HcClosed) => {
                 eprintln!("pocketd: herdr-core closed the connection");
-                return 1;
+                // With tmux too the link goes on; herdr-core's agents stay, stale.
+                if !session.backend.tmux() {
+                    return 1;
+                }
+                session.hc_closed().await;
             }
             Some(Input::Eof) | None => return 0,
         }
@@ -263,6 +289,18 @@ fn activity_poll() -> Duration {
         .and_then(|v| v.parse().ok())
         .unwrap_or(60_000);
     Duration::from_millis(ms)
+}
+
+/// How often tmux is asked for its panes while they are watched.
+const TMUX_POLL: Duration = Duration::from_secs(2);
+
+/// [`TMUX_POLL`], or `POCKET_TMUX_POLL_MS` (tests).
+fn tmux_poll() -> Duration {
+    std::env::var("POCKET_TMUX_POLL_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|ms| *ms > 0)
+        .map_or(TMUX_POLL, Duration::from_millis)
 }
 
 /// How long the serve loop may wait for input: one chat tick while a chat is open (or a
@@ -2076,6 +2114,9 @@ impl Session {
             }
         }
         self.ready = true;
+        if self.backend.tmux() {
+            self.refresh_tmux().await;
+        }
         let hc_version = match self.hc.as_ref() {
             Some(hc) => {
                 let core: Value = hc
@@ -2106,10 +2147,8 @@ impl Session {
             .await
             .map_err(|e| hc_error(&e))?;
         self.hc = Some(hc);
-        let asks = self.read_asks(&terminals).await;
-        self.table.replace(terminals, &asks);
-        let active = self.log_times();
-        self.table.set_active(&active);
+        self.hc_terms = hc_only(terminals);
+        self.publish().await;
         forward_events(events, self.input.clone());
         // Sessions the phone started that the desk app does not show yet.
         tokio::spawn(crate::layout::sync(
@@ -2123,39 +2162,105 @@ impl Session {
     /// Re-read hc's terminals after it reports a change, tell the phone what differs and
     /// look at the open chats.
     async fn refresh(&mut self) {
-        let Some(hc) = self.hc.as_ref() else {
-            return;
-        };
-        match hc
-            .call::<hc::types::ListResult>("terminal.list", json!({}))
-            .await
-        {
-            Ok(list) => {
-                let asks = self.read_asks(&list.terminals).await;
-                let mut changes = self.table.replace(list.terminals, &asks);
-                let active = self.log_times();
-                for a in self.table.set_active(&active) {
-                    changes.upsert.retain(|u| u.terminal != a.terminal);
-                    changes.upsert.push(a);
-                }
-                let table = &self.table;
-                self.answered.retain(|(t, since), _| {
-                    table
-                        .terminal(t)
-                        .is_some_and(|x| x.status_ms.unwrap_or(x.created_ms) == *since)
-                });
-                // Arrows pending for a prompt that is gone are forgotten with it.
-                self.unsettled
-                    .retain(|(t, id)| asks.get(t).is_some_and(|a| a.id == *id));
-
-                if self.agents_subscribed && !changes.is_empty() {
-                    self.out.notify(
-                        "agents.changed",
-                        json!({"upsert": changes.upsert, "removed": changes.removed}),
+        if let Some(hc) = self.hc.as_ref() {
+            match hc
+                .call::<hc::types::ListResult>("terminal.list", json!({}))
+                .await
+            {
+                Ok(list) => self.hc_terms = hc_only(list.terminals),
+                Err(e) => {
+                    eprintln!("pocketd: terminal.list failed: {e}");
+                    // herdr-core alone: nothing changes, as before.
+                    if !self.backend.tmux() {
+                        self.poll_chats().await;
+                        return;
+                    }
+                    stale(
+                        &mut self.hc_terms,
+                        "herdr-core isn't answering: this is the last state seen",
                     );
                 }
             }
-            Err(e) => eprintln!("pocketd: terminal.list failed: {e}"),
+        }
+        self.publish().await;
+    }
+
+    /// Re-read tmux's panes. A tmux that fails keeps its last panes, stale; no server is
+    /// no panes.
+    async fn refresh_tmux(&mut self) {
+        match self.tmux.list(&Proc::system()).await {
+            Ok(list) => self.tmux_terms = list,
+            Err(e) => {
+                eprintln!("pocketd: tmux list-panes failed: {e:?}");
+                stale(
+                    &mut self.tmux_terms,
+                    "tmux isn't answering: this is the last state seen",
+                );
+            }
+        }
+        self.publish().await;
+    }
+
+    /// herdr-core hung up (`both` only): its agents stay, stale, and tmux's go on.
+    async fn hc_closed(&mut self) {
+        self.hc = None;
+        if !self.down.contains(&"hc") {
+            self.down.push("hc");
+        }
+        stale(
+            &mut self.hc_terms,
+            "herdr-core stopped: reconnect to see its agents",
+        );
+        self.publish().await;
+    }
+
+    /// tmux is asked on a timer only while its panes are on the phone's screen.
+    fn tmux_watched(&self) -> bool {
+        self.backend.tmux() && (self.agents_subscribed || !self.subs.is_empty())
+    }
+
+    /// Both sources' last records as one list: herdr-core's first, then each tmux pane
+    /// whose agent herdr-core does not already show (the same foreground process). Tells
+    /// the phone what differs and looks at the open chats.
+    async fn publish(&mut self) {
+        let hc_pids: HashSet<i32> = self
+            .hc_terms
+            .iter()
+            .filter_map(|t| Some(t.foreground.as_ref()?.pid))
+            .collect();
+        let mut terminals = self.hc_terms.clone();
+        terminals.extend(
+            self.tmux_terms
+                .iter()
+                .filter(|t| {
+                    !t.foreground
+                        .as_ref()
+                        .is_some_and(|f| hc_pids.contains(&f.pid))
+                })
+                .cloned(),
+        );
+        let asks = self.read_asks(&terminals).await;
+        let mut changes = self.table.replace(terminals, &asks);
+        let active = self.log_times();
+        for a in self.table.set_active(&active) {
+            changes.upsert.retain(|u| u.terminal != a.terminal);
+            changes.upsert.push(a);
+        }
+        let table = &self.table;
+        self.answered.retain(|(t, since), _| {
+            table
+                .terminal(t)
+                .is_some_and(|x| x.status_ms.unwrap_or(x.created_ms) == *since)
+        });
+        // Arrows pending for a prompt that is gone are forgotten with it.
+        self.unsettled
+            .retain(|(t, id)| asks.get(t).is_some_and(|a| a.id == *id));
+
+        if self.agents_subscribed && !changes.is_empty() {
+            self.out.notify(
+                "agents.changed",
+                json!({"upsert": changes.upsert, "removed": changes.removed}),
+            );
         }
         self.poll_chats().await;
     }
@@ -2206,12 +2311,12 @@ impl Session {
     /// A read that finds no prompt is repeated on the poll tick ([`ASK_LOOKS`] at most): the
     /// agent can block before its dialog is drawn (seen with a two-question form).
     async fn read_asks(&mut self, terminals: &[Terminal]) -> HashMap<String, Ask> {
-        if self.hc.is_none() {
-            return HashMap::new();
-        }
         let mut cache = HashMap::new();
         let mut asks = HashMap::new();
         for t in terminals {
+            if t.labels.contains_key(crate::state::STALE) {
+                continue;
+            }
             let Some(agent) = agent_from_terminal(t) else {
                 continue;
             };
@@ -2788,6 +2893,29 @@ impl Session {
 
 /// herdr-core, for a request that needs it. Behind [`Session::ready`]: `None` means this
 /// link has no herdr-core (`--backend tmux`, or it was down at hello in `both`).
+/// herdr-core's records without any whose address looks like a tmux pane's: `tmux-`
+/// addresses are tmux's, so a herdr-core terminal named so could be typed into as a pane.
+fn hc_only(terminals: Vec<Terminal>) -> Vec<Terminal> {
+    terminals
+        .into_iter()
+        .filter(|t| {
+            let pane = t.address.starts_with("tmux-");
+            if pane {
+                eprintln!("pocketd: herdr-core terminal {} left out", t.address);
+            }
+            !pane
+        })
+        .collect()
+}
+
+/// Marks a source's last records stale, for `why`.
+fn stale(terminals: &mut [Terminal], why: &str) {
+    for t in terminals {
+        t.labels
+            .insert(crate::state::STALE.to_string(), why.to_string());
+    }
+}
+
 fn connected(hc: &Option<Hc>) -> Result<&Hc, RpcError> {
     hc.as_ref()
         .ok_or_else(|| RpcError::new(HC_NOT_RUNNING, "herdr-core is not connected"))

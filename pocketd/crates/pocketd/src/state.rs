@@ -1,9 +1,14 @@
 //! The agent table: what hc says, turned into agents, with only real changes reported.
 
 use agents::proc::Proc;
-use agents::{agent_from_terminal, run_id, Agent, Ask};
+use agents::{agent_from_terminal, run_id, Agent, Ask, CAPABILITIES};
 use hc::types::Terminal;
 use std::collections::HashMap;
+
+/// The label on a record kept from a source that did not answer the last time it was
+/// asked: the agent stays listed as last seen, and nothing can be done with it, for the
+/// label's reason.
+pub const STALE: &str = "pocket-stale";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Changes {
@@ -41,6 +46,17 @@ impl AgentTable {
             };
             agent.ask = asks.get(&t.address).cloned();
             agent.run_id = run_id(&t, agent.kind, &proc);
+            if t.labels.get("pocket-backend").is_some_and(|b| b == "tmux") {
+                crate::tmux::mark(&mut agent);
+            }
+            if let Some(why) = t.labels.get(STALE) {
+                agent.capabilities = Some(Vec::new());
+                agent.unavailable_reasons = CAPABILITIES
+                    .iter()
+                    .filter(|c| **c != "launch")
+                    .map(|c| (c.to_string(), why.clone()))
+                    .collect();
+            }
             let json = serde_json::to_string(&agent).expect("an agent serialises");
             if self.agents.get(&t.address).map(|(_, old)| old) != Some(&json) {
                 changes.upsert.push(agent.clone());

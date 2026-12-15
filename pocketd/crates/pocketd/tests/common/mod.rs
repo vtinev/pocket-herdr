@@ -146,6 +146,13 @@ impl FakeHc {
         }
     }
 
+    /// Hang up every event subscription, as a herdr-core that stops does.
+    pub fn close_subscribers(&self) {
+        for s in self.shared.subscribers.lock().unwrap().drain(..) {
+            let _ = s.shutdown(std::net::Shutdown::Both);
+        }
+    }
+
     /// Replace what `terminal.list` reports, without telling subscribers.
     pub fn replace_terminals_quietly(&self, terminals: Vec<Value>) {
         *self.shared.terminals.lock().unwrap() = terminals;
