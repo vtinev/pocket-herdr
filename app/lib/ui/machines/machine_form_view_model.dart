@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/models/machine_profile.dart';
 import '../../data/repositories/machines_repository.dart';
+import '../../data/services/backends_found.dart';
 import '../../data/services/keys.dart';
 import '../../data/services/link.dart';
 import '../shell/toast.dart';
@@ -44,6 +45,7 @@ class MachineFormViewModel extends ChangeNotifier {
       user = e.user;
       jumpHost = e.jumpHost ?? '';
       hcSession = e.hcSession;
+      _backend = e.backend;
       final auth = e.auth;
       if (auth is PasswordAuth) {
         mode = AuthMode.password;
@@ -70,6 +72,7 @@ class MachineFormViewModel extends ChangeNotifier {
   String _privateKeyText = '';
   String _passphrase = '';
   AuthMode mode = AuthMode.generate;
+  MachineBackend _backend = MachineBackend.hc;
   String? publicKeyLine;
   String? _testHostKey;
 
@@ -115,6 +118,32 @@ class MachineFormViewModel extends ChangeNotifier {
   }
 
   void useAuth(AuthMode m) => _set(() => mode = m);
+
+  /// What pocketd serves: the saved machine's, changed only by [chooseBackend]. A Test
+  /// proposes one but never switches it.
+  MachineBackend get backend => _backend;
+
+  void chooseBackend(MachineBackend b) => _set(() => _backend = b);
+
+  /// What the last Test found on the machine, once it got that far.
+  BackendsFound? get found => testSteps.map((s) => s.found).nonNulls.lastOrNull;
+
+  /// What was found, in one line for the person.
+  static String foundText(BackendsFound f) {
+    final parts = [
+      if (f.hcInstalled)
+        f.hcRunning ? 'herdr-core' : 'herdr-core (not running)',
+      if (f.tmuxInstalled)
+        [
+          'tmux',
+          ?f.tmuxVersion,
+          if (!f.tmuxServer) '(no sessions yet)',
+        ].join(' '),
+    ];
+    return parts.isEmpty
+        ? 'Found neither herdr-core nor tmux.'
+        : 'Found ${parts.join(' and ')}.';
+  }
 
   Future<void> generateKey() async {
     final key = await Keys.generateEd25519();
@@ -202,6 +231,7 @@ class MachineFormViewModel extends ChangeNotifier {
             ),
       jumpHost: _jumpHost.trim().isEmpty ? null : _jumpHost.trim(),
       hcSession: _hcSession,
+      backend: _backend,
       // A key trusted for another address is not trusted for this one.
       hostKey: sameAddress ? _hostKeyPin : _testHostKey,
       // Pinned on the first connection; a new jump host is not trusted with the old key.

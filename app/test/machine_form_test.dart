@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_herdr/data/models/machine_profile.dart';
 import 'package:pocket_herdr/data/repositories/machines_repository.dart';
+import 'package:pocket_herdr/data/services/backends_found.dart';
 import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/services/machine_store.dart';
 import 'package:pocket_herdr/ui/machines/machine_form.dart';
@@ -134,6 +135,35 @@ void fillValid(MachineFormViewModel vm) {
     ..useAuth(AuthMode.password)
     ..password = 'pw';
 }
+
+/// A link whose connect fails with [failure] (or succeeds), having found [found].
+class _FoundLink extends FakeLink {
+  _FoundLink(this.failure, BackendsFound found) {
+    this.found = found;
+  }
+  final LinkFailure? failure;
+
+  @override
+  Future<void> connect(MachineProfile profile) async {
+    if (failure != null) throw LinkError(failure!, 'x');
+  }
+}
+
+const hcOnly = BackendsFound(hcInstalled: true, hcRunning: true);
+const tmuxOnly = BackendsFound(tmuxInstalled: true, tmuxVersion: '3.5a');
+
+/// A form whose Test finds [found], then fails with [failure] or succeeds.
+MachineFormViewModel foundForm(
+  BackendsFound found, {
+  LinkFailure? failure,
+  MachineProfile? editing,
+}) => MachineFormViewModel(
+  repository: MachinesRepository(
+    store: MachineStore(MemorySecretStore()),
+    linkFactory: () => _FoundLink(failure, found),
+  ),
+  editing: editing,
+);
 
 void main() {
   test('port_out_of_range_is_rejected', () {
@@ -554,6 +584,118 @@ void main() {
       await hold(tester);
       expect(repository.machines.single.jumpHostKey, 'ssh-ed25519:j2');
       expect(repository.machines.single.hostKey, was);
+    });
+  });
+
+  group('backend', () {
+    test('a_new_machine_starts_on_herdr_core_and_saves_the_choice', () async {
+      final vm = viewModel();
+      fillValid(vm);
+      expect(vm.backend, MachineBackend.hc);
+      vm.chooseBackend(MachineBackend.tmux);
+      expect((await vm.save())!.backend, MachineBackend.tmux);
+    });
+
+    test('a_test_proposes_but_never_switches_the_backend', () async {
+      final vm = foundForm(tmuxOnly, failure: LinkFailure.hcMissing);
+      fillValid(vm);
+      await vm.runTest();
+      expect(vm.found, tmuxOnly);
+      expect(vm.found!.proposal, MachineBackend.tmux);
+      expect(vm.backend, MachineBackend.hc);
+      expect((await vm.save())!.backend, MachineBackend.hc);
+    });
+
+    test('an_existing_machine_keeps_its_saved_backend', () async {
+      final vm = foundForm(
+        hcOnly,
+        editing: desk.copyWith(backend: MachineBackend.tmux),
+      );
+      expect(vm.backend, MachineBackend.tmux);
+      await vm.runTest();
+      expect(vm.found!.proposal, MachineBackend.hc);
+      expect(vm.backend, MachineBackend.tmux);
+      expect((await vm.save())!.backend, MachineBackend.tmux);
+    });
+
+    test('what_was_found_reads_as_one_line', () {
+      expect(
+        MachineFormViewModel.foundText(hcOnly),
+        'Found herdr-core.',
+      );
+      expect(
+        MachineFormViewModel.foundText(tmuxOnly),
+        'Found tmux 3.5a (no sessions yet).',
+      );
+      expect(
+        MachineFormViewModel.foundText(
+          const BackendsFound(
+            hcInstalled: true,
+            tmuxInstalled: true,
+            tmuxServer: true,
+          ),
+        ),
+        'Found herdr-core (not running) and tmux.',
+      );
+      expect(
+        MachineFormViewModel.foundText(BackendsFound.none),
+        'Found neither herdr-core nor tmux.',
+      );
+    });
+
+    testWidgets('the_form_shows_what_was_found_and_the_person_confirms', (
+      tester,
+    ) async {
+      final vm = foundForm(tmuxOnly, failure: LinkFailure.hcMissing);
+      fillValid(vm);
+      await tester.pumpWidget(MaterialApp(home: MachineForm(viewModel: vm)));
+      expect(find.byKey(const Key('found')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('test-button')));
+      await tester.tap(find.byKey(const Key('test-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Found tmux 3.5a (no sessions yet).'), findsOneWidget);
+      expect(vm.backend, MachineBackend.hc);
+      await tester.ensureVisible(find.byKey(const Key('use-proposal')));
+      expect(find.text('Use tmux'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('use-proposal')));
+      await tester.pumpAndSettle();
+      expect(vm.backend, MachineBackend.tmux);
+      expect(find.byKey(const Key('use-proposal')), findsNothing);
+      final choice = tester.widget<SegmentedButton<MachineBackend>>(
+        find.byKey(const Key('backend-choice')),
+      );
+      expect(choice.selected, {MachineBackend.tmux});
+    });
+
+    testWidgets('the_choice_control_changes_the_backend', (tester) async {
+      final vm = viewModel();
+      fillValid(vm);
+      await tester.pumpWidget(MaterialApp(home: MachineForm(viewModel: vm)));
+      await tester.ensureVisible(find.byKey(const Key('backend-choice')));
+      await tester.tap(find.text('Both'));
+      await tester.pumpAndSettle();
+      expect(vm.backend, MachineBackend.both);
+    });
+
+    testWidgets('neither_found_shows_the_install_hint_and_tmux', (
+      tester,
+    ) async {
+      final vm = foundForm(BackendsFound.none, failure: LinkFailure.hcMissing);
+      fillValid(vm);
+      await tester.pumpWidget(MaterialApp(home: MachineForm(viewModel: vm)));
+      await tester.ensureVisible(find.byKey(const Key('test-button')));
+      await tester.tap(find.byKey(const Key('test-button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Install herdr-core on this machine, then test again.'),
+        findsOneWidget,
+      );
+      expect(find.text('Found neither herdr-core nor tmux.'), findsOneWidget);
+      expect(
+        find.text('Or install tmux and start it, then choose tmux.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('use-proposal')), findsNothing);
     });
   });
 }

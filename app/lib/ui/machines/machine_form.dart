@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../../data/models/machine_profile.dart';
 import '../../data/repositories/machines_repository.dart';
+import '../../data/services/backends_found.dart';
 import '../shell/hold_button.dart';
 import '../theme/tokens.dart';
 import 'machine_form_view_model.dart';
@@ -155,6 +157,22 @@ class _MachineFormState extends State<MachineForm> {
                 (v) => vm.hcSession = v,
                 MachineField.hcSession,
               ),
+              const SizedBox(height: 8),
+              Text(
+                'Agents from',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 4),
+              SegmentedButton<MachineBackend>(
+                key: const Key('backend-choice'),
+                showSelectedIcon: false,
+                segments: [
+                  for (final b in MachineBackend.values)
+                    ButtonSegment(value: b, label: Text(_backendLabel(b))),
+                ],
+                selected: {vm.backend},
+                onSelectionChanged: (s) => vm.chooseBackend(s.first),
+              ),
               const SizedBox(height: 16),
               OutlinedButton(
                 key: const Key('test-button'),
@@ -170,6 +188,7 @@ class _MachineFormState extends State<MachineForm> {
                 if (vm.testFailureDetail case final d? when d.isNotEmpty)
                   Text(d, style: Theme.of(context).textTheme.bodySmall),
               ],
+              if (vm.found case final f?) _found(f),
               if (vm.keyChange case final change?) _keyChange(change),
               const SizedBox(height: 16),
               FilledButton(
@@ -180,6 +199,38 @@ class _MachineFormState extends State<MachineForm> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  static String _backendLabel(MachineBackend b) => switch (b) {
+    MachineBackend.hc => 'herdr-core',
+    MachineBackend.tmux => 'tmux',
+    MachineBackend.both => 'Both',
+  };
+
+  /// What the Test found, and what to choose: proposed, never switched for the person.
+  Widget _found(BackendsFound f) {
+    final proposal = f.proposal;
+    return Padding(
+      key: const Key('found'),
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(MachineFormViewModel.foundText(f)),
+          if (proposal == null)
+            const Text('Or install tmux and start it, then choose tmux.')
+          else if (proposal != vm.backend)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const Key('use-proposal'),
+                onPressed: () => vm.chooseBackend(proposal),
+                child: Text('Use ${_backendLabel(proposal).toLowerCase()}'),
+              ),
+            ),
+        ],
       ),
     );
   }
