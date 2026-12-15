@@ -24,6 +24,7 @@ class LiveTerminal extends StatefulWidget {
     required this.paused,
     this.note,
     required this.onHash,
+    this.onClosed,
   });
 
   final Stream<ScreenUpdate> updates;
@@ -37,6 +38,10 @@ class LiveTerminal extends StatefulWidget {
   /// The hash of the screen as drawn, once every byte it covers is written; null when
   /// it cannot be trusted (reset, closed, paused).
   final ValueChanged<String?> onHash;
+
+  /// The stream ended, with pocketd's reason: `gone` (the terminal no longer exists),
+  /// `lost`, or another.
+  final ValueChanged<String>? onClosed;
 
   @override
   State<LiveTerminal> createState() => _LiveTerminalState();
@@ -159,9 +164,10 @@ class _LiveTerminalState extends State<LiveTerminal>
           _tooFast = true;
           _startClean();
         });
-      case ScreenClosed():
+      case ScreenClosed(:final reason):
         _hash = null;
         widget.onHash(null);
+        widget.onClosed?.call(reason);
     }
   }
 
@@ -221,7 +227,9 @@ class _LiveTerminalState extends State<LiveTerminal>
     // Out of view: bring it to the bottom edge, so what led up to it shows too.
     final shown = y >= p.pixels && y + line <= p.pixels + p.viewportDimension;
     if (shown) return;
-    _rowsScroll.jumpTo((y + line - p.viewportDimension).clamp(0, p.maxScrollExtent));
+    _rowsScroll.jumpTo(
+      (y + line - p.viewportDimension).clamp(0, p.maxScrollExtent),
+    );
   }
 
   /// Width of one cell per point of font size, measured once.

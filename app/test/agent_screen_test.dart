@@ -206,6 +206,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a_terminal_that_is_gone_says_so_and_takes_no_typing', (
+    tester,
+  ) async {
+    final backend = FakeBackend()..screenText = 'last screen';
+    await open(tester, backend);
+    expect(composerOn(tester), isTrue);
+    backend.screenCtrl.add(const ScreenClosed('gone'));
+    await settle(tester);
+    // Its last screen stays, dimmed; it says what happened instead of waiting for ever.
+    expect(shown(tester), contains('last screen'));
+    expect(
+      find.textContaining("It's gone: the terminal was closed"),
+      findsWidgets,
+    );
+    expect(find.textContaining('Waiting for the screen'), findsNothing);
+    expect(composerOn(tester), isFalse);
+    expect(tappable(tester, 'key-enter'), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the_screen_page_notices_going_offline', (tester) async {
     final backend = FakeBackend();
     await open(tester, backend);

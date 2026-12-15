@@ -86,6 +86,10 @@ class _TerminalPaneState extends State<TerminalPane>
 
   bool get _fresh => _hash != null;
 
+  /// Why the stream ended (`gone`, `lost` ...); null while it runs. Nothing more comes on
+  /// a closed stream: it says so instead of waiting for ever.
+  String? _closed;
+
   @override
   void initState() {
     super.initState();
@@ -95,6 +99,7 @@ class _TerminalPaneState extends State<TerminalPane>
 
   void _resubscribe() {
     _hash = null;
+    _closed = null;
     _stream = widget.stale || _background ? null : widget.updates();
   }
 
@@ -214,13 +219,21 @@ class _TerminalPaneState extends State<TerminalPane>
     final live = !widget.stale && _fresh;
     // A guarded view types only against a screen it has seen; a plain terminal needs
     // only the link (Enter still waits for a fresh read).
-    final reachable = widget.guarded ? live : !widget.stale;
+    final reachable =
+        _closed == null && (widget.guarded ? live : !widget.stale);
     final canType = reachable && widget.sendOff == null;
     final canPress = reachable && widget.keysOff == null;
     // What the backend does not offer, each reason once.
     final off = {widget.sendOff, widget.keysOff}.nonNulls.join(' ');
+    final closed = switch (_closed) {
+      null => null,
+      'gone' => "It's gone: the terminal was closed on the machine.",
+      _ => 'Lost the screen. Go back and open it again.',
+    };
     final why = widget.stale
         ? '${widget.offlineReason ?? 'Offline'}. Typing is off until the screen is live.'
+        : closed != null
+        ? '$closed Typing is off.'
         : off.isNotEmpty
         ? off
         : (_fresh
@@ -239,8 +252,12 @@ class _TerminalPaneState extends State<TerminalPane>
         Expanded(
           child: LiveTerminal(
             updates: _stream ?? const Stream.empty(),
-            paused: widget.stale,
+            paused: widget.stale || closed != null,
+            note: widget.stale ? null : closed,
             onHash: _onHash,
+            onClosed: (reason) {
+              if (mounted) setState(() => _closed = reason);
+            },
           ),
         ),
         if (why != null)
