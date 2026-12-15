@@ -3,7 +3,7 @@
   "packages": {
     ".": {
       "release-type": "simple",
-      "package-name": "pocket-herdr",
+      "package-name": "pocketdevdesk",
       "draft": true,
       "force-tag-creation": true,
       "changelog-sections": [

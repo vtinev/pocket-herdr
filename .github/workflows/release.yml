@@ -73,7 +73,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           mkdir out
-          cp app/build/app/outputs/flutter-apk/app-release.apk "out/pocket-herdr-${TAG#v}.apk"
+          cp app/build/app/outputs/flutter-apk/app-release.apk "out/pocketdevdesk-${TAG#v}.apk"
           cp app/assets/pocketd/pocketd-x86_64-linux app/assets/pocketd/pocketd-aarch64-linux out/
           (cd out && sha256sum * > SHA256SUMS)
       - name: Upload to the draft release
