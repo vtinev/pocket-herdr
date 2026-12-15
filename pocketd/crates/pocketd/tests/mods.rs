@@ -476,3 +476,24 @@ fn git_work_reports_clean_dirty_and_unpushed_repositories() {
         ])
     );
 }
+
+#[test]
+fn the_phone_copy_of_the_gallery_matches_the_catalogue() {
+    let home = tempfile::tempdir().unwrap();
+    let out = pocketd(home.path(), &["mod", "gallery-json"]);
+    assert!(out.status.success());
+    let built: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let asset = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../app/assets/gallery.json");
+    let shipped: Value = serde_json::from_str(&fs::read_to_string(&asset).unwrap()).unwrap();
+    assert_eq!(
+        built, shipped,
+        "app/assets/gallery.json is out of date: run tool/build-gallery.sh"
+    );
+    let ids: Vec<&str> = built["mods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["plan-quotas", "disk", "git-work", "system-load"]);
+}

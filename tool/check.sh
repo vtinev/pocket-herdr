@@ -10,6 +10,7 @@ cd "$root/pocketd"
 cargo fmt --check
 [ "$quick" = 1 ] || cargo clippy --all-targets -- -D warnings
 cargo test
+"$root/tool/build-gallery.sh" --check
 
 cd "$root/app"
 "$flutter_bin" pub get

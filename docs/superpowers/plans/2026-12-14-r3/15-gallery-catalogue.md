@@ -33,7 +33,7 @@ test -f pocketd/mods/system-load/collect.py && grep -q 'fn pocketd(home: &Path' 
 
 ## Steps
 
-- [ ] 1. Add the drift test. At the END of `pocketd/crates/pocketd/tests/mods.rs`, append:
+- [x] 1. Add the drift test. At the END of `pocketd/crates/pocketd/tests/mods.rs`, append:
 
 ```rust
 #[test]
@@ -64,13 +64,13 @@ Run it; it must FAIL (`gallery-json` does not exist yet):
 (cd pocketd && cargo test -p pocketd --test mods the_phone_copy) && echo 'UNEXPECTED PASS' || echo 'fails as expected'
 ```
 
-- [ ] 2. In `pocketd/crates/pocketd/Cargo.toml`, find `serde_json = "1"` under `[dependencies]` and add the line after it:
+- [x] 2. In `pocketd/crates/pocketd/Cargo.toml`, find `serde_json = "1"` under `[dependencies]` and add the line after it:
 
 ```toml
 sha2 = "0.11"
 ```
 
-- [ ] 3. Create `pocketd/crates/pocketd/src/gallery.rs` with exactly:
+- [x] 3. Create `pocketd/crates/pocketd/src/gallery.rs` with exactly:
 
 ```rust
 //! The gallery: mods that ship inside pocketd. Plan Quotas writes itself on every list
@@ -239,7 +239,7 @@ mod tests {
 
 The unit tests at its end check rule 1 and rule 2 (`the_digest_ignores_order_but_not_names_or_bytes`).
 
-- [ ] 4. In `pocketd/crates/pocketd/src/main.rs`:
+- [x] 4. In `pocketd/crates/pocketd/src/main.rs`:
 
   a. Find `mod fs;` (first line) and add after it:
 
@@ -276,7 +276,7 @@ add:
 
 Check: `(cd pocketd && cargo build -p pocketd && cargo test -p pocketd --bin pocketd gallery)`. Expected: `2 passed`.
 
-- [ ] 5. Create `tool/build-gallery.sh` with exactly:
+- [x] 5. Create `tool/build-gallery.sh` with exactly:
 
 ```bash
 #!/usr/bin/env bash
@@ -310,7 +310,7 @@ python3 -c "import json; print([m['id'] for m in json.load(open('app/assets/gall
 
 Expected: `in date`, then `['plan-quotas', 'disk', 'git-work', 'system-load']`. Never edit `app/assets/gallery.json` by hand; run the script again.
 
-- [ ] 6. In `app/pubspec.yaml`, find:
+- [x] 6. In `app/pubspec.yaml`, find:
 
 ```yaml
     - assets/logos/
@@ -322,7 +322,7 @@ Expected: `in date`, then `['plan-quotas', 'disk', 'git-work', 'system-load']`. 
     - assets/gallery.json
 ```
 
-- [ ] 7. In `tool/check.sh`, find:
+- [x] 7. In `tool/check.sh`, find:
 
 ```bash
 cargo test
@@ -339,7 +339,7 @@ cargo test
 cd "$root/app"
 ```
 
-- [ ] 8. Run the tests and lint:
+- [x] 8. Run the tests and lint:
 
 ```sh
 (cd pocketd && cargo test -p pocketd --test mods && cargo test -p pocketd --bin pocketd gallery)

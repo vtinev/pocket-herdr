@@ -1,4 +1,5 @@
 mod fs;
+mod gallery;
 mod layout;
 mod mods;
 mod preview;
@@ -47,6 +48,9 @@ enum ModCommand {
         /// The mod's folder name.
         name: String,
     },
+    /// Print the gallery catalogue as JSON, for tool/build-gallery.sh.
+    #[command(hide = true)]
+    GalleryJson,
 }
 
 fn main() {
@@ -58,6 +62,12 @@ fn main() {
         Command::Mod {
             command: ModCommand::New { name },
         } => std::process::exit(mods::new_cli(&name)),
+        Command::Mod {
+            command: ModCommand::GalleryJson,
+        } => println!(
+            "{}",
+            serde_json::to_string_pretty(&gallery::catalogue_json()).expect("json")
+        ),
         Command::Serve { session } => {
             // One thread is plenty for one phone, and keeps an idle process cheap.
             let runtime = tokio::runtime::Builder::new_current_thread()

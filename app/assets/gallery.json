@@ -1,0 +1,69 @@
+{
+  "mods": [
+    {
+      "about": "Plan limits and usage of the coding agents on the machine.",
+      "digest": "sha256:3c03fc252133e5fadd51da3dc41a8a7196203219482a83083f274e73f3f00c34",
+      "icon": "gauge",
+      "id": "plan-quotas",
+      "needs": [
+        "python3"
+      ],
+      "places": [
+        "page",
+        "home_strip",
+        "widget"
+      ],
+      "title": "Plan Quotas",
+      "version": "1.4.0"
+    },
+    {
+      "about": "How full the disks are.",
+      "digest": "sha256:ea85dca491154456e19fc693519cc8ed2078291f1e7241e61bbc7fe7638f6a22",
+      "icon": "disk",
+      "id": "disk",
+      "needs": [
+        "python3"
+      ],
+      "places": [
+        "page",
+        "home_strip",
+        "widget"
+      ],
+      "title": "Disk",
+      "version": "1.0.0"
+    },
+    {
+      "about": "Uncommitted and unpushed work in your git repositories.",
+      "digest": "sha256:1b7089b44f58d7f0371e1412bade5218ccfbcf12c66210c05c8cea8883ce0762",
+      "icon": "git",
+      "id": "git-work",
+      "needs": [
+        "python3",
+        "git"
+      ],
+      "places": [
+        "page",
+        "home_strip",
+        "widget"
+      ],
+      "title": "Git work",
+      "version": "1.0.0"
+    },
+    {
+      "about": "Load, memory, temperatures and uptime.",
+      "digest": "sha256:ac2c0fb06403d60848ede2f93a7ed5548bceeb17ed6173b873ff6146a50ea44a",
+      "icon": "cpu",
+      "id": "system-load",
+      "needs": [
+        "python3"
+      ],
+      "places": [
+        "page",
+        "home_strip",
+        "widget"
+      ],
+      "title": "System load",
+      "version": "1.0.0"
+    }
+  ]
+}
