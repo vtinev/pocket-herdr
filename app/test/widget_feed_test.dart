@@ -87,6 +87,21 @@ void main() {
       },
     );
 
+    test('a_row_link_names_the_run', () {
+      final d = agentsData(
+        [
+          onMachine(
+            'm1',
+            Agent.fromJson({...agent('t1').toJson(), 'run_id': 'p5-6'}),
+          ),
+        ],
+        live: true,
+        now: _now,
+      );
+      final rows = (d['rows']! as List).cast<Map<String, Object?>>();
+      expect(rows.single['link'], 'pocketherdr://agent/m1/t1?run=p5-6');
+    });
+
     test('nothing_waiting_is_all_clear_with_the_working_count', () {
       final d = agentsData(
         [

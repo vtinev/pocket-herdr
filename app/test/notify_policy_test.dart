@@ -136,9 +136,47 @@ void main() {
       p.update([working('t1')], t0, foreground: false),
       p.update([blocked('t1')], t0, foreground: false).single as Show,
     ).$2.link!;
-    expect(parseAgentLink(l), ('m1', 't1'));
-    expect(parseAgentLink('pocketherdr://agent/m%201/t2'), ('m 1', 't2'));
+    expect(parseAgentLink(l), (machineId: 'm1', terminal: 't1', runId: null));
+    expect(parseAgentLink('pocketherdr://agent/m%201/t2'), (
+      machineId: 'm 1',
+      terminal: 't2',
+      runId: null,
+    ));
     expect(parseAgentLink('https://example.com/agent/m/t'), isNull);
     expect(parseAgentLink('pocketherdr://agent/m'), isNull);
+  });
+
+  test('a_link_carries_the_run_when_the_agent_has_one', () {
+    final ran = onMachine(
+      'm1',
+      Agent.fromJson({...agent('t1').toJson(), 'run_id': 'p12-34'}),
+    );
+    expect(agentLink(ran), 'pocketherdr://agent/m1/t1?run=p12-34');
+    expect(
+      agentLink(onMachine('m1', agent('t1'))),
+      'pocketherdr://agent/m1/t1',
+    );
+    expect(parseAgentLink(agentLink(ran)), (
+      machineId: 'm1',
+      terminal: 't1',
+      runId: 'p12-34',
+    ));
+    expect(parseAgentLink('pocketherdr://agent/m1/t1?run='), (
+      machineId: 'm1',
+      terminal: 't1',
+      runId: null,
+    ), reason: 'an empty run is no run');
+    expect(parseAgentLink('pocketherdr://agent/m1?run=p1-1'), isNull);
+  });
+
+  test('an_alert_links_to_the_run_it_was_about', () {
+    MachineAgent run(MachineAgent a) => onMachine(
+      'm1',
+      Agent.fromJson({...a.agent.toJson(), 'run_id': 'p5-6'}),
+    );
+    p.update([run(working('t1'))], t0, foreground: false);
+    final s =
+        p.update([run(blocked('t1'))], t0, foreground: false).single as Show;
+    expect(s.link, 'pocketherdr://agent/m1/t1?run=p5-6');
   });
 }

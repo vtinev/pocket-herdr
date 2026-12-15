@@ -279,11 +279,11 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
     if (parseModLink(link) case final mod?) return _openMod(mod);
     final target = parseAgentLink(link);
     if (target == null) return;
-    final (machine, terminal) = target;
+    final (:machineId, :terminal, :runId) = target;
     final item = await services.agents.agents
         .map(
           (all) => all.where(
-            (a) => a.machineId == machine && a.agent.terminal == terminal,
+            (a) => a.machineId == machineId && a.agent.terminal == terminal,
           ),
         )
         .firstWhere((m) => m.isNotEmpty)
@@ -302,6 +302,11 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
         ),
       ),
     );
+    // The alert was about an agent that is no longer the one at this address.
+    final now = item.agent.runId;
+    if (runId != null && now != null && now != runId) {
+      services.toasts.show('A new agent started here since this alert');
+    }
   }
 
   /// A tapped mod widget opens that mod's page, once its strips are read.

@@ -14,7 +14,7 @@ class Show extends NotifyAction {
   final String title;
   final String body;
 
-  /// Opens that agent's chat (`pocketherdr://agent/<machine>/<terminal>`).
+  /// Opens that agent's chat (`pocketherdr://agent/<machine>/<terminal>[?run=<run>]`).
   final String? link;
 }
 
@@ -150,15 +150,28 @@ class NotifyPolicy {
   }
 }
 
-/// Opens that agent's chat: a notification's or a home-screen widget's target.
-String agentLink(MachineAgent a) =>
-    'pocketherdr://agent/${Uri.encodeComponent(a.machineId)}/${Uri.encodeComponent(a.agent.terminal)}';
+/// Opens that agent's chat: a notification's or a home-screen widget's target. Names the
+/// agent's run when it has one, so opening it later can tell a replaced agent.
+String agentLink(MachineAgent a) {
+  final base =
+      'pocketherdr://agent/${Uri.encodeComponent(a.machineId)}/${Uri.encodeComponent(a.agent.terminal)}';
+  final run = a.agent.runId;
+  return run == null ? base : '$base?run=${Uri.encodeQueryComponent(run)}';
+}
 
-/// The machine and terminal a notification's link opens; null for anything else.
-(String, String)? parseAgentLink(String link) {
+/// The machine, terminal and run a notification's link opens; null for anything else. A
+/// link from before runs has no `run`.
+({String machineId, String terminal, String? runId})? parseAgentLink(
+  String link,
+) {
   final u = Uri.tryParse(link);
   if (u == null || u.scheme != 'pocketherdr' || u.host != 'agent') return null;
   final parts = u.pathSegments;
   if (parts.length != 2 || parts.any((p) => p.isEmpty)) return null;
-  return (parts[0], parts[1]);
+  final run = u.queryParameters['run'];
+  return (
+    machineId: parts[0],
+    terminal: parts[1],
+    runId: run == null || run.isEmpty ? null : run,
+  );
 }
