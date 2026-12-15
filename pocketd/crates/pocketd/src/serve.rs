@@ -859,9 +859,7 @@ impl Session {
                 // Typed at once; terminal.keys is the fallback, slow but always there, and
                 // only for keys that surely did not land: a second arrow moves on, a second
                 // Space toggles back.
-                if let Err((_, maybe_typed)) =
-                    hc::type_bytes_or_untyped(&self.socket, t, &bytes).await
-                {
+                if let Err((_, maybe_typed)) = self.term_type(t, &bytes).await {
                     if maybe_typed {
                         return Err(RpcError::new(
                             UNCONFIRMED,
@@ -916,10 +914,10 @@ impl Session {
             // A shell: typed raw, then Enter. hc's terminal.send can wait 60 s for a desk
             // draft before its Enter.
             let paste = format!("\x1b[200~{}\x1b[201~", typeable(&text));
-            hc::type_bytes_or_untyped(&self.socket, &t, paste.as_bytes())
+            self.term_type(&t, paste.as_bytes())
                 .await
                 .map_err(paste_error)?;
-            hc::type_bytes(&self.socket, &t, b"\r")
+            self.term_type(&t, b"\r")
                 .await
                 .map_err(|_| unsure(UNSURE_SENT))?;
             return Ok(json!({"sent": "trusted"}));
@@ -953,7 +951,7 @@ impl Session {
         } else {
             let screen = self.open_model_picker(&t, kind).await?;
             // Closed again at once: reading is all this was for.
-            let _ = hc::type_bytes(&self.socket, &t, ESC).await;
+            let _ = self.term_type(&t, ESC).await;
             parse_picker(kind, &screen)
                 .map(|p| p.rows)
                 .unwrap_or_default()
@@ -987,7 +985,7 @@ impl Session {
         let label = picker.rows[target].label.clone();
         let key: &[u8] = if target < at { UP } else { DOWN };
         for _ in 0..at.abs_diff(target) {
-            hc::type_bytes(&self.socket, &t, key)
+            self.term_type(&t, key)
                 .await
                 .map_err(|_| unsure(UNSURE_SWITCH))?;
         }
@@ -1002,7 +1000,7 @@ impl Session {
         }
         if kind == AgentKind::Codex {
             // Its reasoning level comes next: the one it offers is kept.
-            hc::type_bytes(&self.socket, &t, b"\r")
+            self.term_type(&t, b"\r")
                 .await
                 .map_err(|_| unsure(UNSURE_SWITCH))?;
             if self
@@ -1015,7 +1013,7 @@ impl Session {
             }
         }
         // `s`: this session only, never the default for every new one.
-        hc::type_bytes(&self.socket, &t, b"s")
+        self.term_type(&t, b"s")
             .await
             .map_err(|_| unsure(UNSURE_SWITCH))?;
         let after = self
@@ -1032,7 +1030,7 @@ impl Session {
                 self.back_out(&t, 1).await;
                 return Err(not_switched());
             }
-            hc::type_bytes(&self.socket, &t, b"\r")
+            self.term_type(&t, b"\r")
                 .await
                 .map_err(|_| unsure(UNSURE_SWITCH))?;
             self.read_until(&t, |s| !claude_confirm_showing(s))
@@ -1054,7 +1052,7 @@ impl Session {
         self.open_model_picker(t, AgentKind::Opencode).await?;
         // The name up to its details ("qwen3 (40k, local)"): the search matches words.
         let search = name.split(" (").next().unwrap_or(&name).to_string();
-        hc::type_bytes(&self.socket, t, typeable(&search).as_bytes())
+        self.term_type(t, typeable(&search).as_bytes())
             .await
             .map_err(|_| unsure(UNSURE_SWITCH))?;
         // Only its row left under the search: Enter picks it, whatever is highlighted.
@@ -1069,7 +1067,7 @@ impl Session {
                 format!("Couldn't single out {name} in its list: pick it at the desk"),
             ));
         }
-        hc::type_bytes(&self.socket, t, b"\r")
+        self.term_type(t, b"\r")
             .await
             .map_err(|_| unsure(UNSURE_SWITCH))?;
         self.read_until(t, |s| !opencode_picker_showing(s))
@@ -1106,20 +1104,20 @@ impl Session {
     /// A draft typed at the desk is left as it was: what was typed is taken back out.
     async fn open_model_picker(&self, t: &str, kind: AgentKind) -> Result<String, RpcError> {
         let cmd = picker_command(kind).ok_or_else(not_switched)?;
-        hc::type_bytes(&self.socket, t, cmd.as_bytes())
+        self.term_type(t, cmd.as_bytes())
             .await
             .map_err(|_| RpcError::new(HC_ERROR, "Couldn't type into it"))?;
         // Waits for the whole command alone in the input: Codex suggests it above its
         // input while the last letters are still arriving. A draft never gets there.
         let typed = self.read_until(t, |s| input_holds_only(s, cmd)).await;
         if typed.is_none() {
-            let _ = hc::type_bytes(&self.socket, t, &vec![0x7f; cmd.len()]).await;
+            let _ = self.term_type(t, &vec![0x7f; cmd.len()]).await;
             return Err(RpcError::new(
                 NO_MODELS,
                 "Something is typed in its input at the desk: not switched",
             ));
         }
-        hc::type_bytes(&self.socket, t, b"\r")
+        self.term_type(t, b"\r")
             .await
             .map_err(|_| unsure(UNSURE_SWITCH))?;
         let shows = |s: &str| match kind {
@@ -1134,7 +1132,7 @@ impl Session {
     /// Esc `times`: out of a picker (and Codex's reasoning step) without choosing.
     async fn back_out(&self, t: &str, times: usize) {
         for _ in 0..times {
-            let _ = hc::type_bytes(&self.socket, t, ESC).await;
+            let _ = self.term_type(t, ESC).await;
         }
     }
 
@@ -1305,7 +1303,7 @@ impl Session {
             Err(_) => usize::MAX,
         };
         let paste = format!("\x1b[200~{clean}\x1b[201~");
-        hc::type_bytes_or_untyped(&self.socket, t, paste.as_bytes())
+        self.term_type(t, paste.as_bytes())
             .await
             .map_err(|e| with_offset(paste_error(e), from, &file))?;
         match self
@@ -1320,9 +1318,7 @@ impl Session {
                 // nothing is cleared into it.
                 if !entered {
                     let presses = clean.lines().count().max(1) + 2;
-                    let cleared = hc::type_bytes(&self.socket, t, &vec![0x15u8; presses])
-                        .await
-                        .is_ok();
+                    let cleared = self.term_type(t, &vec![0x15u8; presses]).await.is_ok();
                     // Still in the input after the clearing: a later send would type it
                     // twice, so it is unsure, never "not sent".
                     let still = !tail.is_empty()
@@ -1390,7 +1386,7 @@ impl Session {
                 ));
             }
             *entered = true;
-            if hc::type_bytes(&self.socket, t, b"\r").await.is_err() {
+            if self.term_type(t, b"\r").await.is_err() {
                 // It may have been half written: not known whether it landed.
                 return Err(unsure(UNSURE_SENT));
             }
@@ -1455,6 +1451,18 @@ impl Session {
             .await
             .map_err(|e| hc_error(&e))?;
         Ok(read.text)
+    }
+
+    /// Types `bytes` into `t`. A failure says whether they may have landed (`true` once
+    /// written): only bytes that surely did not may be typed again another way. A `tmux-`
+    /// address is a tmux pane; anything else is typed into herdr-core as before.
+    async fn term_type(&self, t: &str, bytes: &[u8]) -> Result<(), (RpcError, bool)> {
+        if t.starts_with("tmux-") {
+            return Err((unsupported("send"), false));
+        }
+        hc::type_bytes_or_untyped(&self.socket, t, bytes)
+            .await
+            .map_err(|(e, landed)| (hc_error(&e), landed))
     }
 
     /// A write that names the run the phone saw (`run_id`) goes ahead only while that run
@@ -2742,11 +2750,11 @@ fn unsure(message: &str) -> RpcError {
 const UNSURE_SENT: &str = "Couldn't tell if it was sent — check the screen";
 
 /// A paste that failed: unsure once its bytes went out (a re-send would type it twice).
-fn paste_error((e, maybe_typed): (HcError, bool)) -> RpcError {
+fn paste_error((e, maybe_typed): (RpcError, bool)) -> RpcError {
     if maybe_typed {
         unsure(UNSURE_SENT)
     } else {
-        hc_error(&e)
+        e
     }
 }
 
