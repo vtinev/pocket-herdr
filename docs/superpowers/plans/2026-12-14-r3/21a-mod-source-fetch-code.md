@@ -1,11 +1,12 @@
-# 21. Mods from git, part 2 of 4: fetch into a private stage, check it, never run it
+# 21a. Mods from git, part 2 of 4: fetch into a private stage, check it, never run it (the code)
 
 **Scope:** `pocketd/crates/pocketd/src/mod_source.rs`, `pocketd/crates/pocketd/src/mods.rs`,
 `pocketd/crates/pocketd/Cargo.toml`, `pocketd/Cargo.lock` (cargo updates it by itself).
-Do not touch anything else. Do not commit.
+Do not touch anything else (not `mod tests` in `mod_source.rs`: plan 21b adds the tests). Do not commit.
 
 Executes release plan `../2026-12-14-previews-gallery.md` §B4, bullet "Fetch, never run" (and the
-fetch half of "Two steps from the phone").
+fetch half of "Two steps from the phone"). Plan 21 was split in two so each half fits one session:
+this one writes the code, 21b adds the tests that prove it.
 
 **Prerequisites:** plan 20 done. Proof (must print `ok`):
 
@@ -65,17 +66,12 @@ through `file://`; never the network).
    `mods.rs`). Plans 15 and 16 make the same two changes (`sha2`, `pub(crate)`); whichever runs
    second finds them done.
 
-Every rule has a test in step 2: `a_fetch_stages_and_publishes_nothing` (1, 4, 5, 6),
-`a_hook_in_the_repository_never_runs` (2: a hook in the source repository and a hostile
-`GIT_TEMPLATE_DIR` leave no marker file), `too_many_files_are_refused` / `two_hundred_files_are_fine` /
-`more_than_5_mib_is_refused` / `a_symlink_is_refused` / `a_submodule_is_refused` /
-`a_bad_mod_json_is_refused` / `a_name_already_taken_is_refused` (3, 5). Each refusal test also
-asserts the staging folder is empty and `mods/` was not created.
-The `replaces` field is tested in plan 22 (it needs `install`).
 
 ## Steps
 
-- [ ] 1. **Dependency.** In `pocketd/crates/pocketd/Cargo.toml`, under `[dependencies]`, add the
+Copy every code block exactly as written: do not rename, reorder or "improve" anything.
+
+- [x] 1. **Dependency.** In `pocketd/crates/pocketd/Cargo.toml`, under `[dependencies]`, add the
   line `sha2 = "0.11"` directly below `serde_json = "1"` (the `agents` crate already uses this
   version, so it is in `Cargo.lock` and the cache; no network). If the line `sha2 = "0.11"` is
   already there (plan 15 adds the same line), change nothing: a second one breaks the build. In
@@ -95,278 +91,7 @@ pub(crate) fn read_manifest(dir: &Path) -> Result<Manifest, String> {
   nothing.
   Check: `(cd pocketd && cargo build -p pocketd 2>&1 | grep -E '^error' ; echo built)` prints only `built`.
 
-- [ ] 2. **Add the failing tests.** In `mod_source.rs`, inside `mod tests`, directly below the
-  line `    use super::*;` add the line:
-
-```rust
-    use std::os::unix::fs::PermissionsExt;
-```
-
-  Then add these helpers and tests at the end of `mod tests`, before its closing `}` (the last
-  line of the file), after the test `names_from_git_are_plain`:
-
-```rust
-    /// Runs `git` in `dir` for a test's own repository, without the person's config.
-    fn run_git(dir: &Path, args: &[&str]) {
-        let ok = std::process::Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .unwrap()
-            .success();
-        assert!(ok, "git {args:?}");
-    }
-
-    fn manifest(name: &str) -> String {
-        json!({"name": name, "title": "Disk", "version": "1.0.0",
-            "collect": {"argv": ["python3", "./collect.py"]}, "places": ["page"]})
-        .to_string()
-    }
-
-    /// A repository at `<tmp>/src` with `files` (path, text) in one commit.
-    fn repo(tmp: &Path, files: &[(&str, &str)]) -> PathBuf {
-        let src = tmp.join("src");
-        std::fs::create_dir_all(&src).unwrap();
-        run_git(&src, &["init", "-q"]);
-        run_git(&src, &["config", "user.email", "t@example.com"]);
-        run_git(&src, &["config", "user.name", "t"]);
-        for (path, text) in files {
-            let p = src.join(path);
-            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(p, text).unwrap();
-        }
-        commit(&src);
-        src
-    }
-
-    fn commit(src: &Path) {
-        run_git(src, &["add", "-A"]);
-        run_git(src, &["commit", "-qm", "c"]);
-    }
-
-    fn head(src: &Path) -> String {
-        let out = std::process::Command::new("git")
-            .arg("-C")
-            .arg(src)
-            .args(["rev-parse", "HEAD"])
-            .output()
-            .unwrap();
-        String::from_utf8(out.stdout).unwrap().trim().to_string()
-    }
-
-    /// How many stages are left in the staging folder.
-    fn stages(home: &Path) -> usize {
-        std::fs::read_dir(stage_root(home))
-            .map(|r| r.count())
-            .unwrap_or(0)
-    }
-
-    async fn refused(home: &Path, src: &Path, want: &str) {
-        let e = fetch(home, &Source::Local(src.to_path_buf()))
-            .await
-            .expect_err("must be refused");
-        assert_eq!(kind(&e), want, "{}", e.message);
-        assert_eq!(stages(home), 0, "the stage is removed after a failure");
-        assert!(!mods_dir(home).exists(), "nothing is published");
-    }
-
-    #[tokio::test]
-    async fn a_fetch_stages_and_publishes_nothing() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path().join("home");
-        let src = repo(
-            tmp.path(),
-            &[
-                ("mod.json", &manifest("disk")),
-                ("collect.py", "print('{}')\n"),
-            ],
-        );
-        let v = fetch(&home, &Source::Local(src.clone())).await.unwrap();
-        assert_eq!(v["name"], "disk");
-        assert_eq!(v["title"], "Disk");
-        assert_eq!(v["version"], "1.0.0");
-        assert_eq!(v["commit"], head(&src));
-        assert_eq!(v["argv"], json!(["python3", "./collect.py"]));
-        assert_eq!(
-            v["files"],
-            json!([{"path": "collect.py", "size": 12},
-                {"path": "mod.json", "size": manifest("disk").len()}])
-        );
-        assert!(v.get("replaces").is_none());
-        let stage = stage_root(&home).join(v["stage"].as_str().unwrap());
-        assert!(!stage.join(".git").exists(), ".git is deleted");
-        let origin = read_origin(&stage).unwrap();
-        assert_eq!(origin["url"], format!("file://{}", src.display()));
-        assert_eq!(origin["commit"], head(&src));
-        assert_eq!(origin["digest"], digest(&stage).unwrap());
-        assert!(
-            !mods_dir(&home).join("disk").exists(),
-            "nothing is published"
-        );
-        for dir in [
-            stage_root(&home),
-            home.join(".config/pocket-herdr/mods-work"),
-        ] {
-            let mode = std::fs::metadata(&dir).unwrap().permissions().mode();
-            assert_eq!(mode & 0o777, 0o700, "{} is private", dir.display());
-        }
-    }
-
-    #[tokio::test]
-    async fn a_hook_in_the_repository_never_runs() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path().join("home");
-        let marker = tmp.path().join("marker");
-        let hook = format!("#!/bin/sh\ntouch '{}'\n", marker.display());
-        let src = repo(
-            tmp.path(),
-            &[
-                ("mod.json", &manifest("disk")),
-                ("hooks/post-checkout", &hook),
-            ],
-        );
-        // In the source repository's own hooks folder too.
-        let own = src.join(".git/hooks/post-checkout");
-        std::fs::write(&own, &hook).unwrap();
-        std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755)).unwrap();
-        fetch(&home, &Source::Local(src.clone())).await.unwrap();
-        // A template folder with that hook, as a hostile environment would set: the
-        // hardened clone still runs nothing.
-        let tpl = tmp.path().join("tpl/hooks");
-        std::fs::create_dir_all(&tpl).unwrap();
-        std::fs::write(tpl.join("post-checkout"), &hook).unwrap();
-        std::fs::set_permissions(
-            tpl.join("post-checkout"),
-            std::fs::Permissions::from_mode(0o755),
-        )
-        .unwrap();
-        let out = git()
-            .args(clone_args(&Source::Local(src), &tmp.path().join("again")))
-            .env("GIT_TEMPLATE_DIR", tmp.path().join("tpl"))
-            .output()
-            .await
-            .unwrap();
-        assert!(out.status.success());
-        assert!(!marker.exists(), "no hook ran");
-    }
-
-    #[tokio::test]
-    async fn too_many_files_are_refused() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path().join("home");
-        let m = manifest("disk");
-        let names: Vec<String> = (0..MAX_FILES).map(|i| format!("f/{i}")).collect();
-        let mut files: Vec<(&str, &str)> = vec![("mod.json", &m)];
-        files.extend(names.iter().map(|n| (n.as_str(), "x")));
-        refused(&home, &repo(tmp.path(), &files), "too_big").await;
-    }
-
-    #[tokio::test]
-    async fn two_hundred_files_are_fine() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path().join("home");
-        let m = manifest("disk");
-        let names: Vec<String> = (0..MAX_FILES - 1).map(|i| format!("f/{i}")).collect();
-        let mut files: Vec<(&str, &str)> = vec![("mod.json", &m)];
-        files.extend(names.iter().map(|n| (n.as_str(), "x")));
-        let v = fetch(&home, &Source::Local(repo(tmp.path(), &files)))
-            .await
-            .unwrap();
-        assert_eq!(v["files"].as_array().unwrap().len(), MAX_FILES);
-    }
-
-    #[tokio::test]
-    async fn more_than_5_mib_is_refused() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path().join("home");
-        let big = "x".repeat(MAX_BYTES as usize);
-        let src = repo(
-            tmp.path(),
-            &[("mod.json", &manifest("disk")), ("big", &big)],
-        );
-        refused(&home, &src, "too_big").await;
-    }
-
-    #[tokio::test]
-    async fn a_symlink_is_refused() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path().join("home");
-        let src = repo(tmp.path(), &[("mod.json", &manifest("disk"))]);
-        std::os::unix::fs::symlink("/etc/passwd", src.join("collect.py")).unwrap();
-        commit(&src);
-        refused(&home, &src, "symlink").await;
-    }
-
-    #[tokio::test]
-    async fn a_submodule_is_refused() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path().join("home");
-        let src = repo(
-            tmp.path(),
-            &[
-                ("mod.json", &manifest("disk")),
-                (
-                    ".gitmodules",
-                    "[submodule \"sub\"]\n\tpath = sub\n\turl = https://example.com/x\n",
-                ),
-            ],
-        );
-        let id = head(&src);
-        run_git(
-            &src,
-            &[
-                "update-index",
-                "--add",
-                "--cacheinfo",
-                &format!("160000,{id},sub"),
-            ],
-        );
-        run_git(&src, &["commit", "-qm", "sub"]);
-        refused(&home, &src, "submodule").await;
-    }
-
-    #[tokio::test]
-    async fn a_bad_mod_json_is_refused() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path().join("home");
-        let src = repo(tmp.path(), &[("mod.json", &manifest("../evil"))]);
-        refused(&home, &src, "bad_mod").await;
-        let tmp = tempfile::tempdir().unwrap();
-        let src = repo(tmp.path(), &[("README.md", "no mod here")]);
-        refused(&home, &src, "bad_mod").await;
-    }
-
-    #[tokio::test]
-    async fn a_name_already_taken_is_refused() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path().join("home");
-        let mine = mods_dir(&home).join("disk");
-        std::fs::create_dir_all(&mine).unwrap();
-        std::fs::write(mine.join("mod.json"), manifest("disk")).unwrap();
-        let src = repo(tmp.path(), &[("mod.json", &manifest("disk"))]);
-        let e = fetch(&home, &Source::Local(src)).await.unwrap_err();
-        assert_eq!(kind(&e), "name_taken", "{}", e.message);
-        assert_eq!(stages(&home), 0);
-        assert_eq!(
-            std::fs::read_to_string(mine.join("mod.json")).unwrap(),
-            manifest("disk"),
-            "the person's own mod is untouched"
-        );
-    }
-```
-
-  Check (must FAIL to compile, e.g. ``cannot find function `fetch` ``):
-
-```sh
-(cd pocketd && cargo test -p pocketd --bin pocketd mod_source 2>&1 | grep -q 'cannot find' && echo "fails as expected")
-```
-
-- [ ] 3. **Imports and constants.** At the top of `mod_source.rs` replace these five lines:
+- [x] 2. **Imports and constants.** At the top of `mod_source.rs` replace these five lines:
 
 ```rust
 use crate::mods::MODS_ERROR;
@@ -404,8 +129,7 @@ pub const ORIGIN_FILE: &str = ".pocket-origin.json";
 pub type Files = BTreeMap<String, String>;
 
 ```
-
-- [ ] 4. **The fetch.** Insert this block above the two lines
+- [x] 3. **The fetch.** Insert this block above the two lines
 
 ```rust
 #[cfg(test)]
@@ -726,15 +450,15 @@ async fn clone_and_check(
 
 ```
 
-  Check (must print `test result: ok. 12 passed`):
+  Check: the existing tests still pass (`fetch` and the rest are not used yet; that is expected):
 
 ```sh
 (cd pocketd && cargo test -p pocketd --bin pocketd mod_source 2>&1 | grep 'test result')
 ```
 
-  If a test fails, read its message: do not loosen an assertion, fix the code to the rules.
+  It must print `test result: ok.` with `0 failed`. If it does not compile, compare your code with the blocks above.
 
-- [ ] 5. **Format and lint.** `(cd pocketd && cargo fmt)`, then
+- [x] 4. **Format and lint.** `(cd pocketd && cargo fmt)`, then
   `(cd pocketd && cargo clippy -p pocketd --all-targets -- -D warnings -A dead_code)` must print
   no `warning` or `error`. `-A dead_code` only because plan 23 wires these in; never add
   `#[allow(...)]`, never delete a function for being unused.
@@ -744,7 +468,7 @@ async fn clone_and_check(
 ```sh
 set -e
 cd pocketd
-cargo test -p pocketd --bin pocketd mod_source 2>&1 | grep -q 'test result: ok. 12 passed'
+cargo test -p pocketd --bin pocketd mod_source 2>&1 | grep -q 'test result: ok.*0 failed'
 cargo fmt --check
 cargo clippy -p pocketd --all-targets -- -D warnings -A dead_code
 test "$(grep -c '^sha2 = "0.11"$' crates/pocketd/Cargo.toml)" = 1
@@ -752,6 +476,8 @@ test "$(grep -c '^pub(crate) fn read_manifest(dir: &Path)' crates/pocketd/src/mo
 grep -q 'pub async fn fetch(home: &Path, source: &Source) -> Result<Value, RpcError>' crates/pocketd/src/mod_source.rs
 grep -q 'pub const ORIGIN_FILE: &str = ".pocket-origin.json";' crates/pocketd/src/mod_source.rs
 grep -q '"GIT_CONFIG_GLOBAL", "/dev/null"' crates/pocketd/src/mod_source.rs
+grep -q 'fn clone_and_check(' crates/pocketd/src/mod_source.rs
 ! grep -q 'allow(dead_code)' crates/pocketd/src/mod_source.rs
-echo "plan 21 ok"
+! grep -q 'async fn a_fetch_stages_and_publishes_nothing' crates/pocketd/src/mod_source.rs
+echo "plan 21a ok"
 ```

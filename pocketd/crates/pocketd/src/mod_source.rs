@@ -3,11 +3,29 @@
 //! hooks, templates, credential helpers and every transport but https switched off, and
 //! the result is checked before anything is published.
 
-use crate::mods::MODS_ERROR;
+use crate::mods::{mods_dir, MODS_ERROR};
 use crate::wire_io::RpcError;
-use serde_json::json;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::{Duration, SystemTime};
+use tokio::process::Command;
+
+/// The most files a fetched mod may hold, and their total size.
+pub const MAX_FILES: usize = 200;
+pub const MAX_BYTES: u64 = 5 * 1024 * 1024;
+/// How long `git clone` may take.
+pub const CLONE_TIMEOUT: Duration = Duration::from_secs(60);
+/// A stage older than this is left over from a fetch nobody installed.
+pub const STALE_STAGE: Duration = Duration::from_secs(60 * 60);
+/// Written in the mod folder: where it came from.
+pub const ORIGIN_FILE: &str = ".pocket-origin.json";
+
+/// A mod folder's files: relative path to `x` or `-` (executable bit) and the sha256 hex.
+pub type Files = BTreeMap<String, String>;
 
 /// Where a mod is fetched from. Outside tests only an https URL exists.
 #[derive(Debug, Clone, PartialEq)]
@@ -121,9 +139,317 @@ pub fn valid_source_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
+/// `git` with the environment every call here uses: no prompts, no system or global
+/// config, no askpass program, nothing pointing git at another repository.
+fn git() -> Command {
+    let mut cmd = Command::new("git");
+    cmd.env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null");
+    // Why: each of these, set in pocketd's own environment, would run a program or
+    // redirect git.
+    for v in [
+        "GIT_ASKPASS",
+        "SSH_ASKPASS",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_COUNT",
+    ] {
+        cmd.env_remove(v);
+    }
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    cmd
+}
+
+/// The private folder stages are cloned into: in pocketd's work folder `mods-work` (which
+/// the gallery uses too), beside the mods folder, so publishing is one rename.
+pub fn stage_root(home: &Path) -> PathBuf {
+    home.join(".config/pocket-herdr/mods-work/git-fetch")
+}
+
+fn new_stage_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seed = format!(
+        "{}-{}-{}",
+        std::process::id(),
+        nanos,
+        COUNT.fetch_add(1, Ordering::Relaxed)
+    );
+    hex(&Sha256::digest(seed.as_bytes()))[..16].to_string()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Every regular file under `dir` (but the top-level origin file), by path relative to
+/// `dir`, with `x` or `-` for its executable bit followed by the sha256 of its bytes.
+/// Refuses a symlink or anything that is not a file or folder, more than [`MAX_FILES`]
+/// files and more than [`MAX_BYTES`] in all.
+pub fn file_hashes(dir: &Path) -> Result<Files, RpcError> {
+    let mut out = Files::new();
+    let mut total = 0u64;
+    walk(dir, "", &mut out, &mut total)?;
+    Ok(out)
+}
+
+fn walk(dir: &Path, rel: &str, out: &mut Files, total: &mut u64) -> Result<(), RpcError> {
+    use std::os::unix::fs::PermissionsExt;
+    let io = |e: std::io::Error| error("io", format!("cannot read the files: {e}"));
+    let mut entries: Vec<_> = std::fs::read_dir(dir)
+        .map_err(io)?
+        .collect::<Result<_, _>>()
+        .map_err(io)?;
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = if rel.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel}/{name}")
+        };
+        if path == ORIGIN_FILE {
+            continue;
+        }
+        let meta = std::fs::symlink_metadata(entry.path()).map_err(io)?;
+        let kind = meta.file_type();
+        if kind.is_symlink() {
+            return Err(error(
+                "symlink",
+                format!("the repository holds a symlink: {path}"),
+            ));
+        }
+        if kind.is_dir() {
+            walk(&entry.path(), &path, out, total)?;
+            continue;
+        }
+        if !kind.is_file() {
+            return Err(error(
+                "bad_mod",
+                format!("the repository holds something that is not a file: {path}"),
+            ));
+        }
+        *total += meta.len();
+        if out.len() >= MAX_FILES {
+            return Err(error(
+                "too_big",
+                format!("more than {MAX_FILES} files; a mod should be small"),
+            ));
+        }
+        if *total > MAX_BYTES {
+            return Err(error(
+                "too_big",
+                "more than 5 MiB of files; a mod should be small",
+            ));
+        }
+        let bytes = std::fs::read(entry.path()).map_err(io)?;
+        let x = if meta.permissions().mode() & 0o111 != 0 {
+            "x"
+        } else {
+            "-"
+        };
+        out.insert(path, format!("{x}{}", hex(&Sha256::digest(&bytes))));
+    }
+    Ok(())
+}
+
+/// One digest for a [`file_hashes`] map: the files' paths, executable bits and bytes.
+fn digest_of(files: &Files) -> String {
+    let mut h = Sha256::new();
+    for (path, value) in files {
+        h.update(path.as_bytes());
+        h.update([0]);
+        h.update(value.as_bytes());
+        h.update(b"\n");
+    }
+    hex(&h.finalize())
+}
+
+/// The digest of a mod folder, as `.pocket-origin.json` records it.
+pub fn digest(dir: &Path) -> Result<String, RpcError> {
+    Ok(digest_of(&file_hashes(dir)?))
+}
+
+/// The paths that differ between two [`file_hashes`] maps: changed, added or removed.
+fn changed(old: &Files, new: &Files) -> Vec<String> {
+    let mut paths: Vec<String> = old
+        .keys()
+        .chain(new.keys())
+        .filter(|p| old.get(*p) != new.get(*p))
+        .cloned()
+        .collect();
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+/// `.pocket-origin.json` of a mod folder or a stage, when it has one.
+pub fn read_origin(dir: &Path) -> Option<Value> {
+    let text = std::fs::read_to_string(dir.join(ORIGIN_FILE)).ok()?;
+    serde_json::from_str::<Value>(&text)
+        .ok()
+        .filter(Value::is_object)
+}
+
+/// What an existing folder named like the fetched mod means: nothing there, an earlier
+/// install from the same URL (its commit and files), or a refusal.
+fn existing(home: &Path, name: &str, url: &str) -> Result<Option<(String, Files)>, RpcError> {
+    let dir = mods_dir(home).join(name);
+    if std::fs::symlink_metadata(&dir).is_err() {
+        return Ok(None);
+    }
+    let taken = || {
+        error(
+            "name_taken",
+            format!("a mod named {name} is already on this machine"),
+        )
+    };
+    let origin = read_origin(&dir).ok_or_else(taken)?;
+    if origin["url"] != url {
+        return Err(taken());
+    }
+    match file_hashes(&dir) {
+        Ok(files) if origin["digest"] == digest_of(&files).as_str() => Ok(Some((
+            origin["commit"].as_str().unwrap_or("").to_string(),
+            files,
+        ))),
+        _ => Err(error(
+            "changed",
+            format!("{name} was changed on this machine since it was installed; it is left alone"),
+        )),
+    }
+}
+
+/// Clone `source` into a new stage and check it. On success the stage holds the mod's
+/// files and its `.pocket-origin.json`, and nothing is published. On any failure the stage
+/// is removed.
+pub async fn fetch(home: &Path, source: &Source) -> Result<Value, RpcError> {
+    let root = stage_root(home);
+    std::fs::create_dir_all(&root)
+        .map_err(|e| error("io", format!("cannot make the staging folder: {e}")))?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Both private: `mods-work` (it may be new) and the staging folder.
+        for dir in [root.parent(), Some(root.as_path())].into_iter().flatten() {
+            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        }
+    }
+    let stage = new_stage_id();
+    let dest = root.join(&stage);
+    let result = clone_and_check(home, source, &stage, &dest).await;
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&dest);
+    }
+    result
+}
+
+async fn clone_and_check(
+    home: &Path,
+    source: &Source,
+    stage: &str,
+    dest: &Path,
+) -> Result<Value, RpcError> {
+    let mut cmd = git();
+    cmd.args(clone_args(source, dest));
+    let child = cmd.spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            error("no_git", "git is not installed on this machine")
+        } else {
+            error("clone", format!("cannot start git: {e}"))
+        }
+    })?;
+    let out = match tokio::time::timeout(CLONE_TIMEOUT, child.wait_with_output()).await {
+        Err(_) => {
+            return Err(error(
+                "clone",
+                format!("git took longer than {}s", CLONE_TIMEOUT.as_secs()),
+            ))
+        }
+        Ok(Err(e)) => return Err(error("clone", format!("git failed: {e}"))),
+        Ok(Ok(out)) => out,
+    };
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let line: String = stderr.trim().chars().take(300).collect();
+        return Err(error("clone", format!("git clone failed: {line}")));
+    }
+    // The commit, read before `.git` goes.
+    let head = git()
+        .arg("-C")
+        .arg(dest)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .await
+        .map_err(|e| error("clone", format!("git failed: {e}")))?;
+    let commit = String::from_utf8_lossy(&head.stdout).trim().to_string();
+    if !head.status.success()
+        || !(commit.len() == 40 || commit.len() == 64)
+        || !commit.chars().all(|c| c.is_ascii_hexdigit())
+    {
+        return Err(error("clone", "cannot read the commit git fetched"));
+    }
+    std::fs::remove_dir_all(dest.join(".git"))
+        .map_err(|e| error("io", format!("cannot remove .git: {e}")))?;
+    if std::fs::symlink_metadata(dest.join(".gitmodules")).is_ok() {
+        return Err(error(
+            "submodule",
+            "the repository uses submodules; a mod must be one plain folder",
+        ));
+    }
+    let files = file_hashes(dest)?;
+    let manifest = crate::mods::read_manifest(dest).map_err(|e| error("bad_mod", e))?;
+    let raw: Value = std::fs::read_to_string(dest.join("mod.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null);
+    let name = raw["name"].as_str().unwrap_or("");
+    if !valid_source_name(name) {
+        return Err(error(
+            "bad_mod",
+            "mod.json: name must be 1 to 64 letters, digits, '-', '_' or '.', starting with a letter or digit",
+        ));
+    }
+    let url = source.url();
+    let replaces = existing(home, name, &url)?;
+    let digest = digest_of(&files);
+    let origin = json!({"url": url, "commit": commit, "digest": digest});
+    std::fs::write(dest.join(ORIGIN_FILE), origin.to_string())
+        .map_err(|e| error("io", format!("cannot write {ORIGIN_FILE}: {e}")))?;
+    let mut sizes = Vec::new();
+    for path in files.keys() {
+        let size = std::fs::metadata(dest.join(path))
+            .map(|m| m.len())
+            .unwrap_or(0);
+        sizes.push(json!({"path": path, "size": size}));
+    }
+    let mut v = json!({
+        "stage": stage,
+        "name": name,
+        "title": manifest.title,
+        "version": manifest.version,
+        "commit": commit,
+        "argv": manifest.collect.argv,
+        "files": sizes,
+    });
+    if let Some((old_commit, old_files)) = replaces {
+        v["replaces"] = json!({"commit": old_commit, "changed": changed(&old_files, &files)});
+    }
+    Ok(v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     fn kind(e: &RpcError) -> String {
         e.data.as_ref().unwrap()["kind"]
@@ -213,5 +539,258 @@ mod tests {
         ] {
             assert!(!valid_stage(bad), "{bad}");
         }
+    }
+
+    /// Runs `git` in `dir` for a test's own repository, without the person's config.
+    fn run_git(dir: &Path, args: &[&str]) {
+        let ok = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "git {args:?}");
+    }
+
+    fn manifest(name: &str) -> String {
+        json!({"name": name, "title": "Disk", "version": "1.0.0",
+            "collect": {"argv": ["python3", "./collect.py"]}, "places": ["page"]})
+        .to_string()
+    }
+
+    /// A repository at `<tmp>/src` with `files` (path, text) in one commit.
+    fn repo(tmp: &Path, files: &[(&str, &str)]) -> PathBuf {
+        let src = tmp.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        run_git(&src, &["init", "-q"]);
+        run_git(&src, &["config", "user.email", "t@example.com"]);
+        run_git(&src, &["config", "user.name", "t"]);
+        for (path, text) in files {
+            let p = src.join(path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        commit(&src);
+        src
+    }
+
+    fn commit(src: &Path) {
+        run_git(src, &["add", "-A"]);
+        run_git(src, &["commit", "-qm", "c"]);
+    }
+
+    fn head(src: &Path) -> String {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(src)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    }
+
+    /// How many stages are left in the staging folder.
+    fn stages(home: &Path) -> usize {
+        std::fs::read_dir(stage_root(home))
+            .map(|r| r.count())
+            .unwrap_or(0)
+    }
+
+    async fn refused(home: &Path, src: &Path, want: &str) {
+        let e = fetch(home, &Source::Local(src.to_path_buf()))
+            .await
+            .expect_err("must be refused");
+        assert_eq!(kind(&e), want, "{}", e.message);
+        assert_eq!(stages(home), 0, "the stage is removed after a failure");
+        assert!(!mods_dir(home).exists(), "nothing is published");
+    }
+
+    #[tokio::test]
+    async fn a_fetch_stages_and_publishes_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let src = repo(
+            tmp.path(),
+            &[
+                ("mod.json", &manifest("disk")),
+                ("collect.py", "print('{}')\n"),
+            ],
+        );
+        let v = fetch(&home, &Source::Local(src.clone())).await.unwrap();
+        assert_eq!(v["name"], "disk");
+        assert_eq!(v["title"], "Disk");
+        assert_eq!(v["version"], "1.0.0");
+        assert_eq!(v["commit"], head(&src));
+        assert_eq!(v["argv"], json!(["python3", "./collect.py"]));
+        assert_eq!(
+            v["files"],
+            json!([{"path": "collect.py", "size": 12},
+                {"path": "mod.json", "size": manifest("disk").len()}])
+        );
+        assert!(v.get("replaces").is_none());
+        let stage = stage_root(&home).join(v["stage"].as_str().unwrap());
+        assert!(!stage.join(".git").exists(), ".git is deleted");
+        let origin = read_origin(&stage).unwrap();
+        assert_eq!(origin["url"], format!("file://{}", src.display()));
+        assert_eq!(origin["commit"], head(&src));
+        assert_eq!(origin["digest"], digest(&stage).unwrap());
+        assert!(
+            !mods_dir(&home).join("disk").exists(),
+            "nothing is published"
+        );
+        for dir in [
+            stage_root(&home),
+            home.join(".config/pocket-herdr/mods-work"),
+        ] {
+            let mode = std::fs::metadata(&dir).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o700, "{} is private", dir.display());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_hook_in_the_repository_never_runs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let marker = tmp.path().join("marker");
+        let hook = format!("#!/bin/sh\ntouch '{}'\n", marker.display());
+        let src = repo(
+            tmp.path(),
+            &[
+                ("mod.json", &manifest("disk")),
+                ("hooks/post-checkout", &hook),
+            ],
+        );
+        // In the source repository's own hooks folder too.
+        let own = src.join(".git/hooks/post-checkout");
+        std::fs::write(&own, &hook).unwrap();
+        std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755)).unwrap();
+        fetch(&home, &Source::Local(src.clone())).await.unwrap();
+        // A template folder with that hook, as a hostile environment would set: the
+        // hardened clone still runs nothing.
+        let tpl = tmp.path().join("tpl/hooks");
+        std::fs::create_dir_all(&tpl).unwrap();
+        std::fs::write(tpl.join("post-checkout"), &hook).unwrap();
+        std::fs::set_permissions(
+            tpl.join("post-checkout"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let out = git()
+            .args(clone_args(&Source::Local(src), &tmp.path().join("again")))
+            .env("GIT_TEMPLATE_DIR", tmp.path().join("tpl"))
+            .output()
+            .await
+            .unwrap();
+        assert!(out.status.success());
+        assert!(!marker.exists(), "no hook ran");
+    }
+
+    #[tokio::test]
+    async fn too_many_files_are_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let m = manifest("disk");
+        let names: Vec<String> = (0..MAX_FILES).map(|i| format!("f/{i}")).collect();
+        let mut files: Vec<(&str, &str)> = vec![("mod.json", &m)];
+        files.extend(names.iter().map(|n| (n.as_str(), "x")));
+        refused(&home, &repo(tmp.path(), &files), "too_big").await;
+    }
+
+    #[tokio::test]
+    async fn two_hundred_files_are_fine() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let m = manifest("disk");
+        let names: Vec<String> = (0..MAX_FILES - 1).map(|i| format!("f/{i}")).collect();
+        let mut files: Vec<(&str, &str)> = vec![("mod.json", &m)];
+        files.extend(names.iter().map(|n| (n.as_str(), "x")));
+        let v = fetch(&home, &Source::Local(repo(tmp.path(), &files)))
+            .await
+            .unwrap();
+        assert_eq!(v["files"].as_array().unwrap().len(), MAX_FILES);
+    }
+
+    #[tokio::test]
+    async fn more_than_5_mib_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let big = "x".repeat(MAX_BYTES as usize);
+        let src = repo(
+            tmp.path(),
+            &[("mod.json", &manifest("disk")), ("big", &big)],
+        );
+        refused(&home, &src, "too_big").await;
+    }
+
+    #[tokio::test]
+    async fn a_symlink_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let src = repo(tmp.path(), &[("mod.json", &manifest("disk"))]);
+        std::os::unix::fs::symlink("/etc/passwd", src.join("collect.py")).unwrap();
+        commit(&src);
+        refused(&home, &src, "symlink").await;
+    }
+
+    #[tokio::test]
+    async fn a_submodule_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let src = repo(
+            tmp.path(),
+            &[
+                ("mod.json", &manifest("disk")),
+                (
+                    ".gitmodules",
+                    "[submodule \"sub\"]\n\tpath = sub\n\turl = https://example.com/x\n",
+                ),
+            ],
+        );
+        let id = head(&src);
+        run_git(
+            &src,
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &format!("160000,{id},sub"),
+            ],
+        );
+        run_git(&src, &["commit", "-qm", "sub"]);
+        refused(&home, &src, "submodule").await;
+    }
+
+    #[tokio::test]
+    async fn a_bad_mod_json_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let src = repo(tmp.path(), &[("mod.json", &manifest("../evil"))]);
+        refused(&home, &src, "bad_mod").await;
+        let tmp = tempfile::tempdir().unwrap();
+        let src = repo(tmp.path(), &[("README.md", "no mod here")]);
+        refused(&home, &src, "bad_mod").await;
+    }
+
+    #[tokio::test]
+    async fn a_name_already_taken_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let mine = mods_dir(&home).join("disk");
+        std::fs::create_dir_all(&mine).unwrap();
+        std::fs::write(mine.join("mod.json"), manifest("disk")).unwrap();
+        let src = repo(tmp.path(), &[("mod.json", &manifest("disk"))]);
+        let e = fetch(&home, &Source::Local(src)).await.unwrap_err();
+        assert_eq!(kind(&e), "name_taken", "{}", e.message);
+        assert_eq!(stages(&home), 0);
+        assert_eq!(
+            std::fs::read_to_string(mine.join("mod.json")).unwrap(),
+            manifest("disk"),
+            "the person's own mod is untouched"
+        );
     }
 }

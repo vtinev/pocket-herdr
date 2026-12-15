@@ -9,7 +9,7 @@ Executes release plan `../2026-12-14-previews-gallery.md` §B4, bullet "Two step
 again, a locally changed mod refused), and gives `mods.list` the digest the app keeps its
 switch by (§B4 last bullet, app side in plan 24).
 
-**Prerequisites:** plan 21 done. Proof (must print `ok`):
+**Prerequisites:** plans 21a and 21b done. Proof (must print `ok`):
 
 ```sh
 grep -q 'pub async fn fetch(home: &Path, source: &Source)' pocketd/crates/pocketd/src/mod_source.rs && ! grep -q 'pub fn install(' pocketd/crates/pocketd/src/mod_source.rs && echo ok

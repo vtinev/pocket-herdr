@@ -18,7 +18,7 @@ grep -q 'pub fn install(home: &Path, stage: &str, commit: &str)' pocketd/crates/
 1. RPC `mods.fetch {"url"}`: answered on its own tokio task (a clone may take a minute and the
    link must keep flowing), like `mods.run`. Before hello → the same `hello_first()` error as
    `mods.run`. FIRST `parse_url` (a refused URL never reaches git), THEN `mod_source::fetch`.
-   Result as plan 21 rule 6. Missing `url` → `INVALID_PARAMS` (-32602) `url is required`.
+   Result as plan 21a rule 6. Missing `url` → `INVALID_PARAMS` (-32602) `url is required`.
 2. RPC `mods.install {"stage", "commit"}` → `mod_source::install`; both params required
    (`INVALID_PARAMS` otherwise). It is a quick rename, so it stays in `dispatch` after the hello
    check, next to `mods.list`.
