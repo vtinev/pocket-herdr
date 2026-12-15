@@ -235,8 +235,9 @@ class ChatViewModel extends ChangeNotifier {
   bool get ended => _ended;
 
   /// The line about the agent itself, above the composer; null when there is nothing to say.
+  /// An agent whose backend can't take messages says why here.
   String? get agentNotice =>
-      _ended ? endedText : (_replaced ? replacedText : null);
+      _ended ? endedText : (_replaced ? replacedText : agent.whyNot('send'));
 
   /// A live list without this terminal: another agent of this machine is live in it, or it
   /// has none of this machine's and the chat last saw its agent live.
@@ -298,8 +299,9 @@ class ChatViewModel extends ChangeNotifier {
   /// Why the last answer to [pinnedAsk] was refused, until the prompt changes.
   String? get refusal => _answerer.refusalFor(_item);
 
-  /// Stop is offered while the agent works and the copy is live.
-  bool get canStop => agent.phase == Phase.working && !_item.stale;
+  /// Stop is offered while the agent works, the copy is live and its backend can stop it.
+  bool get canStop =>
+      agent.phase == Phase.working && !_item.stale && agent.can('interrupt');
 
   void start() {
     _paused = false;
@@ -506,6 +508,7 @@ class ChatViewModel extends ChangeNotifier {
   /// Something to send, and no photo still uploading.
   bool get canSend =>
       !_ended &&
+      agent.can('send') &&
       !sending &&
       !attachments.any((a) => a.uploading) &&
       (draft.trim().isNotEmpty || attachments.isNotEmpty);
@@ -842,7 +845,12 @@ class ChatViewModel extends ChangeNotifier {
   /// Older events, when the person scrolls to the top.
   Future<void> loadOlder() async {
     final before = state.start;
-    if (loadingOlder || !state.hasOlder || before == null) return;
+    if (loadingOlder ||
+        !state.hasOlder ||
+        before == null ||
+        !agent.can('history')) {
+      return;
+    }
     loadingOlder = true;
     notifyListeners();
     try {

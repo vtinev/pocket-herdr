@@ -44,7 +44,8 @@ class ChatScreen extends StatelessWidget {
         final vm = viewModel;
         final a = vm.agent;
         final model = vm.shownModel;
-        final switchable = vm.canSwitchModel && !vm.item.stale;
+        final switchable =
+            vm.canSwitchModel && !vm.item.stale && a.can('model');
         // The chevron follows the model it switches; the rest comes after it.
         final where = [a.projectName, vm.item.machineName].join(' · ');
         final subtitle = model == null
@@ -149,9 +150,12 @@ class ChatScreen extends StatelessWidget {
                         ),
                         if (a.hasChat)
                           _RoundButton(
-                            tooltip: 'Terminal',
+                            key: const Key('open-screen'),
+                            tooltip: a.whyNot('screen') ?? 'Terminal',
                             icon: Icons.terminal,
-                            onPressed: () => openAgentScreen(context, vm),
+                            onPressed: a.can('screen')
+                                ? () => openAgentScreen(context, vm)
+                                : null,
                           ),
                         _RoundButton(
                           key: const Key('chat-menu'),
@@ -223,9 +227,13 @@ class ChatScreen extends StatelessWidget {
   }
 }
 
-/// Why a menu row is dimmed: the agent's machine is not reachable.
-Widget? _menuReason(ChatViewModel vm) =>
-    vm.item.stale ? Text(vm.item.offlineReason ?? 'Offline') : null;
+/// Why a menu row is dimmed: the agent's machine is not reachable, or the agent's
+/// backend does not offer [capability].
+Widget? _menuReason(ChatViewModel vm, [String? capability]) {
+  if (vm.item.stale) return Text(vm.item.offlineReason ?? 'Offline');
+  final why = capability == null ? null : vm.agent.whyNot(capability);
+  return why == null ? null : Text(why);
+}
 
 Future<void> _showMenu(
   BuildContext context,
@@ -279,11 +287,11 @@ Future<void> _showMenu(
           if (vm.canSwitchModel)
             ListTile(
               key: const Key('menu-model'),
-              enabled: !vm.item.stale,
+              enabled: !vm.item.stale && vm.agent.can('model'),
               leading: const Icon(Icons.tune),
               title: const Text('Model'),
               subtitle:
-                  _menuReason(vm) ??
+                  _menuReason(vm, 'model') ??
                   (vm.shownModel == null ? null : Text(vm.shownModel!)),
               onTap: () {
                 Navigator.of(sheet).pop();
@@ -291,7 +299,8 @@ Future<void> _showMenu(
               },
             ),
           ListTile(
-            enabled: !vm.item.stale,
+            key: const Key('menu-end'),
+            enabled: !vm.item.stale && vm.agent.can('end'),
             leading: Icon(Icons.stop_circle_outlined, color: Tk.danger),
             title: Text(
               vm.item.agent.kind == AgentKind.shell
@@ -299,7 +308,7 @@ Future<void> _showMenu(
                   : 'End agent',
               style: TextStyle(color: Tk.danger),
             ),
-            subtitle: _menuReason(vm),
+            subtitle: _menuReason(vm, 'end'),
             onTap: () {
               Navigator.of(sheet).pop();
               _confirmEnd(context, vm);
@@ -358,12 +367,14 @@ Future<void> _confirmEnd(BuildContext context, ChatViewModel vm) =>
                       }
                     }
                   },
-                  enabled: !vm.item.stale,
+                  enabled: !vm.item.stale && vm.agent.can('end'),
                 ),
-                if (vm.item.stale) ...[
+                if (vm.item.stale || !vm.agent.can('end')) ...[
                   const SizedBox(height: Tk.s8),
                   Text(
-                    vm.item.offlineReason ?? 'Offline',
+                    vm.item.stale
+                        ? vm.item.offlineReason ?? 'Offline'
+                        : vm.agent.whyNot('end')!,
                     key: const Key('end-reason'),
                     style: TextStyle(color: Tk.muted),
                   ),
@@ -386,7 +397,7 @@ class _RoundButton extends StatelessWidget {
 
   final String tooltip;
   final IconData icon;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -569,10 +580,11 @@ class _Chat extends StatelessWidget {
               child: AskCard(
                 key: ValueKey('ask/${ask.id}'),
                 ask: ask,
-                enabled: !vm.item.stale && !vm.answering,
+                enabled:
+                    !vm.item.stale && !vm.answering && vm.agent.can('answer'),
                 onChoose: vm.answer,
                 onSubmit: vm.answerMany,
-                refusal: vm.refusal,
+                refusal: vm.refusal ?? vm.agent.whyNot('answer'),
               ),
             ),
           ),
@@ -631,11 +643,11 @@ class _Chat extends StatelessWidget {
           canSend: vm.canSend,
           attachments: vm.attachments,
           onRemoveAttachment: vm.removeAttachment,
-          enabled: !vm.ended,
-          onPaste: vm.item.stale || vm.ended
+          enabled: !vm.ended && vm.agent.can('send'),
+          onPaste: vm.item.stale || vm.ended || !vm.agent.can('send')
               ? null
               : (p) => vm.attach(p.$1, p.$2),
-          onAttach: vm.item.stale || vm.ended
+          onAttach: vm.item.stale || vm.ended || !vm.agent.can('send')
               ? null
               : () async {
                   final picked = await pickAttachments(context);
