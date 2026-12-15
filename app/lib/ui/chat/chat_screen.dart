@@ -578,10 +578,14 @@ class _Chat extends StatelessWidget {
         ),
         if (ask != null)
           // A tall prompt (a deep folder path at large text) scrolls inside this box
-          // instead of pushing the composer off the screen. Nothing in it is cut.
+          // instead of pushing the composer off the screen. Nothing in it is cut. The
+          // share is of what the keyboard leaves, or an open keyboard hides the composer.
           ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+              maxHeight:
+                  (MediaQuery.sizeOf(context).height -
+                      MediaQuery.viewInsetsOf(context).bottom) *
+                  0.45,
             ),
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: Tk.s12),

@@ -15,6 +15,7 @@ import 'package:pocket_herdr/data/wire/cursor.dart';
 import 'package:pocket_herdr/ui/shell/hold_button.dart';
 import 'package:pocket_herdr/ui/chat/chat_screen.dart';
 import 'package:pocket_herdr/ui/chat/chat_view_model.dart';
+import 'package:pocket_herdr/ui/chat/widgets/composer.dart';
 import 'package:pocket_herdr/ui/shell/toast.dart';
 import 'package:pocket_herdr/ui/theme/tokens.dart';
 
@@ -1347,6 +1348,51 @@ void main() {
       );
     },
   );
+
+  testWidgets('a_long_question_leaves_the_composer_above_the_keyboard', (
+    tester,
+  ) async {
+    final long = List.filled(
+      12,
+      'and the place depends on what it touches',
+    ).join(' ');
+    final ask = Ask(
+      id: 'q',
+      kind: AskKind.question,
+      subject: 'Where should the new test go? $long',
+      risk: Risk.normal,
+      choices: [
+        for (var i = 1; i <= 4; i++)
+          Choice(
+            id: '$i',
+            label: 'Option $i beside the code it covers in its crate',
+            detail: long,
+            primary: i == 1,
+          ),
+      ],
+    );
+    await open(
+      tester,
+      a: agent('t1', phase: Phase.needsYou, ask: ask),
+      state: const ChatState(),
+    );
+    // A phone with its keyboard open: 892 dp tall, the keyboard takes 420.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(412, 892);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 420);
+    addTearDown(tester.view.reset);
+    await tester.pump();
+    expect(tester.takeException(), isNull, reason: 'nothing overflows');
+    final composer = tester.getRect(find.byType(Composer));
+    expect(composer.bottom, lessThanOrEqualTo(892 - 420));
+    expect(composer.height, greaterThan(40), reason: 'the composer is whole');
+    // The question still scrolls inside its box: the last option can be reached.
+    await tester.ensureVisible(
+      find.text('Option 4 beside the code it covers in its crate'),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a_cut_diff_marks_its_counts_partial', (tester) async {
     await open(
