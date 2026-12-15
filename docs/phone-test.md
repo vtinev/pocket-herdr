@@ -143,6 +143,24 @@ A static page served by `python3 -m http.server 5199 --bind 127.0.0.1` on the ma
 
 The Chrome Custom Tabs `<queries>` entry (plan 05) was needed for the tab to open as a custom tab; this phone's browser is Samsung Internet, which also answers it.
 
+## Mods, 2026-12-15 (Galaxy S24 Ultra, Android 17, dev build of main at 21d05f5, over adb)
+
+Section K, driven over adb against WSL. Passed: Add mods lists the four, Plan Quotas without
+Install or Remove; Install writes the folder with its marker, the mod arrives switched off;
+a changed `collect.py` shows "Changed on WSL, so it is left alone" with no buttons, undone →
+Remove is back; a tap on Remove does nothing, a hold removes it. Git URL: Hello-World is
+refused and nothing installs; `vtinev/pocketdevdesk-demo-mod` fetches over real https and shows
+title, source, commit, `python3 ./collect.py` and the three files; a tap on Install does nothing,
+a hold installs it, off, with its `.pocket-origin.json`. Switched on, Git work, Disk and System
+load each add a home line and open their page with live data. At the machine, `mod add` of the
+same URL shows "replaces commit …"; `n` installs nothing.
+
+Found: a repository without a mod says `mod.json: No such file or directory (os error 2)`,
+on the phone and at the machine; `mod add` again with nothing changed prints `changed: ` and
+nothing after it; Git work's home line and every row of its page are in the warning colour,
+although unpushed work is a normal, resting state (principle 1). Not run: home-screen widgets
+(placing them needs the launcher by hand), airplane mode before the hold.
+
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
 1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
    Expect a trust card in the list and the chat; Yes needs a hold (a tap does nothing).
@@ -221,4 +239,28 @@ While you look, change the screen at the desk, then press a key → "The screen 
    the machine": Keep editing keeps your text; Save, Overwrite → your text wins.
 3. Type, then Back → "Discard your edit?". A .txt edits the same; a .rs has no ✎.
 
-Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`.
+## K. Mods: widgets, gallery, git
+
+1. Settings › Mods › **Add mods** under the machine: Plan Quotas shows as installed with
+   no Install or Remove; Disk, Git work and System load show **Install**. Install Disk →
+   it appears in the machine's mod list, switched off. Switch it on → its page shows the
+   root meter, Free and Size.
+2. Same for System load and Git work. Git work lists the repos under ~/Projects with
+   their branch and what is not pushed; on the machine, put
+   `{"roots": ["~/Projects"]}` in its `config.json` → only those.
+3. Add the **Mod** widget for each: Disk as `stat` (two values), Git work as `list`
+   (rows), System load as `meters` (bars). Resize each narrower and wider: nothing is
+   cut off, nothing overlaps. Switch theme → they recolour.
+4. On the machine, append a comment to `~/.config/pocket-herdr/mods/disk/collect.py` →
+   Add mods shows Disk as changed, with no Update or Remove. Undo the change → Remove is
+   back; tap it → nothing happens; hold it → Disk is gone from the list.
+5. Add from a git URL: paste a URL with no mod (`https://github.com/octocat/Hello-World`)
+   → Fetch says what is wrong, nothing installs. Paste `ssh://x` → refused before fetching.
+   A public repo that holds a mod → it shows the title, commit, the exact program line
+   and every file; a tap on **Install on …** does nothing, a hold installs it, switched
+   off. Turn on airplane mode before the hold → nothing installs.
+6. On the machine, `pocketd-* mod add <that URL>` again → it shows the installed and the
+   new commit and the files that changed; answer `n` → nothing changes.
+
+Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`. Remove
+the test mods from Add mods (or `rm -r ~/.config/pocket-herdr/mods/<name>`).
