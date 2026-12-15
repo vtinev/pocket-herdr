@@ -111,6 +111,7 @@ class SshLink implements Link, PreviewTransport {
   String? _hostKey;
   String? _jumpHostKey;
   BackendsFound? _found;
+  Map<String, Object?>? _hello;
 
   @override
   Stream<LinkState> get states => _states.stream;
@@ -128,9 +129,13 @@ class SshLink implements Link, PreviewTransport {
   BackendsFound? get found => _found;
 
   @override
+  Map<String, Object?>? get hello => _hello;
+
+  @override
   Future<void> connect(MachineProfile profile) async {
     await close();
     _found = null;
+    _hello = null;
     _states.add(LinkState.connecting);
     final inbox = ReceivePort();
     _inbox = inbox;
@@ -145,6 +150,8 @@ class SshLink implements Link, PreviewTransport {
           _jumpHostKey = msg[2] as String?;
         case 'found':
           _found = msg[1] as BackendsFound?;
+        case 'hello':
+          _hello = (msg[1]! as Map).cast<String, Object?>();
         case 'ready':
           _states.add(LinkState.ready);
           ready.complete();
@@ -582,6 +589,7 @@ Future<void> _worker(List<Object?> init) async {
       ]),
     );
     session.peer.closed.then((_) => toMain.send(['closed']));
+    toMain.send(['hello', session.hello]);
     toMain.send(['hostkey', seenKey, seenJumpKey]);
     toMain.send(['ready']);
   } on LinkError catch (e) {

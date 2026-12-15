@@ -456,6 +456,9 @@ class PocketdClient {
           }))['path']!
           as String;
 
+  /// Where this machine starts new agents, as its pocketd said at hello.
+  LaunchVia get launchVia => LaunchVia.fromHello(_link.hello);
+
   /// The agents installed there and hc's templates.
   Future<Kinds> kinds() async =>
       Kinds.fromJson(await _call('agents.kinds', {}));

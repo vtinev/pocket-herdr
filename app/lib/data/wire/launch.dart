@@ -1,3 +1,25 @@
+/// Where pocketd starts a new agent, from hello's `launch`.
+enum LaunchVia {
+  /// herdr-core, with its templates.
+  hc,
+
+  /// A new tmux window; tmux has no templates.
+  tmux,
+
+  /// Nowhere: this machine cannot start agents from the phone.
+  none;
+
+  /// A hello without `launch` (or no hello yet) is a pocketd from before tmux: herdr-core.
+  static LaunchVia fromHello(Map<String, Object?>? hello) {
+    if (hello == null || !hello.containsKey('launch')) return hc;
+    return switch (hello['launch']) {
+      'hc' => hc,
+      'tmux' => tmux,
+      _ => none,
+    };
+  }
+}
+
 /// An agent installed on a machine that the phone can start.
 class AgentChoice {
   const AgentChoice({required this.kind, required this.label});

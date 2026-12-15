@@ -51,6 +51,9 @@ class FakeLink implements Link {
   BackendsFound? found;
 
   @override
+  Map<String, Object?>? hello;
+
+  @override
   Future<void> close() async {}
 }
 

@@ -17,6 +17,10 @@ import 'support/home_fakes.dart';
 
 class FakeLaunch implements LaunchBackend {
   final starts = <StartRequest>[];
+  LaunchVia launchVia = LaunchVia.hc;
+
+  @override
+  LaunchVia via(String machineId) => launchVia;
 
   @override
   Future<Kinds> kinds(String machineId) async => const Kinds(

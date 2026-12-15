@@ -7,6 +7,9 @@ import 'agents_repository.dart';
 abstract interface class LaunchBackend {
   Future<Kinds> kinds(String machineId);
 
+  /// Where [machineId] starts new agents.
+  LaunchVia via(String machineId);
+
   /// Returns the new agent's terminal.
   Future<String> start(String machineId, StartRequest request);
 }
@@ -26,6 +29,10 @@ class LaunchRepository implements LaunchBackend {
 
   @override
   Future<Kinds> kinds(String machineId) => _client(machineId).kinds();
+
+  @override
+  LaunchVia via(String machineId) =>
+      feed.clientFor(machineId)?.launchVia ?? LaunchVia.hc;
 
   @override
   Future<String> start(String machineId, StartRequest request) =>

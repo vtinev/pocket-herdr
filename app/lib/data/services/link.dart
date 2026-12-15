@@ -95,6 +95,9 @@ abstract interface class Link {
   /// also when it then failed. `null` when it stopped before.
   BackendsFound? get found;
 
+  /// pocketd's answer to `hello` on the last successful connect; `null` before one.
+  Map<String, Object?>? get hello;
+
   Future<void> close();
 }
 

@@ -139,4 +139,36 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 10)),
   );
+
+  test(
+    'the_hello_answer_reaches_the_app',
+    () async {
+      final link = SshLink(
+        version: '0.1.1',
+        sumsText: '',
+        loadAsset: (_) async => Uint8List(0),
+        worker: _scriptWorker,
+        workerExtra: [
+          [
+            'hello',
+            {'pocketd_version': '0.1.1', 'backend': 'tmux', 'launch': 'tmux'},
+          ],
+          ['ready'],
+        ],
+      );
+      expect(link.hello, isNull);
+      await link.connect(
+        const MachineProfile(
+          id: 'm1',
+          name: 'm',
+          host: 'h',
+          user: 'u',
+          auth: PasswordAuth('p'),
+        ),
+      );
+      expect(link.hello?['launch'], 'tmux');
+      await link.close();
+    },
+    timeout: const Timeout(Duration(seconds: 10)),
+  );
 }
