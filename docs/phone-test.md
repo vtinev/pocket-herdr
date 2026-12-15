@@ -189,6 +189,32 @@ With Both, New agent starts in herdr-core (as designed, `launch` is `hc`); step 
 only. Not run: the prompt card (the owner's Claude runs in auto mode, so nothing asked), Wi-Fi
 lost during a send, `tmux kill-server`, a tmux-only machine.
 
+### Re-test, 2026-12-15 evening (dev build of main at 289b6f9 + 0d43b6b, Claude 2.1.347/348)
+
+Findings 1–4 fixed (812e0f8, cb5c36a). On the phone: tmux panes read "tmux 0:0.0" and
+"tmux 1:0.0" on the list and "t2 · tmux pocket:0.0" in the header; New agent with tmux only
+opened the Claude chat at once (no "Connecting…"); the chat said "Working…" with Stop while the
+first answer streamed. Not seen on the phone yet: the "It's gone" note (covered by a widget
+test).
+
+Prompt card, the owner's manual-mode Claude in herdr-core: the approval shows the whole
+command, Yes is one tap, "Yes, and switch to auto mode" is a red hold (a tap only says "Hold to
+confirm" and nothing is sent), No is there; Yes ran the command once. A 90-word question with
+four long options, answered from the list card, reached the agent as the chosen option.
+
+Found and fixed:
+5. With the keyboard open, a long prompt in the chat kept its box at 45% of the whole screen
+   and pushed the composer under the keyboard (289b6f9: the share is of what the keyboard
+   leaves).
+6. Claude 2.1.347 draws a long question with a `│` bar down its left side; the bars showed in
+   the question text (0d43b6b).
+7. Claude 2.1.348 draws no status line while it streams a long answer, only "esc to
+   interrupt" in its footer: the tmux agent dropped back from working and Stop went away
+   (8b4b7d4). Stop on tmux still to be tried on the phone with this build.
+
+Noted: on the list a long question shows twice (the summary line and the card); the list
+scrolls, so nothing is lost.
+
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
 1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
    Expect a trust card in the list and the chat; Yes needs a hold (a tap does nothing).
