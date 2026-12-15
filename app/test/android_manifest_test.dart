@@ -39,11 +39,11 @@ void main() {
     );
   });
 
-  test('the_app_is_named_PocketDevDesk_and_keeps_no_old_id', () {
+  test('the_app_is_named_PocketDev_and_keeps_no_old_id', () {
     final main = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();
     final gradle = File('android/app/build.gradle.kts').readAsStringSync();
-    expect(main, contains('android:label="PocketDevDesk"'));
+    expect(main, contains('android:label="PocketDev"'));
     // Built in two parts so this file does not carry the old name itself.
     final old = 'pocket' 'herdr';
     expect(main, isNot(contains(old)));

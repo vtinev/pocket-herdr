@@ -10,7 +10,7 @@
     <!-- The app installs its own updates, after checking them against the release's SHA256SUMS. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
-        android:label="PocketDevDesk"
+        android:label="PocketDev"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
