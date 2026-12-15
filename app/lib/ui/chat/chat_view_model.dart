@@ -101,7 +101,10 @@ class ChatViewModel extends ChangeNotifier {
        _drafts = drafts {
     _draft =
         sendWhenReady ??
-        drafts?[Drafts.keyOf(initial.machineId, initial.agent.terminal)] ??
+        drafts
+            ?.entry(Drafts.keyOf(initial.machineId, initial.agent.terminal))
+            .current
+            ?.text ??
         '';
     _answerer = answerer ?? Answerer(source: source, toasts: toasts);
     _answerer.addListener(notifyListeners);
@@ -124,7 +127,11 @@ class ChatViewModel extends ChangeNotifier {
   String get draft => _draft;
   set draft(String text) {
     _draft = text;
-    _drafts?[Drafts.keyOf(machineId, terminal)] = text;
+    _drafts?.setCurrent(
+      Drafts.keyOf(machineId, terminal),
+      text,
+      const DraftStamp(),
+    );
   }
 
   bool sending = false;

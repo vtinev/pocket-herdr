@@ -93,6 +93,9 @@ class AppServices {
       ],
     );
     toasts = Toasts();
+    drafts.onSaveFailed = (_) => toasts.show(
+      "Couldn't save your drafts. Trying again when you leave a chat.",
+    );
     answerer = Answerer(source: agents, toasts: toasts);
     chatViewModels = ChatViewModels(
       (item, sendWhenReady) => ChatViewModel(
