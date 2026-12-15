@@ -388,7 +388,7 @@ fn tmux_alone_says_hello_without_herdr_core() {
     let r = phone.hello();
     assert_eq!(r["result"]["backend"], "tmux", "{r}");
     assert_eq!(r["result"]["hc_version"], Value::Null);
-    assert_eq!(r["result"]["launch"], Value::Null);
+    assert_eq!(r["result"]["launch"], "tmux");
     assert_eq!(r["result"]["down"], json!([]));
     assert_eq!(r["result"]["pocketd_version"], VERSION);
 
@@ -1692,6 +1692,106 @@ fn real_a_restart_between_list_and_end_ends_nothing() {
     let r = phone.call("agent.interrupt", json!({"terminal": "tmux-0"}));
     assert_eq!(r["error"]["code"], -32040, "{r}");
     assert!(alive(&private, "%0"));
+}
+
+/// `pocketd serve` on the private server, as `serve_real`, whose login shell (`/bin/sh`,
+/// reading `$HOME/.profile`) finds a fake `claude` in `$HOME/bin` and nothing else. The fake
+/// writes the folder it started in to `$HOME/started`, then waits.
+fn serve_launcher(home: &Path, private: &PrivateTmux, backend: &str) -> Phone {
+    let bin = home.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let claude = bin.join("claude");
+    fs::write(
+        &claude,
+        "#!/bin/sh\npwd > \"$HOME/started\"\nexec sleep 100021\n",
+    )
+    .unwrap();
+    fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(home.join(".profile"), "export PATH=\"$HOME/bin:$PATH\"\n").unwrap();
+    let tmux = private.wrapper();
+    Phone::start_serve(
+        home,
+        &home.join("none.sock"),
+        &["--backend", backend],
+        &[
+            ("POCKET_TMUX", tmux.as_str()),
+            ("POCKET_PROC_ROOT", "/proc"),
+            ("POCKET_TMUX_POLL_MS", "600000"),
+            ("SHELL", "/bin/sh"),
+        ],
+    )
+}
+
+#[test]
+fn real_start_opens_a_window_in_session_pocket_and_leaves_the_desktop_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let home = dir.path();
+    let cwd = folder(home, "a $(touch pwned) 'q'");
+    // The desktop's session, its second window in front. The server starts here, so its
+    // panes get this HOME and SHELL: a login shell in them reads the test's profile only.
+    let out = Command::new(private.wrapper())
+        .args(["new-session", "-d", "-s", "desk", "--", "sleep", "100022"])
+        .env("HOME", home)
+        .env("SHELL", "/bin/sh")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    private.run(&["new-window", "-t", "=desk:", "--", "sleep", "100023"]);
+    let windows = [
+        "list-windows",
+        "-a",
+        "-F",
+        "#{session_name} #{window_index} #{window_active}",
+    ];
+    assert_eq!(private.run(&windows), "desk 0 0\ndesk 1 1\n");
+
+    let mut phone = serve_launcher(home, &private, "tmux");
+    let r = phone.hello();
+    assert_eq!(r["result"]["launch"], "tmux", "{r}");
+    let r = phone.call("agents.kinds", json!({}));
+    assert_eq!(
+        r["result"],
+        json!({"agents": [{"kind": "claude", "label": "Claude Code"}], "templates": []}),
+        "{r}"
+    );
+
+    let r = phone.call("agent.start", json!({"kind": "claude", "cwd": cwd}));
+    assert_eq!(r["result"], json!({"terminal": "tmux-2"}), "{r}");
+    until(|| fs::read_to_string(home.join("started")).is_ok_and(|s| s == format!("{cwd}\n")));
+    // Listed at once: the chat the phone opens next can read it.
+    let r = phone.call("agents.subscribe", json!({}));
+    let listed = r["result"]["agents"].as_array().unwrap();
+    assert!(listed.iter().any(|a| a["terminal"] == "tmux-2"), "{r}");
+    // The login shell, as herdr-core starts it for `shell`.
+    let r = phone.call("agent.start", json!({"kind": "shell", "cwd": cwd}));
+    assert_eq!(r["result"], json!({"terminal": "tmux-3"}), "{r}");
+
+    // The desktop's front window did not change; the new ones opened behind.
+    assert_eq!(
+        private.run(&windows),
+        "desk 0 0\ndesk 1 1\npocket 0 1\npocket 1 0\n"
+    );
+    assert!(!home.join("pwned").exists() && !Path::new(&cwd).join("pwned").exists());
+
+    // Templates are herdr-core's; an agent not installed is refused; files cannot be put.
+    let r = phone.call("agent.start", json!({"template": "reviewer", "cwd": cwd}));
+    assert_eq!(r["error"]["code"], -32602, "{r}");
+    let r = phone.call("agent.start", json!({"kind": "codex", "cwd": cwd}));
+    assert_eq!(r["error"]["code"], -32602, "{r}");
+    let r = phone.call(
+        "agent.put",
+        json!({"terminal": "tmux-2", "name": "a.png", "data": "AA=="}),
+    );
+    assert_eq!(r["error"]["code"], -32045, "{r}");
+    assert_eq!(
+        r["error"]["message"],
+        "Attaching files isn't available for tmux yet"
+    );
+    let panes = private.run(&["list-panes", "-a", "-F", "#{pane_id}"]);
+    assert_eq!(panes, "%0\n%1\n%2\n%3\n");
 }
 
 #[test]

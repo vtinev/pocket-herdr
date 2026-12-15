@@ -1,13 +1,12 @@
 //! tmux as a backend: pane addresses, the list formats and what tmux prints for them.
 //! A pane becomes a terminal record with the address `tmux-<n>` (pane id `%n`).
-// Used from plan 04 on; the last of these items is used by plan 22, which removes this line.
-#![allow(dead_code)]
 
 use agents::proc::Proc;
 use agents::{Agent, AgentKind, CAPABILITIES};
 use hc::types::{Foreground, Terminal};
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -515,6 +514,78 @@ impl Tmux {
         let target = format!("%{pane}");
         self.run(&["kill-pane", "-t", &target]).await.map(|_| ())
     }
+
+    /// Starts `argv` in `cwd` in a new window of session `pocket`, behind its current one
+    /// (`-d`: no client's window or focus changes); the new pane's address. No server or
+    /// no session `pocket`: a new detached session `pocket` holds it. tmux hands a
+    /// one-item command to a shell, so one item is started as `env <program>`. An empty
+    /// `argv` is tmux's own shell.
+    pub async fn launch(&self, cwd: &Path, argv: &[String]) -> Result<String, TmuxError> {
+        let cwd = cwd.to_string_lossy();
+        let mut command: Vec<&str> = Vec::new();
+        if !argv.is_empty() {
+            command.push("--");
+            if argv.len() == 1 {
+                command.push("env");
+            }
+            command.extend(argv.iter().map(String::as_str));
+        }
+        let pane = "#{pane_id}";
+        let head = [
+            "new-window",
+            "-d",
+            "-P",
+            "-F",
+            pane,
+            "-t",
+            "=pocket:",
+            "-c",
+            &cwd,
+        ];
+        let window = [&head[..], &command].concat();
+        let out = match self.run(&window).await {
+            Err(TmuxError::NoServer) => self.new_session(&cwd, &command, &window).await,
+            Err(TmuxError::Failed(e)) if e.starts_with("can't find session") => {
+                self.new_session(&cwd, &command, &window).await
+            }
+            other => other,
+        }?;
+        let line = out.trim();
+        address_of(line).ok_or_else(|| {
+            TmuxError::Failed(format!(
+                "tmux gave no pane id: {}",
+                line.chars().take(STDERR_LINE).collect::<String>()
+            ))
+        })
+    }
+
+    /// Session `pocket`, detached, with the command as its first window. When another
+    /// launch made it meanwhile, the command goes in a new window of it after all.
+    async fn new_session(
+        &self,
+        cwd: &str,
+        command: &[&str],
+        window: &[&str],
+    ) -> Result<String, TmuxError> {
+        let head = [
+            "new-session",
+            "-d",
+            "-s",
+            "pocket",
+            "-P",
+            "-F",
+            "#{pane_id}",
+            "-c",
+            cwd,
+        ];
+        let session = [&head[..], command].concat();
+        match self.run(&session).await {
+            Err(TmuxError::Failed(e)) if e.starts_with("duplicate session") => {
+                self.run(window).await
+            }
+            other => other,
+        }
+    }
 }
 
 /// Everything `r` gives until it ends, or `None` once it gives more than `cap` bytes.
@@ -993,6 +1064,52 @@ esac",
         assert_eq!(calls(dir.path()), ["kill-pane -t %7 "]);
         let t = typist(dir.path(), "echo \"can't find pane: %7\" >&2; exit 1");
         assert_eq!(t.kill(7).await, Err(TmuxError::NoPane));
+    }
+
+    #[tokio::test]
+    async fn launch_makes_the_pocket_session_only_when_it_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        // 1: no session `pocket`; 2: another launch made it meanwhile; 3: the window.
+        let t = typist(
+            dir.path(),
+            "case $n in\n1) echo \"can't find session: pocket\" >&2; exit 1;;\n2) echo 'duplicate session: pocket' >&2; exit 1;;\n*) echo %5;;\nesac",
+        );
+        let one = vec!["claude".to_string()];
+        let r = t.launch(std::path::Path::new("/w"), &one).await;
+        assert_eq!(r.as_deref(), Ok("tmux-5"));
+        assert_eq!(
+            calls(dir.path()),
+            [
+                "new-window -d -P -F #{pane_id} -t =pocket: -c /w -- env claude ",
+                "new-session -d -s pocket -P -F #{pane_id} -c /w -- env claude ",
+                "new-window -d -P -F #{pane_id} -t =pocket: -c /w -- env claude ",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn launch_passes_argv_after_a_double_dash_and_a_shell_as_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = typist(dir.path(), "echo %12");
+        let argv: Vec<String> = ["sh", "-lic", "exec \"$0\"", "codex"]
+            .map(String::from)
+            .to_vec();
+        let r = t.launch(std::path::Path::new("/w x"), &argv).await;
+        assert_eq!(r.as_deref(), Ok("tmux-12"));
+        let r = t.launch(std::path::Path::new("/w"), &[]).await;
+        assert_eq!(r.as_deref(), Ok("tmux-12"));
+        assert_eq!(
+            calls(dir.path()),
+            [
+                "new-window -d -P -F #{pane_id} -t =pocket: -c /w x -- sh -lic exec \"$0\" codex ",
+                "new-window -d -P -F #{pane_id} -t =pocket: -c /w ",
+            ]
+        );
+        // No pane id printed: a failure, not an address.
+        let dir = tempfile::tempdir().unwrap();
+        let t = typist(dir.path(), "echo nonsense");
+        let r = t.launch(std::path::Path::new("/w"), &[]).await;
+        assert!(matches!(r, Err(TmuxError::Failed(_))), "{r:?}");
     }
 
     /// A program for a pane that puts its terminal in raw mode, then writes every byte it
@@ -1520,5 +1637,52 @@ esac",
             before[0].labels["tmux-pane-pid"],
             after[0].labels["tmux-pane-pid"]
         );
+    }
+
+    #[tokio::test]
+    async fn real_launch_runs_its_argv_as_given_in_a_window_behind() {
+        use std::os::unix::fs::PermissionsExt;
+        let Some(private) = Private::start() else {
+            return;
+        };
+        let cwd = private.folder("w");
+        // A program whose file name a shell would split, substitute and end at `;`. It
+        // writes its arguments and folder to `argv.<count>`, then waits.
+        let bin = private.folder("b");
+        let program = format!("{bin}/it's a $(touch x);y");
+        std::fs::write(
+            &program,
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" \"$(pwd)\" > \"$(dirname \"$0\")/argv.$#\"\nexec sleep 100020\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let cwd_path = std::path::Path::new(&cwd);
+
+        // No server yet: the first launch starts one, with session `pocket` around it.
+        let first = private
+            .tmux
+            .launch(cwd_path, std::slice::from_ref(&program))
+            .await;
+        assert_eq!(first.as_deref(), Ok("tmux-0"));
+        let argv = [program.as_str(), "a b", "$(c)", "-x", "'"].map(String::from);
+        let second = private.tmux.launch(cwd_path, &argv).await;
+        assert_eq!(second.as_deref(), Ok("tmux-1"));
+
+        let read = |n: usize| std::fs::read_to_string(format!("{bin}/argv.{n}"));
+        until(|| {
+            read(0).is_ok_and(|s| s.ends_with('\n')) && read(4).is_ok_and(|s| s.ends_with('\n'))
+        });
+        assert_eq!(read(0).unwrap(), format!("{cwd}\n"));
+        assert_eq!(read(4).unwrap(), format!("a b\n$(c)\n-x\n'\n{cwd}\n"));
+        assert!(!cwd_path.join("x").exists() && !std::path::Path::new(&bin).join("x").exists());
+        // The first window stays the current one.
+        let windows = private.run(&[
+            "list-windows",
+            "-t",
+            "=pocket",
+            "-F",
+            "#{window_index} #{window_active}",
+        ]);
+        assert_eq!(windows, "0 1\n1 0\n");
     }
 }

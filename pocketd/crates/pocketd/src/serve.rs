@@ -723,17 +723,19 @@ impl Session {
                 Ok(json!({}))
             }
             "agents.kinds" => {
-                let hc = connected(&self.hc)?;
                 let installed = crate::start::installed().await;
                 let agents: Vec<Value> = crate::start::KNOWN
                     .iter()
                     .filter(|k| installed.contains(&k.0))
                     .map(|(kind, label)| json!({"kind": kind, "label": label}))
                     .collect();
-                let t: Value = hc
-                    .call("templates.list", json!({}))
-                    .await
-                    .map_err(|e| hc_error(&e))?;
+                let t: Value = match self.hc.as_ref() {
+                    Some(hc) => hc
+                        .call("templates.list", json!({}))
+                        .await
+                        .map_err(|e| hc_error(&e))?,
+                    None => json!({"templates": []}),
+                };
                 let templates: Vec<Value> = t["templates"]
                     .as_array()
                     .into_iter()
@@ -744,6 +746,9 @@ impl Session {
                 Ok(json!({"agents": agents, "templates": templates}))
             }
             "agent.start" => {
+                if self.backend == Backend::Tmux {
+                    return self.start_in_tmux(params).await;
+                }
                 let hc = connected(&self.hc)?;
                 let cwd = crate::fs::resolve(param_str(params, "cwd")?, &self.home)?;
                 if !cwd.is_dir() {
@@ -773,15 +778,7 @@ impl Session {
                         .chain(message.map(str::to_string))
                         .collect()
                 } else {
-                    let kind = param_str(params, "kind")?;
-                    let known = crate::start::KNOWN.iter().any(|k| k.0 == kind);
-                    if !known || !crate::start::installed().await.contains(&kind) {
-                        return Err(RpcError::new(
-                            INVALID_PARAMS,
-                            format!("{kind} is not installed on this machine"),
-                        ));
-                    }
-                    crate::start::agent_argv(kind)
+                    known_argv(param_str(params, "kind")?).await?
                 };
                 let mut labels = json!({"pocket-herdr": "1"});
                 if shell {
@@ -807,6 +804,12 @@ impl Session {
             }
             "agent.put" => {
                 let t = param_str(params, "terminal")?;
+                if t.starts_with("tmux-") {
+                    return Err(RpcError::new(
+                        UNSUPPORTED,
+                        "Attaching files isn't available for tmux yet",
+                    ));
+                }
                 self.check_run(t, params).await?;
                 let hc = connected(&self.hc)?;
                 let name = param_str(params, "name")?;
@@ -1577,6 +1580,30 @@ impl Session {
         Ok(())
     }
 
+    /// `agent.start` when tmux is the only backend: a known agent, or the login shell for
+    /// `shell`, in a new window of session `pocket` behind its current one. Templates are
+    /// herdr-core's. The new pane is listed before the answer, so its chat can be read.
+    async fn start_in_tmux(&mut self, params: &Value) -> Result<Value, RpcError> {
+        let cwd = crate::fs::resolve(param_str(params, "cwd")?, &self.home)?;
+        if !cwd.is_dir() {
+            return Err(RpcError::new(INVALID_PARAMS, "cwd: not a folder")
+                .with_data(json!({"kind": "not_found"})));
+        }
+        if !params["template"].is_null() {
+            return Err(RpcError::new(INVALID_PARAMS, "templates need herdr-core"));
+        }
+        let kind = param_str(params, "kind")?;
+        // No argv: tmux starts the machine's own shell.
+        let argv = if kind == "shell" {
+            Vec::new()
+        } else {
+            known_argv(kind).await?
+        };
+        let t = self.tmux.launch(&cwd, &argv).await.map_err(tmux_error)?;
+        self.refresh_tmux().await;
+        Ok(json!({"terminal": t}))
+    }
+
     /// The record of `t` as its backend lists it now (herdr-core's `terminal.list`, or
     /// tmux's panes), never the cached table; `None` when it is not listed.
     async fn live_terminal(&self, t: &str) -> Result<Option<Terminal>, RpcError> {
@@ -2171,8 +2198,12 @@ impl Session {
             }
             None => Value::Null,
         };
-        // Where `agent.start` goes: herdr-core while it is connected (tmux: plan 22).
-        let launch = self.hc.as_ref().map(|_| "hc");
+        // Where `agent.start` goes: tmux when it is the only backend, else herdr-core
+        // while it is connected.
+        let launch = match self.backend {
+            Backend::Tmux => Some("tmux"),
+            _ => self.hc.as_ref().map(|_| "hc"),
+        };
         Ok(json!({
             "pocketd_version": VERSION,
             "hc_version": hc_version,
@@ -3010,6 +3041,19 @@ fn tmux_error(e: TmuxError) -> RpcError {
 }
 
 /// What a tmux pane cannot do yet: `UNSUPPORTED`, naming the capability.
+/// The argv that starts agent `kind` through the login shell; refused unless `kind` is
+/// known and installed on this machine.
+async fn known_argv(kind: &str) -> Result<Vec<String>, RpcError> {
+    let known = crate::start::KNOWN.iter().any(|k| k.0 == kind);
+    if !known || !crate::start::installed().await.contains(&kind) {
+        return Err(RpcError::new(
+            INVALID_PARAMS,
+            format!("{kind} is not installed on this machine"),
+        ));
+    }
+    Ok(crate::start::agent_argv(kind))
+}
+
 fn unsupported(capability: &str) -> RpcError {
     let why = if capability == "model" {
         "Model control isn't available for tmux yet"
