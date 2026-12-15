@@ -12,12 +12,36 @@ abstract interface class Notifier {
   Future<void> show(Show s);
   Future<void> cancel(String key);
 
-  /// Starts, or updates, the quiet "Watching N agents" service that keeps links open.
-  Future<void> startWatching(String text);
+  /// Starts, or updates, the quiet service that keeps links open ("Watching N agents",
+  /// "Preview open: ..."). With [closeAction] its notification has a Close button whose
+  /// presses arrive on [closePressed].
+  Future<void> startWatching(String text, {bool closeAction = false});
   Future<void> stopWatching();
+
+  /// The service notification's Close button was pressed.
+  Stream<void> get closePressed;
 
   /// Asks once to be left out of battery optimisation, so watching survives Doze.
   Future<void> askBatteryExemption();
+}
+
+/// The service's own isolate: it only passes a button press on to the app.
+@pragma('vm:entry-point')
+void serviceTask() => FlutterForegroundTask.setTaskHandler(_ServiceTask());
+
+class _ServiceTask extends TaskHandler {
+  @override
+  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {}
+
+  @override
+  void onRepeatEvent(DateTime timestamp) {}
+
+  @override
+  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {}
+
+  @override
+  void onNotificationButtonPressed(String id) =>
+      FlutterForegroundTask.sendDataToMain(id);
 }
 
 class AndroidNotifier implements Notifier {
@@ -25,7 +49,13 @@ class AndroidNotifier implements Notifier {
 
   final _plugin = FlutterLocalNotificationsPlugin();
   final _taps = StreamController<String>.broadcast();
+  final _closes = StreamController<void>.broadcast();
   bool _watching = false;
+
+  static const _closeId = 'close';
+
+  @override
+  Stream<void> get closePressed => _closes.stream;
 
   /// The links of tapped notifications (`pocketherdr://agent/<machine>/<terminal>`).
   Stream<String> get taps => _taps.stream;
@@ -67,6 +97,10 @@ class AndroidNotifier implements Notifier {
         allowWakeLock: true,
       ),
     );
+    FlutterForegroundTask.initCommunicationPort();
+    FlutterForegroundTask.addTaskDataCallback((Object data) {
+      if (data == _closeId) _closes.add(null);
+    });
     final launch = await _plugin.getNotificationAppLaunchDetails();
     return launch?.didNotificationLaunchApp == true
         ? launch?.notificationResponse?.payload
@@ -97,11 +131,18 @@ class AndroidNotifier implements Notifier {
   Future<void> cancel(String key) => _plugin.cancel(id: _id(key));
 
   @override
-  Future<void> startWatching(String text) async {
+  Future<void> startWatching(String text, {bool closeAction = false}) async {
+    // The Close button needs the service's own isolate (serviceTask); without one,
+    // watching alone starts no second engine.
+    final buttons = closeAction
+        ? const [NotificationButton(id: _closeId, text: 'Close')]
+        : const <NotificationButton>[];
     if (_watching) {
       await FlutterForegroundTask.updateService(
         notificationTitle: 'pocket-herdr',
         notificationText: text,
+        notificationButtons: buttons,
+        callback: closeAction ? serviceTask : null,
       );
       return;
     }
@@ -114,6 +155,8 @@ class AndroidNotifier implements Notifier {
       notificationIcon: const NotificationIcon(
         metaDataName: 'dev.pocketherdr.STAT_ICON',
       ),
+      notificationButtons: buttons,
+      callback: closeAction ? serviceTask : null,
     );
   }
 

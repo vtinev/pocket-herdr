@@ -55,7 +55,7 @@ this code on 2026-12-14 and pass, as did smoke_test.dart and open_chat_test.dart
 
 ## Steps
 
-- [ ] 1. **Add the failing tests.** In `app/test/notify_controller_test.dart`, in
+- [x] 1. **Add the failing tests.** In `app/test/notify_controller_test.dart`, in
   `class FakeNotifier`, replace
 
 ```dart
@@ -123,7 +123,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/notify_controller_test.dart) ; echo "exit=$?  (expected: non-zero)"
 ```
 
-- [ ] 2. **The interface.** In `app/lib/data/services/notifier.dart`, in
+- [x] 2. **The interface.** In `app/lib/data/services/notifier.dart`, in
   `abstract interface class Notifier`, replace
 
 ```dart
@@ -145,7 +145,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
   Stream<void> get closePressed;
 ```
 
-- [ ] 3. **The Android side.** In the same file:
+- [x] 3. **The Android side.** In the same file:
   - insert just before `class AndroidNotifier implements Notifier {`:
 
 ```dart
@@ -236,7 +236,7 @@ class _ServiceTask extends TaskHandler {
   Check: `(cd app && flutter analyze lib/data/services/notifier.dart)` shows no error
   (with the PATH export first).
 
-- [ ] 4. **The controller.** In `app/lib/ui/notify/notify_controller.dart`:
+- [x] 4. **The controller.** In `app/lib/ui/notify/notify_controller.dart`:
   - after the field `  String? _watchText;` add:
 
 ```dart
@@ -345,7 +345,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/notify_controller_test.dart)
 ```
 
-- [ ] 5. **Wire it in the app.** In `app/lib/app.dart`:
+- [x] 5. **Wire it in the app.** In `app/lib/app.dart`:
   - after `import 'ui/chat/chat_view_models.dart';` add `import 'ui/chat/preview_controller.dart';`
   - in the `AppServices` constructor replace
 
@@ -391,7 +391,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/smoke_test.dart test/open_chat_test.dart)
 ```
 
-- [ ] 6. **Format and analyze.** Run
+- [x] 6. **Format and analyze.** Run
   `export PATH="$HOME/development/flutter/bin:$PATH"; (cd app && dart format lib/data/services/notifier.dart lib/ui/notify/notify_controller.dart test/notify_controller_test.dart lib/app.dart)`
   then `(cd app && flutter analyze)`: it must say `No issues found!`. Fix issues in the code;
   never add `// ignore:`.

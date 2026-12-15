@@ -27,7 +27,11 @@ class FakeNotifier implements Notifier {
   Future<void> cancel(String key) async => log.add('cancel $key');
 
   @override
-  Future<void> startWatching(String text) async => log.add('watch $text');
+  Future<void> startWatching(String text, {bool closeAction = false}) async =>
+      log.add('watch $text${closeAction ? ' +close' : ''}');
+
+  @override
+  Stream<void> get closePressed => const Stream.empty();
 
   @override
   Future<void> stopWatching() async => log.add('stop');
@@ -152,5 +156,41 @@ void main() {
     await feed([shell, busy('t1')]);
     expect(n.log.last, 'watch Watching 1 agent', reason: 'only the agent');
     expect(c.shouldWatch, isTrue);
+  });
+
+  test(
+    'a_preview_keeps_the_service_with_a_close_button_even_when_off',
+    () async {
+      expect(c.enabled, isFalse);
+      await c.setPreview('Preview open: WSL, port 5173');
+      expect(n.log, ['watch Preview open: WSL, port 5173 +close']);
+      await c.setPreview(null);
+      expect(n.log.last, 'stop');
+      expect(idled, 0, reason: 'in front, nothing has to close');
+    },
+  );
+
+  test('a_preview_closed_in_the_background_lets_the_links_close', () async {
+    c.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await c.setPreview('Preview open: WSL, port 5173');
+    await c.setPreview(null);
+    expect(n.log.last, 'stop');
+    expect(idled, 1);
+  });
+
+  test('preview_and_watching_share_one_service', () async {
+    await c.setEnabled(true);
+    await feed([busy('t1')]);
+    c.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await pumpEventQueue();
+    n.log.clear();
+    await c.setPreview('Preview open: WSL, port 5173');
+    expect(n.log, [
+      'watch Preview open: WSL, port 5173 · Watching 1 agent +close',
+    ]);
+    await c.setPreview(null);
+    expect(n.log.last, 'watch Watching 1 agent', reason: 'still watching');
+    expect(n.log, isNot(contains('stop')));
+    expect(idled, 0);
   });
 }

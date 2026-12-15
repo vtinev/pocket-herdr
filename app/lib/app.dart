@@ -22,6 +22,7 @@ import 'ui/chat/agent_screen_page.dart';
 import 'ui/chat/chat_screen.dart';
 import 'ui/chat/chat_view_model.dart';
 import 'ui/chat/chat_view_models.dart';
+import 'ui/chat/preview_controller.dart';
 import 'ui/home/answerer.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
@@ -82,8 +83,17 @@ class AppServices {
           agents.pauseFeed();
         },
       );
-      machines.keepAlive = agents.keepAlive = () => notify!.shouldWatch;
+      agents.keepAlive = () => notify!.shouldWatch;
     }
+    // A preview holds the links open in the background like watching does, and shows
+    // in the same keep-alive service, with a Close button.
+    machines.keepAlive = () =>
+        (notify?.shouldWatch ?? false) || preview.current != null;
+    preview.addListener(() {
+      unawaited(notify?.setPreview(preview.current?.serviceLine));
+      if (preview.current == null) machines.keepAliveEnded();
+    });
+    notifier?.closePressed.listen((_) => unawaited(preview.close()));
     mods = ModsController(
       backend: ModsRepository(feed: machines),
       prefs: prefs,
@@ -134,6 +144,11 @@ class AppServices {
   /// What was typed to each agent and not sent, across app runs.
   late final Drafts drafts = Drafts(prefs);
   late final ModsController mods;
+
+  /// The one web preview the app can have open.
+  late final PreviewController preview = PreviewController(
+    transportFor: machines.previewFor,
+  );
 
   /// Notifications; none in tests.
   final Notifier? notifier;
@@ -218,7 +233,7 @@ class AppServices {
     widgets?.rewrite();
     final front =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    if (resting && !front && !(notify?.shouldWatch ?? false)) {
+    if (resting && !front && !(machines.keepAlive?.call() ?? false)) {
       machines.pause();
       agents.pauseFeed();
     }

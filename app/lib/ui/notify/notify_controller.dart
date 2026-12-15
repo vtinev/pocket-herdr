@@ -44,6 +44,9 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
   String? _watchText;
   StreamSubscription<List<MachineAgent>>? _sub;
 
+  /// The service's line for an open preview, or null.
+  String? _preview;
+
   /// Busy: an agent is working or needs the person, as last known. A stale one counts:
   /// a link that drops for a moment in the background must keep reconnecting behind the
   /// service, not close until the app is opened again.
@@ -90,6 +93,14 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
     await _apply();
   }
 
+  /// Shows [line] in the keep-alive service while a preview is open, with a Close
+  /// button, whether or not notifications are on; null when it has closed.
+  Future<void> setPreview(String? line) async {
+    if (line == _preview) return;
+    _preview = line;
+    await _apply();
+  }
+
   Future<void> setFinished(bool on) async {
     finished = on;
     _policy = NotifyPolicy(finished: on);
@@ -106,37 +117,41 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _apply() async {
-    if (!enabled) {
-      if (_watching) await _stop();
-      return;
-    }
-    for (final a in _policy.update(_last, clock(), foreground: _foreground)) {
-      switch (a) {
-        case final Show s:
-          await notifier.show(s);
-        case Cancel(:final key):
-          await notifier.cancel(key);
+    if (enabled) {
+      for (final a in _policy.update(_last, clock(), foreground: _foreground)) {
+        switch (a) {
+          case final Show s:
+            await notifier.show(s);
+          case Cancel(:final key):
+            await notifier.cancel(key);
+        }
       }
     }
-    if (!_foreground && _busy) {
-      final n = _last
-          .where(
-            (a) =>
-                a.agent.kind != AgentKind.shell &&
-                !a.stale &&
-                a.agent.phase != Phase.idle,
-          )
-          .length;
-      final text = 'Watching $n agent${n == 1 ? '' : 's'}';
+    final watch = enabled && !_foreground && _busy;
+    final parts = [?_preview, if (watch) _watchLine()];
+    if (parts.isNotEmpty) {
+      final text = parts.join(' · ');
       if (!_watching || text != _watchText) {
         _watching = true;
         _watchText = text;
-        await notifier.startWatching(text);
+        await notifier.startWatching(text, closeAction: _preview != null);
       }
     } else if (_watching) {
       await _stop();
       if (!_foreground) onIdleInBackground?.call();
     }
+  }
+
+  String _watchLine() {
+    final n = _last
+        .where(
+          (a) =>
+              a.agent.kind != AgentKind.shell &&
+              !a.stale &&
+              a.agent.phase != Phase.idle,
+        )
+        .length;
+    return 'Watching $n agent${n == 1 ? '' : 's'}';
   }
 
   Future<void> _stop() async {
