@@ -229,3 +229,81 @@ fn bundled_plan_quotas_is_written_once() {
     assert_eq!(fresh["version"], "1.4.0");
     assert_eq!(fresh["icon"], "gauge", "its icon reaches the phone");
 }
+
+/// `pocketd <args>` with HOME at `home`.
+fn pocketd(home: &Path, args: &[&str]) -> std::process::Output {
+    std::process::Command::new(env!("CARGO_BIN_EXE_pocketd"))
+        .args(args)
+        .env("HOME", home)
+        .output()
+        .expect("run pocketd")
+}
+
+#[test]
+fn mod_new_writes_a_starter_that_passes_mod_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = pocketd(dir.path(), &["mod", "new", "hello"]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{stdout} {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let folder = mods_dir(dir.path()).join("hello");
+    assert!(stdout.contains(&folder.display().to_string()), "{stdout}");
+    assert!(stdout.contains("mod check"), "{stdout}");
+    let m: Value =
+        serde_json::from_str(&fs::read_to_string(folder.join("mod.json")).unwrap()).unwrap();
+    assert_eq!(m["name"], "hello");
+    assert_eq!(m["places"], json!(["page", "home_strip", "widget"]));
+    let mode = fs::metadata(folder.join("collect.py"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o111, 0o111, "collect.py is executable");
+
+    let check = pocketd(dir.path(), &["mod", "check", folder.to_str().unwrap()]);
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&check.stdout), "OK hello 0.1.0\n");
+}
+
+#[test]
+fn mod_new_leaves_an_existing_folder_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = mods_dir(dir.path()).join("mine");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("notes.txt"), "keep me").unwrap();
+    let out = pocketd(dir.path(), &["mod", "new", "mine"]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("already exists"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(folder.join("notes.txt")).unwrap(),
+        "keep me"
+    );
+    assert!(!folder.join("mod.json").exists());
+    assert!(!folder.join("collect.py").exists());
+}
+
+#[test]
+fn mod_new_refuses_a_bad_name_and_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    for bad in ["", ".", "..", "a/b", "/tmp/x"] {
+        let out = pocketd(dir.path(), &["mod", "new", bad]);
+        assert!(!out.status.success(), "{bad:?} must be refused");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("not a mod name"),
+            "{bad:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    assert!(!dir.path().join(".config").exists(), "nothing written");
+    assert!(!dir.path().join("x").exists());
+}

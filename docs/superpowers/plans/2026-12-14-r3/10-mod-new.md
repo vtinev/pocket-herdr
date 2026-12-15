@@ -35,7 +35,7 @@ Try it:
 
 ## Steps
 
-- [ ] 1. Add the tests. At the END of `pocketd/crates/pocketd/tests/mods.rs` (after the last test, `bundled_plan_quotas_is_written_once`), append exactly:
+- [x] 1. Add the tests. At the END of `pocketd/crates/pocketd/tests/mods.rs` (after the last test, `bundled_plan_quotas_is_written_once`), append exactly:
 
 ```rust
 /// `pocketd <args>` with HOME at `home`.
@@ -123,7 +123,7 @@ They use what the file already imports (`Path`, `fs`, `json`, `Value`, `Permissi
 (cd pocketd && cargo test -p pocketd --test mods mod_new) && echo 'UNEXPECTED PASS' || echo 'fails as expected'
 ```
 
-- [ ] 2. Create `pocketd/crates/pocketd/src/starter/collect.py` with exactly this content (the Disk example of docs/MODS.md, with every place and one of each common block):
+- [x] 2. Create `pocketd/crates/pocketd/src/starter/collect.py` with exactly this content (the Disk example of docs/MODS.md, with every place and one of each common block):
 
 ```python
 #!/usr/bin/env python3
@@ -177,7 +177,7 @@ python3 pocketd/crates/pocketd/src/starter/collect.py | python3 -m json.tool >/d
 
 Expected: `ok`.
 
-- [ ] 3. In `pocketd/crates/pocketd/src/mods.rs`, find the end of `pub fn check` and the test module right after it:
+- [x] 3. In `pocketd/crates/pocketd/src/mods.rs`, find the end of `pub fn check` and the test module right after it:
 
 ```rust
         Err(e) => {
@@ -267,7 +267,7 @@ pub fn new_cli(name: &str) -> i32 {
 
 Check it compiles: `(cd pocketd && cargo build -p pocketd)`. A warning that `new_mod` or `new_cli` is never used is expected until step 4.
 
-- [ ] 4. In `pocketd/crates/pocketd/src/main.rs`, find:
+- [x] 4. In `pocketd/crates/pocketd/src/main.rs`, find:
 
 ```rust
 #[derive(Subcommand)]
@@ -314,7 +314,7 @@ and add right after it:
         } => std::process::exit(mods::new_cli(&name)),
 ```
 
-- [ ] 5. Run the tests; all 12 in `mods` must pass:
+- [x] 5. Run the tests; all 12 in `mods` must pass:
 
 ```sh
 (cd pocketd && cargo test -p pocketd --test mods)
@@ -322,7 +322,7 @@ and add right after it:
 
 Expected: `test result: ok. 12 passed`. The first new test needs `python3` on PATH. If a test fails, compare your code with the blocks above character by character; never change the tests.
 
-- [ ] 6. Format and lint:
+- [x] 6. Format and lint:
 
 ```sh
 (cd pocketd && cargo fmt && cargo fmt --check && cargo clippy --all-targets -- -D warnings)

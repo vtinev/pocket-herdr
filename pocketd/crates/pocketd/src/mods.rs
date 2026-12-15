@@ -284,6 +284,71 @@ pub fn check(dir: &Path) -> i32 {
     }
 }
 
+/// What `pocketd mod new` writes as `collect.py`: the Disk example with every block.
+const STARTER_COLLECT: &str = include_str!("starter/collect.py");
+
+/// `pocketd mod new <name>`: a starter mod that works as written, in a folder that did not
+/// exist. Returns the folder. Never touches a folder that exists.
+pub fn new_mod(home: &Path, name: &str) -> Result<PathBuf, String> {
+    if !valid_name(name) {
+        return Err(format!(
+            "{name:?} is not a mod name: one folder name, no '/', not '.' or '..'"
+        ));
+    }
+    let root = mods_dir(home);
+    std::fs::create_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let dir = root.join(name);
+    // create_dir, not create_dir_all: it fails on a folder that exists, which stays untouched.
+    std::fs::create_dir(&dir).map_err(|e| match e.kind() {
+        std::io::ErrorKind::AlreadyExists => {
+            format!("{} already exists; pick another name", dir.display())
+        }
+        _ => format!("{}: {e}", dir.display()),
+    })?;
+    let manifest = json!({
+        "name": name,
+        "title": name,
+        "version": "0.1.0",
+        "icon": "disk",
+        "collect": {"argv": ["python3", "./collect.py"], "timeout_s": 20},
+        "places": ["page", "home_strip", "widget"],
+    });
+    let collect = dir.join("collect.py");
+    let write = || -> std::io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(&collect, STARTER_COLLECT)?;
+        std::fs::set_permissions(&collect, std::fs::Permissions::from_mode(0o755))?;
+        let text = serde_json::to_string_pretty(&manifest).map_err(std::io::Error::other)?;
+        std::fs::write(dir.join("mod.json"), text + "\n")
+    };
+    write().map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+/// The CLI side of [new_mod]: prints the folder and how to try it; the exit code.
+pub fn new_cli(name: &str) -> i32 {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        eprintln!("HOME is not set");
+        return 1;
+    };
+    match new_mod(&home, name) {
+        Ok(dir) => {
+            let exe = std::env::current_exe()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| "pocketd".into());
+            println!("Made {}", dir.display());
+            println!("Try it:");
+            println!("  python3 {}/collect.py", dir.display());
+            println!("  {exe} mod check {}", dir.display());
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

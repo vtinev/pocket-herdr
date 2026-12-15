@@ -42,6 +42,11 @@ enum ModCommand {
         /// The mod folder, with its mod.json.
         dir: std::path::PathBuf,
     },
+    /// Make a starter mod in ~/.config/pocket-herdr/mods/<name>/.
+    New {
+        /// The mod's folder name.
+        name: String,
+    },
 }
 
 fn main() {
@@ -50,6 +55,9 @@ fn main() {
         Command::Mod {
             command: ModCommand::Check { dir },
         } => std::process::exit(mods::check(&dir)),
+        Command::Mod {
+            command: ModCommand::New { name },
+        } => std::process::exit(mods::new_cli(&name)),
         Command::Serve { session } => {
             // One thread is plenty for one phone, and keeps an idle process cheap.
             let runtime = tokio::runtime::Builder::new_current_thread()
