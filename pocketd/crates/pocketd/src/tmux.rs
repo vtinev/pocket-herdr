@@ -261,7 +261,7 @@ pub fn stop_key(kind: AgentKind) -> &'static [u8] {
 }
 
 /// What an agent in a tmux pane can do in this release. `model` is never granted.
-pub const GRANTS: &[&str] = &["screen", "history"];
+pub const GRANTS: &[&str] = &["screen", "history", "keys", "send"];
 
 /// Why a tmux pane cannot do `capability`, as the phone shows it.
 pub fn why_not(capability: &str) -> &'static str {

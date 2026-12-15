@@ -882,9 +882,8 @@ impl Session {
             "agent.keys" => {
                 let t = param_str(params, "terminal")?;
                 self.check_run(t, params).await?;
-                let hc = connected(&self.hc)?;
                 let keys = nav_keys(&params["keys"])?;
-                self.guard(hc, t, params, Stage::Keys).await?;
+                self.guard(t, params, Stage::Keys).await?;
                 let bytes: Vec<u8> = keys
                     .iter()
                     .filter_map(|k| hc::key_bytes(k))
@@ -894,12 +893,16 @@ impl Session {
                 // Typed at once; terminal.keys is the fallback, slow but always there, and
                 // only for keys that surely did not land: a second arrow moves on, a second
                 // Space toggles back.
-                if let Err((_, maybe_typed)) = self.term_type(t, &bytes).await {
+                if let Err((e, maybe_typed)) = self.term_type(t, &bytes).await {
                     if maybe_typed {
                         return Err(RpcError::new(
                             UNCONFIRMED,
                             "Couldn't tell if the keys landed — look at the screen",
                         ));
+                    }
+                    // tmux has no slower way to press keys.
+                    if t.starts_with("tmux-") {
+                        return Err(e);
                     }
                     // terminal.keys presses after ~3 s of quiet: no gap before an Enter.
                     if keys.iter().any(|k| k == "enter") {
@@ -942,8 +945,7 @@ impl Session {
         let retry = params["retry"].as_bool().unwrap_or(false);
         let since = params["since"].as_u64();
         let log = self.log_for(&t);
-        let hc = connected(&self.hc)?;
-        if !self.guard(hc, &t, params, Stage::Line).await? {
+        if !self.guard(&t, params, Stage::Line).await? {
             // A shell: typed raw, then Enter. hc's terminal.send can wait 60 s for a desk
             // draft before its Enter.
             let paste = format!("\x1b[200~{}\x1b[201~", typeable(&text));
@@ -955,8 +957,7 @@ impl Session {
                 .map_err(|_| unsure(UNSURE_SENT))?;
             return Ok(json!({"sent": "trusted"}));
         }
-        self.send_line(hc, &t, params, &text, log, retry, since)
-            .await
+        self.send_line(&t, params, &text, log, retry, since).await
     }
 
     /// For a Codex agent, the rollouts there are now: a rollout begun after them in its
@@ -977,8 +978,10 @@ impl Session {
     /// read from the picker itself (opened, read, closed); OpenCode's from its CLI.
     async fn models(&mut self, params: &Value) -> Result<Value, RpcError> {
         let t = param_str(params, "terminal")?.to_string();
-        let hc = connected(&self.hc)?;
-        let kind = self.model_ready(hc, &t, params).await?;
+        if t.starts_with("tmux-") {
+            return Err(unsupported("model"));
+        }
+        let kind = self.model_ready(&t, params).await?;
         let rows = if kind == AgentKind::Opencode {
             self.opencode_models(&t).await?
         } else {
@@ -996,10 +999,12 @@ impl Session {
     /// session only, one checked step at a time. Anything unexpected backs out with Esc.
     async fn set_model(&mut self, params: &Value) -> Result<Value, RpcError> {
         let t = param_str(params, "terminal")?.to_string();
+        if t.starts_with("tmux-") {
+            return Err(unsupported("model"));
+        }
         self.check_run(&t, params).await?;
         let id = param_str(params, "id")?.to_string();
-        let hc = connected(&self.hc)?;
-        let kind = self.model_ready(hc, &t, params).await?;
+        let kind = self.model_ready(&t, params).await?;
         if kind == AgentKind::Opencode {
             return self.set_opencode_model(&t, &id).await;
         }
@@ -1111,7 +1116,7 @@ impl Session {
 
     /// The agent `t` can have its model listed or switched now: it has a picker pocketd
     /// can drive, it is not working, and nothing waits on its screen.
-    async fn model_ready(&self, hc: &Hc, t: &str, params: &Value) -> Result<AgentKind, RpcError> {
+    async fn model_ready(&self, t: &str, params: &Value) -> Result<AgentKind, RpcError> {
         let agent = self
             .table
             .agent(t)
@@ -1129,7 +1134,7 @@ impl Session {
                 "Switch models when it stops working",
             ));
         }
-        self.guard(hc, t, params, Stage::Line).await?;
+        self.guard(t, params, Stage::Line).await?;
         Ok(kind)
     }
 
@@ -1253,7 +1258,6 @@ impl Session {
     #[allow(clippy::too_many_arguments)]
     async fn send_line(
         &self,
-        hc: &Hc,
         t: &str,
         params: &Value,
         text: &str,
@@ -1321,7 +1325,7 @@ impl Session {
             if !tail.is_empty() && in_input(&screen, &tail) {
                 // Typed before and never entered: only its Enter, never the text again.
                 return self
-                    .submit(hc, t, params, &tail, 0, &mut entered, &mut watch)
+                    .submit(t, params, &tail, 0, &mut entered, &mut watch)
                     .await
                     .map(sent)
                     .map_err(|e| with_offset(e, from, &file));
@@ -1340,7 +1344,7 @@ impl Session {
             .await
             .map_err(|e| with_offset(paste_error(e), from, &file))?;
         match self
-            .submit(hc, t, params, &tail, before, &mut entered, &mut watch)
+            .submit(t, params, &tail, before, &mut entered, &mut watch)
             .await
         {
             Ok(how) => Ok(sent(how)),
@@ -1368,7 +1372,6 @@ impl Session {
     #[allow(clippy::too_many_arguments)]
     async fn submit(
         &self,
-        hc: &Hc,
         t: &str,
         params: &Value,
         tail: &str,
@@ -1400,7 +1403,7 @@ impl Session {
         }
         let never_shown = !tail.is_empty() && !shown && !collapsed;
         for attempt in 0..2 {
-            if let Err(e) = self.guard(hc, t, params, Stage::Enter).await {
+            if let Err(e) = self.guard(t, params, Stage::Enter).await {
                 if *entered {
                     // An Enter has gone: whether it landed is not known any more.
                     return Err(unsure(UNSURE_SENT));
@@ -1504,7 +1507,17 @@ impl Session {
     /// address is a tmux pane; anything else is typed into herdr-core as before.
     async fn term_type(&self, t: &str, bytes: &[u8]) -> Result<(), (RpcError, bool)> {
         if t.starts_with("tmux-") {
-            return Err((unsupported("send"), false));
+            // Typing cannot be taken back: the pane must still be the listed one first.
+            let pane = self.pane_id(t).map_err(|e| (e, false))?;
+            self.tmux
+                .check(&pane)
+                .await
+                .map_err(|e| (tmux_error(e), false))?;
+            return self
+                .tmux
+                .type_bytes(pane.pane, bytes)
+                .await
+                .map_err(|(e, landed)| (tmux_error(e), landed));
         }
         hc::type_bytes_or_untyped(&self.socket, t, bytes)
             .await
@@ -1515,7 +1528,13 @@ impl Session {
     /// after a quiet moment. A `tmux-` address is a tmux pane.
     async fn term_keys(&self, t: &str, keys: &[String]) -> Result<(), RpcError> {
         if t.starts_with("tmux-") {
-            return Err(unsupported("keys"));
+            let mut bytes = Vec::new();
+            for k in keys {
+                let b = crate::tmux::key_bytes(k)
+                    .ok_or_else(|| RpcError::new(INVALID_PARAMS, format!("no key {k}")))?;
+                bytes.extend(b);
+            }
+            return self.term_type(t, &bytes).await.map_err(|(e, _)| e);
         }
         connected(&self.hc)?
             .call::<Value>("terminal.keys", json!({"terminal": t, "keys": keys}))
@@ -1548,23 +1567,32 @@ impl Session {
         Ok(())
     }
 
+    /// The record of `t` as its backend lists it now (herdr-core's `terminal.list`, or
+    /// tmux's panes), never the cached table; `None` when it is not listed.
+    async fn live_terminal(&self, t: &str) -> Result<Option<Terminal>, RpcError> {
+        let list = if t.starts_with("tmux-") {
+            self.tmux.list(&Proc::system()).await.map_err(tmux_error)?
+        } else {
+            connected(&self.hc)?
+                .call::<hc::types::ListResult>("terminal.list", json!({}))
+                .await
+                .map_err(|e| hc_error(&e))?
+                .terminals
+        };
+        Ok(list.into_iter().find(|x| x.address == t))
+    }
+
     /// A write that names the run the phone saw (`run_id`) goes ahead only while that run
-    /// is still the terminal's: hc's terminal list and `/proc` are read now, never the
+    /// is still the terminal's: its backend's list and `/proc` are read now, never the
     /// cached table. Without `run_id` nothing is read and nothing refused.
     async fn check_run(&self, t: &str, params: &Value) -> Result<(), RpcError> {
         let Some(want) = params.get("run_id").and_then(Value::as_str) else {
             return Ok(());
         };
-        let hc = connected(&self.hc)?;
-        let list: hc::types::ListResult = hc
-            .call("terminal.list", json!({}))
-            .await
-            .map_err(|e| hc_error(&e))?;
-        let now = list
-            .terminals
-            .iter()
-            .find(|x| x.address == t)
-            .and_then(|x| agents::run_id(x, agent_from_terminal(x)?.kind, &Proc::system()));
+        let now = self
+            .live_terminal(t)
+            .await?
+            .and_then(|x| agents::run_id(&x, agent_from_terminal(&x)?.kind, &Proc::system()));
         if now.as_deref() != Some(want) {
             return Err(RpcError::new(AGENT_CHANGED, "a new agent started here"));
         }
@@ -1578,21 +1606,11 @@ impl Session {
     /// - a prompt the cards can answer is showing: it is answered from its card;
     /// - the agent needs the person on a dialog the phone cannot read: keys need the hash
     ///   of the screen the person looked at, and a line cannot answer a dialog;
-    async fn guard(
-        &self,
-        hc: &Hc,
-        t: &str,
-        params: &Value,
-        stage: Stage,
-    ) -> Result<bool, RpcError> {
-        let list: hc::types::ListResult = hc
-            .call("terminal.list", json!({}))
-            .await
-            .map_err(|e| hc_error(&e))?;
-        let agent = list
-            .terminals
-            .iter()
-            .find(|x| x.address == t)
+    async fn guard(&self, t: &str, params: &Value, stage: Stage) -> Result<bool, RpcError> {
+        let agent = self
+            .live_terminal(t)
+            .await?
+            .as_ref()
             .and_then(agent_from_terminal)
             .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?;
         if agent.kind == AgentKind::Shell {

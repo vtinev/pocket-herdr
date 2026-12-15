@@ -583,10 +583,32 @@ fn terminals(agents: &Value) -> Vec<String> {
         .collect()
 }
 
+/// What an agent in a tmux pane can do in this release (`tmux::GRANTS`).
+const GRANTED: &[&str] = &["screen", "history", "keys", "send"];
+
+/// Why it cannot do the rest (`launch` belongs to the machine: no reason).
 fn tmux_reasons() -> Value {
-    let no = "Not available for tmux yet";
-    json!({"keys": no, "send": no, "answer": no, "interrupt": no, "end": no,
-           "model": "Model control isn't available for tmux yet"})
+    let mut reasons = serde_json::Map::new();
+    for c in [
+        "screen",
+        "history",
+        "keys",
+        "send",
+        "answer",
+        "interrupt",
+        "end",
+        "model",
+    ] {
+        if !GRANTED.contains(&c) {
+            let why = if c == "model" {
+                "Model control isn't available for tmux yet"
+            } else {
+                "Not available for tmux yet"
+            };
+            reasons.insert(c.to_string(), json!(why));
+        }
+    }
+    Value::Object(reasons)
 }
 
 #[test]
@@ -604,7 +626,7 @@ fn tmux_panes_are_listed_with_what_they_can_do() {
     assert_eq!(claude["title"], "fix the build");
     assert_eq!(claude["cwd"], "/w/a");
     assert_eq!(claude["backend"], "tmux");
-    assert_eq!(claude["capabilities"], json!(["screen", "history"]));
+    assert_eq!(claude["capabilities"], json!(GRANTED));
     assert_eq!(claude["unavailable_reasons"], tmux_reasons());
     let shell = &agents[1];
     assert_eq!(shell["kind"], "shell");
@@ -720,7 +742,7 @@ fn a_failing_tmux_keeps_its_panes_dimmed_with_the_reason() {
     let n = phone.notification("agents.changed");
     assert_eq!(
         n["params"]["upsert"][0]["capabilities"],
-        json!(["screen", "history"]),
+        json!(GRANTED),
         "{n}"
     );
 }
@@ -1222,6 +1244,190 @@ fn real_a_viewed_pane_streams_full_redraws_and_stops_with_its_viewer() {
             .any(|p| c.starts_with(p));
         assert!(ok, "{c}");
     }
+}
+
+/// A program for a pane that puts its terminal in raw mode, then writes every byte it
+/// reads to the file named by its argument (created once raw mode is on).
+const RECORDER: &str = "import os, sys, tty\ntty.setraw(0)\nout = open(sys.argv[1], 'wb', buffering=0)\nwhile True:\n    b = os.read(0, 4096)\n    if not b:\n        break\n    out.write(b)\n";
+
+/// Starts a session `session` whose pane records what is typed into `file`; waits until
+/// the recorder is in raw mode.
+fn recorder(private: &PrivateTmux, session: &str, cwd: &str, file: &Path) {
+    let arg = file.to_string_lossy().into_owned();
+    private.run(&[
+        "new-session",
+        "-d",
+        "-s",
+        session,
+        "-c",
+        cwd,
+        "--",
+        "python3",
+        "-c",
+        RECORDER,
+        &arg,
+    ]);
+    until(|| file.exists());
+}
+
+/// What `agent.send` types into a shell for `text` (no control characters in it).
+fn pasted(text: &str) -> Vec<u8> {
+    [b"\x1b[200~", text.as_bytes(), b"\x1b[201~\r"].concat()
+}
+
+/// Waits until `file` holds at least `want`'s length, then checks it holds exactly `want`.
+fn typed(file: &Path, want: &[u8]) {
+    until(|| fs::read(file).is_ok_and(|got| got.len() >= want.len()));
+    assert_eq!(
+        String::from_utf8_lossy(&fs::read(file).unwrap()),
+        String::from_utf8_lossy(want)
+    );
+}
+
+#[test]
+fn real_what_the_phone_types_into_a_pane_arrives_exactly() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    let file = dir.path().join("typed");
+    recorder(&private, "a", &cwd, &file);
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call("agents.subscribe", json!({}));
+    let agent = r["result"]["agents"][0].clone();
+    assert_eq!(agent["kind"], "shell", "{r}");
+    assert_eq!(agent["capabilities"], json!(GRANTED));
+    let run_id = agent["run_id"].clone();
+    assert!(run_id.is_string(), "{r}");
+
+    // A leading dash, quotes, a semicolon, `$( )`, UTF-8 and a tab: as they are.
+    let text = "-n 'q' \"d\";$(x) é漢\tz";
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "tmux-0", "text": text, "run_id": run_id}),
+    );
+    assert_eq!(r["result"]["sent"], "trusted", "{r}");
+    let r = phone.call(
+        "agent.keys",
+        json!({"terminal": "tmux-0", "keys": ["up", "esc", "space", "tab", "enter"]}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    let mut want = pasted(text);
+    want.extend(b"\x1b[A\x1b \t\r");
+    typed(&file, &want);
+
+    // A run the phone no longer sees: refused, nothing typed.
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "tmux-0", "text": "stale", "run_id": "t1"}),
+    );
+    assert_eq!(r["error"]["code"], -32044, "{r}");
+    // Model control stays unavailable.
+    let r = phone.call("agent.models", json!({"terminal": "tmux-0"}));
+    assert_eq!(r["error"]["code"], -32045, "{r}");
+    assert_eq!(r["error"]["data"], json!({"capability": "model"}));
+    let r = phone.call("agent.send", json!({"terminal": "tmux-0", "text": "last"}));
+    assert_eq!(r["result"]["sent"], "trusted", "{r}");
+    want.extend(pasted("last"));
+    typed(&file, &want);
+}
+
+#[test]
+fn real_a_pane_replaced_after_the_list_gets_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    recorder(&private, "a", &cwd, &dir.path().join("first"));
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    // The server restarts: `%0` is another pane, which the phone has not seen.
+    private.stop();
+    let second = dir.path().join("second");
+    recorder(&private, "a", &cwd, &second);
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "tmux-0", "text": "not for you"}),
+    );
+    assert_eq!(r["error"]["code"], -32040, "{r}");
+    let r = phone.call(
+        "agent.keys",
+        json!({"terminal": "tmux-0", "keys": ["enter"]}),
+    );
+    assert_eq!(r["error"]["code"], -32040, "{r}");
+    // Listed again, the new pane takes what is sent to it, and nothing before it.
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call(
+        "agent.send",
+        json!({"terminal": "tmux-0", "text": "for you"}),
+    );
+    assert_eq!(r["result"]["sent"], "trusted", "{r}");
+    typed(&second, &pasted("for you"));
+}
+
+#[test]
+fn real_nothing_is_typed_again_after_a_reconnect() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    let file = dir.path().join("typed");
+    recorder(&private, "a", &cwd, &file);
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    phone.send("agent.send", json!({"terminal": "tmux-0", "text": "once"}));
+    typed(&file, &pasted("once"));
+    // The link drops before the answer is read.
+    drop(phone);
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    phone.call("agents.subscribe", json!({}));
+    let r = phone.call("agent.send", json!({"terminal": "tmux-0", "text": "after"}));
+    assert_eq!(r["result"]["sent"], "trusted", "{r}");
+    typed(&file, &[pasted("once"), pasted("after")].concat());
+}
+
+#[test]
+fn real_a_prompt_on_screen_refuses_typing() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    let claude = fake_agent("claude", BASH_PROMPT);
+    let mut args = vec![
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-x",
+        "200",
+        "-y",
+        "120",
+        "-c",
+        &cwd,
+        "--",
+    ];
+    args.extend(claude.iter().map(String::as_str));
+    private.run(&args);
+    private.wait_for("%0", "claude");
+    private.run(&["send-keys", "-t", "%0", "Enter"]);
+    private.wait_text("%0", "Do you want to proceed?");
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    // A readable prompt is answered from its card, never typed over.
+    let r = phone.call("agent.send", json!({"terminal": "tmux-0", "text": "yes"}));
+    assert_eq!(r["error"]["code"], -32024, "{r}");
+    let r = phone.call(
+        "agent.keys",
+        json!({"terminal": "tmux-0", "keys": ["enter"]}),
+    );
+    assert_eq!(r["error"]["code"], -32024, "{r}");
 }
 
 #[test]
