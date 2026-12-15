@@ -10,7 +10,33 @@ abstract interface class ModsBackend {
   Future<ModOutput> run(String machineId, String name, {String? arg});
 }
 
-class ModsRepository implements ModsBackend {
+/// Installing mods on a machine, from the gallery or from a git URL. Every call throws
+/// [ModException]: `offline` when the machine is not ready, `tooOld` when its pocketd
+/// does not know the call.
+abstract interface class ModsInstaller {
+  Future<List<GalleryStatus>> galleryStatus(String machineId);
+
+  /// [expect]: the digest of the machine's copy, null when it has none.
+  Future<void> galleryInstall(
+    String machineId,
+    String id, {
+    required String? expect,
+  });
+
+  Future<void> galleryRemove(
+    String machineId,
+    String id, {
+    required String expect,
+  });
+
+  /// Stages [url] on the machine; nothing is installed.
+  Future<ModFetch> fetch(String machineId, String url);
+
+  /// Installs exactly what [fetched] showed: its stage, at its commit.
+  Future<void> install(String machineId, ModFetch fetched);
+}
+
+class ModsRepository implements ModsBackend, ModsInstaller {
   ModsRepository({required this.feed});
 
   final MachineFeed feed;
@@ -39,6 +65,13 @@ class ModsRepository implements ModsBackend {
     try {
       return await call(c);
     } on RpcException catch (e) {
+      // A pocketd older than the app: it does not know the method.
+      if (e.code == -32601) {
+        throw const ModException(
+          ModErrorKind.tooOld,
+          "This machine's pocketd is too old for this. Reconnect to update it.",
+        );
+      }
       throw ModException(switch (e.data?['kind']) {
         'not_found' => ModErrorKind.notFound,
         'timeout' => ModErrorKind.timeout,
@@ -56,4 +89,30 @@ class ModsRepository implements ModsBackend {
   @override
   Future<ModOutput> run(String machineId, String name, {String? arg}) =>
       _on(machineId, (c) => c.runMod(name, arg: arg));
+
+  @override
+  Future<List<GalleryStatus>> galleryStatus(String machineId) =>
+      _on(machineId, (c) => c.galleryStatus());
+
+  @override
+  Future<void> galleryInstall(
+    String machineId,
+    String id, {
+    required String? expect,
+  }) => _on(machineId, (c) => c.galleryInstall(id, expect: expect));
+
+  @override
+  Future<void> galleryRemove(
+    String machineId,
+    String id, {
+    required String expect,
+  }) => _on(machineId, (c) => c.galleryRemove(id, expect: expect));
+
+  @override
+  Future<ModFetch> fetch(String machineId, String url) =>
+      _on(machineId, (c) => c.fetchMod(url));
+
+  @override
+  Future<void> install(String machineId, ModFetch fetched) =>
+      _on(machineId, (c) => c.installMod(fetched.stage, fetched.commit));
 }

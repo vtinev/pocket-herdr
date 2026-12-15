@@ -273,7 +273,187 @@ final class MetersWidget extends ModWidget {
   }
 }
 
-enum ModErrorKind { notFound, timeout, exit, badJson, offline, other }
+/// One mod of the gallery as the app ships it in `assets/gallery.json`.
+class GalleryEntry {
+  const GalleryEntry({
+    required this.id,
+    required this.title,
+    required this.version,
+    required this.about,
+    required this.needs,
+    required this.digest,
+  });
+
+  /// Its folder name on the machine.
+  final String id;
+  final String title;
+  final String version;
+
+  /// One line on what it shows.
+  final String about;
+
+  /// The programs the machine needs for it to run, such as `python3`.
+  final List<String> needs;
+  final String digest;
+
+  /// `{"mods": [...]}`. An entry without a string `id` is skipped.
+  static List<GalleryEntry> listFromJson(Object? v) {
+    final mods = v is Map ? v['mods'] : null;
+    return [
+      if (mods is List)
+        for (final m in mods)
+          if (m is Map && m['id'] is String)
+            GalleryEntry(
+              id: m['id'] as String,
+              title: m['title'] as String? ?? m['id'] as String,
+              version: m['version'] as String? ?? '',
+              about: m['about'] as String? ?? '',
+              needs: [
+                for (final r in m['needs'] as List? ?? const [])
+                  if (r is String) r,
+              ],
+              digest: m['digest'] as String? ?? '',
+            ),
+    ];
+  }
+}
+
+/// What a machine has of a gallery mod.
+enum GalleryState {
+  /// Not there.
+  absent,
+
+  /// Written by the gallery and unchanged since.
+  managed,
+
+  /// Written by the gallery, then changed on the machine: left alone.
+  modified,
+
+  /// A folder of that name the gallery did not write: left alone.
+  unmanaged,
+}
+
+/// One entry of `gallery.status`.
+class GalleryStatus {
+  const GalleryStatus({
+    required this.id,
+    required this.version,
+    required this.state,
+    this.installed,
+    this.digest,
+  });
+
+  factory GalleryStatus.fromJson(Map<String, Object?> j) => GalleryStatus(
+    id: j['id']! as String,
+    version: j['version'] as String? ?? '',
+    installed: j['installed'] as String?,
+    // An unknown state gets no actions.
+    state: switch (j['state']) {
+      'absent' => GalleryState.absent,
+      'managed' => GalleryState.managed,
+      'modified' => GalleryState.modified,
+      _ => GalleryState.unmanaged,
+    },
+    digest: j['digest'] as String?,
+  );
+
+  final String id;
+
+  /// The version the machine's pocketd offers.
+  final String version;
+
+  /// The version on the machine; null when absent.
+  final String? installed;
+  final GalleryState state;
+
+  /// The digest of the copy on the machine, sent back as `expect`.
+  final String? digest;
+}
+
+/// One file of a fetched mod.
+class ModFile {
+  const ModFile(this.path, this.size);
+
+  final String path;
+  final int size;
+}
+
+/// A fetch that replaces a mod installed from the same URL.
+class ModReplaces {
+  const ModReplaces({required this.commit, required this.changed});
+
+  /// The commit installed now.
+  final String commit;
+
+  /// Files changed, added or removed.
+  final List<String> changed;
+}
+
+/// What `mods.fetch` staged on the machine. Nothing of it is installed or run yet.
+class ModFetch {
+  const ModFetch({
+    required this.stage,
+    required this.name,
+    required this.title,
+    required this.version,
+    required this.commit,
+    required this.argv,
+    required this.files,
+    this.replaces,
+  });
+
+  factory ModFetch.fromJson(Map<String, Object?> j) {
+    final r = j['replaces'];
+    return ModFetch(
+      stage: j['stage']! as String,
+      name: j['name']! as String,
+      title: j['title'] as String? ?? j['name']! as String,
+      version: j['version'] as String? ?? '',
+      commit: j['commit']! as String,
+      argv: [for (final a in j['argv']! as List) a as String],
+      files: [
+        for (final f in j['files'] as List? ?? const [])
+          ModFile(
+            (f as Map)['path']! as String,
+            (f['size'] as num?)?.toInt() ?? 0,
+          ),
+      ],
+      replaces: r is Map
+          ? ModReplaces(
+              commit: r['commit'] as String? ?? '',
+              changed: [
+                for (final c in r['changed'] as List? ?? const [])
+                  if (c is String) c,
+              ],
+            )
+          : null,
+    );
+  }
+
+  /// The stage on the machine, sent back to install it.
+  final String stage;
+  final String name;
+  final String title;
+  final String version;
+  final String commit;
+
+  /// The program it runs once switched on.
+  final List<String> argv;
+  final List<ModFile> files;
+  final ModReplaces? replaces;
+
+  /// [argv] as one line, as `pocketd mod add` prints it: an empty item or one with
+  /// whitespace is quoted.
+  String get argvLine => argv
+      .map(
+        (a) => a.isEmpty || a.contains(RegExp(r'\s'))
+            ? '"${a.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"'
+            : a,
+      )
+      .join(' ');
+}
+
+enum ModErrorKind { notFound, timeout, exit, badJson, offline, tooOld, other }
 
 class ModException implements Exception {
   const ModException(this.kind, this.message);
@@ -287,7 +467,9 @@ class ModException implements Exception {
     ModErrorKind.exit => 'It failed: $message',
     ModErrorKind.badJson => "It printed something that isn't a mod's output.",
     ModErrorKind.notFound => "It's gone from the machine.",
-    ModErrorKind.offline || ModErrorKind.other => message,
+    ModErrorKind.offline ||
+    ModErrorKind.tooOld ||
+    ModErrorKind.other => message,
   };
 
   @override

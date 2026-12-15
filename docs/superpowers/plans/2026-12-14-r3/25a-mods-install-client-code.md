@@ -51,7 +51,7 @@ field list in `00-contracts.md`; plan 15 writes `{"mods": [{"about", "digest", "
 
 Copy every code block exactly as written: do not rename, reorder or "improve" anything.
 
-- [ ] 1. **Wire types.** In `app/lib/data/wire/mods.dart`, directly above the line
+- [x] 1. **Wire types.** In `app/lib/data/wire/mods.dart`, directly above the line
 
 ```dart
 enum ModErrorKind { notFound, timeout, exit, badJson, offline, other }
@@ -261,7 +261,7 @@ enum ModErrorKind { notFound, timeout, exit, badJson, offline, tooOld, other }
     ModErrorKind.other => message,
 ```
 
-- [ ] 2. **Client.** In `app/lib/data/services/pocketd_client.dart`, directly above the line
+- [x] 2. **Client.** In `app/lib/data/services/pocketd_client.dart`, directly above the line
   `  /// A folder's git branch and logo.` (just after `runMod`), insert:
 
 ```dart
@@ -290,7 +290,7 @@ enum ModErrorKind { notFound, timeout, exit, badJson, offline, tooOld, other }
 
 ```
 
-- [ ] 3. **Repository.** Replace the whole content of
+- [x] 3. **Repository.** Replace the whole content of
   `app/lib/data/repositories/mods_repository.dart` with:
 
 ```dart
@@ -414,7 +414,7 @@ class ModsRepository implements ModsBackend, ModsInstaller {
 }
 ```
 
-- [ ] 4. **Controller and app.** In `app/lib/ui/mods/mods_controller.dart` replace
+- [x] 4. **Controller and app.** In `app/lib/ui/mods/mods_controller.dart` replace
 
 ```dart
     required this.machines,
@@ -463,7 +463,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/mods_repository_test.dart test/mods_test.dart test/pocketd_client_test.dart)
 ```
 
-- [ ] 5. **Format and analyze.** `(cd app && dart format lib/data/wire/mods.dart lib/data/services/pocketd_client.dart lib/data/repositories/mods_repository.dart lib/ui/mods/mods_controller.dart lib/app.dart test/mods_repository_test.dart)`,
+- [x] 5. **Format and analyze.** `(cd app && dart format lib/data/wire/mods.dart lib/data/services/pocketd_client.dart lib/data/repositories/mods_repository.dart lib/ui/mods/mods_controller.dart lib/app.dart test/mods_repository_test.dart)`,
   then `(cd app && flutter analyze)` must say `No issues found!`. Never add `// ignore:`
   comments; if something is reported unused, a step above was missed.
 

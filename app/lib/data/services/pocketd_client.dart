@@ -498,6 +498,29 @@ class PocketdClient {
         (await _call('mods.run', {'name': name, 'arg': ?arg}))['blocks'],
       );
 
+  /// The gallery mods on this machine: the version offered and what is installed.
+  Future<List<GalleryStatus>> galleryStatus() async => [
+    for (final m in (await _call('gallery.status', {}))['mods']! as List)
+      GalleryStatus.fromJson(m as Map<String, Object?>),
+  ];
+
+  /// Installs or updates gallery mod [id]. [expect] is the digest of the copy on the
+  /// machine, null when there is none; pocketd refuses when it no longer matches.
+  Future<void> galleryInstall(String id, {required String? expect}) =>
+      _call('gallery.install', {'id': id, 'expect': expect});
+
+  /// Removes gallery mod [id], only while its digest is still [expect].
+  Future<void> galleryRemove(String id, {required String expect}) =>
+      _call('gallery.remove', {'id': id, 'expect': expect});
+
+  /// Clones [url] into a stage on the machine. Nothing is installed or run.
+  Future<ModFetch> fetchMod(String url) async =>
+      ModFetch.fromJson(await _call('mods.fetch', {'url': url}));
+
+  /// Installs a fetched stage, only while the machine still has [commit] for it.
+  Future<void> installMod(String stage, String commit) =>
+      _call('mods.install', {'stage': stage, 'commit': commit});
+
   /// A folder's git branch and logo.
   Future<ProjectInfo> projectInfo(String path) async =>
       ProjectInfo.fromJson(await _call('project.info', {'path': path}));

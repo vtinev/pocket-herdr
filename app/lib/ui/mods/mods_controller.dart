@@ -44,9 +44,13 @@ class ModsController extends ChangeNotifier {
     required this.prefs,
     required this.machines,
     this.clock = DateTime.now,
+    this.installer,
   });
 
   final ModsBackend backend;
+
+  /// Installs gallery and git mods; null where the app offers no installing.
+  final ModsInstaller? installer;
   final PrefStore prefs;
 
   /// Reachable machines, id and name.

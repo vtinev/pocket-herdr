@@ -96,8 +96,10 @@ class AppServices {
       if (preview.current == null) machines.keepAliveEnded();
     });
     notifier?.closePressed.listen((_) => unawaited(preview.close()));
+    final modsRepository = ModsRepository(feed: machines);
     mods = ModsController(
-      backend: ModsRepository(feed: machines),
+      backend: modsRepository,
+      installer: modsRepository,
       prefs: prefs,
       machines: () => [
         for (final m in machines.machines)
