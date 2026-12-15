@@ -616,6 +616,9 @@ impl Session {
         if method == "agent.set_model" {
             return self.set_model(params).await;
         }
+        if method == "preview.ports" {
+            return Ok(json!({"ports": crate::preview::listening(&Proc::system())}));
+        }
         let hc = connected(&self.hc)?;
         match method {
             "agents.subscribe" => {

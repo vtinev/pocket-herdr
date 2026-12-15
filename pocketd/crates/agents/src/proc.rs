@@ -1,4 +1,4 @@
-//! When a process started, from `/proc` (Linux). Elsewhere every answer is `None`.
+//! What `/proc` says about processes and sockets (Linux). Elsewhere every answer is empty.
 
 use std::path::{Path, PathBuf};
 
@@ -64,5 +64,75 @@ impl Proc {
             .parse()
             .ok()?;
         Some(btime * 1000 + self.start_ticks(pid)? * 1000 / TICKS_PER_SEC)
+    }
+
+    /// Every process id under the root, ascending.
+    pub fn pids(&self) -> Vec<i32> {
+        let mut out: Vec<i32> = std::fs::read_dir(&self.root)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().to_str()?.parse().ok())
+            .collect();
+        out.sort_unstable();
+        out
+    }
+
+    /// The real user id of `pid`, from the `Uid:` line of `/proc/<pid>/status`.
+    pub fn uid(&self, pid: i32) -> Option<u32> {
+        self.status_uid(&pid.to_string())
+    }
+
+    /// The real user id of this process, from `/proc/self/status`.
+    pub fn own_uid(&self) -> Option<u32> {
+        self.status_uid("self")
+    }
+
+    fn status_uid(&self, entry: &str) -> Option<u32> {
+        let status = std::fs::read_to_string(self.root.join(entry).join("status")).ok()?;
+        status
+            .lines()
+            .find_map(|l| l.strip_prefix("Uid:"))?
+            .split_whitespace()
+            .next()?
+            .parse()
+            .ok()
+    }
+
+    /// The socket inodes `pid` holds open: each `/proc/<pid>/fd/<n>` link to
+    /// `socket:[<inode>]`. Empty when the folder cannot be read (another user's process).
+    pub fn socket_inodes(&self, pid: i32) -> Vec<u64> {
+        let fds = self.root.join(pid.to_string()).join("fd");
+        std::fs::read_dir(fds)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let target = std::fs::read_link(e.path()).ok()?;
+                target
+                    .to_str()?
+                    .strip_prefix("socket:[")?
+                    .strip_suffix(']')?
+                    .parse()
+                    .ok()
+            })
+            .collect()
+    }
+
+    /// The program name, from `/proc/<pid>/comm`.
+    pub fn comm(&self, pid: i32) -> Option<String> {
+        let text = std::fs::read_to_string(self.root.join(pid.to_string()).join("comm")).ok()?;
+        let name = text.trim_end();
+        (!name.is_empty()).then(|| name.to_string())
+    }
+
+    /// The working folder, from the `/proc/<pid>/cwd` link.
+    pub fn cwd(&self, pid: i32) -> Option<PathBuf> {
+        std::fs::read_link(self.root.join(pid.to_string()).join("cwd")).ok()
+    }
+
+    /// A file under `/proc/net` (`tcp`, `tcp6`) as text.
+    pub fn net(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.root.join("net").join(name)).ok()
     }
 }

@@ -69,7 +69,7 @@ default, which gives rule 8.
 
 ## Steps
 
-- [ ] 1. **Add the failing tests.** Create `pocketd/crates/pocketd/tests/preview.rs` with
+- [x] 1. **Add the failing tests.** Create `pocketd/crates/pocketd/tests/preview.rs` with
   exactly this content (style copied from `tests/fs.rs` and `tests/chat_rebind.rs`):
 
 ```rust
@@ -233,7 +233,7 @@ fn no_proc_gives_no_ports_and_no_error() {
 (cd pocketd && cargo test -p pocketd --test preview) ; echo "exit=$?  (expected: non-zero, 6 failed)"
 ```
 
-- [ ] 2. **Add what `Proc` needs.** In `pocketd/crates/agents/src/proc.rs`, inside
+- [x] 2. **Add what `Proc` needs.** In `pocketd/crates/agents/src/proc.rs`, inside
   `impl Proc`, after the closing `}` of `pub fn started_ms` (the last method, which ends with
   `Some(btime * 1000 + self.start_ticks(pid)? * 1000 / TICKS_PER_SEC)` and `}`), add:
 
@@ -317,7 +317,7 @@ fn no_proc_gives_no_ports_and_no_error() {
 
   Check: `(cd pocketd && cargo build -p agents)` succeeds.
 
-- [ ] 3. **Write the module.** Create `pocketd/crates/pocketd/src/preview.rs` with exactly:
+- [x] 3. **Write the module.** Create `pocketd/crates/pocketd/src/preview.rs` with exactly:
 
 ```rust
 //! Web preview: the loopback ports the person's own programs listen on, read from `/proc`.
@@ -409,7 +409,7 @@ mod project;
   Check: `(cd pocketd && cargo build -p pocketd)` succeeds. A `dead_code` warning that
   `listening` is never used is expected until step 4; do not add `#[allow]`.
 
-- [ ] 4. **Dispatch the RPC.** In `pocketd/crates/pocketd/src/serve.rs`, in
+- [x] 4. **Dispatch the RPC.** In `pocketd/crates/pocketd/src/serve.rs`, in
   `async fn dispatch`, find:
 
 ```rust
@@ -435,7 +435,7 @@ mod project;
 (cd pocketd && cargo test -p pocketd --test preview)
 ```
 
-- [ ] 5. **Format and lint.** Run `(cd pocketd && cargo fmt)` then
+- [x] 5. **Format and lint.** Run `(cd pocketd && cargo fmt)` then
   `(cd pocketd && cargo clippy --all-targets -- -D warnings)`. If clippy complains about code
   this plan added, fix the code; never add `#[allow(...)]`. Also run the agents crate tests to
   prove nothing else moved: `(cd pocketd && cargo test -p agents proc)`.

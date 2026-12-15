@@ -1,6 +1,7 @@
 mod fs;
 mod layout;
 mod mods;
+mod preview;
 mod project;
 mod screen;
 mod serve;
