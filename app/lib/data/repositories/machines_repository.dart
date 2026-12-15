@@ -44,6 +44,18 @@ class TestProgress {
   final bool jump;
 }
 
+/// What [MachinesRepository.repin] did.
+enum RepinResult {
+  /// The new key is saved.
+  done,
+
+  /// The stored machine is not the one that was tested any more: nothing written.
+  changed,
+
+  /// Reading or writing the stored machine failed: nothing written.
+  failed,
+}
+
 /// The saved machines, one live link to each, and the form's Test.
 class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
   MachinesRepository({
@@ -114,6 +126,41 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     await store.save(profile);
     _machines[profile.id] = profile;
     _changes.add(null);
+  }
+
+  /// Trust a host key that changed. Writes only the one pin ([jump]: the jump host's,
+  /// else the machine's) of the stored machine [tested] was made from, and only while
+  /// that stored machine still has the same address, port, user, jump host and pin.
+  Future<RepinResult> repin(
+    MachineProfile tested, {
+    required bool jump,
+    required String presentedKey,
+  }) async {
+    final MachineProfile? stored;
+    try {
+      stored = (await store.load()).where((p) => p.id == tested.id).firstOrNull;
+    } on Object {
+      return RepinResult.failed;
+    }
+    if (stored == null ||
+        stored.host != tested.host ||
+        stored.port != tested.port ||
+        stored.user != tested.user ||
+        stored.jumpHost != tested.jumpHost ||
+        (jump ? stored.jumpHostKey : stored.hostKey) !=
+            (jump ? tested.jumpHostKey : tested.hostKey)) {
+      return RepinResult.changed;
+    }
+    try {
+      await save(
+        jump
+            ? stored.copyWith(jumpHostKey: presentedKey)
+            : stored.copyWith(hostKey: presentedKey),
+      );
+    } on Object {
+      return RepinResult.failed;
+    }
+    return RepinResult.done;
   }
 
   Future<void> remove(String id) async {

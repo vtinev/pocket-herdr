@@ -164,6 +164,106 @@ void main() {
     expect(last.jump, isFalse);
   });
 
+  group('repin', () {
+    const pinned = MachineProfile(
+      id: 'm',
+      name: 'm',
+      host: 'h',
+      user: 'u',
+      auth: PasswordAuth('p'),
+      hostKey: 'ssh-ed25519:aa',
+      jumpHost: 'me@bastion',
+      jumpHostKey: 'ssh-ed25519:j1',
+    );
+
+    test('writes_only_the_machines_pin', () async {
+      final r = repo(() => ScriptedLink(null));
+      await r.save(pinned);
+      final result = await r.repin(
+        pinned,
+        jump: false,
+        presentedKey: 'ssh-ed25519:bb',
+      );
+      expect(result, RepinResult.done);
+      final stored = (await r.store.load()).single;
+      expect(stored.hostKey, 'ssh-ed25519:bb');
+      expect(stored.jumpHostKey, 'ssh-ed25519:j1');
+      expect(r.machines.single.hostKey, 'ssh-ed25519:bb');
+    });
+
+    test('writes_only_the_jump_hosts_pin', () async {
+      final r = repo(() => ScriptedLink(null));
+      await r.save(pinned);
+      final result = await r.repin(
+        pinned,
+        jump: true,
+        presentedKey: 'ssh-ed25519:j2',
+      );
+      expect(result, RepinResult.done);
+      final stored = (await r.store.load()).single;
+      expect(stored.jumpHostKey, 'ssh-ed25519:j2');
+      expect(stored.hostKey, 'ssh-ed25519:aa');
+    });
+
+    test('writes_nothing_but_the_pin_even_from_an_edited_form', () async {
+      final r = repo(() => ScriptedLink(null));
+      await r.save(pinned);
+      // The form's profile has a new name and password typed, not saved.
+      final tested = pinned.copyWith(name: 'typed', auth: const PasswordAuth('new'));
+      await r.repin(tested, jump: false, presentedKey: 'ssh-ed25519:bb');
+      final stored = (await r.store.load()).single;
+      expect(stored.name, 'm');
+      expect((stored.auth as PasswordAuth).password, 'p');
+    });
+
+    test('refuses_when_the_stored_pin_is_not_the_one_shown', () async {
+      final r = repo(() => ScriptedLink(null));
+      await r.save(pinned.copyWith(hostKey: 'ssh-ed25519:zz'));
+      final result = await r.repin(
+        pinned,
+        jump: false,
+        presentedKey: 'ssh-ed25519:bb',
+      );
+      expect(result, RepinResult.changed);
+      expect((await r.store.load()).single.hostKey, 'ssh-ed25519:zz');
+    });
+
+    test('refuses_when_the_stored_address_changed', () async {
+      final r = repo(() => ScriptedLink(null));
+      await r.save(pinned.copyWith(host: 'other'));
+      expect(
+        await r.repin(pinned, jump: false, presentedKey: 'ssh-ed25519:bb'),
+        RepinResult.changed,
+      );
+      expect((await r.store.load()).single.hostKey, 'ssh-ed25519:aa');
+    });
+
+    test('refuses_a_machine_that_is_not_saved', () async {
+      final r = repo(() => ScriptedLink(null));
+      expect(
+        await r.repin(pinned, jump: false, presentedKey: 'ssh-ed25519:bb'),
+        RepinResult.changed,
+      );
+      expect(await r.store.load(), isEmpty);
+    });
+
+    test('a_failed_write_keeps_the_old_pin', () async {
+      final secrets = FlakySecretStore();
+      final r = MachinesRepository(
+        store: MachineStore(secrets),
+        linkFactory: () => ScriptedLink(null),
+      );
+      await r.save(pinned);
+      secrets.failWrites = true;
+      expect(
+        await r.repin(pinned, jump: false, presentedKey: 'ssh-ed25519:bb'),
+        RepinResult.failed,
+      );
+      expect((await r.store.load()).single.hostKey, 'ssh-ed25519:aa');
+      expect(r.machines.single.hostKey, 'ssh-ed25519:aa');
+    });
+  });
+
   test('saving keeps machines sorted by name and lists them', () async {
     final r = repo(() => ScriptedLink(null));
     await r.save(profile.copyWith(name: 'zeta'));
@@ -361,4 +461,15 @@ class ClosingLink extends FakeLink {
 
 extension on DroppingLink {
   void also(List<DroppingLink> into) => into.add(this);
+}
+
+/// The secret store in memory, whose writes can be made to fail.
+class FlakySecretStore extends MemorySecretStore {
+  bool failWrites = false;
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (failWrites) throw StateError('keystore write failed');
+    await super.write(key, value);
+  }
 }
