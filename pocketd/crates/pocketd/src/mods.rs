@@ -48,11 +48,11 @@ pub fn valid_name(name: &str) -> bool {
     !name.is_empty() && !name.contains('/') && name != "." && name != ".."
 }
 
-fn mods_error(kind: &str, message: impl Into<String>) -> RpcError {
+pub(crate) fn mods_error(kind: &str, message: impl Into<String>) -> RpcError {
     RpcError::new(MODS_ERROR, message).with_data(json!({"kind": kind}))
 }
 
-fn read_manifest(dir: &Path) -> Result<Manifest, String> {
+pub(crate) fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     let text =
         std::fs::read_to_string(dir.join("mod.json")).map_err(|e| format!("mod.json: {e}"))?;
     let m: Manifest = serde_json::from_str(&text).map_err(|e| format!("mod.json: {e}"))?;
@@ -79,7 +79,7 @@ fn older(have: &str, bundled: &str) -> bool {
 
 /// Write the bundled mod when its folder is missing or holds an older version. A newer or
 /// equal one (the person may have edited it) is never touched.
-fn ensure_bundled(home: &Path) {
+pub(crate) fn ensure_bundled(home: &Path) {
     let dir = mods_dir(home).join(BUNDLED_NAME);
     let bundled: Manifest = match serde_json::from_str(BUNDLED_MANIFEST) {
         Ok(m) => m,

@@ -783,6 +783,8 @@ impl Session {
                 )
             }
             "mods.list" => Ok(crate::mods::list(&self.home)),
+            "gallery.status" => Ok(crate::gallery::status(&self.home)),
+            "gallery.install" => crate::gallery::install(&self.home, params),
             "commands.list" => {
                 let t = param_str(params, "terminal")?;
                 let a = self

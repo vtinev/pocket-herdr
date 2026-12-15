@@ -32,8 +32,9 @@ host, hot reload over WebSocket, Back returning to the chat.
 | 4 | `13-widget-android.md` | 12 |
 | 5 | `14-gallery-mods.md` | 10 |
 | 6 | `15-gallery-catalogue.md` | 14 |
-| 7 | `16-gallery-install.md` | 15 |
-| 8 | `17-gallery-remove.md` | 16 |
+| 7 | `16a-gallery-install-code.md` | 15 |
+| 7b | `16b-gallery-install-tests.md` | 16a |
+| 8 | `17-gallery-remove.md` | 16b |
 | 9 | `20-mod-source-url.md` | |
 | 10 | `21-mod-source-fetch.md` | 20 |
 | 11 | `22-mod-source-install.md` | 21 |
