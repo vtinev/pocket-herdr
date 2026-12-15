@@ -47,7 +47,7 @@ All tests below were run against exactly this code on 2026-12-14 and pass.
 
 ## Steps
 
-- [ ] 1. **Add the failing controller tests.** Create `app/test/preview_controller_test.dart`
+- [x] 1. **Add the failing controller tests.** Create `app/test/preview_controller_test.dart`
   with exactly:
 
 ```dart
@@ -224,7 +224,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/preview_controller_test.dart) ; echo "exit=$?  (expected: non-zero)"
 ```
 
-- [ ] 2. **The controller.** Create `app/lib/ui/chat/preview_controller.dart` with exactly:
+- [x] 2. **The controller.** Create `app/lib/ui/chat/preview_controller.dart` with exactly:
 
 ```dart
 import 'dart:async';
@@ -352,7 +352,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/preview_controller_test.dart)
 ```
 
-- [ ] 3. **Add the failing repository tests.** In `app/test/machines_repository_test.dart`:
+- [x] 3. **Add the failing repository tests.** In `app/test/machines_repository_test.dart`:
   - after the line `import 'package:pocket_herdr/data/services/machine_store.dart';` add
     `import 'package:pocket_herdr/data/wire/preview.dart';`
   - inside `main()`, after the last test `a_short_trip_away_keeps_the_link` (its closing
@@ -434,7 +434,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/machines_repository_test.dart) ; echo "exit=$?  (expected: non-zero)"
 ```
 
-- [ ] 4. **The repository.** In `app/lib/data/repositories/machines_repository.dart`:
+- [x] 4. **The repository.** In `app/lib/data/repositories/machines_repository.dart`:
   - after the field line `  Timer? _idle;` add:
 
 ```dart
@@ -513,7 +513,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/machines_repository_test.dart)
 ```
 
-- [ ] 5. **Format and analyze.** Run
+- [x] 5. **Format and analyze.** Run
   `export PATH="$HOME/development/flutter/bin:$PATH"; (cd app && dart format lib/ui/chat/preview_controller.dart test/preview_controller_test.dart)`
   (only these two files) and `(cd app && flutter analyze)`: it must say `No issues found!`.
   Fix issues in the code; never add `// ignore:`.

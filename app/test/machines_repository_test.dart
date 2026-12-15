@@ -8,6 +8,7 @@ import 'package:pocket_herdr/data/models/machine_profile.dart';
 import 'package:pocket_herdr/data/repositories/machines_repository.dart';
 import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/services/machine_store.dart';
+import 'package:pocket_herdr/data/wire/preview.dart';
 
 import 'support/fakes.dart';
 import 'support/memory_store.dart';
@@ -468,6 +469,61 @@ void main() {
       expect(links.single.closed, isTrue);
     });
   });
+
+  test('a_preview_keeps_the_link_in_the_background_until_30s_after_it_closes', () {
+    fakeAsync((async) {
+      final links = <ClosingLink>[];
+      var previewOpen = true;
+      final r = MachinesRepository(
+        store: MachineStore(MemorySecretStore()),
+        linkFactory: () => ClosingLink()..also(links),
+        backgroundGrace: const Duration(seconds: 30),
+      )..keepAlive = () => previewOpen;
+      r.save(profile);
+      async.flushMicrotasks();
+      r.connect('m');
+      async.flushMicrotasks();
+      r.didChangeAppLifecycleState(AppLifecycleState.paused);
+      async.elapse(const Duration(minutes: 20));
+      expect(links.single.closed, isFalse, reason: 'the preview holds it');
+      previewOpen = false;
+      r.keepAliveEnded();
+      async.elapse(const Duration(seconds: 29));
+      expect(links.single.closed, isFalse, reason: 'the usual grace');
+      async.elapse(const Duration(seconds: 2));
+      expect(links.single.closed, isTrue);
+    });
+  });
+
+  test('keep_alive_ended_in_front_closes_nothing', () {
+    fakeAsync((async) {
+      final links = <ClosingLink>[];
+      final r = MachinesRepository(
+        store: MachineStore(MemorySecretStore()),
+        linkFactory: () => ClosingLink()..also(links),
+        backgroundGrace: const Duration(seconds: 30),
+      )..keepAlive = () => false;
+      r.save(profile);
+      async.flushMicrotasks();
+      r.connect('m');
+      async.flushMicrotasks();
+      r.keepAliveEnded();
+      async.elapse(const Duration(minutes: 5));
+      expect(links.single.closed, isFalse);
+    });
+  });
+
+  test('preview_for_is_the_ready_link_that_can_preview', () async {
+    final r = repo(PreviewLink.new);
+    await r.save(profile);
+    expect(r.previewFor('m'), isNull, reason: 'not connected yet');
+    await r.connect('m');
+    expect(r.previewFor('m'), isA<PreviewLink>());
+    final plain = repo(() => ScriptedLink(null));
+    await plain.save(profile);
+    await plain.connect('m');
+    expect(plain.previewFor('m'), isNull, reason: 'this link cannot preview');
+  });
 }
 
 /// A link whose connect fails with the given [LinkError] as is.
@@ -493,6 +549,12 @@ class ClosingLink extends FakeLink {
 
 extension on DroppingLink {
   void also(List<DroppingLink> into) => into.add(this);
+}
+
+class PreviewLink extends ClosingLink implements PreviewTransport {
+  @override
+  Future<PreviewLease> openPreview(int port, PreviewAddress address) =>
+      throw UnimplementedError();
 }
 
 /// The secret store in memory, whose writes can be made to fail.

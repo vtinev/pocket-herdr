@@ -70,6 +70,9 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
   final Duration backgroundGrace;
   Timer? _idle;
 
+  /// In the background (paused or hidden) since the last lifecycle change.
+  bool _background = false;
+
   /// 2 s, 4 s, 8 s ... up to a minute, with jitter so machines do not retry in step.
   static Duration defaultReconnectDelay(int attempt) {
     final seconds = min(60, 2 << min(attempt, 5));
@@ -114,6 +117,15 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
 
   @override
   PocketdClient? clientFor(String id) => _clients[id];
+
+  /// The preview side of a machine's link, while that link is ready.
+  PreviewTransport? previewFor(String id) {
+    // `Object?`: a Link is not a PreviewTransport by type, so `is` must start wider.
+    final Object? link = _links[id];
+    return _states[id] == LinkState.ready && link is PreviewTransport
+        ? link
+        : null;
+  }
 
   Future<void> load() async {
     for (final p in await store.load()) {
@@ -269,18 +281,25 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     }
   }
 
-  /// True while notifications watch agents: then links keep reconnecting in the
-  /// background (behind the watching service) instead of pausing.
+  /// True while notifications watch agents or a preview is open: then links keep
+  /// reconnecting in the background (behind the keep-alive service) instead of pausing.
   bool Function()? keepAlive;
+
+  /// Call when [keepAlive] may have turned false (a preview closed). In the background
+  /// the links then close after [backgroundGrace], as when the app has just left.
+  void keepAliveEnded() {
+    if (_background && !(keepAlive?.call() ?? false)) pause();
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _background = false;
       resume();
-    } else if ((state == AppLifecycleState.paused ||
-            state == AppLifecycleState.hidden) &&
-        !(keepAlive?.call() ?? false)) {
-      pause();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _background = true;
+      if (!(keepAlive?.call() ?? false)) pause();
     }
   }
 
