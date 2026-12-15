@@ -1,3 +1,4 @@
+mod backend;
 mod fs;
 mod gallery;
 mod layout;
@@ -9,6 +10,7 @@ mod screen;
 mod serve;
 mod start;
 mod state;
+mod tmux;
 mod wire_io;
 
 use clap::{Parser, Subcommand};
