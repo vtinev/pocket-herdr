@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/data/models/machine_profile.dart';
 import 'package:pocket_herdr/data/repositories/agents_repository.dart';
+import 'package:pocket_herdr/data/repositories/machines_repository.dart';
 import 'package:pocket_herdr/data/services/link.dart';
+import 'package:pocket_herdr/data/services/machine_store.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 
+import 'support/fakes.dart';
 import 'support/home_fakes.dart';
+import 'support/memory_store.dart';
 
 Future<void> settle() => Future<void>.delayed(Duration.zero);
 
@@ -259,4 +266,209 @@ void main() {
     await settle();
     expect((await repo.agents.first).single.agent.phase, Phase.needsYou);
   });
+
+  test(
+    'a_reconnect_lets_go_of_the_old_connection_and_follows_the_new',
+    () async {
+      final feed = FakeFeed();
+      final old = feed.add('m1', agents: [agent('t1', title: 'first')]);
+      final repo = AgentsRepository(feed: feed, cache: MemoryCache());
+      await repo.start();
+      await settle();
+      // What MachinesRepository.connect does: connecting, then ready on a new link.
+      feed.setState('m1', LinkState.connecting);
+      await settle();
+      expect(
+        (await repo.agents.first).single.stale,
+        isTrue,
+        reason: 'nothing is live between two connections',
+      );
+      final fresh = feed.reconnect('m1');
+      fresh.handlers['agents.subscribe'] = (_) => {
+        'agents': [agent('t1', title: 'second').toJson()],
+      };
+      await settle();
+      await settle();
+      expect(
+        fresh.calls.where((c) => c.$1 == 'agents.subscribe'),
+        hasLength(1),
+      );
+      expect(old.hasListeners, isFalse, reason: 'the old connection is let go');
+      old.notify('agents.changed', {
+        'upsert': [agent('t1', title: 'from the old link').toJson()],
+        'removed': <String>[],
+      });
+      await settle();
+      final now = (await repo.agents.first).single;
+      expect(now.agent.title, 'second');
+      expect(now.stale, isFalse);
+    },
+  );
+
+  test('a_reconnect_straight_from_ready_follows_the_new_connection', () async {
+    final feed = FakeFeed();
+    final old = feed.add('m1', agents: [agent('t1', title: 'first')]);
+    final repo = AgentsRepository(feed: feed, cache: MemoryCache());
+    await repo.start();
+    await settle();
+    final fresh = feed.reconnect('m1'); // ready -> ready, another client
+    fresh.handlers['agents.subscribe'] = (_) => {
+      'agents': [agent('t1', title: 'second').toJson()],
+    };
+    await settle();
+    await settle();
+    expect(old.hasListeners, isFalse);
+    expect((await repo.agents.first).single.agent.title, 'second');
+  });
+
+  test(
+    'a_reconnect_during_the_first_snapshot_ends_on_the_new_connection',
+    () async {
+      final feed = FakeFeed();
+      final old = feed.add('m1');
+      final gate = Completer<void>();
+      old.handlers['agents.subscribe'] = (_) async {
+        await gate.future;
+        return {
+          'agents': [agent('t1', title: 'first').toJson()],
+        };
+      };
+      final repo = AgentsRepository(feed: feed, cache: MemoryCache());
+      await repo.start();
+      await settle();
+      feed.setState('m1', LinkState.connecting);
+      await settle();
+      final fresh = feed.reconnect('m1');
+      fresh.handlers['agents.subscribe'] = (_) => {
+        'agents': [agent('t1', title: 'second').toJson()],
+      };
+      await settle();
+      gate.complete();
+      for (var i = 0; i < 5; i++) {
+        await settle();
+      }
+      expect(
+        fresh.calls.where((c) => c.$1 == 'agents.subscribe'),
+        hasLength(1),
+      );
+      expect(old.hasListeners, isFalse);
+      final now = (await repo.agents.first).single;
+      expect(now.agent.title, 'second');
+      expect(now.stale, isFalse);
+    },
+  );
+
+  test(
+    'back_from_the_background_the_list_is_stale_until_a_fresh_snapshot',
+    () async {
+      final feed = FakeFeed();
+      final link = feed.add(
+        'm1',
+        agents: [
+          agent('t1', title: 'before', phase: Phase.needsYou, ask: ask()),
+        ],
+      );
+      final repo = AgentsRepository(feed: feed, cache: MemoryCache());
+      await repo.start();
+      await settle();
+      repo.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await settle();
+      final gate = Completer<void>();
+      link.handlers['agents.subscribe'] = (_) async {
+        await gate.future;
+        return {
+          'agents': [agent('t1', title: 'after').toJson()],
+        };
+      };
+      repo.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await settle();
+      // A change sent before the snapshot is older than it: dropped.
+      link.notify('agents.changed', {
+        'upsert': [agent('t1', title: 'older').toJson()],
+        'removed': <String>[],
+      });
+      await settle();
+      final waiting = (await repo.agents.first).single;
+      expect(waiting.stale, isTrue, reason: 'no fresh snapshot yet');
+      expect(waiting.agent.title, 'before');
+      await expectLater(repo.answer(waiting, '1'), throwsStateError);
+      gate.complete();
+      await settle();
+      await settle();
+      final now = (await repo.agents.first).single;
+      expect(now.stale, isFalse);
+      expect(now.agent.title, 'after');
+    },
+  );
+
+  test(
+    'after_the_background_close_the_list_waits_for_a_fresh_snapshot',
+    () async {
+      Future<void> until(bool Function() ok) async {
+        for (var i = 0; i < 100 && !ok(); i++) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(ok(), isTrue);
+      }
+
+      final links = <FakeLink>[];
+      final gate = Completer<void>();
+      final machines = MachinesRepository(
+        store: MachineStore(MemorySecretStore()),
+        linkFactory: () {
+          final second = links.isNotEmpty;
+          final l = FakeLink();
+          l.handlers['agents.subscribe'] = (_) async {
+            if (second) await gate.future;
+            return {
+              'agents': [
+                agent(
+                  't1',
+                  title: second ? 'after' : 'before',
+                  phase: Phase.needsYou,
+                  ask: ask(),
+                ).toJson(),
+              ],
+            };
+          };
+          links.add(l);
+          return l;
+        },
+        backgroundGrace: Duration.zero,
+        reconnectDelay: (_) => const Duration(hours: 1),
+      );
+      await machines.save(
+        const MachineProfile(
+          id: 'm',
+          name: 'm',
+          host: 'h',
+          user: 'u',
+          auth: PasswordAuth('p'),
+        ),
+      );
+      final agents = AgentsRepository(feed: machines, cache: MemoryCache());
+      var last = const <MachineAgent>[];
+      agents.agents.listen((l) => last = l);
+      await machines.connect('m');
+      await agents.start();
+      await until(() => last.length == 1 && !last.single.stale);
+      machines.pause();
+      agents.pauseFeed();
+      await until(() => machines.linkStates['m'] == LinkState.closed);
+      machines.resume();
+      agents.resumeFeed();
+      await until(
+        () =>
+            links.length == 2 &&
+            links.last.calls.any((c) => c.$1 == 'agents.subscribe'),
+      );
+      expect(last.single.stale, isTrue, reason: 'no fresh snapshot yet');
+      expect(last.single.agent.title, 'before');
+      await expectLater(agents.answer(last.single, '1'), throwsStateError);
+      gate.complete();
+      await until(() => !last.single.stale);
+      expect(last.single.agent.title, 'after');
+      await machines.dispose();
+    },
+  );
 }

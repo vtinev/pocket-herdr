@@ -1,12 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/app.dart';
+import 'package:pocket_herdr/data/models/chat_state.dart';
 import 'package:pocket_herdr/data/models/machine_profile.dart';
 import 'package:pocket_herdr/data/repositories/machines_repository.dart';
+import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/services/machine_store.dart';
 import 'package:pocket_herdr/data/wire/agent.dart';
 import 'package:pocket_herdr/ui/chat/chat_screen.dart';
+import 'package:pocket_herdr/ui/home/ask_card.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/fakes.dart';
@@ -83,6 +87,12 @@ Future<void> _tap(
   await tester.pumpAndSettle();
 }
 
+class _OfflineLink extends FakeLink {
+  @override
+  Future<void> connect(MachineProfile profile) async =>
+      throw const LinkError(LinkFailure.unreachable, 'no route');
+}
+
 void main() {
   testWidgets('tapping_an_agent_in_the_real_app_opens_its_chat', (
     tester,
@@ -131,6 +141,103 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ChatScreen), findsOneWidget);
     await tester.pumpWidget(PocketHerdrApp(services: services));
+  });
+
+  testWidgets('a_notification_opens_the_saved_chat_while_offline', (
+    tester,
+  ) async {
+    final links = <_OfflineLink>[];
+    final chatCache = MemoryChatCache()
+      ..data['m/t1'] = ChatState(
+        events: [agentMsg('e1', 'Saved reply')],
+        cursor: cur(10),
+      );
+    final services = AppServices(
+      machines: MachinesRepository(
+        store: MachineStore(MemorySecretStore()),
+        linkFactory: () {
+          final l = _OfflineLink();
+          links.add(l);
+          return l;
+        },
+        reconnectDelay: (_) => const Duration(hours: 1),
+      ),
+      cache: MemoryCache({
+        'm': [
+          agent(
+            't1',
+            phase: Phase.needsYou,
+            title: 'Fix the build',
+            ask: ask(),
+          ),
+        ],
+      }),
+      chatCache: chatCache,
+      prefs: MemoryPrefs(),
+      launchLink: 'pocketherdr://agent/m/t1',
+    );
+    await tester.runAsync(() async {
+      await services.machines.save(
+        const MachineProfile(
+          id: 'm',
+          name: 'Desk',
+          host: 'h',
+          user: 'u',
+          auth: PasswordAuth('p'),
+        ),
+      );
+      await services.start();
+      for (var i = 0; i < 100; i++) {
+        if (services.machines.linkStates['m'] == LinkState.closed) break;
+        await Future<void>.delayed(Duration.zero);
+      }
+    });
+    expect(services.machines.linkStates['m'], LinkState.closed);
+    await tester.pumpWidget(PocketHerdrApp(services: services));
+    // The link opens the chat once the agents list has it.
+    for (var i = 0; i < 50; i++) {
+      if (find.byType(ChatScreen).evaluate().isNotEmpty) break;
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+    }
+    await tester.pump(const Duration(seconds: 1)); // the route slides in
+    expect(find.byType(ChatScreen), findsOneWidget);
+    expect(find.text('Saved reply'), findsOneWidget);
+    expect(
+      find.text('Last seen from a saved copy · reconnecting'),
+      findsOneWidget,
+    );
+    final card = tester.widget<AskCard>(
+      find.descendant(
+        of: find.byType(ChatScreen),
+        matching: find.byType(AskCard),
+      ),
+    );
+    expect(card.enabled, isFalse);
+    // Typing stays possible offline; a send never reaches the machine and the
+    // text stays on screen to take back.
+    final composer = find.descendant(
+      of: find.byType(ChatScreen),
+      matching: find.byKey(const Key('composer')),
+    );
+    await tester.enterText(composer, 'are you there');
+    await tester.pump();
+    final send = find.descendant(
+      of: find.byType(ChatScreen),
+      matching: find.byKey(const Key('send')),
+    );
+    expect(tester.widget<IconButton>(send).onPressed, isNotNull);
+    await tester.tap(send);
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('are you there'), findsWidgets);
+    expect(
+      links.expand((l) => l.calls).map((c) => c.$1),
+      isEmpty,
+      reason: 'nothing reaches the machine from a saved copy',
+    );
+    await tester.runAsync(() => services.machines.dispose());
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets(

@@ -67,6 +67,9 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
   final _byMachine = <String, Map<String, Agent>>{};
   final _live = <String>{};
   final _subs = <String, StreamSubscription<AgentsChanged>>{};
+
+  /// The client each subscription in [_subs] listens to.
+  final _subClients = <String, PocketdClient>{};
   final _starting = <String>{};
   final _failed = <String>{};
   final _out = StreamController<List<MachineAgent>>.broadcast();
@@ -119,6 +122,7 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
       unawaited(s.cancel());
     }
     _subs.clear();
+    _subClients.clear();
     _live.clear();
     _emit();
   }
@@ -172,22 +176,22 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
         in _byMachine.keys.where((k) => !ids.contains(k)).toList()) {
       _byMachine.remove(gone);
       _live.remove(gone);
+      _subClients.remove(gone);
       await _subs.remove(gone)?.cancel();
     }
     for (final id in ids) {
       _byMachine.putIfAbsent(id, () => {});
       if (_paused) continue;
       final state = feed.linkStates[id];
-      if (state == LinkState.ready) {
-        final client = feed.clientFor(id);
-        if (client != null &&
-            !_subs.containsKey(id) &&
-            !_starting.contains(id)) {
-          unawaited(_subscribe(id, client));
-        }
-      } else if (state == LinkState.attention || state == LinkState.closed) {
+      final client = state == LinkState.ready ? feed.clientFor(id) : null;
+      if (_subs.containsKey(id) && !identical(_subClients[id], client)) {
+        // Not ready, or ready on another connection: the old feed is over.
         await _subs.remove(id)?.cancel();
+        _subClients.remove(id);
         _live.remove(id);
+      }
+      if (client != null && !_subs.containsKey(id) && !_starting.contains(id)) {
+        unawaited(_subscribe(id, client));
       }
     }
     _emit();
@@ -205,13 +209,16 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
     });
     try {
       final snapshot = await client.subscribeAgents();
-      if (_paused || !feed.machines.any((m) => m.id == id)) {
+      if (_paused ||
+          !feed.machines.any((m) => m.id == id) ||
+          !identical(feed.clientFor(id), client)) {
         await sub.cancel();
         return;
       }
       _byMachine[id] = {for (final a in snapshot) a.terminal: a};
       snapshotApplied = true;
       _subs[id] = sub;
+      _subClients[id] = client;
       _live.add(id);
       _failed.remove(id);
     } on Object {
@@ -219,6 +226,10 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
       _failed.add(id);
     } finally {
       _starting.remove(id);
+      // The link changed while this subscribe was in flight: follow the new one.
+      if (!_paused && !identical(feed.clientFor(id), client)) {
+        unawaited(_sync());
+      }
     }
     _emit();
     _scheduleSave();

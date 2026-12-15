@@ -209,7 +209,10 @@ void main() {
       final r = repo(() => ScriptedLink(null));
       await r.save(pinned);
       // The form's profile has a new name and password typed, not saved.
-      final tested = pinned.copyWith(name: 'typed', auth: const PasswordAuth('new'));
+      final tested = pinned.copyWith(
+        name: 'typed',
+        auth: const PasswordAuth('new'),
+      );
       await r.repin(tested, jump: false, presentedKey: 'ssh-ed25519:bb');
       final stored = (await r.store.load()).single;
       expect(stored.name, 'm');
@@ -380,7 +383,9 @@ void main() {
   });
 
   test('the_first_connect_pins_the_jump_hosts_key_and_keeps_it', () async {
-    final r = repo(() => ScriptedLink(null, key: 'ssh-ed25519:aa')..jump = 'ssh-ed25519:jj');
+    final r = repo(
+      () => ScriptedLink(null, key: 'ssh-ed25519:aa')..jump = 'ssh-ed25519:jj',
+    );
     await r.save(profile.copyWith(jumpHost: 'me@bastion'));
     await r.connect('m');
     expect(r.machines.single.jumpHostKey, 'ssh-ed25519:jj');
@@ -392,30 +397,33 @@ void main() {
     expect(MachineProfile.fromJson(p.toJson()).jumpHostKey, 'ssh-rsa:01');
   });
 
-  test('in_the_background_links_close_after_a_grace_and_come_back_on_return', () {
-    fakeAsync((async) {
-      final links = <ClosingLink>[];
-      final r = MachinesRepository(
-        store: MachineStore(MemorySecretStore()),
-        linkFactory: () => ClosingLink()..also(links),
-        backgroundGrace: const Duration(seconds: 30),
-      );
-      r.save(profile);
-      async.flushMicrotasks();
-      r.connect('m');
-      async.flushMicrotasks();
-      r.didChangeAppLifecycleState(AppLifecycleState.paused);
-      async.elapse(const Duration(seconds: 29));
-      expect(links.single.closed, isFalse, reason: 'a glance away keeps it');
-      async.elapse(const Duration(seconds: 2));
-      expect(links.single.closed, isTrue);
-      expect(r.linkStates['m'], LinkState.closed);
-      r.didChangeAppLifecycleState(AppLifecycleState.resumed);
-      async.flushMicrotasks();
-      expect(links, hasLength(2));
-      expect(r.linkStates['m'], LinkState.ready);
-    });
-  });
+  test(
+    'in_the_background_links_close_after_a_grace_and_come_back_on_return',
+    () {
+      fakeAsync((async) {
+        final links = <ClosingLink>[];
+        final r = MachinesRepository(
+          store: MachineStore(MemorySecretStore()),
+          linkFactory: () => ClosingLink()..also(links),
+          backgroundGrace: const Duration(seconds: 30),
+        );
+        r.save(profile);
+        async.flushMicrotasks();
+        r.connect('m');
+        async.flushMicrotasks();
+        r.didChangeAppLifecycleState(AppLifecycleState.paused);
+        async.elapse(const Duration(seconds: 29));
+        expect(links.single.closed, isFalse, reason: 'a glance away keeps it');
+        async.elapse(const Duration(seconds: 2));
+        expect(links.single.closed, isTrue);
+        expect(r.linkStates['m'], LinkState.closed);
+        r.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        async.flushMicrotasks();
+        expect(links, hasLength(2));
+        expect(r.linkStates['m'], LinkState.ready);
+      });
+    },
+  );
 
   test('a_short_trip_away_keeps_the_link', () {
     fakeAsync((async) {
@@ -434,6 +442,30 @@ void main() {
       r.didChangeAppLifecycleState(AppLifecycleState.resumed);
       async.elapse(const Duration(minutes: 1));
       expect(links.single.closed, isFalse);
+    });
+  });
+
+  test('a_second_trip_away_gets_the_full_grace_again', () {
+    fakeAsync((async) {
+      final links = <ClosingLink>[];
+      final r = MachinesRepository(
+        store: MachineStore(MemorySecretStore()),
+        linkFactory: () => ClosingLink()..also(links),
+        backgroundGrace: const Duration(seconds: 30),
+      );
+      r.save(profile);
+      async.flushMicrotasks();
+      r.connect('m');
+      async.flushMicrotasks();
+      r.didChangeAppLifecycleState(AppLifecycleState.paused);
+      async.elapse(const Duration(seconds: 20));
+      r.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      async.elapse(const Duration(seconds: 5));
+      r.didChangeAppLifecycleState(AppLifecycleState.paused);
+      async.elapse(const Duration(seconds: 29));
+      expect(links.single.closed, isFalse, reason: 'the grace starts again');
+      async.elapse(const Duration(seconds: 2));
+      expect(links.single.closed, isTrue);
     });
   });
 }

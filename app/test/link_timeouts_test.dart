@@ -86,4 +86,15 @@ void main() {
       stop();
     });
   });
+
+  test('a_stopped_keep_alive_never_declares_the_link_dead', () {
+    fakeAsync((async) {
+      var dead = 0;
+      final stop = keepAlive(() => Completer<void>().future, () => dead++);
+      async.elapse(keepAliveInterval + const Duration(seconds: 1));
+      stop(); // the link closed while a ping waited
+      async.elapse(keepAliveTimeout * 2);
+      expect(dead, 0);
+    });
+  });
 }
