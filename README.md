@@ -69,6 +69,7 @@ The app never runs anything on a machine except `pocketd`, which it installs int
 | **Projects** | Agents grouped by project with their git branch and logo. Start a new agent in any folder. |
 | **Home screen widgets** | An agents widget (what needs you first, tap a row for its chat) and mod widgets such as Plan Quotas' usage rings. They never poll: the app updates them, and ↻ refreshes. |
 | **Files and notes** | Browse any folder, view code and pictures, save files to the phone, and edit `.md` and `.txt` files without ever overwriting an agent's change. |
+| **Web preview** | Open a dev server running on a machine in a browser tab on the phone, through the app's SSH connection. Pick a listening port or type one. |
 | **Notifications** | A notification when an agent needs you, with the app in the background. Tap it to land on the answer. |
 | **Honest state** | Offline says offline, stale says stale, and a cached screen never answers anything. |
 | **Updates** | The app updates itself from GitHub releases, checks each download's checksum, and shows what's new. |
@@ -100,6 +101,16 @@ A mod is a folder on a machine with a `mod.json` and any program that prints JSO
 **[Write your first mod in five minutes →](docs/MODS.md)**
 
 pocket-herdr ships one mod, [Plan Quotas](pocketd/mods/plan-quotas), which shows how much of your Claude Code, Codex, Copilot, Antigravity and other plans you have used, on a page and as a home screen widget.
+
+## Web preview
+
+In a chat, More → Preview lists the ports that programs of your user listen on, on that machine's loopback (`127.0.0.1` or `::1`), with the program and its folder. Pick one or type a port. The app forwards a port on the phone's own `127.0.0.1` to it over the machine's SSH connection and opens it in a browser tab over the app. Because the page comes from `127.0.0.1`, the browser treats it as a secure origin: service workers and hot reload over WebSocket work, and the app needs no cleartext exception.
+
+What it exposes: while a preview is open, any app on the phone can reach the forwarded port on the phone's `127.0.0.1`, just as you can. Only that one port of that one machine is forwarded, and only one preview is open at a time.
+
+How it closes: Close in the chat's "Preview open" bar or in the notification, opening another preview, the machine's connection dropping, or ten minutes without any connection through it. It never reopens by itself. While it is open, a quiet notification says so and keeps the connection up in the background.
+
+If the dev server answers with a "blocked host" or "invalid host header" page, it checks the `Host` header, which is `127.0.0.1:<port>`: add `127.0.0.1` to its allowed hosts (Vite `server.allowedHosts`, webpack-dev-server `allowedHosts`, Django `ALLOWED_HOSTS`, Rails `config.hosts`). The phone uses the same port number as the machine when it is free and at least 1024; otherwise it picks another, and a page that hard-codes its own port (some hot-reload clients) then needs that port set to match.
 
 ## Build from source
 

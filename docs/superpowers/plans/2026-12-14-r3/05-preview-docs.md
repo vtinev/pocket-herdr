@@ -34,7 +34,7 @@ Today rule 1 already holds and rule 2 does not: the new test fails on the query 
 
 ## Steps
 
-- [ ] 1. **Add the failing test.** In `app/test/android_manifest_test.dart`, inside `main()`
+- [x] 1. **Add the failing test.** In `app/test/android_manifest_test.dart`, inside `main()`
   after the test `the_app_can_hand_its_update_to_the_installer` (its `  });`), add:
 
 ```dart
@@ -67,7 +67,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/android_manifest_test.dart) ; echo "exit=$?  (expected: non-zero, 1 failure)"
 ```
 
-- [ ] 2. **The query.** In `app/android/app/src/main/AndroidManifest.xml`, inside `<queries>`,
+- [x] 2. **The query.** In `app/android/app/src/main/AndroidManifest.xml`, inside `<queries>`,
   after the last `<intent>` block (the one with `<data android:scheme="http"/>`) and before
   `</queries>`, add:
 
@@ -81,7 +81,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
   Check: `(cd app && flutter test test/android_manifest_test.dart)` passes (3 tests), with
   the PATH export first.
 
-- [ ] 3. **README.** In `README.md`:
+- [x] 3. **README.** In `README.md`:
   - in the table under `## What you can do`, after the row starting `| **Files and notes** |`,
     add the row:
 
@@ -104,7 +104,7 @@ If the dev server answers with a "blocked host" or "invalid host header" page, i
 
 ```
 
-- [ ] 4. **Check.** Run the final check below.
+- [x] 4. **Check.** Run the final check below.
 
 ## Final check
 
