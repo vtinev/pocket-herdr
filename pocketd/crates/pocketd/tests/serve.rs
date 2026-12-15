@@ -710,3 +710,17 @@ fn a_write_for_the_current_run_or_none_goes_ahead() {
     assert_eq!(r["result"], json!({}), "{r}");
     assert_eq!(hc.kills(), vec![json!({"terminal": "t1"})]);
 }
+
+#[test]
+fn a_herdr_core_agent_has_no_backend_fields_on_the_wire() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/a", "working")]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let snap = phone.call("agents.subscribe", json!({}));
+    let agent = &snap["result"]["agents"][0];
+    assert_eq!(agent["terminal"], "t1", "{snap}");
+    for key in ["backend", "capabilities", "unavailable_reasons"] {
+        assert!(agent.get(key).is_none(), "{key} must be left out: {agent}");
+    }
+}

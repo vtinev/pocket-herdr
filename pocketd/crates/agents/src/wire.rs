@@ -2,6 +2,21 @@
 //! them field for field; `fixtures/wire/*.json` is the shared contract.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// What the phone may do with an agent, by name. An agent without `capabilities` (every
+/// herdr-core agent) may do all of them; a name the app does not know grants nothing.
+pub const CAPABILITIES: [&str; 9] = [
+    "screen",
+    "history",
+    "keys",
+    "send",
+    "answer",
+    "launch",
+    "interrupt",
+    "end",
+    "model",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -55,6 +70,15 @@ pub struct Agent {
     /// Absent when pocketd cannot tell (no foreground, or no start time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
+    /// Where the terminal lives: `"tmux"`; absent for herdr-core.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend: Option<String>,
+    /// The names of [`CAPABILITIES`] this agent grants; absent means all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<Vec<String>>,
+    /// Why a capability is not granted, by name, for the phone to show.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unavailable_reasons: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

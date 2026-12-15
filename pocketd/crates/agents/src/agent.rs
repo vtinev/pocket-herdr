@@ -58,6 +58,9 @@ pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
             AgentKind::Claude | AgentKind::Codex | AgentKind::Agy | AgentKind::Opencode
         ),
         run_id: None,
+        backend: None,
+        capabilities: None,
+        unavailable_reasons: Default::default(),
     })
 }
 
@@ -111,6 +114,9 @@ fn shell(t: &Terminal, phase: Phase) -> Agent {
         ask: None,
         has_chat: false,
         run_id: None,
+        backend: None,
+        capabilities: None,
+        unavailable_reasons: Default::default(),
     }
 }
 
