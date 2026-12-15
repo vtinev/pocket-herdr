@@ -885,13 +885,9 @@ impl Session {
             }
             "screen.read" => {
                 let t = param_str(params, "terminal")?;
-                let hc = connected(&self.hc)?;
                 let lines = params["lines"].as_u64().unwrap_or(SCREEN_READ_LINES);
-                let read: hc::types::ReadResult = hc
-                    .call("terminal.read", json!({"terminal": t, "lines": lines}))
-                    .await
-                    .map_err(|e| hc_error(&e))?;
-                Ok(json!({"text": read.text, "screen_hash": screen_hash(&read.text)}))
+                let text = self.term_read(t, lines).await?;
+                Ok(json!({"text": text, "screen_hash": screen_hash(&text)}))
             }
             other => Err(RpcError::new(
                 METHOD_NOT_FOUND,
@@ -955,7 +951,7 @@ impl Session {
         let rows = if kind == AgentKind::Opencode {
             self.opencode_models(&t).await?
         } else {
-            let screen = self.open_model_picker(hc, &t, kind).await?;
+            let screen = self.open_model_picker(&t, kind).await?;
             // Closed again at once: reading is all this was for.
             let _ = hc::type_bytes(&self.socket, &t, ESC).await;
             parse_picker(kind, &screen)
@@ -974,9 +970,9 @@ impl Session {
         let hc = connected(&self.hc)?;
         let kind = self.model_ready(hc, &t, params).await?;
         if kind == AgentKind::Opencode {
-            return self.set_opencode_model(hc, &t, &id).await;
+            return self.set_opencode_model(&t, &id).await;
         }
-        let screen = self.open_model_picker(hc, &t, kind).await?;
+        let screen = self.open_model_picker(&t, kind).await?;
         let picker = parse_picker(kind, &screen).ok_or_else(not_switched)?;
         let (Some(at), Some(target)) = (
             picker.selected,
@@ -996,7 +992,7 @@ impl Session {
                 .map_err(|_| unsure(UNSURE_SWITCH))?;
         }
         let on_it = self
-            .read_until(hc, &t, |s| {
+            .read_until(&t, |s| {
                 parse_picker(kind, s).is_some_and(|p| p.selected == Some(target))
             })
             .await;
@@ -1010,7 +1006,7 @@ impl Session {
                 .await
                 .map_err(|_| unsure(UNSURE_SWITCH))?;
             if self
-                .read_until(hc, &t, |s| codex_effort_showing(s, &label))
+                .read_until(&t, |s| codex_effort_showing(s, &label))
                 .await
                 .is_none()
             {
@@ -1023,7 +1019,7 @@ impl Session {
             .await
             .map_err(|_| unsure(UNSURE_SWITCH))?;
         let after = self
-            .read_until(hc, &t, |s| {
+            .read_until(&t, |s| {
                 claude_confirm_showing(s)
                     || parse_picker(kind, s).is_none() && !codex_effort_showing(s, &label)
             })
@@ -1039,14 +1035,14 @@ impl Session {
             hc::type_bytes(&self.socket, &t, b"\r")
                 .await
                 .map_err(|_| unsure(UNSURE_SWITCH))?;
-            self.read_until(hc, &t, |s| !claude_confirm_showing(s))
+            self.read_until(&t, |s| !claude_confirm_showing(s))
                 .await
                 .ok_or_else(|| unsure(UNSURE_SWITCH))?;
         }
         Ok(json!({"model": label}))
     }
 
-    async fn set_opencode_model(&self, hc: &Hc, t: &str, id: &str) -> Result<Value, RpcError> {
+    async fn set_opencode_model(&self, t: &str, id: &str) -> Result<Value, RpcError> {
         let models = self.opencode_models(t).await?;
         let Some(m) = models.iter().find(|m| m.id == id) else {
             return Err(RpcError::new(
@@ -1055,7 +1051,7 @@ impl Session {
             ));
         };
         let name = m.label.clone();
-        self.open_model_picker(hc, t, AgentKind::Opencode).await?;
+        self.open_model_picker(t, AgentKind::Opencode).await?;
         // The name up to its details ("qwen3 (40k, local)"): the search matches words.
         let search = name.split(" (").next().unwrap_or(&name).to_string();
         hc::type_bytes(&self.socket, t, typeable(&search).as_bytes())
@@ -1066,7 +1062,7 @@ impl Session {
             let rows = opencode_filtered(s);
             rows.len() == 1 && (rows[0] == name || rows[0].starts_with(&format!("{name} ")))
         };
-        if self.read_until(hc, t, alone).await.is_none() {
+        if self.read_until(t, alone).await.is_none() {
             self.back_out(t, 1).await;
             return Err(RpcError::new(
                 NO_MODELS,
@@ -1076,7 +1072,7 @@ impl Session {
         hc::type_bytes(&self.socket, t, b"\r")
             .await
             .map_err(|_| unsure(UNSURE_SWITCH))?;
-        self.read_until(hc, t, |s| !opencode_picker_showing(s))
+        self.read_until(t, |s| !opencode_picker_showing(s))
             .await
             .ok_or_else(|| unsure(UNSURE_SWITCH))?;
         Ok(json!({"model": name}))
@@ -1108,19 +1104,14 @@ impl Session {
 
     /// Types the agent's picker command into its empty input and waits for the picker.
     /// A draft typed at the desk is left as it was: what was typed is taken back out.
-    async fn open_model_picker(
-        &self,
-        hc: &Hc,
-        t: &str,
-        kind: AgentKind,
-    ) -> Result<String, RpcError> {
+    async fn open_model_picker(&self, t: &str, kind: AgentKind) -> Result<String, RpcError> {
         let cmd = picker_command(kind).ok_or_else(not_switched)?;
         hc::type_bytes(&self.socket, t, cmd.as_bytes())
             .await
             .map_err(|_| RpcError::new(HC_ERROR, "Couldn't type into it"))?;
         // Waits for the whole command alone in the input: Codex suggests it above its
         // input while the last letters are still arriving. A draft never gets there.
-        let typed = self.read_until(hc, t, |s| input_holds_only(s, cmd)).await;
+        let typed = self.read_until(t, |s| input_holds_only(s, cmd)).await;
         if typed.is_none() {
             let _ = hc::type_bytes(&self.socket, t, &vec![0x7f; cmd.len()]).await;
             return Err(RpcError::new(
@@ -1135,7 +1126,7 @@ impl Session {
             AgentKind::Opencode => opencode_picker_showing(s),
             _ => parse_picker(kind, s).is_some(),
         };
-        self.read_until(hc, t, shows)
+        self.read_until(t, shows)
             .await
             .ok_or_else(|| unsure("The model picker didn't open: look at the screen"))
     }
@@ -1148,9 +1139,9 @@ impl Session {
     }
 
     /// Reads the screen until `done` holds for it (a few tenths of a second at most).
-    async fn read_until(&self, hc: &Hc, t: &str, done: impl Fn(&str) -> bool) -> Option<String> {
+    async fn read_until(&self, t: &str, done: impl Fn(&str) -> bool) -> Option<String> {
         for _ in 0..PICKER_READS {
-            if let Ok(s) = self.read_text(hc, t).await {
+            if let Ok(s) = self.read_text(t).await {
                 if done(&s) {
                     return Some(s);
                 }
@@ -1291,10 +1282,7 @@ impl Session {
             if watch.as_mut().is_some_and(LogWatch::seen) {
                 return Ok(sent("seen"));
             }
-            let screen = self
-                .read_text(hc, t)
-                .await
-                .map_err(|_| unsure(UNSURE_SENT))?;
+            let screen = self.read_text(t).await.map_err(|_| unsure(UNSURE_SENT))?;
             if queued(&screen, &tail) {
                 // The first try waits behind the agent's turn: it is there.
                 return Ok(sent("queued"));
@@ -1312,7 +1300,7 @@ impl Session {
             }
         }
         // Markers already in the input are an earlier paste's, no proof of this one.
-        let before = match self.read_text(hc, t).await {
+        let before = match self.read_text(t).await {
             Ok(s) => markers(&s),
             Err(_) => usize::MAX,
         };
@@ -1338,10 +1326,7 @@ impl Session {
                     // Still in the input after the clearing: a later send would type it
                     // twice, so it is unsure, never "not sent".
                     let still = !tail.is_empty()
-                        && self
-                            .read_text(hc, t)
-                            .await
-                            .is_ok_and(|s| in_input(&s, &tail));
+                        && self.read_text(t).await.is_ok_and(|s| in_input(&s, &tail));
                     if !cleared || still {
                         return Err(with_offset(unsure(UNSURE_SENT), from, &file));
                     }
@@ -1372,7 +1357,7 @@ impl Session {
         let mut shown = false;
         let mut collapsed = false;
         for _ in 0..PASTE_READS {
-            let text = self.read_text(hc, t).await.map_err(|_| cant_check())?;
+            let text = self.read_text(t).await.map_err(|_| cant_check())?;
             if in_input(&text, tail) {
                 shown = true;
                 // None when the tail wraps across rows: then only the log confirms.
@@ -1426,10 +1411,7 @@ impl Session {
                 if watch.as_mut().is_some_and(LogWatch::seen) {
                     return Ok("seen");
                 }
-                let text = self
-                    .read_text(hc, t)
-                    .await
-                    .map_err(|_| unsure(UNSURE_SENT))?;
+                let text = self.read_text(t).await.map_err(|_| unsure(UNSURE_SENT))?;
                 if queued(&text, tail) {
                     return Ok("queued");
                 }
@@ -1458,13 +1440,20 @@ impl Session {
         Err(unsure(UNSURE_SENT))
     }
 
-    async fn read_text(&self, hc: &Hc, t: &str) -> Result<String, HcError> {
-        let read: hc::types::ReadResult = hc
-            .call(
-                "terminal.read",
-                json!({"terminal": t, "lines": SCREEN_READ_LINES}),
-            )
-            .await?;
+    async fn read_text(&self, t: &str) -> Result<String, RpcError> {
+        self.term_read(t, SCREEN_READ_LINES).await
+    }
+
+    /// The screen of `t` with its last `lines` of scrollback (0: the visible screen). A
+    /// `tmux-` address is a tmux pane; anything else is read from herdr-core as before.
+    async fn term_read(&self, t: &str, lines: u64) -> Result<String, RpcError> {
+        if t.starts_with("tmux-") {
+            return Err(unsupported("screen"));
+        }
+        let read: hc::types::ReadResult = connected(&self.hc)?
+            .call("terminal.read", json!({"terminal": t, "lines": lines}))
+            .await
+            .map_err(|e| hc_error(&e))?;
         Ok(read.text)
     }
 
@@ -1518,17 +1507,11 @@ impl Session {
         if agent.kind == AgentKind::Shell {
             return Ok(false);
         }
-        let now: hc::types::ReadResult = hc
-            .call(
-                "terminal.read",
-                json!({"terminal": t, "lines": SCREEN_READ_LINES}),
-            )
-            .await
-            .map_err(|e| hc_error(&e))?;
+        let now = self.term_read(t, SCREEN_READ_LINES).await?;
         let showing = |message: &str| {
             RpcError::new(PROMPT_SHOWING, message).with_data(json!({"kind": "prompt_showing"}))
         };
-        if parse_prompt(agent.kind, &now.text).is_some() {
+        if parse_prompt(agent.kind, &now).is_some() {
             return Err(showing("Answer it from its card"));
         }
         if agent.phase == Phase::NeedsYou {
@@ -1540,7 +1523,7 @@ impl Session {
             };
             return match params["screen_hash"].as_str() {
                 None => Err(changed("Look at the screen first")),
-                Some(h) if h == screen_hash(&now.text) => Ok(true),
+                Some(h) if h == screen_hash(&now) => Ok(true),
                 Some(_) => Err(changed("The screen changed; look again")),
             };
         }
@@ -1596,13 +1579,9 @@ impl Session {
                 "already answered; waiting for the agent",
             ));
         }
-        let hc = connected(&self.hc)?;
         // What is on screen now, not what the phone saw.
-        let read: hc::types::ReadResult = hc
-            .call("terminal.read", json!({"terminal": t, "lines": 0}))
-            .await
-            .map_err(|e| hc_error(&e))?;
-        let prompt = match parse_prompt(kind, &read.text) {
+        let text = self.term_read(t, 0).await?;
+        let prompt = match parse_prompt(kind, &text) {
             Some(p) if p.ask.id == ask_id => p,
             other => {
                 // Remember what is really there and tell the phone, so the card is never left
@@ -1952,11 +1931,8 @@ impl Session {
         kind: AgentKind,
         t: &str,
     ) -> Result<Option<agents::ask::ParsedPrompt>, RpcError> {
-        let read: hc::types::ReadResult = connected(&self.hc)?
-            .call("terminal.read", json!({"terminal": t, "lines": 0}))
-            .await
-            .map_err(|e| hc_error(&e))?;
-        Ok(parse_prompt(kind, &read.text))
+        let text = self.term_read(t, 0).await?;
+        Ok(parse_prompt(kind, &text))
     }
 
     async fn send_keys(&self, t: &str, keys: Value) -> Result<(), RpcError> {
@@ -2209,9 +2185,9 @@ impl Session {
     /// A read that finds no prompt is repeated on the poll tick ([`ASK_LOOKS`] at most): the
     /// agent can block before its dialog is drawn (seen with a two-question form).
     async fn read_asks(&mut self, terminals: &[Terminal]) -> HashMap<String, Ask> {
-        let Some(hc) = self.hc.as_ref() else {
+        if self.hc.is_none() {
             return HashMap::new();
-        };
+        }
         let mut cache = HashMap::new();
         let mut asks = HashMap::new();
         for t in terminals {
@@ -2232,17 +2208,14 @@ impl Session {
                 }
                 _ => {
                     self.ask_looks.insert(t.address.clone(), (since, looks + 1));
-                    let screen: Result<hc::types::ReadResult, _> = hc
-                        .call("terminal.read", json!({"terminal": t.address, "lines": 0}))
-                        .await;
-                    match screen {
-                        Ok(read) => parse_prompt(agent.kind, &read.text).map(|p| {
+                    match self.term_read(&t.address, 0).await {
+                        Ok(text) => parse_prompt(agent.kind, &text).map(|p| {
                             let mut ask = p.ask;
                             ask.kind = ask_kind(t, ask.kind);
                             ask
                         }),
                         Err(e) => {
-                            eprintln!("pocketd: reading {} failed: {e}", t.address);
+                            eprintln!("pocketd: reading {} failed: {}", t.address, e.message);
                             None
                         }
                     }
@@ -2748,6 +2721,16 @@ fn opt_subagent(params: &Value) -> Result<Option<String>, RpcError> {
         Some(Value::String(s)) => Ok(Some(s.clone())),
         Some(_) => Err(RpcError::new(INVALID_PARAMS, "subagent: a string")),
     }
+}
+
+/// What a tmux pane cannot do yet: `UNSUPPORTED`, naming the capability.
+fn unsupported(capability: &str) -> RpcError {
+    let why = if capability == "model" {
+        "Model control isn't available for tmux yet"
+    } else {
+        "Not available for tmux yet"
+    };
+    RpcError::new(UNSUPPORTED, why).with_data(json!({"capability": capability}))
 }
 
 /// Something may or may not have landed (a key whose send errored, a send the log never

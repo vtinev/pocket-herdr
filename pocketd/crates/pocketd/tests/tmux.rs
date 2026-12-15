@@ -360,3 +360,28 @@ fn tmux_alone_never_looks_for_a_herdr_core_socket() {
     assert!(!serve_session("a b", "both"));
     assert!(!serve_session("a b", "hc"));
 }
+
+/// `UNSUPPORTED` for `capability`, as a tmux pane answers until its backend can do it.
+fn assert_unsupported(r: &Value, capability: &str) {
+    assert_eq!(r["error"]["code"], -32045, "{r}");
+    assert_eq!(r["error"]["message"], "Not available for tmux yet", "{r}");
+    assert_eq!(r["error"]["data"], json!({"capability": capability}), "{r}");
+}
+
+#[test]
+fn a_tmux_pane_cannot_be_read_yet() {
+    let dir = tempfile::tempdir().unwrap();
+    for backend in ["tmux", "both"] {
+        let mut phone = serve_with(dir.path(), &dir.path().join("none.sock"), backend);
+        phone.hello();
+        let r = phone.call("screen.read", json!({"terminal": "tmux-3"}));
+        assert_unsupported(&r, "screen");
+    }
+    // A herdr-core terminal is still read from herdr-core.
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/a", "working")]);
+    let mut phone = serve_with(dir.path(), &hc.path, "both");
+    phone.hello();
+    let r = phone.call("screen.read", json!({"terminal": "t1"}));
+    assert!(r["result"]["text"].is_string(), "{r}");
+    assert_eq!(hc.reads(), [("t1".to_string(), 0)]);
+}
