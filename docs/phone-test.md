@@ -163,6 +163,32 @@ although unpushed work is a normal, resting state (principle 1). All three fixed
 the owner: stat, list and meters all work ("a bit dull": their look is to be improved). Not run:
 airplane mode before the hold.
 
+## tmux, 2026-12-15 (Galaxy S24 Ultra, Android 17, dev build of main at 3d76f1d, over adb)
+
+Section J, driven over adb against WSL with the owner's tmux (sessions `0` and `1`) and
+herdr-core. Passed: Test says "Found herdr-core and tmux 3.5a" and proposes Both; with Both the
+tmux panes join the list; a line typed into the owner's pane arrived once, at the desk the
+window kept its size and pane; with tmux only, New agent → Claude in ~/ph-test/t2 makes session
+`pocket` and opens its chat; "Run: touch marker.txt && ls -la" ran once and the chat shows the
+command, the reply, the title and the model; Model is dimmed with "Model control isn't
+available for tmux yet"; attaching a photo says "Not attached: Attaching files isn't available
+for tmux yet" and keeps the typed text; End needs a hold and removes only `pocket`; a killed
+pane leaves the list and typing into its open screen goes off.
+
+Found:
+1. tmux panes and herdr-core terminals in the same folder look the same on the list and in
+   the header ("pocket-herdr · WSL"): nothing says tmux or which pane.
+2. The chat opened by New agent, right after switching the machine to tmux, stayed on
+   "Connecting…"; reopening it from the list worked (pocketd answers `chat.subscribe` at once).
+3. A tmux agent never shows as working (`status: None`): while Claude ran a 25-second loop the
+   list said Idle and the chat had no Stop, so step 4's Stop cannot be done.
+4. With a pane's screen open, killing the pane leaves its last frame and "Waiting for the
+   screen" for good; it never says the pane is gone.
+
+With Both, New agent starts in herdr-core (as designed, `launch` is `hc`); step 5 needs tmux
+only. Not run: the prompt card (the owner's Claude runs in auto mode, so nothing asked), Wi-Fi
+lost during a send, `tmux kill-server`, a tmux-only machine.
+
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
 1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
    Expect a trust card in the list and the chat; Yes needs a hold (a tap does nothing).
