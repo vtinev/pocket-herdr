@@ -96,6 +96,7 @@ class ChatViewModel extends ChangeNotifier {
     String? sendWhenReady,
     Drafts? drafts,
   }) : _item = initial,
+       _run = initial.agent.runId,
        _sendWhenReady = sendWhenReady,
        _drafts = drafts {
     _draft =
@@ -144,6 +145,67 @@ class ChatViewModel extends ChangeNotifier {
   /// A new agent's first message: sent once it is idle (past a trust prompt, say).
   String? _sendWhenReady;
 
+  /// The run this chat is bound to: the agent's at open, then each agent that replaced it.
+  String? _run;
+
+  bool _ended = false;
+  bool _replaced = false;
+
+  static const endedText = 'This agent has ended';
+  static const replacedText = 'A new agent started here';
+
+  /// The agent at this address is gone, or only a shell is left: nothing can be sent.
+  bool get ended => _ended;
+
+  /// The line about the agent itself, above the composer; null when there is nothing to say.
+  String? get agentNotice =>
+      _ended ? endedText : (_replaced ? replacedText : null);
+
+  /// A live list without this terminal: another agent of this machine is live in it, or it
+  /// has none of this machine's and the chat last saw its agent live.
+  bool _freshWithout(List<MachineAgent> all) {
+    final mine = all.where((a) => a.machineId == machineId);
+    return mine.any((a) => !a.stale) || (mine.isEmpty && !_item.stale);
+  }
+
+  /// A live entry for this address: the same run, a first run, another agent, or a shell
+  /// left behind.
+  void _follow(Agent now) {
+    final run = now.runId;
+    if (run == null || _run == null || run == _run) {
+      _run ??= run;
+      _ended = false;
+      return;
+    }
+    _run = run;
+    if (now.kind == AgentKind.shell) {
+      _agentEnded();
+      return;
+    }
+    _ended = false;
+    _replaced = true;
+    _refuseWaiting(replacedText);
+  }
+
+  void _agentEnded() {
+    _ended = true;
+    _replaced = false;
+    _refuseWaiting(endedText);
+    _drafts?.save();
+    notifyListeners();
+  }
+
+  /// Nothing waiting goes to an agent that is not the one it was meant for.
+  void _refuseWaiting(String reason) {
+    _sendWhenReady = null;
+    for (final o in outbox) {
+      if (o.state == OutgoingState.sending || o.state == OutgoingState.queued) {
+        o.state = OutgoingState.refused;
+        o.reason = reason;
+      }
+    }
+  }
+
   // Older pages the person scrolled to. Kept here so a live update never takes them away.
   final _older = OlderPages();
 
@@ -165,11 +227,17 @@ class ChatViewModel extends ChangeNotifier {
     unawaited(_agents?.cancel());
     _open();
     _agents = source.agents.listen((all) {
-      final now = all.where(
-        (a) => a.machineId == machineId && a.agent.terminal == terminal,
-      );
-      if (now.isNotEmpty) {
-        _item = now.first;
+      final now = all
+          .where(
+            (a) => a.machineId == machineId && a.agent.terminal == terminal,
+          )
+          .firstOrNull;
+      if (now == null) {
+        if (_freshWithout(all)) _agentEnded();
+      } else {
+        // First: a replaced or ended agent drops the waiting first message.
+        if (!now.stale) _follow(now.agent);
+        _item = now;
         notifyListeners();
         if (_sendWhenReady != null &&
             agent.phase == Phase.idle &&
@@ -177,9 +245,9 @@ class ChatViewModel extends ChangeNotifier {
             !sending) {
           unawaited(send());
         }
-        // Left while a first message waited: nothing more to watch once it went.
-        if (_paused && _sendWhenReady == null) unawaited(_agents?.cancel());
       }
+      // Left while a first message waited: nothing more to watch once it went.
+      if (_paused && _sendWhenReady == null) unawaited(_agents?.cancel());
     });
   }
 
@@ -333,6 +401,7 @@ class ChatViewModel extends ChangeNotifier {
 
   /// Something to send, and no photo still uploading.
   bool get canSend =>
+      !_ended &&
       !sending &&
       !attachments.any((a) => a.uploading) &&
       (draft.trim().isNotEmpty || attachments.isNotEmpty);
@@ -475,6 +544,7 @@ class ChatViewModel extends ChangeNotifier {
   Future<SlashCommand?> send() async {
     // Sent by hand or on its own (or emptied): a later draft never goes without a tap.
     _sendWhenReady = null;
+    _replaced = false;
     if (!canSend) return null;
     final typed = draft.trim();
     // The agent reads a photo by its path, after what the person wrote.
@@ -540,10 +610,13 @@ class ChatViewModel extends ChangeNotifier {
       );
       _arrived(out, r);
     } on Object catch (e) {
-      // The first try may have landed: a retry is never given back to the box.
-      out.state = OutgoingState.unsure;
-      // Said under the message itself, with its actions: no toast on top.
-      out.reason = e is Unconfirmed ? e.message : reasonOf(e);
+      // Refused meanwhile (its agent was replaced or ended): it stays refused.
+      if (out.state != OutgoingState.refused) {
+        // The first try may have landed: a retry is never given back to the box.
+        out.state = OutgoingState.unsure;
+        // Said under the message itself, with its actions: no toast on top.
+        out.reason = e is Unconfirmed ? e.message : reasonOf(e);
+      }
     } finally {
       sending = false;
       notifyListeners();
@@ -567,6 +640,7 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   void _arrived(Outgoing out, SendResult r) {
+    if (out.state == OutgoingState.refused) return;
     if (r.logOffset != null) {
       out.logOffset = r.logOffset;
       out.logFile = r.logFile;
@@ -584,6 +658,7 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   void _failed(Outgoing out, Object e) {
+    if (out.state == OutgoingState.refused) return;
     if (e is Unconfirmed || e is LinkError) {
       // It may have gone: never back into the box, where a tap would send it twice.
       out.state = OutgoingState.unsure;

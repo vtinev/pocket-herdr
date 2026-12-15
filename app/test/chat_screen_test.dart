@@ -49,6 +49,9 @@ class _Live extends FakeSource {
   Stream<List<MachineAgent>> get agents => ctrl.stream;
 }
 
+Agent _withRun(Agent a, String run) =>
+    Agent.fromJson({...a.toJson(), 'run_id': run});
+
 Future<(ChatViewModel, FakeBackend)> open(
   WidgetTester tester, {
   required Agent a,
@@ -1137,5 +1140,72 @@ void main() {
       expect(toasts.message, startsWith("Couldn't end it"));
       expect(stayed, isTrue);
     });
+  });
+
+  testWidgets('an_ended_agent_disables_the_composer_and_keeps_the_text', (
+    tester,
+  ) async {
+    final a = _withRun(agent('t1'), 'p1-1');
+    final live = _Live([onMachine('m1', a)]);
+    final (vm, _) = await open(
+      tester,
+      a: a,
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+      source: live,
+    );
+    await tester.enterText(find.byKey(const Key('composer')), 'half typed');
+    await tester.pump();
+    live.ctrl.add([onMachine('m1', agent('t2'))]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('This agent has ended'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('composer'))).enabled,
+      isFalse,
+    );
+    expect(vm.draft, 'half typed');
+    expect(find.byKey(const Key('attach')), findsNothing);
+  });
+
+  testWidgets('a_replaced_agent_says_so_and_keeps_the_composer', (
+    tester,
+  ) async {
+    final a = _withRun(agent('t1'), 'p1-1');
+    final live = _Live([onMachine('m1', a)]);
+    await open(
+      tester,
+      a: a,
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+      source: live,
+    );
+    live.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p2-2'))]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('A new agent started here'), findsOneWidget);
+    expect(find.text('This agent has ended'), findsNothing);
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('composer'))).enabled,
+      isTrue,
+    );
+  });
+
+  testWidgets('a_stale_list_leaves_the_composer_live', (tester) async {
+    final a = _withRun(agent('t1'), 'p1-1');
+    final live = _Live([onMachine('m1', a)]);
+    await open(
+      tester,
+      a: a,
+      state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
+      source: live,
+    );
+    live.ctrl.add([onMachine('m1', agent('t2'), stale: true)]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('This agent has ended'), findsNothing);
+    expect(find.byKey(const Key('agent-notice')), findsNothing);
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('composer'))).enabled,
+      isTrue,
+    );
   });
 }

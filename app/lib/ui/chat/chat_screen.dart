@@ -554,6 +554,23 @@ class _Chat extends StatelessWidget {
           ),
         if (vm.suggestions case final list when list.isNotEmpty)
           CommandSuggestions(commands: list, onPick: vm.pick),
+        if (vm.agentNotice case final notice?)
+          Padding(
+            key: const Key('agent-notice'),
+            padding: const EdgeInsets.fromLTRB(
+              Tk.s16 + Tk.s4,
+              Tk.s4,
+              Tk.s16,
+              0,
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                notice,
+                style: TextStyle(color: Tk.muted, fontSize: 13),
+              ),
+            ),
+          ),
         Composer(
           draft: () => vm.draft,
           listenable: vm,
@@ -561,8 +578,11 @@ class _Chat extends StatelessWidget {
           canSend: vm.canSend,
           attachments: vm.attachments,
           onRemoveAttachment: vm.removeAttachment,
-          onPaste: vm.item.stale ? null : (p) => vm.attach(p.$1, p.$2),
-          onAttach: vm.item.stale
+          enabled: !vm.ended,
+          onPaste: vm.item.stale || vm.ended
+              ? null
+              : (p) => vm.attach(p.$1, p.$2),
+          onAttach: vm.item.stale || vm.ended
               ? null
               : () async {
                   final picked = await pickAttachments(context);

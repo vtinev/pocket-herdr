@@ -51,15 +51,20 @@ class _Feed extends FakeSource {
 Agent _withRun(Agent a, String? run) =>
     Agent.fromJson({...a.toJson(), 'run_id': ?run});
 
-Future<(ChatViewModel, FakeBackend, _Feed)> _live(Agent a) async {
+Future<(ChatViewModel, FakeBackend, _Feed)> _live(
+  Agent a, {
+  String? sendWhenReady,
+  List<MachineAgent> others = const [],
+}) async {
   final backend = FakeBackend();
   final item = onMachine('m1', a);
-  final feed = _Feed([item]);
+  final feed = _Feed([item, ...others]);
   final vm = ChatViewModel(
     backend: backend,
     source: feed,
     initial: item,
     toasts: Toasts(),
+    sendWhenReady: sendWhenReady,
   )..start();
   await settle();
   return (vm, backend, feed);
@@ -525,5 +530,192 @@ void main() {
     backend.pressError = const AgentChanged();
     await vm.press(['esc']);
     expect(toasts.message, 'Not pressed: A new agent started here');
+  });
+
+  group('another agent at the address', () {
+    test('replacement_with_a_queued_first_message_sends_nothing_and_keeps_the_text', () async {
+      final (vm, backend, feed) = await _live(
+        _withRun(agent('t1', phase: Phase.needsYou), 'p1-1'),
+        sendWhenReady: 'fix the build',
+      );
+      feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p2-2'))]);
+      await settle();
+      expect(backend.runs, isEmpty, reason: 'nothing was even tried');
+      expect(vm.draft, 'fix the build');
+      expect(vm.agentNotice, 'A new agent started here');
+      expect(vm.ended, isFalse);
+      feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p2-2'))]);
+      await settle();
+      expect(backend.runs, isEmpty, reason: 'it now waits for a tap');
+    });
+
+    test('the_same_run_after_a_reconnect_still_sends', () async {
+      final a = _withRun(agent('t1', phase: Phase.needsYou), 'p1-1');
+      final (vm, backend, feed) = await _live(
+        a,
+        sendWhenReady: 'fix the build',
+      );
+      feed.ctrl.add([onMachine('m1', a, stale: true)]);
+      await settle();
+      feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p1-1'))]);
+      await settle();
+      expect(backend.sent, ['fix the build']);
+      expect(backend.runs, [('send', 'p1-1')]);
+      expect(vm.agentNotice, isNull);
+    });
+
+    test(
+      'queued_and_sending_messages_are_refused_and_can_be_taken_back',
+      () async {
+        final (vm, backend, feed) = await _live(_withRun(agent('t1'), 'p1-1'));
+        backend.sendResult = const SendResult(SendOutcome.queued);
+        vm.draft = 'one';
+        await vm.send();
+        expect(vm.outbox.single.state, OutgoingState.queued);
+        backend.sendGate = Completer<void>();
+        vm.draft = 'two';
+        final second = vm.send();
+        await settle();
+        feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p2-2'))]);
+        await settle();
+        expect(vm.outbox.map((o) => o.state), [
+          OutgoingState.refused,
+          OutgoingState.refused,
+        ]);
+        expect(vm.outbox.map((o) => o.reason), [
+          'A new agent started here',
+          'A new agent started here',
+        ]);
+        backend.sendGate!.complete();
+        await second;
+        expect(
+          vm.outbox.last.state,
+          OutgoingState.refused,
+          reason: 'a late "queued" reply does not undo it',
+        );
+        expect(vm.draft, isEmpty);
+        vm.takeBack(vm.outbox.first.id);
+        expect(vm.draft, 'one');
+      },
+    );
+
+    test('an_unsure_message_stays_unsure', () async {
+      final (vm, backend, feed) = await _live(_withRun(agent('t1'), 'p1-1'));
+      backend.sendError = const Unconfirmed();
+      vm.draft = 'hi';
+      await vm.send();
+      feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p2-2'))]);
+      await settle();
+      expect(vm.outbox.single.state, OutgoingState.unsure);
+    });
+
+    test('a_chat_opened_without_a_run_takes_the_first_it_sees', () async {
+      final (vm, _, feed) = await _live(agent('t1'));
+      feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p1-1'))]);
+      await settle();
+      expect(vm.agentNotice, isNull);
+      feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p2-2'))]);
+      await settle();
+      expect(vm.agentNotice, 'A new agent started here');
+    });
+
+    test('the_next_send_clears_the_notice', () async {
+      final (vm, _, feed) = await _live(_withRun(agent('t1'), 'p1-1'));
+      feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p2-2'))]);
+      await settle();
+      vm.draft = 'hello new agent';
+      await vm.send();
+      expect(vm.agentNotice, isNull);
+    });
+
+    test('a_stale_entry_with_another_run_changes_nothing', () async {
+      final (vm, _, feed) = await _live(_withRun(agent('t1'), 'p1-1'));
+      feed.ctrl.add([
+        onMachine('m1', _withRun(agent('t1'), 'p9-9'), stale: true),
+      ]);
+      await settle();
+      expect(vm.agentNotice, isNull);
+    });
+  });
+
+  group('an agent that ended', () {
+    test('gone_from_a_fresh_list_has_ended_and_keeps_the_text', () async {
+      final other = onMachine('m1', agent('t2'));
+      final (vm, backend, feed) = await _live(
+        _withRun(agent('t1'), 'p1-1'),
+        others: [other],
+      );
+      vm.edit('half typed');
+      feed.ctrl.add([other]);
+      await settle();
+      expect(vm.ended, isTrue);
+      expect(vm.agentNotice, 'This agent has ended');
+      expect(vm.draft, 'half typed');
+      expect(vm.canSend, isFalse);
+      await vm.send();
+      expect(backend.runs, isEmpty);
+      expect(vm.draft, 'half typed');
+    });
+
+    test(
+      'the_last_agent_of_a_machine_ending_has_ended_and_coming_back_is_not',
+      () async {
+        final a = _withRun(agent('t1'), 'p1-1');
+        final (vm, _, feed) = await _live(a);
+        feed.ctrl.add([]);
+        await settle();
+        expect(vm.ended, isTrue);
+        feed.ctrl.add([onMachine('m1', a)]);
+        await settle();
+        expect(vm.ended, isFalse);
+        expect(vm.agentNotice, isNull);
+      },
+    );
+
+    test('a_shell_left_behind_means_ended', () async {
+      final (vm, _, feed) = await _live(_withRun(agent('t1'), 'p1-1'));
+      feed.ctrl.add([
+        onMachine('m1', _withRun(agent('t1', kind: AgentKind.shell), 't5')),
+      ]);
+      await settle();
+      expect(vm.ended, isTrue);
+      expect(vm.agentNotice, 'This agent has ended');
+    });
+
+    test('a_stale_list_changes_nothing', () async {
+      final a = _withRun(agent('t1'), 'p1-1');
+      final (vm, _, feed) = await _live(
+        a,
+        others: [onMachine('m1', agent('t2'))],
+      );
+      vm.edit('half typed');
+      feed.ctrl.add([onMachine('m1', agent('t2'), stale: true)]);
+      await settle();
+      expect(vm.ended, isFalse);
+      feed.ctrl.add([onMachine('m1', a, stale: true)]);
+      await settle();
+      feed.ctrl.add([]);
+      await settle();
+      expect(
+        vm.ended,
+        isFalse,
+        reason: 'last seen stale: an empty list proves nothing',
+      );
+      expect(vm.agentNotice, isNull);
+      expect(vm.canSend, isTrue);
+    });
+
+    test('a_waiting_first_message_is_dropped_but_its_text_stays', () async {
+      final (vm, backend, feed) = await _live(
+        _withRun(agent('t1', phase: Phase.needsYou), 'p1-1'),
+        sendWhenReady: 'fix the build',
+      );
+      feed.ctrl.add([]);
+      await settle();
+      feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p1-1'))]);
+      await settle();
+      expect(backend.runs, isEmpty, reason: 'ended once: it waits for a tap');
+      expect(vm.draft, 'fix the build');
+    });
   });
 }
