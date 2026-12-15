@@ -1546,7 +1546,15 @@ impl Session {
     /// Stops what the agent on `t` is doing (herdr-core: its own interrupt key).
     async fn term_interrupt(&self, t: &str) -> Result<(), RpcError> {
         if t.starts_with("tmux-") {
-            return Err(unsupported("interrupt"));
+            let kind = self
+                .table
+                .agent(t)
+                .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no agent on {t}")))?
+                .kind;
+            return self
+                .term_type(t, crate::tmux::stop_key(kind))
+                .await
+                .map_err(|(e, _)| e);
         }
         connected(&self.hc)?
             .call::<Value>("terminal.interrupt", json!({"terminal": t}))
@@ -1558,7 +1566,9 @@ impl Session {
     /// Ends the terminal `t` and what runs in it.
     async fn term_kill(&self, t: &str) -> Result<(), RpcError> {
         if t.starts_with("tmux-") {
-            return Err(unsupported("end"));
+            let pane = self.pane_id(t)?;
+            self.tmux.check(&pane).await.map_err(tmux_error)?;
+            return self.tmux.kill(pane.pane).await.map_err(tmux_error);
         }
         connected(&self.hc)?
             .call::<Value>("terminal.kill", json!({"terminal": t}))

@@ -468,13 +468,6 @@ fn tmux_alone_never_looks_for_a_herdr_core_socket() {
     assert!(!serve_session("a b", "hc"));
 }
 
-/// `UNSUPPORTED` for `capability`, as a tmux pane answers until its backend can do it.
-fn assert_unsupported(r: &Value, capability: &str) {
-    assert_eq!(r["error"]["code"], -32045, "{r}");
-    assert_eq!(r["error"]["message"], "Not available for tmux yet", "{r}");
-    assert_eq!(r["error"]["data"], json!({"capability": capability}), "{r}");
-}
-
 #[test]
 fn a_pane_that_is_not_listed_is_no_terminal() {
     let dir = tempfile::tempdir().unwrap();
@@ -584,7 +577,15 @@ fn terminals(agents: &Value) -> Vec<String> {
 }
 
 /// What an agent in a tmux pane can do in this release (`tmux::GRANTS`).
-const GRANTED: &[&str] = &["screen", "history", "keys", "send", "answer"];
+const GRANTED: &[&str] = &[
+    "screen",
+    "history",
+    "keys",
+    "send",
+    "answer",
+    "interrupt",
+    "end",
+];
 
 /// Why it cannot do the rest (`launch` belongs to the machine: no reason).
 fn tmux_reasons() -> Value {
@@ -1517,22 +1518,198 @@ fn real_a_prompt_in_a_pane_is_answered_once_with_its_keys() {
     assert_eq!(fs::read(&file).unwrap(), b"1");
 }
 
+/// The pane `pane` is still there.
+fn alive(private: &PrivateTmux, pane: &str) -> bool {
+    private
+        .run(&["list-panes", "-a", "-F", "#{pane_id}"])
+        .lines()
+        .any(|l| l == pane)
+}
+
 #[test]
-fn a_tmux_pane_cannot_be_stopped_or_ended_yet() {
+fn real_stop_presses_the_agents_own_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    // %0: a plain program (a shell agent); %1: the same recorder started as `claude`.
+    let shell_file = dir.path().join("shell");
+    recorder(&private, "a", &cwd, &shell_file);
+    let claude_file = dir.path().join("claude");
+    let file_arg = claude_file.to_string_lossy().into_owned();
+    private.run(&[
+        "new-session",
+        "-d",
+        "-s",
+        "b",
+        "-c",
+        &cwd,
+        "--",
+        "bash",
+        "-c",
+        "exec -a claude python3 -c \"$1\" \"$0\"",
+        &file_arg,
+        RECORDER,
+    ]);
+    until(|| claude_file.exists());
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call("agents.subscribe", json!({}));
+    let agents = &r["result"]["agents"];
+    assert_eq!(
+        (agents[0]["kind"].clone(), agents[1]["kind"].clone()),
+        (json!("shell"), json!("claude")),
+        "{r}"
+    );
+    assert_eq!(agents[0]["capabilities"], json!(GRANTED));
+
+    let r = phone.call(
+        "agent.interrupt",
+        json!({"terminal": "tmux-0", "run_id": agents[0]["run_id"]}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    let r = phone.call(
+        "agent.interrupt",
+        json!({"terminal": "tmux-1", "run_id": agents[1]["run_id"]}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    typed(&shell_file, b"\x03");
+    typed(&claude_file, b"\x1b");
+}
+
+#[test]
+fn real_end_closes_only_its_pane() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    // Window 0 holds %0 and its neighbour %1; window 1 holds %2.
+    private.run(&[
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-c",
+        &cwd,
+        "--",
+        "sleep",
+        "100011",
+    ]);
+    private.run(&[
+        "split-window",
+        "-t",
+        "=a:0",
+        "-c",
+        &cwd,
+        "--",
+        "sleep",
+        "100012",
+    ]);
+    private.run(&[
+        "new-window",
+        "-d",
+        "-t",
+        "=a:",
+        "-c",
+        &cwd,
+        "--",
+        "sleep",
+        "100013",
+    ]);
+    for p in ["%0", "%1", "%2"] {
+        private.wait_for(p, "sleep");
+    }
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call("agents.subscribe", json!({}));
+    let run_id = r["result"]["agents"][0]["run_id"].clone();
+    assert!(run_id.is_string(), "{r}");
+
+    // A run the phone no longer sees ends nothing.
+    let r = phone.call("agent.end", json!({"terminal": "tmux-0", "run_id": "t1"}));
+    assert_eq!(r["error"]["code"], -32044, "{r}");
+    assert!(alive(&private, "%0"));
+
+    let r = phone.call("agent.end", json!({"terminal": "tmux-0", "run_id": run_id}));
+    assert_eq!(r["result"], json!({}), "{r}");
+    until(|| !alive(&private, "%0"));
+    // Its neighbour, its window, the other window and the session stay.
+    assert!(alive(&private, "%1") && alive(&private, "%2"));
+    let windows = private.run(&["list-windows", "-t", "=a", "-F", "#{window_index}"]);
+    assert_eq!(windows.lines().collect::<Vec<_>>(), ["0", "1"]);
+    // Only that pane was named: no window, session or server was killed.
+    let kills: Vec<String> = private
+        .calls()
+        .into_iter()
+        .filter(|c| c.starts_with("kill"))
+        .collect();
+    assert_eq!(kills, ["kill-pane -t %0"]);
+}
+
+#[test]
+fn real_a_restart_between_list_and_end_ends_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    private.run(&[
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-c",
+        &cwd,
+        "--",
+        "sleep",
+        "100014",
+    ]);
+    private.wait_for("%0", "sleep");
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call("agents.subscribe", json!({}));
+    let run_id = r["result"]["agents"][0]["run_id"].clone();
+    // The server restarts: `%0` is another pane, which the phone has not seen.
+    private.stop();
+    private.run(&[
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-c",
+        &cwd,
+        "--",
+        "sleep",
+        "100015",
+    ]);
+    private.wait_for("%0", "sleep");
+    let r = phone.call("agent.end", json!({"terminal": "tmux-0", "run_id": run_id}));
+    assert_eq!(r["error"]["code"], -32044, "{r}");
+    let r = phone.call("agent.end", json!({"terminal": "tmux-0"}));
+    assert_eq!(r["error"]["code"], -32040, "{r}");
+    let r = phone.call("agent.interrupt", json!({"terminal": "tmux-0"}));
+    assert_eq!(r["error"]["code"], -32040, "{r}");
+    assert!(alive(&private, "%0"));
+}
+
+#[test]
+fn a_pane_that_is_not_listed_cannot_be_stopped_or_ended() {
     let dir = tempfile::tempdir().unwrap();
     let mut phone = serve_with(dir.path(), &dir.path().join("none.sock"), "tmux");
     phone.hello();
     let r = phone.call("agent.interrupt", json!({"terminal": "tmux-3"}));
-    assert_unsupported(&r, "interrupt");
+    assert_eq!(r["error"]["code"], -32040, "{r}");
     let r = phone.call("agent.end", json!({"terminal": "tmux-3"}));
-    assert_unsupported(&r, "end");
+    assert_eq!(r["error"]["code"], -32040, "{r}");
 
     // With herdr-core too, its own terminals still stop and end there.
     let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", "/w/a", "working")]);
     let mut phone = serve_with(dir.path(), &hc.path, "both");
     phone.hello();
     let r = phone.call("agent.end", json!({"terminal": "tmux-3"}));
-    assert_unsupported(&r, "end");
+    assert_eq!(r["error"]["code"], -32040, "{r}");
     let r = phone.call("agent.interrupt", json!({"terminal": "t1"}));
     assert_eq!(r["result"], json!({}), "{r}");
     assert!(hc.calls().iter().any(|c| c == "terminal.interrupt"));

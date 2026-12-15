@@ -1,6 +1,6 @@
 //! tmux as a backend: pane addresses, the list formats and what tmux prints for them.
 //! A pane becomes a terminal record with the address `tmux-<n>` (pane id `%n`).
-// Used from plan 04 on; the last of these items is used by plan 21, which removes this line.
+// Used from plan 04 on; the last of these items is used by plan 22, which removes this line.
 #![allow(dead_code)]
 
 use agents::proc::Proc;
@@ -261,7 +261,15 @@ pub fn stop_key(kind: AgentKind) -> &'static [u8] {
 }
 
 /// What an agent in a tmux pane can do in this release. `model` is never granted.
-pub const GRANTS: &[&str] = &["screen", "history", "keys", "send", "answer"];
+pub const GRANTS: &[&str] = &[
+    "screen",
+    "history",
+    "keys",
+    "send",
+    "answer",
+    "interrupt",
+    "end",
+];
 
 /// Why a tmux pane cannot do `capability`, as the phone shows it.
 pub fn why_not(capability: &str) -> &'static str {
@@ -499,6 +507,13 @@ impl Tmux {
             }
         }
         Ok(())
+    }
+
+    /// Closes pane `pane` and what runs in it: that pane only, never its window, its
+    /// session or the server (tmux closes a window when its last pane goes).
+    pub async fn kill(&self, pane: u32) -> Result<(), TmuxError> {
+        let target = format!("%{pane}");
+        self.run(&["kill-pane", "-t", &target]).await.map(|_| ())
     }
 }
 
@@ -968,6 +983,16 @@ esac",
         let dir = tempfile::tempdir().unwrap();
         let t = Tmux::from_vars(Some(fake(dir.path(), "exec sleep 600")), Some("200".into()));
         assert_eq!(t.type_bytes(3, b"x").await, Err((TmuxError::Timeout, true)));
+    }
+
+    #[tokio::test]
+    async fn kill_names_only_the_pane() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = typist(dir.path(), "exit 0");
+        assert_eq!(t.kill(7).await, Ok(()));
+        assert_eq!(calls(dir.path()), ["kill-pane -t %7 "]);
+        let t = typist(dir.path(), "echo \"can't find pane: %7\" >&2; exit 1");
+        assert_eq!(t.kill(7).await, Err(TmuxError::NoPane));
     }
 
     /// A program for a pane that puts its terminal in raw mode, then writes every byte it
