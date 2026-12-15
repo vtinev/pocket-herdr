@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/data/models/machine_profile.dart';
 import 'package:pocket_herdr/data/services/installer.dart';
 
 void main() {
@@ -110,6 +111,79 @@ void main() {
       }
     },
   );
+
+  test('the_backend_reaches_serve_only_as_a_literal_flag', () {
+    const d = r'$HOME/.pocket-herdr/bin';
+    expect(
+      installer.serveCommand('0.1.0', backend: MachineBackend.hc),
+      'exec "$d/pocketd-0.1.0" serve',
+    );
+    expect(
+      installer.serveCommand('0.1.0', backend: MachineBackend.tmux),
+      'exec "$d/pocketd-0.1.0" serve --backend tmux',
+    );
+    expect(
+      installer.serveCommand('0.1.0', backend: MachineBackend.both),
+      'exec "$d/pocketd-0.1.0" serve --backend both',
+    );
+    expect(
+      installer.serveCommand(
+        '0.1.0',
+        session: 'dev-1',
+        backend: MachineBackend.tmux,
+      ),
+      'exec "$d/pocketd-0.1.0" serve --session dev-1 --backend tmux',
+    );
+    expect(
+      () => installer.serveCommand(
+        '0.1.0',
+        session: r'$(id)',
+        backend: MachineBackend.tmux,
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('the_backends_command_is_validated_like_serve', () {
+    const d = r'$HOME/.pocket-herdr/bin';
+    expect(
+      installer.backendsCommand('0.1.0'),
+      'exec "$d/pocketd-0.1.0" backends',
+    );
+    expect(
+      installer.backendsCommand('0.1.0', session: 'dev-1'),
+      'exec "$d/pocketd-0.1.0" backends --session dev-1',
+    );
+    for (final bad in ['', 'a b', r'$(id)', 'x;y', "it's"]) {
+      expect(
+        () => installer.backendsCommand('0.1.0', session: bad),
+        throwsArgumentError,
+        reason: bad,
+      );
+    }
+    for (final bad in ['0.1.0; id', 'v0.1.0', r'0.1.0$(id)']) {
+      expect(
+        () => installer.backendsCommand(bad),
+        throwsArgumentError,
+        reason: bad,
+      );
+    }
+  });
+
+  test('a_backend_name_is_parsed_strictly', () {
+    expect(MachineBackend.parse(null), MachineBackend.hc);
+    expect(MachineBackend.parse('hc'), MachineBackend.hc);
+    expect(MachineBackend.parse('tmux'), MachineBackend.tmux);
+    expect(MachineBackend.parse('both'), MachineBackend.both);
+    for (final bad in ['', 'TMUX', 'tmux; id', 3]) {
+      expect(
+        () => MachineBackend.parse(bad),
+        throwsFormatException,
+        reason: '$bad',
+      );
+    }
+    expect(MachineBackend.values.map((b) => b.flag), ['hc', 'tmux', 'both']);
+  });
 
   test('parses a SHA256SUMS file', () {
     final sums = Installer.parseSums(

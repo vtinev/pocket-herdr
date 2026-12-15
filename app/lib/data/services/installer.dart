@@ -1,3 +1,5 @@
+import '../models/machine_profile.dart';
+
 /// What to do about pocketd on a machine.
 class InstallStep {
   const InstallStep.upToDate() : this._(_Kind.upToDate, null);
@@ -91,9 +93,7 @@ class Installer {
 
   static final _sessionName = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
 
-  /// Starts the helper. A herdr-core session other than `default` is named with
-  /// `--session`; like the version, it is validated before it can reach the command.
-  String serveCommand(String version, {String session = 'default'}) {
+  static String _sessionFlag(String session) {
     if (!_sessionName.hasMatch(session)) {
       throw ArgumentError.value(
         session,
@@ -101,7 +101,29 @@ class Installer {
         'letters, digits, - and _ only',
       );
     }
-    final flag = session == 'default' ? '' : ' --session $session';
-    return 'exec "$_dir/pocketd-${_checked(version)}" serve$flag';
+    return session == 'default' ? '' : ' --session $session';
+  }
+
+  /// Starts the helper. A herdr-core session other than `default` is named with
+  /// `--session`; like the version, it is validated before it can reach the command.
+  /// The backend is one of three literal flags, never text from the person.
+  String serveCommand(
+    String version, {
+    String session = 'default',
+    MachineBackend backend = MachineBackend.hc,
+  }) {
+    final flags = _sessionFlag(session);
+    final backendFlag = switch (backend) {
+      MachineBackend.hc => '',
+      MachineBackend.tmux => ' --backend tmux',
+      MachineBackend.both => ' --backend both',
+    };
+    return 'exec "$_dir/pocketd-${_checked(version)}" serve$flags$backendFlag';
+  }
+
+  /// Prints one JSON line saying whether herdr-core and tmux are there. Changes nothing.
+  String backendsCommand(String version, {String session = 'default'}) {
+    final flags = _sessionFlag(session);
+    return 'exec "$_dir/pocketd-${_checked(version)}" backends$flags';
   }
 }

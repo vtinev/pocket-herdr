@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../models/machine_profile.dart';
 import 'installer.dart';
 import 'jsonrpc_peer.dart';
 import 'link.dart';
@@ -46,6 +47,7 @@ class LinkSession {
     required Future<Uint8List> Function(String assetName) loadAsset,
     required String version,
     String session = 'default',
+    MachineBackend backend = MachineBackend.hc,
   }) async {
     final uname = (await host.run('uname -m')).stdout.trim();
     final installed = (await host.run(installer.shaCommand(version))).stdout
@@ -96,7 +98,7 @@ class LinkSession {
     }
 
     final channel = await host.exec(
-      installer.serveCommand(version, session: session),
+      installer.serveCommand(version, session: session, backend: backend),
     );
     final peer = JsonRpcPeer(channel.lines, channel.write);
     try {

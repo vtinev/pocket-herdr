@@ -38,6 +38,24 @@ class PasswordAuth extends MachineAuth {
   Map<String, Object?> toJson() => {'type': 'password', 'password': password};
 }
 
+/// What pocketd watches on a machine: herdr-core, tmux, or both.
+enum MachineBackend {
+  hc,
+  tmux,
+  both;
+
+  /// The value of pocketd's `--backend` flag, and of the profile's `backend` key.
+  String get flag => name;
+
+  /// A profile saved before release 2 has no `backend`: it is herdr-core.
+  static MachineBackend parse(Object? s) => switch (s) {
+    null || 'hc' => hc,
+    'tmux' => tmux,
+    'both' => both,
+    final other => throw FormatException('unknown machine backend: $other'),
+  };
+}
+
 /// A machine the person added. Holds secrets: it is stored only in secure storage.
 class MachineProfile {
   const MachineProfile({
@@ -51,6 +69,7 @@ class MachineProfile {
     this.hcSession = 'default',
     this.hostKey,
     this.jumpHostKey,
+    this.backend = MachineBackend.hc,
   });
 
   factory MachineProfile.fromJson(Map<String, Object?> json) {
@@ -68,6 +87,7 @@ class MachineProfile {
       hcSession: json['hc_session']! as String,
       hostKey: json['host_key'] as String?,
       jumpHostKey: json['jump_host_key'] as String?,
+      backend: MachineBackend.parse(json['backend']),
     );
   }
 
@@ -88,6 +108,9 @@ class MachineProfile {
   /// The jump host's key, trusted on first use like [hostKey].
   final String? jumpHostKey;
 
+  /// What pocketd serves on this machine. Chosen by the person after a Test.
+  final MachineBackend backend;
+
   MachineProfile copyWith({
     String? name,
     String? host,
@@ -98,6 +121,7 @@ class MachineProfile {
     String? hcSession,
     String? hostKey,
     String? jumpHostKey,
+    MachineBackend? backend,
   }) => MachineProfile(
     id: id,
     name: name ?? this.name,
@@ -109,6 +133,7 @@ class MachineProfile {
     hcSession: hcSession ?? this.hcSession,
     hostKey: hostKey ?? this.hostKey,
     jumpHostKey: jumpHostKey ?? this.jumpHostKey,
+    backend: backend ?? this.backend,
   );
 
   Map<String, Object?> toJson() => {
@@ -123,5 +148,6 @@ class MachineProfile {
     'hc_session': hcSession,
     if (hostKey != null) 'host_key': hostKey,
     if (jumpHostKey != null) 'jump_host_key': jumpHostKey,
+    'backend': backend.flag,
   };
 }

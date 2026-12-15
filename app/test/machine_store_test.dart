@@ -61,4 +61,42 @@ void main() {
       expect(secrets.entries.containsKey('unrelated'), isTrue);
     },
   );
+
+  group('backend', () {
+    test('a_profile_saved_before_backends_loads_as_herdr_core', () async {
+      final secrets = MemorySecretStore();
+      final old = profile('a').toJson()..remove('backend');
+      secrets.entries['machine.a'] = jsonEncode(old);
+      final loaded = (await MachineStore(secrets).load()).single;
+      expect(loaded.backend, MachineBackend.hc);
+      expect(loaded.toJson()['backend'], 'hc');
+    });
+
+    test('each_backend_round_trips', () async {
+      for (final b in MachineBackend.values) {
+        final secrets = MemorySecretStore();
+        await MachineStore(secrets).save(profile('a').copyWith(backend: b));
+        final loaded = (await MachineStore(secrets).load()).single;
+        expect(loaded.backend, b);
+        expect(jsonDecode(secrets.entries['machine.a']!)['backend'], b.flag);
+      }
+    });
+
+    test('copy_keeps_the_backend_unless_given', () {
+      final tmux = profile('a').copyWith(backend: MachineBackend.tmux);
+      expect(tmux.copyWith(name: 'x').backend, MachineBackend.tmux);
+      expect(profile('a').backend, MachineBackend.hc);
+    });
+
+    test('an_unknown_backend_is_unreadable_and_kept', () async {
+      final secrets = MemorySecretStore();
+      secrets.entries['machine.z'] = jsonEncode(
+        profile('z').toJson()..['backend'] = 'zsh',
+      );
+      final store = MachineStore(secrets);
+      expect(await store.load(), isEmpty);
+      expect(store.unreadable, ['z']);
+      expect(secrets.entries.containsKey('machine.z'), isTrue);
+    });
+  });
 }

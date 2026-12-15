@@ -558,6 +558,7 @@ Future<void> _worker(List<Object?> init) async {
       },
       version: version,
       session: profile.hcSession,
+      backend: profile.backend,
     );
     session.peer.notifications.listen(
       (n) => toMain.send([

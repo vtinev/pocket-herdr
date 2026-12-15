@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket_herdr/data/models/machine_profile.dart';
 import 'package:pocket_herdr/data/services/installer.dart';
 import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/services/link_session.dart';
@@ -13,6 +14,7 @@ Future<LinkSession> establish(
   FakeHost host, {
   String version = '0.1.0',
   String session = 'default',
+  MachineBackend backend = MachineBackend.hc,
 }) {
   final installer = Installer(
     sums: {'pocketd-x86_64-linux': 'sha-of-4', 'pocketd-aarch64-linux': 'zzz'},
@@ -23,6 +25,7 @@ Future<LinkSession> establish(
     loadAsset: (name) async => asset,
     version: version,
     session: session,
+    backend: backend,
   );
 }
 
@@ -50,6 +53,12 @@ void main() {
     final host = FakeHost();
     await establish(host, session: 'dev');
     expect(host.commands.last, endsWith('serve --session dev'));
+  });
+
+  test('starts the helper with the chosen backend', () async {
+    final host = FakeHost();
+    await establish(host, backend: MachineBackend.both);
+    expect(host.commands.last, endsWith('serve --backend both'));
   });
 
   test('does not upload when the installed pocketd is current', () async {
