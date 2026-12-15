@@ -56,12 +56,21 @@ class FakeHost implements RemoteHost {
     this.uname = 'x86_64',
     this.installedSha,
     this.hasHc = true,
+    this.hasTmux = false,
+    this.backendsOutput,
     this.helloReply,
   });
 
   String uname;
   String? installedSha;
   bool hasHc;
+  bool hasTmux;
+
+  /// What `pocketd backends` prints; by default a line built from [hasHc] and [hasTmux].
+  String? backendsOutput;
+
+  /// The exit status of `pocketd backends`.
+  int backendsExit = 0;
 
   /// What pocketd answers to `hello`: a JSON-RPC response body (`result` or `error`).
   Map<String, Object?>? helloReply;
@@ -80,10 +89,18 @@ class FakeHost implements RemoteHost {
         installedSha == null ? 1 : 0,
       );
     }
-    if (command.contains('command -v hc')) {
-      return hasHc
-          ? const RemoteResult('/usr/bin/hc\n', 0)
-          : const RemoteResult('', 1);
+    if (command.endsWith(' backends') || command.contains(' backends --')) {
+      final line =
+          backendsOutput ??
+          jsonEncode({
+            'hc': {'installed': hasHc, 'running': hasHc},
+            'tmux': {
+              'installed': hasTmux,
+              'server': false,
+              'version': hasTmux ? '3.5a' : null,
+            },
+          });
+      return RemoteResult('$line\n', backendsExit);
     }
     throw StateError('unexpected command: $command');
   }

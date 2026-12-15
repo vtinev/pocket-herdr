@@ -10,6 +10,7 @@ enum LinkFailure {
   hostKeyChanged,
   unsupportedArch,
   hcMissing,
+  tmuxMissing,
   hcNotRunning,
   installFailed,
   versionMismatch,
@@ -22,6 +23,7 @@ const linkNeedsAttention = {
   LinkFailure.hostKeyChanged,
   LinkFailure.unsupportedArch,
   LinkFailure.hcMissing,
+  LinkFailure.tmuxMissing,
   LinkFailure.versionMismatch,
   LinkFailure.installFailed,
 };

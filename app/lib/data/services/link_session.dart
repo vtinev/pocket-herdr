@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../models/machine_profile.dart';
+import 'backends_found.dart';
 import 'installer.dart';
 import 'jsonrpc_peer.dart';
 import 'link.dart';
@@ -33,14 +34,18 @@ abstract interface class RemoteHost {
 
 /// A machine with a working pocketd on the other end, after hello.
 class LinkSession {
-  LinkSession._(this.peer, this.channel, this.hello);
+  LinkSession._(this.peer, this.channel, this.hello, this.found);
 
   final JsonRpcPeer peer;
   final RemoteChannel channel;
   final Map<String, Object?> hello;
 
-  /// Install pocketd if needed, check herdr-core is there, start `pocketd serve`, say hello.
-  /// Every failure is a [LinkError] that names its cause.
+  /// What `pocketd backends` found on the machine before `serve` started.
+  final BackendsFound found;
+
+  /// Install pocketd if needed, check the chosen [backend] is there, start
+  /// `pocketd serve`, say hello. [onFound] hears what was found as soon as it is known,
+  /// also when the link then fails. Every failure is a [LinkError] that names its cause.
   static Future<LinkSession> establish({
     required RemoteHost host,
     required Installer installer,
@@ -48,6 +53,7 @@ class LinkSession {
     required String version,
     String session = 'default',
     MachineBackend backend = MachineBackend.hc,
+    void Function(BackendsFound found)? onFound,
   }) async {
     final uname = (await host.run('uname -m')).stdout.trim();
     final installed = (await host.run(installer.shaCommand(version))).stdout
@@ -86,15 +92,27 @@ class LinkSession {
         );
       }
     }
-    // `hc` often lives in ~/.local/bin, which a non-interactive SSH command does not have on PATH.
-    final hc = await host.run(
-      r'command -v hc >/dev/null 2>&1 || [ -x "$HOME/.local/bin/hc" ] || [ -x "$HOME/.cargo/bin/hc" ]',
+    final detected = await host.run(
+      installer.backendsCommand(version, session: session),
     );
-    if (hc.exitCode != 0) {
-      throw const LinkError(
-        LinkFailure.hcMissing,
-        'herdr-core (hc) is not installed',
-      );
+    final found = detected.exitCode == 0
+        ? BackendsFound.parse(detected.stdout)
+        : BackendsFound.none;
+    onFound?.call(found);
+    switch (backend) {
+      case MachineBackend.hc when !found.hcInstalled:
+        throw const LinkError(
+          LinkFailure.hcMissing,
+          'herdr-core (hc) is not installed',
+        );
+      case MachineBackend.tmux when !found.tmuxInstalled:
+        throw const LinkError(LinkFailure.tmuxMissing, 'tmux is not installed');
+      case MachineBackend.both when !found.hcInstalled && !found.tmuxInstalled:
+        throw const LinkError(
+          LinkFailure.hcMissing,
+          'neither herdr-core (hc) nor tmux is installed',
+        );
+      default:
     }
 
     final channel = await host.exec(
@@ -103,7 +121,7 @@ class LinkSession {
     final peer = JsonRpcPeer(channel.lines, channel.write);
     try {
       final hello = await peer.call('hello', {'app_version': version});
-      return LinkSession._(peer, channel, hello);
+      return LinkSession._(peer, channel, hello, found);
     } on RpcException catch (e) {
       await peer.close();
       throw switch (e.code) {

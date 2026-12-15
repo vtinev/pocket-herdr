@@ -73,6 +73,7 @@ void main() {
       LinkFailure.hostKeyChanged: TestStep.connect,
       LinkFailure.unsupportedArch: TestStep.install,
       LinkFailure.hcMissing: TestStep.install,
+      LinkFailure.tmuxMissing: TestStep.install,
       LinkFailure.installFailed: TestStep.install,
       LinkFailure.hcNotRunning: TestStep.hello,
       LinkFailure.versionMismatch: TestStep.hello,
@@ -117,6 +118,10 @@ void main() {
     expect(
       await next(LinkFailure.hcMissing),
       'Install herdr-core on this machine, then test again.',
+    );
+    expect(
+      await next(LinkFailure.tmuxMissing),
+      'Install tmux on this machine, or choose herdr-core, then test again.',
     );
     expect(
       await next(LinkFailure.hostKeyChanged),

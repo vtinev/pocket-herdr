@@ -369,6 +369,7 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     LinkFailure.hostKeyChanged => TestStep.connect,
     LinkFailure.unsupportedArch ||
     LinkFailure.hcMissing ||
+    LinkFailure.tmuxMissing ||
     LinkFailure.installFailed => TestStep.install,
     LinkFailure.hcNotRunning ||
     LinkFailure.versionMismatch ||
@@ -386,6 +387,8 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
       "This machine's processor is not supported yet.",
     LinkFailure.hcMissing =>
       'Install herdr-core on this machine, then test again.',
+    LinkFailure.tmuxMissing =>
+      'Install tmux on this machine, or choose herdr-core, then test again.',
     LinkFailure.hcNotRunning =>
       'Start herdr-core on this machine, then test again.',
     LinkFailure.installFailed => 'The helper could not be installed. Check free space and write access to your home folder.',
