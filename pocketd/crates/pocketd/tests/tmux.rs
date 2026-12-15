@@ -1011,6 +1011,91 @@ fn real_the_live_part_of_an_agent_in_a_pane_is_read() {
     assert_eq!(n["params"]["text"].as_str(), want.as_deref(), "{n}");
 }
 
+/// A fake agent for a pane, started with argv[0] `program`: it waits for a line on its
+/// terminal, then prints the captured screen `fixtures/<rel>` and waits for ever, reading
+/// what is typed.
+fn fake_agent(program: &str, rel: &str) -> Vec<String> {
+    let file = format!("{}/../../../fixtures/{rel}", env!("CARGO_MANIFEST_DIR"));
+    let script = "import sys\nsys.stdin.readline()\nsys.stdout.write(open(sys.argv[1]).read())\nsys.stdout.flush()\nsys.stdin.read()\n";
+    [
+        "bash".to_string(),
+        "-c".into(),
+        format!("exec -a {program} python3 -c \"$1\" \"$0\""),
+        file,
+        script.into(),
+    ]
+    .to_vec()
+}
+
+const BASH_PROMPT: &str = "claude/bash-permission/screens/05-blocked.txt";
+
+#[test]
+fn real_a_prompt_on_screen_blocks_a_tmux_agent_and_carries_its_ask() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    let claude = fake_agent("claude", BASH_PROMPT);
+    let shell = fake_agent("sh", BASH_PROMPT);
+    let mut args = vec![
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-x",
+        "200",
+        "-y",
+        "120",
+        "-c",
+        &cwd,
+        "--",
+    ];
+    args.extend(claude.iter().map(String::as_str));
+    private.run(&args);
+    let mut args = vec!["split-window", "-t", "=a:", "-c", &cwd, "--"];
+    args.extend(shell.iter().map(String::as_str));
+    private.run(&args);
+    private.wait_for("%0", "claude");
+    private.wait_for("%1", "sh");
+    let mut phone = serve_real(dir.path(), &private, "tmux", "20");
+    phone.hello();
+    let r = phone.call("agents.subscribe", json!({}));
+    let agents = &r["result"]["agents"];
+    assert_eq!(agents[0]["kind"], "claude", "{r}");
+    assert_eq!(agents[0]["phase"], "unknown");
+    assert!(agents[0]["ask"].is_null());
+
+    // The agent shows its prompt: the next poll finds it.
+    private.run(&["send-keys", "-t", "%0", "Enter"]);
+    let n = phone.notification("agents.changed");
+    let agent = &n["params"]["upsert"][0];
+    assert_eq!(agent["terminal"], "tmux-0", "{n}");
+    assert_eq!(agent["phase"], "needs_you");
+    assert_eq!(agent["ask"]["command"], "touch marker.txt && ls -la");
+    assert_eq!(agent["ask"]["kind"], "permission");
+    assert_eq!(agent["ask"]["choices"].as_array().unwrap().len(), 4);
+    let since = agent["phase_since_ms"].clone();
+
+    // The same prompt stays: same time, nothing new to tell.
+    let r = phone.call("agents.subscribe", json!({}));
+    assert_eq!(r["result"]["agents"][0]["phase_since_ms"], since, "{r}");
+
+    // The same text in a pane that runs no agent is no prompt.
+    private.run(&["send-keys", "-t", "%1", "Enter"]);
+    private.wait_text("%1", "Do you want to proceed?");
+    let r = phone.call("screen.read", json!({"terminal": "tmux-1"}));
+    assert!(r["result"]["text"]
+        .as_str()
+        .unwrap()
+        .contains("Do you want to proceed?"));
+    let r = phone.call("agents.subscribe", json!({}));
+    let shell = &r["result"]["agents"][1];
+    assert_eq!(shell["kind"], "shell", "{r}");
+    assert!(shell["ask"].is_null(), "{r}");
+    assert_ne!(shell["phase"], "needs_you");
+}
+
 #[test]
 fn a_tmux_pane_cannot_be_stopped_or_ended_yet() {
     let dir = tempfile::tempdir().unwrap();

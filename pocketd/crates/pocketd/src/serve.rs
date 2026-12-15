@@ -87,6 +87,8 @@ struct Session {
     hc_terms: Vec<Terminal>,
     /// The records tmux gave last; kept, marked stale, when it stops answering.
     tmux_terms: Vec<Terminal>,
+    /// Pane address -> (the ask id of the prompt it shows, when that prompt was first seen).
+    tmux_blocked: HashMap<String, (String, u64)>,
     table: AgentTable,
     agents_subscribed: bool,
     /// Blocked terminal -> (its status time, the prompt read then): read again only when it changes.
@@ -146,6 +148,7 @@ pub async fn run(session: &str, backend: Backend) -> i32 {
         tmux: Tmux::from_env(),
         hc_terms: Vec::new(),
         tmux_terms: Vec::new(),
+        tmux_blocked: HashMap::new(),
         table: AgentTable::default(),
         agents_subscribed: false,
         asks: HashMap::new(),
@@ -2202,7 +2205,7 @@ impl Session {
     /// no panes.
     async fn refresh_tmux(&mut self) {
         match self.tmux.list(&Proc::system()).await {
-            Ok(list) => self.tmux_terms = list,
+            Ok(list) => self.tmux_terms = self.blocked(list).await,
             Err(e) => {
                 eprintln!("pocketd: tmux list-panes failed: {e:?}");
                 stale(
@@ -2212,6 +2215,52 @@ impl Session {
             }
         }
         self.publish().await;
+    }
+
+    /// tmux has no status hook: the screen of each agent that has a prompt parser says
+    /// when it is blocked. Its record then gets the status herdr-core would give it
+    /// (`blocked`, its app), dated when that prompt (the same ask id) was first seen.
+    async fn blocked(&mut self, mut list: Vec<Terminal>) -> Vec<Terminal> {
+        let mut seen = HashMap::new();
+        for t in list.iter_mut() {
+            let Some(kind) = agent_from_terminal(t).map(|a| a.kind) else {
+                continue;
+            };
+            let Some(app) = prompt_app(kind) else {
+                continue;
+            };
+            let Some(pane) = PaneId::of(t) else {
+                continue;
+            };
+            let text = match self.tmux.read(&pane, 0, false).await {
+                Ok(text) => text,
+                Err(e) => {
+                    eprintln!("pocketd: reading {} failed: {e:?}", t.address);
+                    continue;
+                }
+            };
+            let Some(prompt) = parse_prompt(kind, &text) else {
+                continue;
+            };
+            let since = match self.tmux_blocked.get(&t.address) {
+                Some((id, ms)) if *id == prompt.ask.id => *ms,
+                _ => std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis() as u64),
+            };
+            seen.insert(t.address.clone(), (prompt.ask.id, since));
+            t.status = Some(hc::types::Status {
+                state: "blocked".into(),
+                kind: None,
+                msg: None,
+                title: None,
+                progress: None,
+                app: Some(app.into()),
+            });
+            t.status_ms = Some(since);
+        }
+        self.tmux_blocked = seen;
+        list
     }
 
     /// herdr-core hung up (`both` only): its agents stay, stale, and tmux's go on.
@@ -2347,7 +2396,11 @@ impl Session {
                 }
                 _ => {
                     self.ask_looks.insert(t.address.clone(), (since, looks + 1));
-                    match self.term_read(&t.address, 0).await {
+                    let screen = match PaneId::of(t) {
+                        Some(pane) => self.tmux.read(&pane, 0, false).await.map_err(tmux_error),
+                        None => self.term_read(&t.address, 0).await,
+                    };
+                    match screen {
                         Ok(text) => parse_prompt(agent.kind, &text).map(|p| {
                             let mut ask = p.ask;
                             ask.kind = ask_kind(t, ask.kind);
@@ -2877,6 +2930,17 @@ fn opt_subagent(params: &Value) -> Result<Option<String>, RpcError> {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s.clone())),
         Some(_) => Err(RpcError::new(INVALID_PARAMS, "subagent: a string")),
+    }
+}
+
+/// The app herdr-core names in a blocked status, for each agent kind whose prompts
+/// pocketd can read; `None` for the others.
+fn prompt_app(kind: AgentKind) -> Option<&'static str> {
+    match kind {
+        AgentKind::Claude => Some("claude-code"),
+        AgentKind::Codex => Some("codex"),
+        AgentKind::Agy => Some("antigravity"),
+        _ => None,
     }
 }
 
