@@ -2340,7 +2340,7 @@ impl Session {
             };
             let (state, key) = match parse_prompt(kind, &text) {
                 Some(prompt) => ("blocked", format!("ask:{}", prompt.ask.id)),
-                None if agents::live::live_text(kind, &text).is_some() => {
+                None if agents::live::shows_working(kind, &text) => {
                     ("working", "working".to_string())
                 }
                 None => continue,

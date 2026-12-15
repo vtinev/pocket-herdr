@@ -1130,12 +1130,22 @@ fn real_a_prompt_on_screen_blocks_a_tmux_agent_and_carries_its_ask() {
 
 #[test]
 fn real_a_working_screen_makes_a_tmux_agent_working() {
+    a_working_screen_makes_a_tmux_agent_working("claude/live/04-status-reading.txt");
+}
+
+#[test]
+fn real_a_claude_streaming_without_a_status_line_is_working() {
+    // Claude 2.1.348 streaming a long answer: only its footer says it is busy.
+    a_working_screen_makes_a_tmux_agent_working("claude/live/09-streaming-no-status-line.txt");
+}
+
+fn a_working_screen_makes_a_tmux_agent_working(screen: &str) {
     let dir = tempfile::tempdir().unwrap();
     let Some(private) = PrivateTmux::start(dir.path()) else {
         return;
     };
     let cwd = folder(dir.path(), "w");
-    let claude = fake_agent("claude", "claude/live/04-status-reading.txt");
+    let claude = fake_agent("claude", screen);
     let mut args = vec![
         "new-session",
         "-d",

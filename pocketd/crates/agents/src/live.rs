@@ -25,6 +25,18 @@ pub fn live_text(kind: AgentKind, screen: &str) -> Option<String> {
     }
 }
 
+/// Whether the screen shows the agent at work: its live part, or for Claude a footer that
+/// offers to interrupt. Claude 2.1.348 draws no status line while it streams a long
+/// answer; only its footer ("… · esc to interrupt") says it is busy.
+pub fn shows_working(kind: AgentKind, screen: &str) -> bool {
+    live_text(kind, screen).is_some()
+        || (kind == AgentKind::Claude
+            && screen
+                .lines()
+                .rfind(|l| !l.trim().is_empty())
+                .is_some_and(|l| l.trim_end().ends_with("esc to interrupt")))
+}
+
 /// Antigravity: what follows the submitted prompt, above the input box (a separator, the
 /// `>` line, a separator).
 fn agy(screen: &str) -> Option<String> {
@@ -355,6 +367,23 @@ mod tests {
             .lines()
             .map(String::from)
             .collect()
+    }
+
+    #[test]
+    fn a_claude_streaming_without_a_status_line_still_shows_working() {
+        let streaming = captured!("claude", "09-streaming-no-status-line");
+        assert_eq!(live_text(AgentKind::Claude, streaming), None);
+        assert!(shows_working(AgentKind::Claude, streaming));
+        assert!(shows_working(
+            AgentKind::Claude,
+            captured!("claude", "04-status-reading")
+        ));
+        assert!(!shows_working(
+            AgentKind::Claude,
+            captured!("claude", "08-idle-done")
+        ));
+        // The footer of another agent says nothing about Claude's.
+        assert!(!shows_working(AgentKind::Omp, streaming));
     }
 
     #[test]
