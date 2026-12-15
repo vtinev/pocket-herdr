@@ -55,13 +55,15 @@ captured from the real agent:
 
 ## 5. Known gaps (small, deferred)
 
-Left from the 0.3.0 review and phone run:
-- The activity refresh can come up to twice as late as intended.
-- Chats kept in memory are never released (one per chat opened per run).
-- A mistyped path in the folder browser opens a "Not found" page with only Back.
-- A big Write's +/− counts come from the cut 4 KB diff (understated).
-- A first tap on a fresh prompt card can be refused without a visible reason
-  for long (a 3 s toast); seen twice, not reproduced on demand.
+Left from the 0.3.0 review and phone run (release 1 of 2026-12-14 fixed the rest):
+- A first tap on a fresh prompt card was refused twice on the phone. The reason
+  now stays on the card (r1/15). Reproduced at the desk on 2026-12-15 only for a
+  key sent within ~0.3 s of Claude drawing its trust dialog: Claude drops it,
+  pocketd reports the answer sent, and a second tap is refused as "already
+  answered". At a person's speed (2 s) 4 of 4 first taps through pocketd worked,
+  so the phone's case is still unexplained. On the phone the same day 1 of 7
+  first taps did nothing, with no reason on the card, and the second tap
+  worked: pocketd never took the first, so look at the app's tap path next.
 
 Answering and typing (`docs/answering.md`):
 - Pastes under 4 chars: Enter trusted, not confirmed. A collapsed paste is
@@ -91,10 +93,8 @@ Board, projects, logos:
 - The Projects header takes the logo of its first item when same-named projects
   span machines.
 - A shell's phase flips cost one update per command run at the desk.
-- The chat menu reads the offline state when opened, not live.
 
 Folder trust and chats:
-- A long trust path is cut to its first line in the card.
 - A Claude log whose first line has no timestamp never binds while waiting.
 - Two new agents started in one untrusted folder can bind to each other's log.
 

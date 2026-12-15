@@ -84,6 +84,49 @@ Seen:
 - An exited agent's open chat keeps a working composer and no "ended" note.
 - Start on New agent hides behind the keyboard while the first message is typed.
 
+## Release 1 gate, 2026-12-15 (Galaxy S24 Ultra, Android 17, over adb)
+
+Baseline: the released 0.10.1. Candidate: a release build of `main` at 892bae5
+(`tool/dev-apk.sh`, installed over it as an update). Battery 27% → 22%, unplugged,
+30–31 °C. Same workload on both, driven over adb: cold start, 20 swipes on the agent
+list, open and close the chats on screen three times, then 5 min in the background.
+The machine's own agents were live, so the list and the traffic were not identical
+between runs.
+
+| Measure | 0.10.1 | Candidate |
+| --- | --- | --- |
+| Memory after cycling chats (total PSS) | 467 MB (9 chats opened) | 455 MB (6 chats opened) |
+| Scroll: frames at 16 ms, one refresh missed (3 runs) | 0.8%, 5.2%, 3.1% | 1.3%, 2.8%, 2.6% |
+| Scroll: frames slower than 16 ms | 0 | 0 |
+| Bytes pocketd wrote to the phone, 5 min in the background | 157 KB | 20 KB |
+| Link in the background (notifications on) | stays open | stays open |
+| Notification under forced Doze (screen on, `deviceidle force-idle`) | posted within 5 s | posted within 5 s |
+
+Frames are SurfaceFlinger's present-to-present times for the app's Flutter surface
+(120 Hz, so 8 ms is on time); `gfxinfo` does not see Flutter frames. No regression.
+The background bytes depend on what the machine's agents did meanwhile.
+
+| Check on the candidate | Result |
+| --- | --- |
+| Mistyped path in the folder browser: text kept, "Not found on WSL.", Try again, list stays on the last folder | Passed |
+| A 221-character trust path shows whole in the chat's trust card, wrapped | Passed |
+| A1 trust No from the phone | 6 of 7 first taps worked. Once (no3) the first tap did nothing: no reason on the card, Claude still asking, and the second tap worked |
+| An agent that exits while its chat is open: "This agent has ended", no composer | Passed |
+| Big Write (600 lines): "+421 −0 partial" | Passed |
+| Draft kept after leaving the chat and coming back | Passed |
+| End agent: a tap does nothing, the hold ends it, the chat closes | Passed |
+| OLED theme: black canvas, kept after an app restart (back on Dark afterwards) | Passed; the look is for the owner to judge |
+| A1 trust Yes hold | Not re-run (the folder was trusted on 12-10) |
+| Replaced agent, Restore draft row, chat menu while offline, changed host key, bulk, risky prompts, screen keyboard, airplane mode, notifications while locked | Not run: they need a second agent in the same terminal, a dropped link, a changed sshd key or the owner's hands |
+
+The refused first tap, looked into at the desk the same day: a key reaching Claude
+within ~0.3 s of it drawing the trust dialog is dropped, pocketd still reports the
+answer sent, and a second tap is refused as "already answered" (6 of 6 when answered
+at once). At a person's speed (2 s) every answer through pocketd worked (4 of 4) and
+the prompt id never changed while it was shown. On the phone the second tap worked,
+so pocketd never took the first one: the tap most likely never reached the answer
+path. Still open.
+
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
 1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
    Expect a trust card in the list and the chat; Yes needs a hold (a tap does nothing).
