@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/wire/mods.dart';
 import '../theme/tokens.dart';
+import 'gallery_page.dart';
 import 'mod_icon.dart';
 import 'mod_page.dart';
 import 'mods_controller.dart';
@@ -103,6 +104,35 @@ class _MachineModsState extends State<_MachineMods> {
               )
             else
               for (final m in snap.data!) _tile(context, m),
+            if (widget.controller.installer case final installer?)
+              ListTile(
+                key: Key('mods-add-${widget.id}'),
+                leading: Icon(Icons.add, color: Tk.accent),
+                title: const Text('Add mods'),
+                subtitle: Text(
+                  'From the gallery or a git URL',
+                  style: TextStyle(color: Tk.muted, fontSize: 12),
+                ),
+                onTap: () => Navigator.of(context)
+                    .push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => GalleryPage(
+                          controller: widget.controller,
+                          installer: installer,
+                          machineId: widget.id,
+                          machineName: widget.name,
+                        ),
+                      ),
+                    )
+                    // What was installed or removed shows in the list.
+                    .then((_) {
+                      if (mounted) {
+                        setState(
+                          () => _mods = widget.controller.list(widget.id),
+                        );
+                      }
+                    }),
+              ),
           ],
         ),
       ),

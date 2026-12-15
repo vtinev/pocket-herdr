@@ -60,7 +60,7 @@ writes them). If one of those is missing or named otherwise, STOP and report it:
 
 Copy every code block exactly as written: do not rename, reorder or "improve" anything.
 
-- [ ] 1. **The page.** Create `app/lib/ui/mods/gallery_page.dart` with exactly:
+- [x] 1. **The page.** Create `app/lib/ui/mods/gallery_page.dart` with exactly:
 
 ```dart
 import 'dart:convert';
@@ -317,7 +317,7 @@ class _GalleryPageState extends State<GalleryPage> {
 }
 ```
 
-- [ ] 2. **The way in.** In `app/lib/ui/mods/mods_settings.dart` add
+- [x] 2. **The way in.** In `app/lib/ui/mods/mods_settings.dart` add
   `import 'gallery_page.dart';` directly above `import 'mod_icon.dart';`. In
   `_MachineModsState.build`, the `Column`'s children end with
 
@@ -368,7 +368,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/mods_test.dart)
 ```
 
-- [ ] 3. **Format and analyze.** `(cd app && dart format lib/ui/mods/gallery_page.dart test/mods_test.dart test/support/mods_fakes.dart)`.
+- [x] 3. **Format and analyze.** `(cd app && dart format lib/ui/mods/gallery_page.dart test/mods_test.dart test/support/mods_fakes.dart)`.
   Do NOT format `mods_settings.dart` (it reflows lines this plan does not own; the block above is
   formatted). `(cd app && flutter analyze)` must say `No issues found!`; never add `// ignore:`.
 

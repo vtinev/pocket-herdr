@@ -16,7 +16,7 @@ grep -q "class GalleryPage extends StatefulWidget" app/lib/ui/mods/gallery_page.
 
 Copy every block exactly: every class and test, in this order, nothing added.
 
-- [ ] 1. **Fake installer.** At the end of `app/test/support/mods_fakes.dart` add (the file
+- [x] 1. **Fake installer.** At the end of `app/test/support/mods_fakes.dart` add (the file
   already imports `mods_repository.dart` and `mods.dart`):
 
 ```dart
@@ -71,7 +71,7 @@ class FakeInstaller implements ModsInstaller {
 }
 ```
 
-- [ ] 2. **Add the tests.** In `app/test/mods_test.dart` add two imports, keeping the
+- [x] 2. **Add the tests.** In `app/test/mods_test.dart` add two imports, keeping the
   alphabetical order of the `package:pocket_herdr/...` lines:
   `import 'package:pocket_herdr/ui/mods/gallery_page.dart';` (after `.../ui/mods/blocks.dart`) and
   `import 'package:pocket_herdr/ui/shell/hold_button.dart';` (before `.../ui/theme/tokens.dart`).
@@ -282,7 +282,7 @@ class FakeInstaller implements ModsInstaller {
   });
 ```
 
-- [ ] 3. **Run them.** All must pass:
+- [x] 3. **Run them.** All must pass:
 
 ```sh
 export PATH="$HOME/development/flutter/bin:$PATH"
@@ -293,7 +293,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
   character by character. Never change `lib/`, never loosen an expectation. If it still fails,
   stop and say which test and why.
 
-- [ ] 4. **Format and analyze.** `(cd app && dart format test/mods_test.dart test/support/mods_fakes.dart)`,
+- [x] 4. **Format and analyze.** `(cd app && dart format test/mods_test.dart test/support/mods_fakes.dart)`,
   then `(cd app && flutter analyze)` must say `No issues found!`; never add `// ignore:`.
 
 ## Final check
