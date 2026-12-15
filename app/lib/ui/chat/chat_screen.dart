@@ -212,6 +212,8 @@ class ChatScreen extends StatelessWidget {
                                 toasts: vm.toasts,
                                 stale: vm.item.stale,
                                 offlineReason: vm.item.offlineReason,
+                                sendOff: a.whyNot('send'),
+                                keysOff: a.whyNot('keys'),
                                 note: 'No chat view for this agent yet',
                               ),
                       ),
@@ -436,6 +438,8 @@ class _Shell extends StatelessWidget {
       toasts: vm.toasts,
       stale: vm.item.stale,
       offlineReason: vm.item.offlineReason,
+      sendOff: vm.agent.whyNot('send'),
+      keysOff: vm.agent.whyNot('keys'),
       guarded: false,
       hint: 'Type a command',
     );

@@ -83,6 +83,8 @@ class _AgentScreenPageState extends State<AgentScreenPage> {
         toasts: widget.toasts,
         stale: _item.stale,
         offlineReason: _item.offlineReason,
+        sendOff: _item.agent.whyNot('send'),
+        keysOff: _item.agent.whyNot('keys'),
         // The card is on the board and in the chat: back to it.
         onPromptShowing: () => Navigator.of(context).maybePop(),
       ),

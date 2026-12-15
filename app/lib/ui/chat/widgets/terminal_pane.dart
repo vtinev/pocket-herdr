@@ -28,6 +28,8 @@ class TerminalPane extends StatefulWidget {
     this.canStop = false,
     this.stale = false,
     this.offlineReason,
+    this.sendOff,
+    this.keysOff,
     this.guarded = true,
     this.hint = 'Type to the terminal',
     this.note,
@@ -46,6 +48,12 @@ class TerminalPane extends StatefulWidget {
   /// The machine is not reachable: no stream, no Enter.
   final bool stale;
   final String? offlineReason;
+
+  /// Why the agent's backend takes no typed line; `null` when it does.
+  final String? sendOff;
+
+  /// Why the agent's backend takes no keys; `null` when it does.
+  final String? keysOff;
   final bool guarded;
   final String hint;
   final String? note;
@@ -206,9 +214,15 @@ class _TerminalPaneState extends State<TerminalPane>
     final live = !widget.stale && _fresh;
     // A guarded view types only against a screen it has seen; a plain terminal needs
     // only the link (Enter still waits for a fresh read).
-    final canType = widget.guarded ? live : !widget.stale;
+    final reachable = widget.guarded ? live : !widget.stale;
+    final canType = reachable && widget.sendOff == null;
+    final canPress = reachable && widget.keysOff == null;
+    // What the backend does not offer, each reason once.
+    final off = {widget.sendOff, widget.keysOff}.nonNulls.join(' ');
     final why = widget.stale
         ? '${widget.offlineReason ?? 'Offline'}. Typing is off until the screen is live.'
+        : off.isNotEmpty
+        ? off
         : (_fresh
               ? null
               : 'Waiting for the screen. Typing is off until it shows.');
@@ -234,7 +248,11 @@ class _TerminalPaneState extends State<TerminalPane>
             padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, 0),
             child: Text(why, style: TextStyle(color: Tk.muted, fontSize: 12)),
           ),
-        KeyRow(onPress: _press, enabled: canType, enterEnabled: live),
+        KeyRow(
+          onPress: _press,
+          enabled: canPress,
+          enterEnabled: live && widget.keysOff == null,
+        ),
         Composer(
           draft: () => _draft.text,
           listenable: _draft,

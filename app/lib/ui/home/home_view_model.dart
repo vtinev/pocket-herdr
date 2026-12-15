@@ -160,6 +160,7 @@ class HomeViewModel extends ChangeNotifier {
     final ask = askFor(a)!;
     return ask.risk == Risk.normal &&
         !a.stale &&
+        a.agent.can('answer') &&
         !isAnswering(a) &&
         shown(ask) != null &&
         _primary(ask) != null;
@@ -176,9 +177,11 @@ class HomeViewModel extends ChangeNotifier {
   ]..sort(_compare);
 
   /// Why a held row is not allowed here.
-  String bulkNote(MachineAgent a) => shown(askFor(a)!) == null
-      ? 'Open it to see what it asks'
-      : 'Needs a hold, answer it on its own';
+  String bulkNote(MachineAgent a) =>
+      a.agent.whyNot('answer') ??
+      (shown(askFor(a)!) == null
+          ? 'Open it to see what it asks'
+          : 'Needs a hold, answer it on its own');
 
   static Choice? _primary(Ask ask) {
     for (final c in ask.choices) {

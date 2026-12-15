@@ -194,10 +194,10 @@ class AgentCard extends StatelessWidget {
                 AskCard(
                   key: ValueKey('ask/${ask!.id}'),
                   ask: ask!,
-                  enabled: !item.stale && !answering,
+                  enabled: !item.stale && !answering && a.can('answer'),
                   onChoose: onAnswer,
                   onSubmit: onAnswerMany,
-                  refusal: refusal,
+                  refusal: refusal ?? a.whyNot('answer'),
                 ),
               ],
             ],
