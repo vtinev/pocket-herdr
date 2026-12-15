@@ -53,11 +53,34 @@ flowchart LR
     P["pocket-herdr<br/>(Android)"] -->|"SSH"| D["pocketd<br/>(installed by the app)"]
     D -->|"hc socket"| H["herdr-core"]
     H --> A["Claude Code, Codex,<br/>Gemini, OpenCode, ..."]
+    D -->|"or tmux"| T["tmux panes"]
+    T --> A
     D -.->|"reads"| L["agent logs<br/>(for the chat)"]
     D -.->|"runs"| M["your mods"]
 ```
 
-The app never runs anything on a machine except `pocketd`, which it installs into `~/.pocket-herdr/bin` after checking its SHA-256. `pocketd` reads the agents' own logs to build the chat and talks to herdr-core for everything else.
+The app never runs anything on a machine except `pocketd`, which it installs into `~/.pocket-herdr/bin` after checking its SHA-256. `pocketd` reads the agents' own logs to build the chat and talks to herdr-core, or tmux, for everything else.
+
+## Backends
+
+Each machine serves its agents from herdr-core, from tmux, or from both. Test looks for both and proposes what it found; you confirm it under "Agents from" before Save, and the machine keeps it until you change it.
+
+| Agents from | What the phone gets |
+|---|---|
+| **herdr-core** | Everything on this page. |
+| **tmux** | Every pane of your tmux server as an agent: the list, the chat, the live screen, sending messages and keys, answering prompts, Stop, End (with a hold), and New agent. |
+| **Both** | herdr-core's agents and tmux's panes in one list. An agent herdr-core runs inside a tmux pane is listed once, as herdr-core's. New agents start in herdr-core. |
+
+What tmux cannot do yet:
+
+- Only tmux's default server is read (the one plain `tmux` starts); servers on their own socket (`tmux -L` or `-S`) are not.
+- Model control is unavailable for an agent in a pane: the model row says why. Photos and files cannot be attached.
+- An agent's state is read from its screen: a prompt shows as needing you, a shell as idle, anything else as unknown rather than guessed.
+- The live screen is redrawn from tmux about four times a second.
+- pocketd never attaches, resizes or changes focus. A new agent opens in a window of a session named `pocket`, behind its current window. End closes that pane and nothing else.
+- When tmux stops answering, its panes stay listed, dimmed, as the last state seen.
+
+**Back to herdr-core only:** edit the machine, set "Agents from" to herdr-core, Test and Save. pocketd then serves exactly as before (`pocketd serve` without `--backend` is herdr-core only), and nothing on the machine needs undoing.
 
 ## What you can do
 
@@ -79,11 +102,11 @@ The app never runs anything on a machine except `pocketd`, which it installs int
 You need:
 
 - An Android phone (Android 7 or later).
-- A Linux machine (or WSL) with `sshd` and [herdr-core](https://herdr.dev) running your agents.
+- A Linux machine (or WSL) with `sshd`, running your agents under [herdr-core](https://herdr.dev) or in tmux.
 
 1. **Install the app.** Download `pocket-herdr-<version>.apk` from the [latest release](https://github.com/vtinev/pocket-herdr/releases/latest) and open it. Later updates install from inside the app (Settings, Updates).
 2. **Add a machine.** In Machines, tap Add and fill in the host, user and port. Let the app make a new SSH key and add the line it shows to `~/.ssh/authorized_keys` on the machine, import a key you have, or use a password. A jump host and a herdr-core session name are optional.
-3. **Test it.** Test checks SSH, finds `hc`, and installs `pocketd`. If anything fails it says what and what to do.
+3. **Test it.** Test checks SSH, installs `pocketd`, and looks for herdr-core and tmux. Confirm where the agents come from (see [Backends](#backends)) and Save. If anything fails it says what and what to do.
 4. **Watch.** Your agents appear on the Agents tab. Turn on notifications in Settings to hear about the ones that need you.
 
 ## Mods

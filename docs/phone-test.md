@@ -241,6 +241,39 @@ While you look, change the screen at the desk, then press a key → "The screen 
    the machine": Keep editing keeps your text; Save, Overwrite → your text wins.
 3. Type, then Back → "Discard your edit?". A .txt edits the same; a .rs has no ✎.
 
+## J. tmux (release 2)
+
+Needs a machine with tmux and no herdr-core (tmux only), and one with both. At the
+desk, `tmux new -s desk` in a visible terminal: one pane runs `claude` in ~/ph-test/t, a second
+pane (`Ctrl-b %`) a plain shell. Keep that terminal on screen throughout.
+
+1. **Found and chosen:** Machines → Add the tmux-only machine → Test. Expect "Found tmux …" and
+   tmux proposed under "Agents from"; Save. Both panes are on the list; the Claude chat's model
+   row is dimmed with "Model control isn't available for tmux yet"; attaching a photo says
+   "Attaching files isn't available for tmux yet" and keeps the typed text.
+2. **The desktop keeps its window:** open the Claude pane's chat, then its live screen; send a
+   message, press Esc and arrows from the screen keyboard. At the desk the panes keep their
+   size, the same pane stays current, and the message arrives once.
+3. **Prompt:** send "Run: touch marker.txt && ls -la". Expect a card showing the command
+   within seconds; Yes → it runs, once.
+4. **Stop and End:** send the 25-second counting command of A5; Stop → Claude stops. End on
+   the shell pane needs a hold; only that pane closes, Claude's pane and the window stay.
+5. **New agent:** New agent → Claude in ~/ph-test/t2. It appears on the list and its chat
+   opens; at the desk nothing moves, and `tmux ls` shows a session `pocket` with it.
+6. **Wi-Fi lost during a send:** type a line, turn Wi-Fi off as you tap Send, turn it back
+   on. Expect the text kept or a clear "couldn't tell"; at the desk it arrived at most once,
+   and nothing is typed again after the reconnect.
+7. **Pane removed with its chat open:** with a pane's chat open, `tmux kill-pane -t <it>` at
+   the desk. The chat says it is gone; sending does nothing anywhere. Then `tmux kill-server`
+   and start tmux again: the old chat never types into the new panes.
+8. **Mixed machine:** on the machine with both, choose Both. herdr-core's agents and the tmux
+   panes share one list; an agent herdr-core runs inside tmux shows once. New agent starts in
+   herdr-core. Stop herdr-core: its agents stay dimmed with "herdr-core stopped: reconnect to
+   see its agents", the tmux panes keep working.
+9. **herdr-core only, unchanged:** on an hc-only machine repeat A2 and E.
+10. **Back to herdr-core:** edit the mixed machine, set "Agents from" to herdr-core, Test,
+    Save. The tmux panes leave the list; herdr-core's agents work as before.
+
 ## K. Mods: widgets, gallery, git
 
 1. Settings › Mods › **Add mods** under the machine: Plan Quotas shows as installed with
@@ -264,5 +297,7 @@ While you look, change the screen at the desk, then press a key → "The screen 
 6. On the machine, `pocketd-* mod add <that URL>` again → it shows the installed and the
    new commit and the files that changed; answer `n` → nothing changes.
 
-Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`. Remove
-the test mods from Add mods (or `rm -r ~/.config/pocket-herdr/mods/<name>`).
+Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`. In
+tmux, `tmux kill-session -t desk` and, if you keep nothing of your own there,
+`tmux kill-session -t pocket`. Remove the test mods from Add mods (or
+`rm -r ~/.config/pocket-herdr/mods/<name>`).
