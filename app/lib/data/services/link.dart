@@ -1,4 +1,5 @@
 import '../models/machine_profile.dart';
+import '../wire/preview.dart';
 
 enum LinkState { connecting, ready, attention, closed }
 
@@ -88,4 +89,42 @@ abstract interface class Link {
   String? get observedJumpHostKey;
 
   Future<void> close();
+}
+
+/// A preview could not be opened. [message] says what failed, in words for the person.
+class PreviewException implements Exception {
+  const PreviewException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'PreviewException($message)';
+}
+
+/// Opens web previews: a port on the phone's `127.0.0.1` forwarded to a port on the machine.
+abstract interface class PreviewTransport {
+  /// Throws [PreviewException] (bad port, nothing answering, nowhere to listen) or
+  /// [LinkError] (not connected).
+  Future<PreviewLease> openPreview(int port, PreviewAddress address);
+}
+
+/// One open preview. [activity] fires once per browser connection and once a minute while
+/// any connection is open; it is done when the preview has ended for any reason: [close],
+/// an error, or the link going away.
+class PreviewLease {
+  PreviewLease({
+    required this.localPort,
+    required this.activity,
+    required this._closer,
+  });
+
+  /// The port on the phone's `127.0.0.1` that the browser opens.
+  final int localPort;
+
+  final Stream<void> activity;
+
+  final Future<void> Function() _closer;
+
+  /// Stops the preview. Safe to call twice.
+  Future<void> close() => _closer();
 }

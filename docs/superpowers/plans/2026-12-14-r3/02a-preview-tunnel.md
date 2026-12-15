@@ -59,7 +59,7 @@ machine→phone uses `listen(local.add)` instead of `addStream`.
 
 ## Steps
 
-- [ ] 1. **Add the failing test file.** Create `app/test/preview_tunnel_test.dart` with exactly
+- [x] 1. **Add the failing test file.** Create `app/test/preview_tunnel_test.dart` with exactly
   this content:
 
 ```dart
@@ -438,7 +438,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/preview_tunnel_test.dart) ; echo "exit=$?  (expected: non-zero, compile errors)"
 ```
 
-- [ ] 2. **The address enum.** Create `app/lib/data/wire/preview.dart` with exactly:
+- [x] 2. **The address enum.** Create `app/lib/data/wire/preview.dart` with exactly:
 
 ```dart
 /// Which loopback address on the machine a preview connects to. Never a string from the
@@ -456,7 +456,7 @@ enum PreviewAddress {
 
   Check: `grep -q "v6('::1')" app/lib/data/wire/preview.dart`.
 
-- [ ] 3. **The transport types.** In `app/lib/data/services/link.dart`:
+- [x] 3. **The transport types.** In `app/lib/data/services/link.dart`:
   - add `import '../wire/preview.dart';` after the existing first line
     `import '../models/machine_profile.dart';`
   - at the very end of the file, after the closing `}` of `abstract interface class Link`
@@ -514,7 +514,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter analyze lib/data/services/link.dart lib/data/wire/preview.dart)
 ```
 
-- [ ] 4. **The forwarder.** Create `app/lib/data/services/preview_tunnel.dart` with exactly:
+- [x] 4. **The forwarder.** Create `app/lib/data/services/preview_tunnel.dart` with exactly:
 
 ```dart
 import 'dart:async';
@@ -709,7 +709,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 
   If a test fails, fix `preview_tunnel.dart`, never the test. Do not add sleeps.
 
-- [ ] 5. **Format and analyze.** Run
+- [x] 5. **Format and analyze.** Run
   `export PATH="$HOME/development/flutter/bin:$PATH"; (cd app && dart format lib/data/wire/preview.dart lib/data/services/link.dart lib/data/services/preview_tunnel.dart test/preview_tunnel_test.dart)`
   then `(cd app && flutter analyze)`. It must say `No issues found!`. Fix any issue in the
   code; never add `// ignore:` comments. Then run the existing link users to prove nothing
