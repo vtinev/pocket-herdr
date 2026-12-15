@@ -278,10 +278,22 @@ class ModWidget : AppWidgetProvider() {
         private const val RING_DP = 74
 
         fun views(context: Context, id: Int): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_mod)
-            val manager = AppWidgetManager.getInstance(context)
             val key = HomeWidgetStore.modFor(context, id)
             val data = key?.let { HomeWidgetStore.read(context, it) }
+            if (data != null) {
+                when (data.optString("kind")) {
+                    "stat" -> return statViews(context, id, data)
+                    "list" -> return listViews(context, id, data)
+                    "meters" -> return metersViews(context, id, data)
+                }
+            }
+            // "rings", and what an older app wrote without a kind.
+            return ringViews(context, id, key, data)
+        }
+
+        private fun ringViews(context: Context, id: Int, key: String?, data: JSONObject?): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.widget_mod)
+            val manager = AppWidgetManager.getInstance(context)
             views.setOnClickPendingIntent(R.id.widget_root, HomeWidgetStore.open(context, 100 + id, data?.text("link")))
             if (data == null) {
                 if (key != null) views.setTextViewText(R.id.mod_empty_text, "Open pocket-herdr to draw this mod")
@@ -315,6 +327,116 @@ class ModWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.mod_as_of, if (old) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.mod_as_of, data.optString("asOf"))
             views.setTextColor(R.id.mod_as_of, data.optInt("muted"))
+            return views
+        }
+
+        /** An old reading's colour: the same, dimmed like an old ring picture. */
+        private fun dim(color: Int, old: Boolean): Int =
+            if (old) (color and 0x00FFFFFF) or (115 shl 24) else color
+
+        private fun items(data: JSONObject): List<JSONObject> {
+            val list = data.optJSONArray("items")
+            return (0 until (list?.length() ?: 0)).mapNotNull { list!!.optJSONObject(it) }
+        }
+
+        /** What every text kind shares: the tap, the background and the time when old. */
+        private fun textBase(context: Context, id: Int, data: JSONObject, layout: Int): RemoteViews {
+            val views = RemoteViews(context.packageName, layout)
+            views.setOnClickPendingIntent(R.id.widget_root, HomeWidgetStore.open(context, 100 + id, data.text("link")))
+            views.setInt(R.id.widget_bg, "setColorFilter", data.optInt("bg"))
+            val old = HomeWidgetStore.isOld(data)
+            views.setViewVisibility(R.id.mod_as_of, if (old) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.mod_as_of, data.optString("asOf"))
+            views.setTextColor(R.id.mod_as_of, data.optInt("muted"))
+            return views
+        }
+
+        private fun viewId(context: Context, name: String) =
+            context.resources.getIdentifier(name, "id", context.packageName)
+
+        /** dp of the widget's [option], and the phone's font scale. */
+        private fun size(context: Context, id: Int, option: String, fallback: Int): Pair<Int, Float> {
+            val manager = AppWidgetManager.getInstance(context)
+            return manager.getAppWidgetOptions(id).getInt(option, fallback) to
+                context.resources.configuration.fontScale
+        }
+
+        /** Up to three figures side by side: as many as the width holds at this font size. */
+        private fun statViews(context: Context, id: Int, data: JSONObject): RemoteViews {
+            val views = textBase(context, id, data, R.layout.widget_mod_stat)
+            val old = HomeWidgetStore.isOld(data)
+            val all = items(data)
+            val (width, font) = size(context, id, AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+            val fit = ((width - 28) / (90 * font)).toInt().coerceIn(1, 3)
+            for (i in 1..3) {
+                val item = if (i <= fit) all.getOrNull(i - 1) else null
+                views.setViewVisibility(viewId(context, "stat_$i"), if (item == null) View.GONE else View.VISIBLE)
+                if (item == null) continue
+                views.setTextViewText(viewId(context, "stat_value_$i"), item.optString("value"))
+                views.setTextColor(viewId(context, "stat_value_$i"), dim(item.optInt("color"), old))
+                views.setTextViewText(viewId(context, "stat_label_$i"), item.optString("label"))
+                views.setTextColor(viewId(context, "stat_label_$i"), dim(data.optInt("muted"), old))
+            }
+            return views
+        }
+
+        /**
+         * How many rows of [rowDp] (at font size 1) the height holds, and whether the
+         * title fits above them too.
+         */
+        private fun rows(context: Context, id: Int, rowDp: Float, most: Int): Pair<Int, Boolean> {
+            val (height, font) = size(context, id, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 40)
+            val rows = ((height - 16) / (rowDp * font)).toInt()
+            return if (rows >= 3) (rows - 1).coerceAtMost(most) to true else rows.coerceIn(1, most) to false
+        }
+
+        private fun title(views: RemoteViews, data: JSONObject, shown: Boolean, old: Boolean) {
+            views.setViewVisibility(R.id.mod_title, if (shown) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.mod_title, data.optString("title"))
+            views.setTextColor(R.id.mod_title, dim(data.optInt("muted"), old))
+        }
+
+        /** Up to five lines: as many as the height holds at this font size. */
+        private fun listViews(context: Context, id: Int, data: JSONObject): RemoteViews {
+            val views = textBase(context, id, data, R.layout.widget_mod_list)
+            val old = HomeWidgetStore.isOld(data)
+            val all = items(data)
+            val (fit, showTitle) = rows(context, id, 20f, 5)
+            title(views, data, showTitle, old)
+            for (i in 1..5) {
+                val line = viewId(context, "line_$i")
+                val item = if (i <= fit) all.getOrNull(i - 1) else null
+                views.setViewVisibility(line, if (item == null) View.GONE else View.VISIBLE)
+                if (item == null) continue
+                views.setTextViewText(line, item.optString("text"))
+                views.setTextColor(line, dim(item.optInt("color"), old))
+            }
+            return views
+        }
+
+        /** Up to four bars with their label and percentage: as many as the height holds. */
+        private fun metersViews(context: Context, id: Int, data: JSONObject): RemoteViews {
+            val views = textBase(context, id, data, R.layout.widget_mod_meters)
+            val old = HomeWidgetStore.isOld(data)
+            val all = items(data)
+            val (fit, showTitle) = rows(context, id, 30f, 4)
+            title(views, data, showTitle, old)
+            for (i in 1..4) {
+                val item = if (i <= fit) all.getOrNull(i - 1) else null
+                views.setViewVisibility(viewId(context, "meter_$i"), if (item == null) View.GONE else View.VISIBLE)
+                if (item == null) continue
+                views.setTextViewText(viewId(context, "meter_label_$i"), item.optString("label"))
+                views.setTextColor(viewId(context, "meter_label_$i"), dim(data.optInt("text"), old))
+                views.setTextViewText(viewId(context, "meter_value_$i"), item.optString("value"))
+                views.setTextColor(viewId(context, "meter_value_$i"), dim(item.optInt("color"), old))
+                val bar = viewId(context, "meter_bar_$i")
+                val bitmap = HomeWidgetStore.image(context, item.text("bar"))
+                views.setViewVisibility(bar, if (bitmap == null) View.INVISIBLE else View.VISIBLE)
+                if (bitmap != null) {
+                    views.setImageViewBitmap(bar, bitmap)
+                    views.setInt(bar, "setImageAlpha", if (old) 115 else 255)
+                }
+            }
             return views
         }
     }

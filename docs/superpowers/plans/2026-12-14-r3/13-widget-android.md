@@ -29,7 +29,7 @@ Per placed mod widget, `HomeWidgetStore.read(context, "mod:<machine>/<name>")` g
 
 There are no Kotlin unit tests in this project. The checks here are that the Dart tests still pass and that `flutter build apk --debug` compiles the Kotlin and the layouts. Looking at it on a phone is the owner's step (the end of this plan).
 
-- [ ] 1. Create `app/android/app/src/main/res/layout/widget_mod_stat.xml` with exactly:
+- [x] 1. Create `app/android/app/src/main/res/layout/widget_mod_stat.xml` with exactly:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -159,7 +159,7 @@ There are no Kotlin unit tests in this project. The checks here are that the Dar
 </FrameLayout>
 ```
 
-- [ ] 2. Create `app/android/app/src/main/res/layout/widget_mod_list.xml` with exactly:
+- [x] 2. Create `app/android/app/src/main/res/layout/widget_mod_list.xml` with exactly:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -263,7 +263,7 @@ There are no Kotlin unit tests in this project. The checks here are that the Dar
 </FrameLayout>
 ```
 
-- [ ] 3. Create `app/android/app/src/main/res/layout/widget_mod_meters.xml` with exactly:
+- [x] 3. Create `app/android/app/src/main/res/layout/widget_mod_meters.xml` with exactly:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -491,7 +491,7 @@ Check the three parse as XML:
 python3 -c "import xml.dom.minidom as m; [m.parse('app/android/app/src/main/res/layout/widget_mod_' + k + '.xml') for k in ('stat', 'list', 'meters')]; print('xml ok')"
 ```
 
-- [ ] 4. In `app/android/app/src/main/kotlin/dev/pocketherdr/pocket_herdr/HomeWidgets.kt`, class `ModWidget`, companion object. Find:
+- [x] 4. In `app/android/app/src/main/kotlin/dev/pocketherdr/pocket_herdr/HomeWidgets.kt`, class `ModWidget`, companion object. Find:
 
 ```kotlin
         fun views(context: Context, id: Int): RemoteViews {
@@ -523,7 +523,7 @@ Replace those five lines with the block below. The rest of the old function body
             val manager = AppWidgetManager.getInstance(context)
 ```
 
-- [ ] 5. Same file. Find the end of the (now) `ringViews` function, which is also the end of the companion object and of the class:
+- [x] 5. Same file. Find the end of the (now) `ringViews` function, which is also the end of the companion object and of the class:
 
 ```kotlin
             views.setViewVisibility(R.id.mod_as_of, if (old) View.VISIBLE else View.GONE)
@@ -651,7 +651,7 @@ Insert the block below between the `        }` that closes `ringViews` and the `
 
 The helper is named `viewId`, not `id`, on purpose: every function here has a parameter `id: Int`, and a call `id(context, ...)` would not resolve to the helper.
 
-- [ ] 6. Build the debug APK (this compiles the Kotlin and links the layouts):
+- [x] 6. Build the debug APK (this compiles the Kotlin and links the layouts):
 
 ```sh
 export PATH="$HOME/development/flutter/bin:$PATH"
@@ -661,7 +661,7 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/sdk}" JAVA_HOME="${JAVA_HOME:
 
 Expected: `✓ Built build/app/outputs/flutter-apk/app-debug.apk` (about 1–2 minutes; warnings about plugins and "Built-in Kotlin" are normal). A Kotlin error names the file and line: compare with the blocks above. `Unresolved reference: mod_title` (or another id) means a layout file was not saved under `res/layout/`.
 
-- [ ] 7. Docs. In `docs/MODS.md`, find the paragraph that ends the widget section:
+- [x] 7. Docs. In `docs/MODS.md`, find the paragraph that ends the widget section:
 
 ```
 The widget is drawn when the home strips run and shows its time once it is older
@@ -704,7 +704,7 @@ Mods:
 
 ```
 
-- [ ] 8. The Dart side still passes:
+- [x] 8. The Dart side still passes:
 
 ```sh
 export PATH="$HOME/development/flutter/bin:$PATH"

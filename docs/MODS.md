@@ -136,6 +136,29 @@ first letter. Unknown widget types are skipped.
 The widget is drawn when the home strips run and shows its time once it is older
 than 15 minutes; a tap opens the mod's page.
 
+#### Stat, list and meters
+
+Three more layouts are drawn with the phone's own text, so they follow its font
+size and TalkBack reads them:
+
+```json
+{"widget": {"type": "stat", "items": [
+  {"label": "Root", "value": "26%", "tone": "warn"},
+  {"label": "Free", "value": "694 GiB"}
+]}}
+```
+
+| Type | Items | Shows |
+|---|---|---|
+| `stat` | Up to 3 `{label, value, tone?}`; `value` is text or a number. | Figures side by side, each value large over its label. |
+| `list` | Up to 5 lines, each a string or `{text, tone?}`. | One line each, under the mod's title when the widget is tall enough. |
+| `meters` | Up to 4 `{label, value, max?, tone?}` (`max` defaults to 100), and an optional `unit` for the whole widget. | A bar each, with its label and percentage (then `unit`). |
+
+Items past the limit are dropped and an item of the wrong shape is skipped. A
+narrow or short widget shows the first items that fit. `tone: "bad"`, and a meter
+from 90%, draws in the attention colour; `muted` is grey; everything else is white.
+An old reading is dimmed with its time, as for rings.
+
 ### Blocks
 
 Every block is an object with a `type`. Unknown types are skipped, so a mod written

@@ -103,6 +103,10 @@ Tests:
   remembered folders; "main ↑2 ↓3" with both counts; a subagent thread's
   older page.
 
+Mods:
+- A mod widget built from the page's blocks: needs a painter for blocks in
+  widget_painter.dart.
+
 ## 6. Release
 
 - 0.3.0 is released (2026-12-10). Branch `fix/after-0.3.0` carries the small
