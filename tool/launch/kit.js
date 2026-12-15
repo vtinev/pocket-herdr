@@ -13,7 +13,7 @@ function page(n, of) {
     b.insertAdjacentHTML('beforeend', `<div class="mark" style="${s}"></div>`);
   }
   b.insertAdjacentHTML('beforeend',
-    `<div class="head"><span class="brand">${crook(34)}pocket-herdr</span><span>${n} / ${of}</span></div>` +
+    `<div class="head"><span class="brand">${crook(34)}PocketDevDesk</span><span>${n} / ${of}</span></div>` +
     `<svg class="lines" xmlns="${NS}"></svg>`);
 }
 
