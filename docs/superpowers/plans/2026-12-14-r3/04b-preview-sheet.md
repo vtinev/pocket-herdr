@@ -59,7 +59,7 @@ otherwise fail the widget test's "no pending timers" check.
 
 ## Steps
 
-- [ ] 1. **Add the failing tests.** Create `app/test/preview_sheet_test.dart` with exactly:
+- [x] 1. **Add the failing tests.** Create `app/test/preview_sheet_test.dart` with exactly:
 
 ```dart
 import 'dart:async';
@@ -313,7 +313,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
 (cd app && flutter test test/preview_sheet_test.dart) ; echo "exit=$?  (expected: non-zero)"
 ```
 
-- [ ] 2. **The sheet and the bar.** Create `app/lib/ui/chat/widgets/preview_sheet.dart` with
+- [x] 2. **The sheet and the bar.** Create `app/lib/ui/chat/widgets/preview_sheet.dart` with
   exactly:
 
 ```dart
@@ -661,7 +661,7 @@ export PATH="$HOME/development/flutter/bin:$PATH"
   If one fails, fix `preview_sheet.dart`, not the test. Do not add `pump` loops with
   durations.
 
-- [ ] 3. **Format and analyze.** Run
+- [x] 3. **Format and analyze.** Run
   `export PATH="$HOME/development/flutter/bin:$PATH"; (cd app && dart format lib/ui/chat/widgets/preview_sheet.dart test/preview_sheet_test.dart)`
   then `(cd app && flutter analyze)`: `No issues found!`. Fix issues in the code; never add
   `// ignore:`.
