@@ -546,6 +546,25 @@ mod tests {
     }
 
     #[test]
+    fn a_long_question_loses_the_bar_claude_draws_beside_it() {
+        // Claude 2.1.347 draws a long question with a quote bar down its left side.
+        let text = screen("claude/ask-question/screens/20-long-question-bar.txt");
+        let p = parse_prompt(AgentKind::Claude, &text).unwrap();
+        assert!(!p.ask.subject.contains('│'), "{}", p.ask.subject);
+        assert!(p
+            .ask
+            .subject
+            .starts_with("Where should the new test file go"));
+        assert!(p
+            .ask
+            .subject
+            .ends_with("Which location do you want the new test file to live in?"));
+        assert!(!p.ask.subject.contains("  "), "{}", p.ask.subject);
+        assert_eq!(p.ask.choices.len(), 4);
+        assert_eq!(p.cursor_on.as_deref(), Some("1"));
+    }
+
+    #[test]
     fn the_description_is_the_choice_detail() {
         let p = parse_prompt(AgentKind::Claude, &screen(ASK)).unwrap();
         assert_eq!(

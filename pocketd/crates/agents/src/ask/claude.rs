@@ -208,8 +208,9 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
         } else if let Some(last) = rows.last_mut() {
             last.detail.push(t.to_string());
         } else {
-            // A long question wraps over several lines before the first option.
-            question.push(t);
+            // A long question wraps over several lines before the first option, with a quote
+            // bar down its left side (Claude 2.1.347): the bar is not part of the question.
+            question.push(t.strip_prefix('│').map_or(t, str::trim));
         }
     }
     let cursor = cursor?;
