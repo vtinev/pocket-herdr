@@ -1,8 +1,34 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pocket_herdr/data/repositories/launch_repository.dart';
 import 'package:pocket_herdr/data/wire/launch.dart';
+import 'package:pocket_herdr/ui/new_agent/new_agent_screen.dart';
+import 'package:pocket_herdr/ui/new_agent/new_agent_view_model.dart';
+import 'package:pocket_herdr/ui/theme/tokens.dart';
 
 import 'support/home_fakes.dart';
+
+/// A machine whose pocketd starts agents [launchVia], with one agent and one template.
+class _Launch implements LaunchBackend {
+  _Launch(this.launchVia);
+  final LaunchVia launchVia;
+  final starts = <StartRequest>[];
+
+  @override
+  LaunchVia via(String machineId) => launchVia;
+
+  @override
+  Future<Kinds> kinds(String machineId) async => const Kinds(
+    agents: [AgentChoice(kind: 'claude', label: 'Claude Code')],
+    templates: [TemplateChoice(name: 'reviewer', description: 'Review')],
+  );
+
+  @override
+  Future<String> start(String machineId, StartRequest r) async {
+    starts.add(r);
+    return 'tmux-3';
+  }
+}
 
 void main() {
   test('hello_says_where_new_agents_start', () {
@@ -24,5 +50,79 @@ void main() {
     link.hello = {'launch': null};
     expect(launch.via('m1'), LaunchVia.none);
     expect(launch.via('nowhere'), LaunchVia.hc);
+  });
+
+  group('new agent', () {
+    NewAgentViewModel newAgent(LaunchVia via) => NewAgentViewModel(
+      launch: _Launch(via),
+      machines: const [('m1', 'WSL')],
+      agents: [onMachine('m1', agent('t1', cwd: '/w/app'))],
+    );
+
+    Future<NewAgentViewModel> show(WidgetTester tester, LaunchVia via) async {
+      final v = newAgent(via);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PocketTheme.current(),
+          home: NewAgentScreen(viewModel: v, onStarted: (_) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return v;
+    }
+
+    test('herdr_core_offers_its_templates', () async {
+      final v = newAgent(LaunchVia.hc);
+      await v.load();
+      expect(v.templates.map((t) => t.name), ['reviewer']);
+      expect(v.startOff, isNull);
+    });
+
+    test('tmux_has_no_templates_and_starts', () async {
+      final v = newAgent(LaunchVia.tmux);
+      await v.load();
+      expect(v.via, LaunchVia.tmux);
+      expect(v.kinds!.agents, isNotEmpty);
+      expect(v.templates, isEmpty);
+      v
+        ..folder = '/w/app'
+        ..choice = const LaunchChoice.agent('claude');
+      expect(v.canStart, isTrue);
+    });
+
+    test('nowhere_to_start_keeps_start_off_with_the_reason', () async {
+      final v = newAgent(LaunchVia.none);
+      await v.load();
+      v
+        ..folder = '/w/app'
+        ..choice = const LaunchChoice.agent('claude');
+      expect(v.canStart, isFalse);
+      expect(v.startOff, "This machine can't start agents from the phone.");
+      expect(await v.start(), isNull);
+    });
+
+    testWidgets('the_screen_hides_templates_for_tmux', (tester) async {
+      await show(tester, LaunchVia.tmux);
+      expect(find.text('Claude Code'), findsOneWidget);
+      expect(find.text('reviewer'), findsNothing);
+      expect(find.byKey(const Key('start-off')), findsNothing);
+    });
+
+    testWidgets('the_start_button_stays_dimmed_with_the_reason', (
+      tester,
+    ) async {
+      await show(tester, LaunchVia.none);
+      await tester.tap(find.text('/w/app'));
+      await tester.tap(find.text('Claude Code'));
+      await tester.pump();
+      final start = find.byKey(const Key('start-agent'));
+      expect(start, findsOneWidget);
+      expect(tester.widget<FilledButton>(start).onPressed, isNull);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('start-off'))).data,
+        "This machine can't start agents from the phone.",
+      );
+      expect(find.text('reviewer'), findsOneWidget);
+    });
   });
 }

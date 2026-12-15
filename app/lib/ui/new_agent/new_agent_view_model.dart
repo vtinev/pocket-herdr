@@ -63,6 +63,9 @@ class NewAgentViewModel extends ChangeNotifier {
   final List<MachineAgent> agents;
 
   String? machineId;
+
+  /// Where the chosen machine starts agents, read when its kinds are.
+  LaunchVia via = LaunchVia.hc;
   Kinds? kinds;
   Object? kindsError;
   bool starting = false;
@@ -106,12 +109,26 @@ class NewAgentViewModel extends ChangeNotifier {
     }.take(8).toList();
   }
 
+  static const noLaunchText = "This machine can't start agents from the phone.";
+
+  /// Why Start is off on this machine whatever is picked; `null` when it can start.
+  String? get startOff => via == LaunchVia.none ? noLaunchText : null;
+
+  /// Templates are herdr-core's: none when agents start in tmux.
+  List<TemplateChoice> get templates =>
+      via == LaunchVia.tmux ? const [] : kinds?.templates ?? const [];
+
   bool get canStart =>
-      !starting && machineId != null && _folder != null && _choice != null;
+      !starting &&
+      startOff == null &&
+      machineId != null &&
+      _folder != null &&
+      _choice != null;
 
   Future<void> load() async {
     final id = machineId;
     if (id == null) return;
+    via = launch.via(id);
     kinds = null;
     kindsError = null;
     notifyListeners();

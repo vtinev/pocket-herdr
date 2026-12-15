@@ -66,18 +66,33 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
           bottomNavigationBar: SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(Tk.s12),
-              child: FilledButton(
-                key: const Key('start-agent'),
-                onPressed: vm.canStart
-                    ? () async {
-                        final s = await vm.start();
-                        if (s != null) widget.onStarted(s);
-                      }
-                    : null,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(Tk.minTouch + 4),
-                ),
-                child: Text(vm.starting ? 'Starting…' : 'Start'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (vm.startOff case final why?)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Tk.s8),
+                      child: Text(
+                        why,
+                        key: const Key('start-off'),
+                        style: TextStyle(color: Tk.muted),
+                      ),
+                    ),
+                  FilledButton(
+                    key: const Key('start-agent'),
+                    onPressed: vm.canStart
+                        ? () async {
+                            final s = await vm.start();
+                            if (s != null) widget.onStarted(s);
+                          }
+                        : null,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(Tk.minTouch + 4),
+                    ),
+                    child: Text(vm.starting ? 'Starting…' : 'Start'),
+                  ),
+                ],
               ),
             ),
           ),
@@ -134,7 +149,7 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                         onSelected: (_) =>
                             vm.choice = LaunchChoice.agent(a.kind),
                       ),
-                    for (final t in kinds.templates)
+                    for (final t in vm.templates)
                       ChoiceChip(
                         avatar: const Icon(Icons.bookmark_outline, size: 16),
                         label: Text(t.name),
@@ -153,9 +168,7 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                     ),
                   ],
                 ),
-              if (kinds != null &&
-                  kinds.agents.isEmpty &&
-                  kinds.templates.isEmpty)
+              if (kinds != null && kinds.agents.isEmpty && vm.templates.isEmpty)
                 Padding(
                   padding: EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, 0),
                   child: Text(
