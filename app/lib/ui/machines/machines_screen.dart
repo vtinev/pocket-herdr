@@ -5,12 +5,18 @@ import '../../data/repositories/machines_repository.dart';
 import '../../data/services/link.dart';
 import 'machine_form.dart';
 import 'machine_form_view_model.dart';
+import '../shell/toast.dart';
 
 /// The saved machines and how each link is doing. Tap one to edit, add with the button.
 class MachinesScreen extends StatelessWidget {
-  const MachinesScreen({super.key, required this.repository});
+  const MachinesScreen({
+    super.key,
+    required this.repository,
+    this.toasts,
+  });
 
   final MachinesRepository repository;
+  final Toasts? toasts;
 
   Future<void> _open(BuildContext context, [MachineProfile? machine]) {
     return Navigator.of(context).push(
@@ -19,6 +25,7 @@ class MachinesScreen extends StatelessWidget {
           viewModel: MachineFormViewModel(
             repository: repository,
             editing: machine,
+            toasts: toasts,
           ),
         ),
       ),

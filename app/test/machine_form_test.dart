@@ -6,6 +6,7 @@ import 'package:pocket_herdr/data/services/link.dart';
 import 'package:pocket_herdr/data/services/machine_store.dart';
 import 'package:pocket_herdr/ui/machines/machine_form.dart';
 import 'package:pocket_herdr/ui/machines/machine_form_view_model.dart';
+import 'package:pocket_herdr/ui/shell/toast.dart';
 
 import 'support/fakes.dart';
 import 'support/memory_store.dart';
@@ -22,6 +23,95 @@ class _Link extends FakeLink {
   @override
   String? get observedHostKey => 'ssh-ed25519:aa';
 }
+
+/// The keys the machine and its jump host present, in the order of the connects.
+class KeyServer {
+  KeyServer({required this.machine, this.jump = const []});
+  final List<String> machine;
+  final List<String> jump;
+  int connects = 0;
+}
+
+/// A link that checks the pins like the SSH worker: the jump host first, and a changed
+/// jump host key stops it before the machine's key is seen.
+class _KeyLink extends FakeLink {
+  _KeyLink(this.server);
+  final KeyServer server;
+  String? _seen;
+
+  @override
+  Future<void> connect(MachineProfile profile) async {
+    final at = server.connects;
+    server.connects++;
+    if (profile.jumpHost != null && server.jump.isNotEmpty) {
+      final jumpKey = server.jump[at.clamp(0, server.jump.length - 1)];
+      final pin = profile.jumpHostKey;
+      if (pin != null && pin != jumpKey) {
+        throw LinkError.keyChanged(
+          'the jump host presented a different host key',
+          presentedKey: jumpKey,
+          jump: true,
+        );
+      }
+    }
+    final key = server.machine[at.clamp(0, server.machine.length - 1)];
+    _seen = key;
+    final pin = profile.hostKey;
+    if (pin != null && pin != key) {
+      throw LinkError.keyChanged(
+        'the machine presented a different host key',
+        presentedKey: key,
+        jump: false,
+      );
+    }
+  }
+
+  @override
+  String? get observedHostKey => _seen;
+}
+
+/// The secret store in memory, whose writes can be made to fail.
+class _FlakySecrets extends MemorySecretStore {
+  bool failWrites = false;
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (failWrites) throw StateError('keystore write failed');
+    await super.write(key, value);
+  }
+}
+
+const desk = MachineProfile(
+  id: 'm',
+  name: 'Desk',
+  host: 'desk.local',
+  user: 'me',
+  auth: PasswordAuth('pw'),
+  hostKey: 'ssh-ed25519:aa',
+);
+
+/// A saved [saved] machine open in the form, its link talking to [server].
+Future<(MachineFormViewModel, MachinesRepository, Toasts, _FlakySecrets)>
+keyForm(KeyServer server, {MachineProfile saved = desk}) async {
+  final secrets = _FlakySecrets();
+  final repository = MachinesRepository(
+    store: MachineStore(secrets),
+    linkFactory: () => _KeyLink(server),
+  );
+  await repository.save(saved);
+  final toasts = Toasts();
+  return (
+    MachineFormViewModel(
+      repository: repository,
+      editing: saved,
+      toasts: toasts,
+    ),
+    repository,
+    toasts,
+    secrets,
+  );
+}
+
 
 MachineFormViewModel viewModel({
   LinkFailure? failure,
@@ -208,5 +298,140 @@ void main() {
     expect((await same.save())!.jumpHostKey, 'ssh-ed25519:jj');
     final moved = viewModel(editing: pinned)..jumpHost = 'me@other';
     expect((await moved.save())!.jumpHostKey, isNull);
+  });
+
+
+  group('a changed host key', () {
+    test('the_failed_test_shows_both_keys', () async {
+      final (vm, _, _, _) = await keyForm(
+        KeyServer(machine: ['ssh-ed25519:bb']),
+      );
+      await vm.runTest();
+      expect(vm.testFailure, LinkFailure.hostKeyChanged);
+      final change = vm.keyChange!;
+      expect(change.jump, isFalse);
+      expect(change.pinned, 'ssh-ed25519:aa');
+      expect(change.presented, 'ssh-ed25519:bb');
+      expect(vm.canTrustNewKey, isTrue);
+    });
+
+    test('trusting_writes_the_pin_and_tests_again', () async {
+      final server = KeyServer(machine: ['ssh-ed25519:bb']);
+      final (vm, repository, _, _) = await keyForm(server);
+      await vm.runTest();
+      await vm.trustNewKey();
+      expect(repository.machines.single.hostKey, 'ssh-ed25519:bb');
+      expect(server.connects, 2, reason: 'the Test ran again');
+      expect(vm.testFailure, isNull);
+      expect(vm.keyChange, isNull);
+      // Saving the form afterwards keeps the new pin.
+      expect((await vm.save())!.hostKey, 'ssh-ed25519:bb');
+    });
+
+    test('a_key_that_differs_again_is_a_new_change', () async {
+      final (vm, repository, _, _) = await keyForm(
+        KeyServer(machine: ['ssh-ed25519:bb', 'ssh-ed25519:cc']),
+      );
+      await vm.runTest();
+      await vm.trustNewKey();
+      expect(repository.machines.single.hostKey, 'ssh-ed25519:bb');
+      expect(vm.keyChange!.pinned, 'ssh-ed25519:bb');
+      expect(vm.keyChange!.presented, 'ssh-ed25519:cc');
+    });
+
+    test('leaving_or_saving_without_trust_keeps_the_old_pin', () async {
+      final (vm, repository, _, _) = await keyForm(
+        KeyServer(machine: ['ssh-ed25519:bb']),
+      );
+      await vm.runTest();
+      expect(repository.machines.single.hostKey, 'ssh-ed25519:aa');
+      expect((await vm.save())!.hostKey, 'ssh-ed25519:aa');
+      expect(repository.machines.single.hostKey, 'ssh-ed25519:aa');
+    });
+
+    test('an_edit_after_the_test_blocks_trust', () async {
+      final (vm, repository, _, _) = await keyForm(
+        KeyServer(machine: ['ssh-ed25519:bb']),
+      );
+      await vm.runTest();
+      for (final edit in <void Function()>[
+        () => vm.host = 'other.local',
+        () => vm.portText = '2222',
+        () => vm.user = 'root',
+        () => vm.jumpHost = 'me@bastion',
+      ]) {
+        edit();
+        expect(vm.canTrustNewKey, isFalse);
+        await vm.trustNewKey();
+        expect(repository.machines.single.hostKey, 'ssh-ed25519:aa');
+        vm
+          ..host = 'desk.local'
+          ..portText = '22'
+          ..user = 'me'
+          ..jumpHost = '';
+        expect(vm.canTrustNewKey, isTrue);
+      }
+    });
+
+    test('a_failed_write_keeps_the_old_pin_and_the_card', () async {
+      final (vm, repository, toasts, secrets) = await keyForm(
+        KeyServer(machine: ['ssh-ed25519:bb']),
+      );
+      await vm.runTest();
+      secrets.failWrites = true;
+      await vm.trustNewKey();
+      expect(repository.machines.single.hostKey, 'ssh-ed25519:aa');
+      expect(
+        toasts.message,
+        'The new key could not be saved. The old one is still trusted.',
+      );
+      expect(vm.keyChange, isNotNull);
+      expect(vm.canTrustNewKey, isTrue);
+    });
+
+    test('a_machine_changed_elsewhere_is_refused', () async {
+      final (vm, repository, toasts, _) = await keyForm(
+        KeyServer(machine: ['ssh-ed25519:bb']),
+      );
+      await vm.runTest();
+      await repository.save(desk.copyWith(hostKey: 'ssh-ed25519:zz'));
+      await vm.trustNewKey();
+      expect(repository.machines.single.hostKey, 'ssh-ed25519:zz');
+      expect(toasts.message, 'This machine was changed meanwhile. Test again.');
+      expect(vm.keyChange, isNull);
+    });
+
+    test('a_changed_jump_host_key_offers_only_the_jump_hosts_key', () async {
+      final server = KeyServer(
+        machine: ['ssh-ed25519:bb'],
+        jump: ['ssh-ed25519:j2'],
+      );
+      final (vm, repository, _, _) = await keyForm(
+        server,
+        saved: desk.copyWith(
+          jumpHost: 'me@bastion',
+          jumpHostKey: 'ssh-ed25519:j1',
+        ),
+      );
+      await vm.runTest();
+      expect(vm.keyChange!.jump, isTrue);
+      expect(vm.keyChange!.pinned, 'ssh-ed25519:j1');
+      expect(vm.keyChange!.presented, 'ssh-ed25519:j2');
+      await vm.trustNewKey();
+      final stored = repository.machines.single;
+      expect(stored.jumpHostKey, 'ssh-ed25519:j2');
+      expect(stored.hostKey, 'ssh-ed25519:aa', reason: 'never pinned unseen');
+      // The machine's own key is checked on the Test that follows.
+      expect(vm.keyChange!.jump, isFalse);
+      expect(vm.keyChange!.pinned, 'ssh-ed25519:aa');
+      expect(vm.keyChange!.presented, 'ssh-ed25519:bb');
+    });
+
+    test('another_failure_offers_no_key', () async {
+      final vm = viewModel(failure: LinkFailure.authFailed, editing: desk);
+      await vm.runTest();
+      expect(vm.keyChange, isNull);
+      expect(vm.canTrustNewKey, isFalse);
+    });
   });
 }

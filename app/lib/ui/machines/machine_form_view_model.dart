@@ -6,17 +6,38 @@ import '../../data/models/machine_profile.dart';
 import '../../data/repositories/machines_repository.dart';
 import '../../data/services/keys.dart';
 import '../../data/services/link.dart';
+import '../shell/toast.dart';
 
 enum MachineField { name, host, port, user, jumpHost, hcSession, auth }
 
 enum AuthMode { generate, importKey, password }
 
+/// A pinned host key that did not match on the last Test.
+class KeyChange {
+  const KeyChange({
+    required this.jump,
+    required this.pinned,
+    required this.presented,
+  });
+
+  /// True when it is the jump host's key; else the machine's.
+  final bool jump;
+
+  /// The key trusted until now (`type:hex`).
+  final String pinned;
+
+  /// The key presented instead (`type:hex`).
+  final String presented;
+}
+
 /// The machine form's state. Everything typed stays here, so a failed Test or Save never
 /// costs the person their input.
 class MachineFormViewModel extends ChangeNotifier {
-  MachineFormViewModel({required this.repository, this.editing}) {
+  MachineFormViewModel({required this.repository, this.editing, this.toasts}) {
     final e = editing;
     if (e != null) {
+      _hostKeyPin = e.hostKey;
+      _jumpKeyPin = e.jumpHostKey;
       name = e.name;
       host = e.host;
       portText = '${e.port}';
@@ -37,6 +58,7 @@ class MachineFormViewModel extends ChangeNotifier {
 
   final MachinesRepository repository;
   final MachineProfile? editing;
+  final Toasts? toasts;
 
   String _name = '';
   String _host = '';
@@ -50,6 +72,20 @@ class MachineFormViewModel extends ChangeNotifier {
   AuthMode mode = AuthMode.generate;
   String? publicKeyLine;
   String? _testHostKey;
+
+  /// The saved machine's pins, changed only by [trustNewKey].
+  String? _hostKeyPin;
+  String? _jumpKeyPin;
+
+  /// The profile the last Test was run with.
+  MachineProfile? _tested;
+
+  /// A pinned key that did not match on the last Test, until it is trusted or tested again.
+  KeyChange? get keyChange => _keyChange;
+  KeyChange? _keyChange;
+
+  /// True while [trustNewKey] writes the new key.
+  bool trusting = false;
 
   List<TestProgress> testSteps = const [];
   bool testing = false;
@@ -167,10 +203,10 @@ class MachineFormViewModel extends ChangeNotifier {
       jumpHost: _jumpHost.trim().isEmpty ? null : _jumpHost.trim(),
       hcSession: _hcSession,
       // A key trusted for another address is not trusted for this one.
-      hostKey: sameAddress ? e.hostKey : _testHostKey,
+      hostKey: sameAddress ? _hostKeyPin : _testHostKey,
       // Pinned on the first connection; a new jump host is not trusted with the old key.
       jumpHostKey: e != null && e.jumpHost == _jumpHost.trim()
-          ? e.jumpHostKey
+          ? _jumpKeyPin
           : null,
     );
   }
@@ -206,18 +242,88 @@ class MachineFormViewModel extends ChangeNotifier {
     }
     testing = true;
     testSteps = const [];
+    _keyChange = null;
+    final tested = _tested = _profile();
     notifyListeners();
     try {
-      await for (final p in repository.test(_profile())) {
+      await for (final p in repository.test(tested)) {
         testSteps = [...testSteps.where((s) => s.step != p.step), p];
         if (p.hostKey != null) {
           _testHostKey = p.hostKey;
+        }
+        final presented = p.presentedKey;
+        final pinned = p.jump ? tested.jumpHostKey : tested.hostKey;
+        if (p.failure == LinkFailure.hostKeyChanged &&
+            presented != null &&
+            pinned != null) {
+          _keyChange = KeyChange(
+            jump: p.jump,
+            pinned: pinned,
+            presented: presented,
+          );
         }
         notifyListeners();
       }
     } finally {
       testing = false;
       notifyListeners();
+    }
+  }
+
+  /// True when the new key can be trusted now: a saved machine, a [keyChange], and the
+  /// address, port, user and jump host are still the tested ones, in the form and in
+  /// the saved machine.
+  bool get canTrustNewKey {
+    final t = _tested;
+    final e = editing;
+    final jump = _jumpHost.trim();
+    return _keyChange != null &&
+        !testing &&
+        !trusting &&
+        t != null &&
+        e != null &&
+        t.host == e.host &&
+        t.port == e.port &&
+        t.user == e.user &&
+        t.jumpHost == e.jumpHost &&
+        t.host == _host.trim() &&
+        t.port == _port &&
+        t.user == _user.trim() &&
+        t.jumpHost == (jump.isEmpty ? null : jump);
+  }
+
+  /// Trust the key in [keyChange]: write only that one pin, then Test again.
+  Future<void> trustNewKey() async {
+    final change = _keyChange;
+    final tested = _tested;
+    if (change == null || tested == null || !canTrustNewKey) return;
+    trusting = true;
+    notifyListeners();
+    final result = await repository.repin(
+      tested,
+      jump: change.jump,
+      presentedKey: change.presented,
+    );
+    trusting = false;
+    switch (result) {
+      case RepinResult.failed:
+        toasts?.show(
+          'The new key could not be saved. The old one is still trusted.',
+        );
+        notifyListeners();
+      case RepinResult.changed:
+        _keyChange = null;
+        toasts?.show('This machine was changed meanwhile. Test again.');
+        notifyListeners();
+      case RepinResult.done:
+        if (change.jump) {
+          _jumpKeyPin = change.presented;
+        } else {
+          _hostKeyPin = change.presented;
+        }
+        _keyChange = null;
+        notifyListeners();
+        await runTest();
     }
   }
 

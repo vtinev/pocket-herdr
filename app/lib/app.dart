@@ -499,7 +499,10 @@ class _PocketHerdrAppState extends State<PocketHerdrApp> {
                   _newAgent(context, machineId: p.machineId, folder: p.path),
             ),
           ),
-          machines: MachinesScreen(repository: services.machines),
+          machines: MachinesScreen(
+            repository: services.machines,
+            toasts: services.toasts,
+          ),
           settings: SettingsScreen(
             theme: services.theme,
             mods: services.mods,
