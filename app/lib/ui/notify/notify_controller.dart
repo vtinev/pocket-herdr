@@ -49,14 +49,25 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
   /// The service's line for an open preview, or null.
   String? _preview;
 
-  /// Busy: an agent is working or needs the person, as last known. A stale one counts:
-  /// a link that drops for a moment in the background must keep reconnecting behind the
-  /// service, not close until the app is opened again.
-  bool get _busy => _last.any(
-    (a) =>
-        a.agent.kind != AgentKind.shell &&
-        (a.agent.phase == Phase.working || a.agent.phase == Phase.needsYou),
-  );
+  /// Busy: an agent is working or needs the person, as last known. A stale one counts
+  /// for [staleGrace] after its machine dropped: a link that drops for a moment in the
+  /// background must keep reconnecting behind the service, but a machine that stays
+  /// offline must not keep the radio up for good. A stale copy never seen to drop
+  /// (saved from an earlier run) does not count.
+  bool get _busy => _last.any(_counts);
+
+  /// How long a working agent on a dropped machine keeps the watch going.
+  static const staleGrace = Duration(minutes: 10);
+
+  bool _counts(MachineAgent a) =>
+      a.agent.kind != AgentKind.shell &&
+      (a.agent.phase == Phase.working || a.agent.phase == Phase.needsYou) &&
+      (!a.stale || _graceEnd(a)?.isAfter(clock()) == true);
+
+  DateTime? _graceEnd(MachineAgent a) => a.seenAt?.add(staleGrace);
+
+  /// Looks again when the grace of a stale agent that keeps the watch going ends.
+  Timer? _recheck;
 
   /// Whether links should stay open when the app goes to the background.
   bool get shouldWatch => enabled && _busy;
@@ -141,6 +152,18 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     final watch = enabled && !_foreground && _busy;
+    _recheck?.cancel();
+    _recheck = null;
+    if (watch) {
+      final ends = _last.where((a) => a.stale && _counts(a)).map(_graceEnd);
+      final next = ends.nonNulls.fold<DateTime?>(
+        null,
+        (m, e) => m == null || e.isBefore(m) ? e : m,
+      );
+      if (next != null) {
+        _recheck = Timer(next.difference(clock()), () => unawaited(_apply()));
+      }
+    }
     final parts = [?_preview, if (watch) _watchLine()];
     if (parts.isNotEmpty) {
       final text = parts.join(' · ');
@@ -175,6 +198,7 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _recheck?.cancel();
     unawaited(_sub?.cancel());
     super.dispose();
   }

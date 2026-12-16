@@ -143,12 +143,14 @@ MachineAgent onMachine(
   Agent a, {
   bool stale = false,
   String? reason,
+  DateTime? seenAt,
 }) => MachineAgent(
   machineId: id,
   machineName: 'machine $id',
   agent: a,
   stale: stale,
   offlineReason: reason,
+  seenAt: seenAt,
 );
 
 class FakeSource implements AgentsSource {
