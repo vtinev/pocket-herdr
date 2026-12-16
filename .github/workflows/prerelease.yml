@@ -8,6 +8,11 @@ on:
   push:
     branches: ['release-please--branches--main--components--pocketdevdesk']
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or commit to build (release-please's branch when it has no copy of this workflow yet)
+        required: true
+        default: release-please--branches--main--components--pocketdevdesk
 permissions:
   contents: write
 concurrency:
@@ -18,19 +23,23 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.tag.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - id: tag
         run: |
           v="$(sed -nE "s/^const appVersion = '([0-9.]+)'.*/\1/p" app/lib/data/app_info.dart)"
           [ -n "$v" ] || { echo "no version in app_info.dart" >&2; exit 1; }
           echo "tag=v$v-pre" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Draft the pre-release at this commit
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.tag.outputs.tag }}
-          SHA: ${{ github.sha }}
+          SHA: ${{ steps.tag.outputs.sha }}
         run: |
           v="${TAG#v}"; v="${v%-pre}"
           awk -v v="$v" '$0 ~ "^## \\[?"v"\\]?" {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
@@ -45,6 +54,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       tag: ${{ needs.draft.outputs.tag }}
+      ref: ${{ needs.draft.outputs.sha }}
     secrets: inherit
   publish:
     needs: [draft, build]
