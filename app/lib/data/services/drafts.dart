@@ -95,15 +95,6 @@ class Drafts {
     _put(key, DraftEntry(waiting: [...old.waiting, current]));
   }
 
-  /// Takes the newest waiting draft out of the list and returns it; null when none
-  /// waits. The current draft is left as it is: the caller decides where the text goes.
-  Draft? restoreNewest(String key) {
-    final waiting = entry(key).waiting;
-    if (waiting.isEmpty) return null;
-    discardNewest(key);
-    return waiting.last;
-  }
-
   /// Adds [draft] at the end of the waiting list. Blank text adds nothing.
   void addWaiting(String key, Draft draft) {
     if (draft.text.trim().isEmpty) return;
@@ -126,19 +117,6 @@ class Drafts {
           for (final d in old.waiting)
             if (!identical(d, draft)) d,
         ],
-      ),
-    );
-  }
-
-  /// Drops the newest waiting draft for good. Nothing when none waits.
-  void discardNewest(String key) {
-    final old = entry(key);
-    if (old.waiting.isEmpty) return;
-    _put(
-      key,
-      DraftEntry(
-        current: old.current,
-        waiting: old.waiting.sublist(0, old.waiting.length - 1),
       ),
     );
   }

@@ -347,20 +347,22 @@ void main() {
     expect(r.linkStates['m'], LinkState.ready);
     // The link drops (radio lost, herdr-core restarted): it comes back by itself.
     links.last.stateCtl.add(LinkState.closed);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await until(
+      () => links.length == 2 && r.linkStates['m'] == LinkState.ready,
+    );
     expect(links, hasLength(2));
     expect(r.linkStates['m'], LinkState.ready);
     // A failing reconnect backs off and keeps trying.
     failing = true;
     final next = links.length;
     links.last.stateCtl.add(LinkState.closed);
-    await Future<void>.delayed(const Duration(milliseconds: 60));
+    await until(() => links.length > next + 1 && delays.last > 1);
     expect(links.length, greaterThan(next + 1));
     expect(delays.last, greaterThan(1), reason: 'attempt count grows');
     // A refused sign-in needs the person: no retry.
     final stop = links.length;
     r.pause();
-    await Future<void>.delayed(const Duration(milliseconds: 40));
+    await pumpEventQueue(times: 200);
     expect(
       links.length,
       stop,
@@ -702,5 +704,12 @@ class FlakySecretStore extends MemorySecretStore {
   Future<void> write(String key, String value) async {
     if (failWrites) throw StateError('keystore write failed');
     await super.write(key, value);
+  }
+}
+
+/// Polls [done] between event-loop turns (zero-length timers included), never by time.
+Future<void> until(bool Function() done) async {
+  for (var i = 0; i < 2000 && !done(); i++) {
+    await Future<void>.delayed(Duration.zero);
   }
 }
