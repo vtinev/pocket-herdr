@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.14.0](https://github.com/vtinev/pocketdevdesk/compare/v0.13.1...v0.14.0) (2026-12-16)
+
+
+### Features
+
+* **app:** group settings into cards and add a support section ([faf1ea5](https://github.com/vtinev/pocketdevdesk/commit/faf1ea5d6326fbf455d63a41f53ff7e7270b8eb0))
+* **app:** hold a session to pin, summarize or end it ([9826975](https://github.com/vtinev/pocketdevdesk/commit/9826975346d64d70fe76d855226e83356fe16d60))
+* **app:** terminal keys with ctrl, alt, an arrow pad and direct typing ([bd652c0](https://github.com/vtinev/pocketdevdesk/commit/bd652c0951311e5852a32daef608448d7457f161))
+* **mods:** let a mod declare options and a bottom-bar button ([46763fe](https://github.com/vtinev/pocketdevdesk/commit/46763fe48a7a7aff6af1ad514eb1c6bd87ca8f02))
+* **pocketd:** list every agent's skills and switch models over tmux ([285a9de](https://github.com/vtinev/pocketdevdesk/commit/285a9debb01ba579b4215df47cadc7af722af618))
+* **pocketd:** summarize a session with a model run on the machine ([d963a06](https://github.com/vtinev/pocketdevdesk/commit/d963a069259de4b10b79b61ca812fbade000932c))
+
+
+### Fixes
+
+* **app:** keep offline agents, save prefs safely and close stray links ([780aa15](https://github.com/vtinev/pocketdevdesk/commit/780aa15011660b45be732fdeb94c112f67aeceee))
+* **pocketd:** harden files, risk checks and prompt parsing ([095994d](https://github.com/vtinev/pocketdevdesk/commit/095994d4ffafd528d7e223e0f630dfa58305839c))
+
 ## [0.13.1](https://github.com/vtinev/pocketdevdesk/compare/v0.13.0...v0.13.1) (2026-12-16)
 
 
