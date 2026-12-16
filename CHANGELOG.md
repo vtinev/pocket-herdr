@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.18.1](https://github.com/vtinev/pocketdevdesk/compare/v0.18.0...v0.18.1) (2026-12-16)
+
+
+### Fixes
+
+* **agents:** answer only over a ready link ([9e87940](https://github.com/vtinev/pocketdevdesk/commit/9e879407b52c3fed71f52d09539cadd599d80bef))
+* **android:** keep one model bridge per process and cancel a stuck generation ([47dad78](https://github.com/vtinev/pocketdevdesk/commit/47dad7808fbeeb1b55d1ab9efe8e82cac1cdbf95))
+* **app:** pick up a model download that finished unseen, and refuse double starts and overwrites ([8f1a436](https://github.com/vtinev/pocketdevdesk/commit/8f1a436453db1539aac5305122cfb52a3338220c))
+* **app:** time out a custom endpoint that stalls after its headers ([771c200](https://github.com/vtinev/pocketdevdesk/commit/771c200fe1e3370a7778565caae9fc489e289393))
+* **ask:** answer claude and codex approvals with arrows then enter ([6496f9a](https://github.com/vtinev/pocketdevdesk/commit/6496f9a87dd9b68a506088679f8395da99283435))
+* **chat:** keep unsure text as a draft and never send an edited first message ([b79cc62](https://github.com/vtinev/pocketdevdesk/commit/b79cc627265c2f4e1ed905781eb3f022215bb875))
+* **context:** hide more secret names and key-shaped lines from the model ([f6e6ea7](https://github.com/vtinev/pocketdevdesk/commit/f6e6ea732017b7eb811d068d73f374e311031af3))
+* **link:** close the jump host connection and report unreadable assets ([82e5f8d](https://github.com/vtinev/pocketdevdesk/commit/82e5f8dda1ced777c6735b5c7d6a35424f08ead3))
+* **machines:** keep backing off until a link stays up a minute ([8f636e1](https://github.com/vtinev/pocketdevdesk/commit/8f636e13591187bc742697d226011e9ca9c7266e))
+* **machines:** pin a tested host key only for the address it was seen at ([342ecb0](https://github.com/vtinev/pocketdevdesk/commit/342ecb0f799e6a0e47060ed9ebfaac39553e235f))
+* **mods:** check a git mod's size before writing its files ([a358286](https://github.com/vtinev/pocketdevdesk/commit/a3582866bb1a0f211040a3cc77acdf462d0c418c))
+* **mods:** end a timed out mod's whole process group ([a61e949](https://github.com/vtinev/pocketdevdesk/commit/a61e949a26dc3cd0fad376484a265938beaac50a))
+* **mods:** keep bundled mod updating and mods unchanged by their own caches ([2a389c7](https://github.com/vtinev/pocketdevdesk/commit/2a389c7af933f30c70c7871a2e136060c15532f3))
+* **mods:** read each machine and mod on its own and survive wrongly typed output ([4224449](https://github.com/vtinev/pocketdevdesk/commit/4224449131d7284f8afc5c1f98ae06c20c420ab4))
+* **notify:** stop watching a machine that stays offline ([b9a1797](https://github.com/vtinev/pocketdevdesk/commit/b9a179788f02e06ec341ce4956618a17cbcf7706))
+* **pocketd:** check a tmux pane's screen hash before its keys ([1fe6dc8](https://github.com/vtinev/pocketdevdesk/commit/1fe6dc8034f8dc2ed815077a14e20e9e0daf02ea))
+* **pocketd:** run login shell snippets through sh so fish works ([77ac74c](https://github.com/vtinev/pocketdevdesk/commit/77ac74c5f4f374eadc0e1408e6bc963526c33e7d))
+* **pocketd:** run summary clis with tools off, through sh, group killed ([b5ce2e8](https://github.com/vtinev/pocketdevdesk/commit/b5ce2e83746f1f7ba6e187f53a510985caa4bc05))
+* **update:** give up on a stalled check or download ([5746968](https://github.com/vtinev/pocketdevdesk/commit/57469689999422770d48811e44e3b8027fcc089f))
+
+
+### Performance
+
+* **pocketd:** read only a log's tail for transcripts and summaries ([a2d42a5](https://github.com/vtinev/pocketdevdesk/commit/a2d42a50db8d24d7fce3f6ac0c332cc6adfa8197))
+
 ## [0.18.0](https://github.com/vtinev/pocketdevdesk/compare/v0.17.1...v0.18.0) (2026-12-16)
 
 
