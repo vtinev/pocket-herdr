@@ -133,6 +133,23 @@ void main() {
     b.dispose();
   });
 
+  test('remembered_folders_are_newest_first', () async {
+    final prefs = MemoryPrefs();
+    final a = make(prefs)..start();
+    await a.remember('m1', '/w/one');
+    await a.remember('m2', '/w/two');
+    await a.remember('m1', '/w/three');
+    // Opened again: back to the front, once.
+    await a.remember('m1', '/w/one/');
+    final order = [('m1', '/w/one'), ('m1', '/w/three'), ('m2', '/w/two')];
+    expect(a.remembered, order);
+    a.dispose();
+    final b = make(prefs)..start();
+    await b.load();
+    expect(b.remembered, order, reason: 'the order survives a restart');
+    b.dispose();
+  });
+
   test('at_most_thirty_are_kept', () async {
     final prefs = MemoryPrefs();
     final vm = make(prefs)..start();

@@ -41,6 +41,7 @@ Future<void> main() async {
     cache: FileCacheStore(dir),
     chatCache: FileChatCache(dir),
     prefs: FilePrefStore(dir),
+    logos: FileLogoStore(dir),
     releases: const GithubReleases(),
     notifier: notifier,
     notifyTaps: taps.stream,

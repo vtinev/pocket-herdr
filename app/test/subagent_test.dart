@@ -158,4 +158,22 @@ void main() {
       containsAll([null, 'toolu_1']),
     );
   });
+
+  test('a_threads_older_page_comes_from_the_thread', () async {
+    final feed = FakeFeed()..add('m1');
+    final link = feed.fakeLinks['m1']!;
+    link.handlers['chat.older'] = (p) => {
+      'events': [
+        agentMsg('o1', p['subagent'] == null ? 'parent' : 'child').toJson(),
+      ],
+      'start': cur(0).toJson(),
+      'has_older': false,
+    };
+    final repo = ChatRepository(feed: feed, cache: MemoryChatCache());
+    final page = await repo.loadOlder('m1', 't1', cur(40), subagent: 'toolu_1');
+    expect((page.events.single as ChatMessage).text, 'child');
+    final call = link.calls.lastWhere((c) => c.$1 == 'chat.older').$2;
+    expect(call['subagent'], 'toolu_1');
+    expect(call['terminal'], 't1');
+  });
 }
