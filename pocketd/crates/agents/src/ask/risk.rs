@@ -41,6 +41,16 @@ pub fn classify(command: &str) -> Risk {
     Risk::Normal
 }
 
+/// A command shown over several rows: a wrapped line is one command, a real newline
+/// separates two, and the screen cannot tell which, so High if either reading is.
+pub(crate) fn classify_rows(command: &str) -> Risk {
+    if classify(command) == Risk::High || classify(&command.replace('\n', " ")) == Risk::High {
+        Risk::High
+    } else {
+        Risk::Normal
+    }
+}
+
 /// `> /dev/sda` overwrites a device. The null and standard-stream devices are routine.
 fn redirects_to_a_device(command: &str) -> bool {
     command.match_indices('>').any(|(i, _)| {
@@ -61,29 +71,43 @@ fn has_flag(args: &[&str], short: &[char], long: &str) -> bool {
     })
 }
 
-/// The command a stage really runs: leading variable assignments, a path prefix and wrappers
-/// that run the rest (`env`, `nohup`, `xargs`, …, with their flags) taken off.
+/// The command a stage really runs: leading variable assignments, shell keywords, a
+/// backslash, a path prefix and wrappers that run the rest (`env`, `timeout 5`, `nice -n 5`,
+/// `eval`, …, with their flags and numbers) taken off.
 fn unwrap<'a>(words: &[&'a str]) -> Vec<&'a str> {
+    const KEYWORDS: &[&str] = &[
+        "if", "then", "else", "elif", "do", "while", "until", "!", "{", "time",
+    ];
     let mut rest = words;
+    let mut wrapped = false;
     loop {
-        while rest
-            .first()
-            .is_some_and(|w| w.contains('=') || w.starts_with('-'))
-        {
+        while rest.first().is_some_and(|w| {
+            w.contains('=')
+                || w.starts_with('-')
+                || KEYWORDS.contains(w)
+                || (wrapped && is_number(w))
+        }) {
             rest = &rest[1..];
         }
-        match rest.first().map(|w| basename(w)) {
-            Some("env" | "nohup" | "time" | "command" | "xargs" | "nice" | "exec") => {
-                rest = &rest[1..]
+        match rest.first().map(|w| basename(w.trim_start_matches('\\'))) {
+            Some("env" | "nohup" | "command" | "xargs" | "nice" | "exec" | "timeout" | "eval") => {
+                rest = &rest[1..];
+                wrapped = true;
             }
             _ => break,
         }
     }
     let mut out = rest.to_vec();
     if let Some(w) = out.first_mut() {
-        *w = basename(w);
+        *w = basename(w.trim_start_matches('\\'));
     }
     out
+}
+
+/// `5`, `1.5`, `30s`, `2m`: a duration or priority a wrapper takes before its command.
+fn is_number(w: &str) -> bool {
+    w.starts_with(|c: char| c.is_ascii_digit())
+        && w.chars().all(|c| c.is_ascii_digit() || ".smhd".contains(c))
 }
 
 fn basename(word: &str) -> &str {
@@ -102,7 +126,9 @@ fn stage_is_dangerous(words: &[&str]) -> bool {
     match cmd {
         "sudo" | "doas" => true,
         // A shell given a string runs it: whatever it says, it is not shown as a command.
-        w if is_shell(w) => args.contains(&"-c"),
+        w if is_shell(w) => args
+            .iter()
+            .any(|a| a.starts_with('-') && !a.starts_with("--") && a.contains('c')),
         "find" => {
             args.contains(&"-delete")
                 || args
@@ -113,14 +139,22 @@ fn stage_is_dangerous(words: &[&str]) -> bool {
         "chmod" | "chown" => has_flag(args, &['R'], "--recursive"),
         "dd" => true,
         w if w.starts_with("mkfs") => true,
-        "git" => match args.first().copied() {
-            Some("push") => args
-                .iter()
-                .any(|a| *a == "-f" || a.starts_with("--force") || a.starts_with('+')),
-            Some("reset") => args.contains(&"--hard"),
-            Some("clean") => has_flag(&args[1..], &['f'], "--force"),
-            _ => false,
-        },
+        "git" => {
+            // Options before the subcommand (`-C repo`, `-c k=v`, `--no-pager`) are skipped.
+            let mut i = 0;
+            while i < args.len() && args[i].starts_with('-') {
+                i += if matches!(args[i], "-C" | "-c") { 2 } else { 1 };
+            }
+            let args = args.get(i..).unwrap_or(&[]);
+            match args.first().copied() {
+                Some("push") => args
+                    .iter()
+                    .any(|a| *a == "-f" || a.starts_with("--force") || a.starts_with('+')),
+                Some("reset") => args.contains(&"--hard"),
+                Some("clean") => has_flag(&args[1..], &['f'], "--force"),
+                _ => false,
+            }
+        }
         _ => false,
     }
 }
@@ -234,5 +268,39 @@ mod tests {
         assert!(!high("ls | grep sh"));
         assert!(!high("git clean -n"));
         assert!(!high("git reset --soft HEAD~1"));
+    }
+
+    #[test]
+    fn shell_flags_wrappers_options_keywords_and_backslash_are_seen_through() {
+        for c in [
+            "bash -lc 'rm -rf ~'",
+            "zsh -ec 'rm -rf x'",
+            "timeout 5 rm -rf x",
+            "nice -n 5 rm -rf x",
+            "git -C repo push --force",
+            "git -C repo reset --hard",
+            "git -c core.x=1 --no-pager clean -fd",
+            "if true; then rm -rf x; fi",
+            "while true; do rm -rf x; done",
+            "\\rm -rf x",
+            "eval 'rm -rf ~'",
+        ] {
+            assert!(high(c), "{c}");
+        }
+        for c in [
+            "bash script.sh",
+            "timeout 5 ls",
+            "git -C repo status",
+            "if true; then ls; fi",
+        ] {
+            assert!(!high(c), "{c}");
+        }
+    }
+
+    #[test]
+    fn a_command_wrapped_over_rows_is_rated_as_one_line() {
+        assert!(classify_rows("echo a && rm\n-rf build") == Risk::High);
+        assert!(classify_rows("ls\nrm -rf x") == Risk::High);
+        assert!(classify_rows("echo a\nls") == Risk::Normal);
     }
 }

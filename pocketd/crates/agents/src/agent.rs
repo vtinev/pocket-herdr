@@ -15,7 +15,8 @@ pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
     }
     let status_app = t.status.as_ref().and_then(|s| s.app.as_deref());
     let kind = if phone_shell {
-        AgentKind::Shell
+        // A shell the phone started may have an agent in front now; then it is that agent.
+        kind_from_foreground(t).unwrap_or(AgentKind::Shell)
     } else {
         match status_app {
             Some(app) => kind_from_app(app),
@@ -271,6 +272,14 @@ mod tests {
             json!({"status": {"state": "blocked", "app": "somebody"}, "labels": {"pocket-kind": "shell"}}),
         );
         assert_ne!(agent_from_terminal(&t).unwrap().phase, Phase::NeedsYou);
+    }
+
+    #[test]
+    fn a_phone_shell_running_claude_is_claude() {
+        let t = term(
+            json!({"labels": {"pocket-kind": "shell"}, "foreground": {"pid": 9, "name": "claude", "argv": ["claude"], "cwd": "/w"}}),
+        );
+        assert_eq!(agent_from_terminal(&t).unwrap().kind, AgentKind::Claude);
     }
 
     #[test]

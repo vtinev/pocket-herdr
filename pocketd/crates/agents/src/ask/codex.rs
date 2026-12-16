@@ -1,7 +1,7 @@
 //! Codex's approval prompt: a "Would you like to ..." question, details (`$ command` or
 //! `Destination: path`), then options whose last word is a key in parentheses.
 
-use super::{keys_to, nearest_above, parse_option, Parsed, ParsedChoice};
+use super::{keys_to, nearest_above, norm, parse_option, Parsed, ParsedChoice};
 use crate::{AskKind, Risk};
 
 pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
@@ -65,10 +65,6 @@ const OTHER: &str = "Other";
 const PICKER_FOOTER: &str = "enter submit ^] skip";
 const STRIP_HINT: &str = "shift+← to answer";
 
-fn norm(line: &str) -> String {
-    line.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 /// A question as the person answers it: labels in order, "Other" (typing) left out. The id
 /// is made of the question and these only, so the announced question and its open picker are
 /// the same prompt.
@@ -79,7 +75,12 @@ fn build_question(
     opener: Option<Vec<String>>,
     follows: bool,
 ) -> Option<Parsed> {
-    let offered: Vec<&String> = labels.iter().filter(|l| l.as_str() != OTHER).collect();
+    // Rows keep their screen number; only a trailing "Other" (typing) is left out.
+    let n = match labels.last() {
+        Some(l) if l == OTHER => labels.len() - 1,
+        _ => labels.len(),
+    };
+    let offered = &labels[..n];
     if offered.is_empty() || question.is_empty() {
         return None;
     }
@@ -92,7 +93,7 @@ fn build_question(
                 // Announced only: opening the picker comes first, the keys after it.
                 _ => vec!["enter".to_string()],
             };
-            ParsedChoice::new((i + 1).to_string(), (*label).clone(), keys)
+            ParsedChoice::new((i + 1).to_string(), label.clone(), keys)
         })
         .collect();
     let mut box_lines = vec![question.to_string()];
@@ -239,4 +240,19 @@ fn split_shortcut(label: &str) -> Option<(&str, &str)> {
     let open = inner.rfind(" (")?;
     let key = &inner[open + 2..];
     (!key.is_empty() && key.len() <= 6 && !key.contains(' ')).then_some((&inner[..open], key))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rows_keep_their_screen_numbers_when_other_is_in_the_middle() {
+        let labels: Vec<String> = ["Red", "Other", "Blue", "Other"].map(String::from).to_vec();
+        let p = build_question("Colour?", &labels, Some(1), None, false).unwrap();
+        let blue = p.choices.iter().find(|c| c.label == "Blue").unwrap();
+        assert_eq!(blue.id, "3");
+        assert_eq!(blue.keys, ["down", "down", "enter"]);
+        assert!(p.choices.iter().all(|c| c.id != "4"));
+    }
 }

@@ -35,13 +35,8 @@ pub fn key_bytes(key: &str) -> Option<&'static [u8]> {
 /// It hangs up only once hc has answered a request sent after the bytes: hc handles one
 /// connection's frames in order, and on a busy terminal it drops typed bytes it has not
 /// handled yet when the client hangs up (seen on the owner's long Claude sessions).
-pub async fn type_bytes(socket: &Path, terminal: &str, bytes: &[u8]) -> Result<(), HcError> {
-    type_bytes_or_untyped(socket, terminal, bytes)
-        .await
-        .map_err(|(e, _)| e)
-}
-
-/// As [`type_bytes`]; a failure also says whether the bytes may have landed (`true` once
+///
+/// A failure also says whether the bytes may have landed (`true` once
 /// they were written): only bytes that surely did not may be typed again another way.
 pub async fn type_bytes_or_untyped(
     socket: &Path,

@@ -4,7 +4,7 @@
 //! the same text printed in tool output. Every answer is cursor moves then Enter: a digit would
 //! select at once, with nothing to confirm.
 
-use super::{keys_to, parse_option, MultiState, Parsed, ParsedChoice};
+use super::{keys_to, norm, parse_option, MultiState, Parsed, ParsedChoice};
 use crate::{AskKind, Risk};
 
 const TRUST_NAV: &str = "↑/↓ Navigate · enter Confirm";
@@ -15,10 +15,6 @@ const MULTI_NAV: &str = "↑/↓ Navigate · space Toggle · enter Submit · esc
 const SINGLE_NAV_WRITE_IN: &str = "↑/↓ Navigate · enter Write-in · esc Skip";
 const MULTI_NAV_WRITE_IN: &str = "↑/↓ Navigate · space Toggle · enter Write-in · esc Skip";
 const AT_DESK: &str = "Answer it at the desk";
-
-fn norm(line: &str) -> String {
-    line.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 
 pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
     let last = lines.iter().rposition(|l| !l.trim().is_empty())?;
@@ -114,6 +110,7 @@ fn shell(lines: &[&str], footer: usize) -> Option<Parsed> {
             )
         })
         .collect();
+    let risk = Some(super::risk::classify_rows(&command));
     Some(Parsed {
         kind: AskKind::Permission,
         subject: "Run this command?".to_string(),
@@ -123,7 +120,7 @@ fn shell(lines: &[&str], footer: usize) -> Option<Parsed> {
             .iter()
             .map(|l| l.to_string())
             .collect(),
-        risk: None,
+        risk,
         cursor_on: Some(rows.cursor.to_string()),
         multi: None,
         tabs: vec![],

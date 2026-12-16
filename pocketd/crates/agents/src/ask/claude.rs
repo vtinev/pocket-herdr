@@ -340,13 +340,14 @@ fn parse_approval(lines: &[&str]) -> Option<Parsed> {
             ParsedChoice::new(o.number.to_string(), label, vec![o.number.to_string()])
         })
         .collect();
+    let risk = command.as_deref().map(super::risk::classify_rows);
     Some(Parsed {
         kind: AskKind::Permission,
         subject: nearest_above(lines, first)?,
         command,
         choices,
         box_lines: lines[start..=last].iter().map(|l| l.to_string()).collect(),
-        risk: None,
+        risk,
         cursor_on: None,
         multi: None,
         tabs: vec![],
