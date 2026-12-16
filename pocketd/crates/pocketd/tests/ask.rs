@@ -446,8 +446,9 @@ fn nothing_ticked_and_nothing_asked_goes_straight_to_submit() {
 #[test]
 fn an_unavailable_choice_says_to_answer_it_at_the_desk() {
     let dir = tempfile::tempdir().unwrap();
-    // agy calls with several questions were never captured: shown, answered at the desk.
-    let screen = fixture_screen("agy/prompts/question-single/screens/01-first-option.txt")
+    // A multi-select inside an agy call with several questions was never captured: shown,
+    // answered at the desk.
+    let screen = fixture_screen("agy/prompts/question-multi/screens/01-first-option.txt")
         .replace("Question 1/1:", "Question 1/2:");
     let (hc, mut phone) = agy_agent(dir.path(), &[screen]);
     let ask = ask_of(&mut phone);
@@ -979,6 +980,29 @@ fn codex_follows_a_call_with_several_questions() {
         changed["params"]["upsert"][0]["ask"]["subject"],
         "Include ham?"
     );
+}
+
+#[test]
+fn agy_follows_a_call_with_two_questions() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = |n: &str| fixture_screen(&format!("agy/prompts/question-two/screens/{n}.txt"));
+    let (first, second) = (f("01-first-question"), f("03-second-question"));
+    // Question one, cursor on red: Enter answers it and agy shows question two, which the
+    // phone is told about.
+    let (hc, mut phone) = agy_agent(dir.path(), &[first.clone(), first.clone(), first, second]);
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["subject"], "colour");
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["enter"]})]
+    );
+    let changed = phone.notification("agents.changed");
+    assert_eq!(changed["params"]["upsert"][0]["ask"]["subject"], "fruit");
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! Codex's approval prompt: a "Would you like to ..." question, details (`$ command` or
-//! `Destination: path`), then options whose last word is a key in parentheses.
+//! `Destination: path`), then options whose last word is a key in parentheses; its question
+//! tool; and its folder-trust screen.
 
 use super::{keys_to, nearest_above, norm, parse_option, Parsed, ParsedChoice};
 use crate::{AskKind, Risk};
@@ -8,6 +9,71 @@ pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
     question_picker(lines)
         .or_else(|| question_strip(lines))
         .or_else(|| approval(lines))
+        .or_else(|| trust(lines))
+}
+
+const TRUST_FOOTER: &str = "enter continue · esc back · ^c quit";
+
+/// The folder-trust screen of a session in a folder not trusted yet (nor under a trusted one):
+/// "Folder access", the folder, "Trust this folder? ...", then `› 1. Trust and continue` /
+/// `2. Back to Agent Command Center` and its footer as the last line. Arrows then Enter, as
+/// for Claude's and agy's trust; never a digit.
+fn trust(lines: &[&str]) -> Option<Parsed> {
+    let footer = lines.iter().rposition(|l| !l.trim().is_empty())?;
+    if norm(lines[footer]) != TRUST_FOOTER {
+        return None;
+    }
+    let mut last = footer.checked_sub(1)?;
+    while lines[last].trim().is_empty() {
+        last = last.checked_sub(1)?;
+    }
+    let mut first = last;
+    while first > 0 && parse_option(lines[first - 1]).is_some() {
+        first -= 1;
+    }
+    let mut items = Vec::new();
+    let mut cursor = None;
+    for (i, line) in lines[first..=last].iter().enumerate() {
+        let (on, number, label) = parse_option(line)?;
+        if number as usize != i + 1 || (on && cursor.is_some()) {
+            return None;
+        }
+        if on {
+            cursor = Some(i + 1);
+        }
+        items.push(label);
+    }
+    let cursor = cursor?;
+    if items.len() < 2 || !items[0].starts_with("Trust") {
+        return None;
+    }
+    let head = lines[..first]
+        .iter()
+        .rposition(|l| l.trim() == "Folder access")?;
+    lines[head..first]
+        .iter()
+        .find(|l| l.trim_start().starts_with("Trust this folder?"))?;
+    let folder = super::paragraph_after(lines, head, first)?;
+    let choices = items
+        .into_iter()
+        .enumerate()
+        .map(|(i, label)| ParsedChoice::new((i + 1).to_string(), label, keys_to(cursor, i + 1)))
+        .collect();
+    Some(Parsed {
+        kind: AskKind::Permission,
+        subject: folder,
+        command: None,
+        choices,
+        box_lines: lines[head..=last].iter().map(|l| l.to_string()).collect(),
+        // Trusting lets the agent read, edit and run things there.
+        risk: Some(Risk::High),
+        cursor_on: Some(cursor.to_string()),
+        multi: None,
+        tabs: vec![],
+        tab: None,
+        opener: None,
+        follows: false,
+    })
 }
 
 const APPROVAL_FOOTER: &str = "Press enter to confirm or esc to cancel";

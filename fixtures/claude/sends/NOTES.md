@@ -1,5 +1,7 @@
 # Claude sends: screens and log timing
 
+Prompt and input screens can be captured by hand with `tool/capture-screen.sh claude <case>`.
+
 Captured 2026-12-10 from Claude Code 2.1.341 on a labelled scratch terminal in
 `~/ph-test/c`, typed the way pocketd types: a bracketed paste through a framed
 attach, then a separate `\r`. Tool: the owner's scratchpad `sendcap.py` (not kept).
@@ -34,3 +36,6 @@ from the phone while a 25 s Bash loop ran. Claude moved the command to the
 background and took the message inside the running turn ("absorbed_mid_turn").
 The log has no user line for it: only `queue-operation` records and this
 `attachment` record of type `queued_command`, whose `prompt` is the text.
+
+## collapsed-paste (captured 2026-12-16, Claude Code 2.1.348, tmux 200x50)
+Bracketed pastes (`tmux load-buffer` + `paste-buffer -p`) into the empty box, never submitted (Ctrl-C to quit). 12 lines of 40 chars: the box shows `❯ [Pasted text #1 +12 lines]` and `paste again to expand` under it (`collapsed-paste.txt`). Then a space and one 1,500-char line: `[Pasted text #1 +12 lines] [Pasted text #2]` (no line count; `collapsed-paste-second.txt`). Then a space and `a\nb\nc`: shown as text, not collapsed (`paste-three-lines-not-collapsed.txt`). `.ansi` files are `capture-pane -e`.

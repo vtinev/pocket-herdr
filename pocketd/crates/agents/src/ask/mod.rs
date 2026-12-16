@@ -166,14 +166,14 @@ pub(crate) fn keys_to(cursor: usize, number: usize) -> Vec<String> {
     keys
 }
 
-/// The first "Yes" is the primary choice.
 /// A screen row with its runs of spaces made one.
 fn norm(line: &str) -> String {
     line.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// The first "Yes" (Codex's trust: "Trust and continue") is the primary choice.
 fn is_first_yes(done: &[Choice], label: &str) -> bool {
-    label.starts_with("Yes") && !done.iter().any(|c| c.primary)
+    (label.starts_with("Yes") || label.starts_with("Trust ")) && !done.iter().any(|c| c.primary)
 }
 
 pub(crate) const CURSORS: [char; 3] = ['❯', '›', '>'];
@@ -924,6 +924,8 @@ mod tests {
             "shell-command/screens/01-first-option",
             "question-single/screens/01-first-option",
             "trust-folder/screens/01-first-option",
+            "file-write/screens/01-first-option",
+            "question-two/screens/01-first-question",
         ] {
             let text = agy(name);
             let indented: String = text.lines().map(|l| format!("    {l}\n")).collect();
@@ -942,6 +944,9 @@ mod tests {
             "question-multi/screens/04-after-submit",
             "trust-folder/screens/03-after-yes",
             "plan-text-only/screens/01-reply-to-approve",
+            "file-write/screens/03-after-yes",
+            "file-write/screens/05-after-no",
+            "question-two/screens/07-after-submit",
         ] {
             assert_eq!(parse_prompt(AgentKind::Agy, &agy(name)), None, "{name}");
         }
@@ -1036,6 +1041,7 @@ mod tests {
             "question-single/screens/02-first-option",
             "question-single/screens/01-queued-banner",
             "exec-approval-shell/screens/01-first-option",
+            "trust-folder/screens/01-first-option",
         ] {
             let indented: String = codex(name).lines().map(|l| format!("    {l}\n")).collect();
             let quoted = format!(
@@ -1044,6 +1050,118 @@ mod tests {
             );
             assert_eq!(parse_prompt(AgentKind::Codex, &quoted), None, "{name}");
         }
+    }
+
+    #[test]
+    fn codex_trust_is_high_risk_names_its_folder_and_moves_then_enters() {
+        let p = codex_prompt("trust-folder/screens/01-first-option");
+        assert_eq!(p.ask.kind, AskKind::Permission);
+        assert_eq!(p.ask.subject, "/work/demo");
+        assert_eq!(p.ask.risk, Risk::High);
+        let choices: Vec<_> = p
+            .ask
+            .choices
+            .iter()
+            .map(|c| (c.label.as_str(), c.primary))
+            .collect();
+        assert_eq!(
+            choices,
+            [
+                ("Trust and continue", true),
+                ("Back to Agent Command Center", false)
+            ]
+        );
+        assert_eq!(p.cursor_on.as_deref(), Some("1"));
+        assert_eq!(p.keys_for["1"], ["enter"]);
+        assert_eq!(p.keys_for["2"], ["down", "enter"]);
+        let moved = codex_prompt("trust-folder/screens/02-moved-down");
+        assert_eq!(moved.cursor_on.as_deref(), Some("2"));
+        assert_eq!(moved.keys_for["1"], ["up", "enter"]);
+        assert_eq!(moved.ask.id, p.ask.id, "the cursor is not part of the id");
+        assert_eq!(
+            parse_prompt(
+                AgentKind::Codex,
+                &codex("trust-folder/screens/03-after-trust")
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn agy_file_write_names_the_file_and_moves_then_enters() {
+        let p = agy_prompt("file-write/screens/01-first-option");
+        assert_eq!(p.ask.kind, AskKind::Permission);
+        assert_eq!(p.ask.subject, "Allow creation of this file?");
+        assert_eq!(p.ask.command.as_deref(), Some("/work/demo/hello.txt"));
+        assert_eq!(p.ask.risk, Risk::Normal);
+        let choices: Vec<_> = p
+            .ask
+            .choices
+            .iter()
+            .map(|c| (c.label.as_str(), c.primary))
+            .collect();
+        assert_eq!(
+            choices,
+            [("Yes, allow creation", true), ("No, deny creation", false)]
+        );
+        assert_eq!(p.keys_for["1"], ["enter"]);
+        assert_eq!(p.keys_for["2"], ["down", "enter"]);
+        // Off the first row the footer gains "tab Amend": still the same prompt.
+        let moved = agy_prompt("file-write/screens/02-moved-down");
+        assert_eq!(moved.cursor_on.as_deref(), Some("2"));
+        assert_eq!(moved.keys_for["1"], ["up", "enter"]);
+        assert_eq!(moved.ask.id, p.ask.id);
+        // Another write to the same path with other content is another prompt.
+        let second = agy_prompt("file-write/screens/04-second-write");
+        assert_eq!(second.ask.command, p.ask.command);
+        assert_ne!(second.ask.id, p.ask.id);
+        // A write to a risky place is rated like the command.
+        let risky = agy("file-write/screens/01-first-option")
+            .replace("/work/demo/hello.txt", "/etc/sudoers");
+        let risky = parse_prompt(AgentKind::Agy, &risky).unwrap();
+        assert_eq!(risky.ask.risk, classify("/etc/sudoers"));
+    }
+
+    #[test]
+    fn agy_two_questions_in_one_call_are_answered_one_after_the_other() {
+        let first = agy_prompt("question-two/screens/01-first-question");
+        assert_eq!(first.ask.kind, AskKind::Question);
+        assert_eq!(first.ask.subject, "colour");
+        let labels: Vec<_> = first.ask.choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["red", "green"]);
+        assert!(first.ask.choices.iter().all(|c| c.unavailable.is_none()));
+        assert_eq!(first.keys_for["2"], ["down", "enter"]);
+        assert!(first.follows, "the second question follows");
+        let moved = agy_prompt("question-two/screens/02-moved-down");
+        assert_eq!(moved.ask.id, first.ask.id);
+        assert_eq!(moved.keys_for["1"], ["up", "enter"]);
+
+        let second = agy_prompt("question-two/screens/03-second-question");
+        assert_eq!(second.ask.subject, "fruit");
+        let labels: Vec<_> = second
+            .ask
+            .choices
+            .iter()
+            .map(|c| c.label.as_str())
+            .collect();
+        assert_eq!(labels, ["apple", "pear"]);
+        assert!(!second.follows, "the last one submits them all");
+        assert_ne!(second.ask.id, first.ask.id);
+        assert_eq!(
+            agy_prompt("question-two/screens/05-forward-again").ask.id,
+            second.ask.id
+        );
+        assert_eq!(
+            agy_prompt("question-two/screens/06-second-on-pear")
+                .cursor_on
+                .as_deref(),
+            Some("2")
+        );
+
+        // Back on the first: its answer is marked, and it is still the same question.
+        let back = agy_prompt("question-two/screens/04-back-to-first");
+        assert_eq!(back.ask.id, first.ask.id);
+        assert_eq!(back.ask.choices[0].label, "red");
     }
 
     #[test]

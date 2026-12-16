@@ -64,8 +64,8 @@ Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
    separate Enter. A paste that never shows there gets no Enter ("The text never
    showed in the agent's input — not sent", paste cleared, text kept): the keys
    may have gone into a dialog the phone cannot read. Claude's placeholders for
-   an image path (`[Image #`) and a collapsed paste (`[Pasted text`, assumed, not
-   captured yet), and OpenCode's paste summary (`[Pasted ~4 lines]`, for 3+ lines or
+   an image path (`[Image #`) and a collapsed paste (`[Pasted text #1 +12 lines]`,
+   or `[Pasted text #2]` for one long line; captured from 2.1.348), and OpenCode's paste summary (`[Pasted ~4 lines]`, for 3+ lines or
    over 150 characters, from its 1.19.6 source) count as shown, but only a new one: markers already in the box
    before the paste are an earlier paste's. Never `terminal.send`: it can wait up to 60 s for a desk draft
    before its Enter.
@@ -116,6 +116,15 @@ has a `NOTES.md`). Measured on scratch terminals, 2026-12-09:
   is accepted; Enter on the Write-in row opens a text field. agy never shortens a
   command (3,400 chars wrapped whole); a command taller than the read window is
   not parsed, so it gets no card.
+- Captured 2026-12-16 (`tool/capture-screen.sh`): Codex 0.177.4's folder trust
+  (`› 1. Trust and continue` / `2. Back to Agent Command Center`, footer
+  `enter continue · esc back · ^c quit`) is a high-risk choice like Claude's and
+  agy's, its Trust held. agy 1.5.32 asks before a file write only with an ask rule
+  (`permissions.ask: ["write_file(*)"]`): "Allow creation of this file?" with
+  Yes/No, the path as the command. agy asks several questions one at a time
+  (`Question 1/2`, `→ Next`, last `enter Submit All`); each is a card of its own,
+  the next pushed after the answer (as Claude's tabs). Claude collapses a paste of
+  12 lines or one 1,500-char line; 3 short lines stay as text.
 - Codex parks a question as a strip ("shift+← to answer"); hc's `terminal.keys`
   accepts `shift+left`. Codex has no multi-select tool. Its approvals need its
   footer as the last line.
@@ -129,6 +138,7 @@ has a `NOTES.md`). Measured on scratch terminals, 2026-12-09:
 
 - On a real phone: everything above.
 - The second Enter and the "Couldn't tell" path on a real agent.
-- agy file-write approvals and multi-question calls; Codex folder trust.
-- A collapsed paste: the `[Pasted text` marker is assumed, not captured. Pastes
-  under 4 chars: their Enter is trusted, not confirmed.
+- agy: an edit of an existing file (its wording may differ from "creation"), a
+  diff taller than the read window (no card), a multi-select inside a
+  several-question call (shown, answered at the desk).
+- Pastes under 4 chars: their Enter is trusted, not confirmed.
