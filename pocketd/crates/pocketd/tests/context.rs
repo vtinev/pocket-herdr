@@ -148,6 +148,28 @@ fn context_never_quotes_secret_files() {
     fs::write(repo.join("id_ed25519"), "stripe sk_live_hidden\n").unwrap();
     fs::write(repo.join("server.pem"), "stripe sk_live_hidden\n").unwrap();
     fs::write(repo.join("api_tokens.json"), "stripe sk_live_hidden\n").unwrap();
+    for name in [
+        "prod.env",
+        "env.local",
+        "app.env.production",
+        "main.tfvars",
+        "terraform.tfstate",
+        "kubeconfig",
+        "my-service-account.json",
+        "proj-firebase-adminsdk-x1.json",
+        "apikey.txt",
+        "api_key.txt",
+        ".htpasswd",
+        "htpasswd",
+        "client.ovpn",
+        "tokens.json",
+        "passwords.txt",
+        "secrets.yaml",
+        "secret_key.txt",
+        "apiToken.json",
+    ] {
+        fs::write(repo.join(name), "stripe sk_live_hidden\n").unwrap();
+    }
     fs::write(repo.join("src/pay.rs"), "fn stripe_key() {}\n").unwrap();
     let hc = FakeHc::start(dir.path(), vec![]);
     let mut phone = Phone::start(dir.path(), &hc.path);
@@ -166,4 +188,59 @@ fn context_never_quotes_secret_files() {
         .collect();
     assert_eq!(paths, ["src/pay.rs"]);
     assert!(!res.to_string().contains("sk_live_hidden"), "{res}");
+    // The tree lists no secret names either.
+    let tree: Vec<&str> = res["tree"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p.as_str().unwrap())
+        .collect();
+    assert_eq!(tree, ["src/", "src/pay.rs"], "{tree:?}");
+}
+
+#[test]
+fn context_keeps_code_named_like_secrets_and_drops_key_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    fs::create_dir_all(&repo).unwrap();
+    fs::write(repo.join("tokenizer.rs"), "fn stripe_tokenize() {}\n").unwrap();
+    fs::write(repo.join("token.rs"), "fn stripe_token() {}\n").unwrap();
+    fs::write(repo.join("password_reset.rs"), "fn stripe_reset() {}\n").unwrap();
+    fs::write(
+        repo.join("notes.md"),
+        "stripe notes\nstripe sk-abcdefghijklmnopqrstuv\nstripe AKIAABCDEFGHIJKLMNOP\n\
+         stripe ghp_abcdefghijklmnopqrstuvwx\nstripe xoxb-123-abc\n\
+         stripe -----BEGIN RSA PRIVATE KEY-----\nstripe sk-short\n",
+    )
+    .unwrap();
+    let hc = FakeHc::start(dir.path(), vec![]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let r = phone.call(
+        "project.context",
+        json!({"path": repo.to_str().unwrap(), "query": "stripe"}),
+    );
+    let res = &r["result"];
+    let mut paths: Vec<&str> = res["snippets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["path"].as_str().unwrap())
+        .collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        ["notes.md", "password_reset.rs", "token.rs", "tokenizer.rs"]
+    );
+    let text = res.to_string();
+    for leaked in [
+        "sk-abcdefghijklmnopqrstuv",
+        "AKIAABCDEFGHIJKLMNOP",
+        "ghp_abcdef",
+        "xoxb-",
+        "PRIVATE KEY",
+    ] {
+        assert!(!text.contains(leaked), "{leaked} leaked: {text}");
+    }
+    assert!(text.contains("sk-short"), "short, not a key: {text}");
 }

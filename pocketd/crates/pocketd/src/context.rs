@@ -224,19 +224,105 @@ pub async fn gather(
     })
 }
 
-/// Hidden files and folders (`.env`, `.ssh`, `.aws`), keys and names that say secret.
+/// Source files whose names may say "token" or "password" without holding one.
+const CODE_EXTS: [&str; 24] = [
+    "rs", "dart", "py", "ts", "tsx", "js", "jsx", "mjs", "cjs", "go", "java", "kt", "kts", "swift",
+    "c", "h", "cc", "cpp", "hpp", "cs", "rb", "php", "scala", "lua",
+];
+
+/// Hidden files and folders (`.env`, `.ssh`, `.aws`), keys, state and config files that
+/// hold credentials, and names with a secret word as a whole word (`tokens.json`,
+/// `secret_key.txt`; not `tokenizer.rs`, and not source files at all for that rule).
 fn secret_like(name: &str) -> bool {
     let n = name.to_lowercase();
-    n.starts_with('.')
-        || ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"]
+    if n.starts_with('.')
+        || ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "env."]
             .iter()
             .any(|k| n.starts_with(k))
-        || [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx"]
-            .iter()
-            .any(|e| n.ends_with(e))
-        || ["secret", "credential", "password", "token"]
-            .iter()
-            .any(|w| n.contains(w))
+        || n == "env"
+        || [
+            ".pem",
+            ".key",
+            ".p12",
+            ".pfx",
+            ".jks",
+            ".keystore",
+            ".kdbx",
+            ".ovpn",
+            ".tfvars",
+            ".tfstate",
+            ".env",
+        ]
+        .iter()
+        .any(|e| n.ends_with(e))
+        || [
+            ".env.",
+            "kubeconfig",
+            "service-account",
+            "service_account",
+            "adminsdk",
+            "apikey",
+            "api_key",
+            "api-key",
+            "htpasswd",
+            "credential",
+        ]
+        .iter()
+        .any(|w| n.contains(w))
+    {
+        return true;
+    }
+    let ext = n.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+    if CODE_EXTS.contains(&ext) {
+        return false;
+    }
+    // Words of the original name, so `apiToken.json` splits too.
+    let mut words: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut prev_lower = false;
+    for c in name.chars() {
+        if (!c.is_alphanumeric() || (c.is_uppercase() && prev_lower)) && !cur.is_empty() {
+            words.push(std::mem::take(&mut cur).to_lowercase());
+        }
+        if c.is_alphanumeric() {
+            cur.push(c);
+        }
+        prev_lower = c.is_lowercase();
+    }
+    if !cur.is_empty() {
+        words.push(cur.to_lowercase());
+    }
+    words.iter().any(|w| {
+        matches!(
+            w.as_str(),
+            "secret" | "secrets" | "password" | "passwords" | "passwd" | "token" | "tokens"
+        )
+    })
+}
+
+/// A run of at least `min` characters of `ok` right after `prefix` anywhere in `line`.
+fn prefixed_run(line: &str, prefix: &str, min: usize, ok: impl Fn(char) -> bool) -> bool {
+    line.match_indices(prefix).any(|(i, _)| {
+        line[i + prefix.len()..]
+            .chars()
+            .take_while(|c| ok(*c))
+            .count()
+            >= min
+    })
+}
+
+/// A line that carries a private key header or a well-known key shape.
+fn line_has_secret(line: &str) -> bool {
+    (line.contains("-----BEGIN") && line.contains("PRIVATE KEY"))
+        || prefixed_run(line, "sk-", 16, |c| {
+            c.is_ascii_alphanumeric() || c == '_' || c == '-'
+        })
+        || prefixed_run(line, "AKIA", 16, |c| {
+            c.is_ascii_digit() || c.is_ascii_uppercase()
+        })
+        || prefixed_run(line, "ghp_", 20, |c| c.is_ascii_alphanumeric() || c == '_')
+        || line.contains("xoxb-")
+        || line.contains("xoxp-")
 }
 
 fn should_skip_dir(name: &str) -> bool {
@@ -265,6 +351,10 @@ fn walk_tree(root: &Path) -> Vec<String> {
                 continue;
             };
             if ft.is_symlink() {
+                continue;
+            }
+            // The tree goes to the model too: secret file names stay out of it.
+            if secret_like(&name) {
                 continue;
             }
             if ft.is_dir() {
@@ -416,7 +506,17 @@ fn find_snippets(root: &Path, terms: &[String], budget: usize) -> Vec<Snippet> {
                 .unwrap_or(0);
             let start = best_idx.saturating_sub(SNIPPET_RADIUS);
             let end = (best_idx + SNIPPET_RADIUS + 1).min(lines.len());
-            let body = lines[start..end].join("\n");
+            let body = lines[start..end]
+                .iter()
+                .map(|l| {
+                    if line_has_secret(l) {
+                        "[line hidden]"
+                    } else {
+                        l
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
             let rel = path
                 .strip_prefix(root)
                 .map(|p| p.to_string_lossy().into_owned())
