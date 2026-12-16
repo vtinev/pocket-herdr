@@ -6,11 +6,13 @@ import 'package:pocketdevdesk/app.dart';
 import 'package:pocketdevdesk/data/models/chat_state.dart';
 import 'package:pocketdevdesk/data/models/machine_profile.dart';
 import 'package:pocketdevdesk/data/repositories/machines_repository.dart';
+import 'package:pocketdevdesk/data/services/incoming_share.dart';
 import 'package:pocketdevdesk/data/services/link.dart';
 import 'package:pocketdevdesk/data/services/machine_store.dart';
 import 'package:pocketdevdesk/data/wire/agent.dart';
 import 'package:pocketdevdesk/ui/chat/chat_screen.dart';
 import 'package:pocketdevdesk/ui/home/ask_card.dart';
+import 'package:pocketdevdesk/ui/share/share_screen.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/fakes.dart';
@@ -23,14 +25,18 @@ Future<AppServices> _appWith(
   WidgetTester tester,
   Agent a,
   String run,
-  Stream<String> taps,
-) async {
+  Stream<String> taps, {
+  ShareSource? shares,
+  List<FakeLink>? links,
+}) async {
   final services = AppServices(
     notifyTaps: taps,
+    shares: shares,
     machines: MachinesRepository(
       store: MachineStore(MemorySecretStore()),
       linkFactory: () {
         final link = FakeLink();
+        links?.add(link);
         link.handlers['agents.subscribe'] = (_) => {
           'agents': [
             {...a.toJson(), 'run_id': run},
@@ -85,6 +91,36 @@ Future<void> _tap(
     () => Future<void>.delayed(const Duration(milliseconds: 50)),
   );
   await tester.pumpAndSettle();
+}
+
+/// Lets the app act on something from outside the test's fake time (the agent feed).
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 50)),
+  );
+  await tester.pumpAndSettle();
+}
+
+class _Shares implements ShareSource {
+  _Shares(this.waiting);
+
+  final List<ShareReceipt> waiting;
+  final acked = <String>[];
+
+  @override
+  Stream<void> get changes => const Stream.empty();
+
+  @override
+  Future<List<ShareReceipt>> pending() async => [...waiting];
+
+  @override
+  Future<void> acknowledge(String id) async {
+    acked.add(id);
+    waiting.removeWhere((r) => r.id == id);
+  }
 }
 
 class _OfflineLink extends FakeLink {
@@ -273,6 +309,34 @@ void main() {
     await _tap(tester, taps, 'pocketdevdesk://agent/m/t1');
     expect(find.byType(ChatScreen), findsOneWidget);
     expect(services.toasts.message, isNull);
+    await tester.pumpWidget(PocketDevDeskApp(services: services));
+  });
+
+  testWidgets('sharing_into_a_chat_never_sends', (tester) async {
+    final shares = _Shares([
+      const ShareReceipt(id: 's1', text: 'look at this'),
+    ]);
+    final links = <FakeLink>[];
+    final a = agent('t1', title: 'Fix the build');
+    final services = await _appWith(
+      tester,
+      a,
+      'p2-2',
+      const Stream.empty(),
+      shares: shares,
+      links: links,
+    );
+    await _settle(tester);
+    expect(find.byType(ShareScreen), findsOneWidget);
+    await tester.tap(find.byKey(const Key('share-agent-m/t1')));
+    await _settle(tester);
+    expect(find.byType(ChatScreen), findsOneWidget);
+    expect(find.text('look at this'), findsOneWidget);
+    expect(shares.acked, ['s1']);
+    expect(
+      links.expand((l) => l.calls).map((c) => c.$1),
+      isNot(contains('agent.send')),
+    );
     await tester.pumpWidget(PocketDevDeskApp(services: services));
   });
 

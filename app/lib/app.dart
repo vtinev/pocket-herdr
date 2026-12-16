@@ -12,6 +12,7 @@ import 'data/repositories/launch_repository.dart';
 import 'data/repositories/mods_repository.dart';
 import 'data/repositories/preview_repository.dart';
 import 'data/services/home_widgets.dart';
+import 'data/services/incoming_share.dart';
 import 'data/services/link.dart';
 import 'data/services/notifier.dart';
 import 'data/services/update_check.dart';
@@ -44,6 +45,8 @@ import 'ui/projects/projects_view_model.dart';
 import 'ui/theme/theme_controller.dart';
 import 'ui/new_agent/new_agent_view_model.dart';
 import 'ui/settings/settings_screen.dart';
+import 'ui/share/share_flow.dart';
+import 'ui/share/share_screen.dart';
 import 'ui/shell/tabs.dart';
 import 'ui/shell/toast.dart';
 
@@ -59,6 +62,7 @@ class AppServices {
     this.notifyTaps,
     this.launchLink,
     this.homeWidgets,
+    this.shares,
   }) {
     chats = ChatRepository(feed: machines, cache: chatCache);
     files = FilesRepository(feed: machines);
@@ -166,6 +170,9 @@ class AppServices {
 
   /// The home-screen widgets; none in tests.
   final HomeWidgets? homeWidgets;
+
+  /// What other apps shared into this one; none in tests that don't share.
+  final ShareSource? shares;
   HomeWidgetsController? widgets;
 
   /// Links of tapped notifications and widgets, and the one that launched the app.
@@ -275,11 +282,22 @@ class PocketDevDeskApp extends StatefulWidget {
 class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
   AppServices get services => widget.services;
   StreamSubscription<String>? _taps;
+  late final _top = _TopRoute(onUncovered: () => _shares?.check());
+  ShareFlow? _shares;
 
   @override
   void initState() {
     super.initState();
     _taps = services.notifyTaps?.listen(_openLink);
+    if (services.shares case final s?) {
+      _shares = ShareFlow(
+        source: s,
+        present: _presentShare,
+        routeIsQuiet: () => !_top.covered,
+      );
+      // The navigator exists only after the first frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _shares?.start());
+    }
     if (services.launchLink case final l?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _openLink(l));
     }
@@ -299,7 +317,62 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
   @override
   void dispose() {
     unawaited(_taps?.cancel());
+    _shares?.dispose();
     super.dispose();
+  }
+
+  /// One share: where it goes, picked on the share screen. Nothing is sent: it lands in
+  /// a chat's composer. Back leaves it pending for the next time the app comes up.
+  Future<void> _presentShare(ShareReceipt r) async {
+    final shares = services.shares!;
+    if (r.isEmpty) {
+      if (notAddedText(r.rejected) case final t?) services.toasts.show(t);
+      await shares.acknowledge(r.id);
+      return;
+    }
+    final agents = await services.agents.agents.first;
+    final nav = services.navigatorKey.currentState;
+    if (nav == null || !mounted) return;
+    final canStart = services.machines.machines.any(
+      (m) => services.machines.linkStates[m.id] == LinkState.ready,
+    );
+    final picked = await nav.push<Object>(
+      MaterialPageRoute(
+        builder: (context) => ShareScreen(
+          receipt: r,
+          agents: agents,
+          canStartAgent: canStart,
+          onAgent: (a) => Navigator.of(context).pop(a),
+          onNewAgent: () => Navigator.of(context).pop(_ShareTo.newAgent),
+          onDiscard: () => Navigator.of(context).pop(_ShareTo.discard),
+        ),
+      ),
+    );
+    if (picked == null) return;
+    if (picked == _ShareTo.discard) {
+      await shares.acknowledge(r.id);
+      services.toasts.show('Discarded');
+      return;
+    }
+    nav.popUntil((route) => route.isFirst);
+    final context = services.navigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+    if (picked == _ShareTo.newAgent) return _newAgent(context, share: r);
+    // Done once the chat has taken it (or been left), so the next share waits.
+    final taken = Completer<void>();
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => _ChatRoute(
+            services: services,
+            item: picked as MachineAgent,
+            share: r,
+            shareTaken: taken,
+          ),
+        ),
+      ),
+    );
+    await taken.future;
   }
 
   /// A tapped notification opens that agent's chat, once hc has reported it.
@@ -404,6 +477,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
     BuildContext context, {
     String? machineId,
     String? folder,
+    ShareReceipt? share,
   }) async {
     final ready = [
       for (final m in services.machines.machines)
@@ -431,6 +505,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
         builder: (_) => NewAgentScreen(
           viewModel: vm,
           files: services.files,
+          share: share,
           onStarted: (s) async {
             if (vm.folder case final f? when f.startsWith('/')) {
               unawaited(services.projects.remember(s.machineId, f));
@@ -460,6 +535,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
                   services: services,
                   item: item,
                   sendWhenReady: s.sendWhenReady,
+                  share: share,
                 ),
               ),
             );
@@ -475,6 +551,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
     return ThemedApp(
       controller: services.theme,
       navigatorKey: services.navigatorKey,
+      navigatorObservers: [_top],
       // Honour the phone's text size, up to a point: past 1.15x a phone-sized layout
       // turns into a few words per line (seen on a phone set to large text).
       builder: (context, child) {
@@ -547,11 +624,19 @@ class _ChatRoute extends StatefulWidget {
     required this.services,
     required this.item,
     this.sendWhenReady,
+    this.share,
+    this.shareTaken,
   });
 
   final AppServices services;
   final MachineAgent item;
   final String? sendWhenReady;
+
+  /// Something shared from another app, put into the composer once the chat is up.
+  final ShareReceipt? share;
+
+  /// Completed once [share] was offered to the chat, or the chat was left.
+  final Completer<void>? shareTaken;
 
   @override
   State<_ChatRoute> createState() => _ChatRouteState();
@@ -564,7 +649,58 @@ class _ChatRouteState extends State<_ChatRoute> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.share case final r?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _takeShare(r));
+    }
+  }
+
+  Future<void> _takeShare(ShareReceipt r) async {
+    try {
+      final shares = widget.services.shares;
+      if (!mounted || shares == null) return;
+      await _vm.acceptShare(
+        r,
+        confirmMerge: _confirmMerge,
+        acknowledge: shares.acknowledge,
+      );
+    } finally {
+      _shareDone();
+    }
+  }
+
+  void _shareDone() {
+    final done = widget.shareTaken;
+    if (done != null && !done.isCompleted) done.complete();
+  }
+
+  Future<bool> _confirmMerge() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add to your draft?'),
+        content: const Text('What you shared goes below what you were typing.'),
+        actions: [
+          TextButton(
+            key: const Key('share-merge-cancel'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('share-merge-add'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    return yes ?? false;
+  }
+
+  @override
   void dispose() {
+    _shareDone();
     widget.services.chatViewModels.close(_vm);
     super.dispose();
   }
@@ -572,4 +708,40 @@ class _ChatRouteState extends State<_ChatRoute> {
   @override
   Widget build(BuildContext context) =>
       ChatScreen(viewModel: _vm, preview: widget.services.chatPreview);
+}
+
+enum _ShareTo { newAgent, discard }
+
+/// Whether a popup (an approval sheet, a dialog) is on top, and a nudge when one goes.
+class _TopRoute extends NavigatorObserver {
+  _TopRoute({required this.onUncovered});
+
+  final VoidCallback onUncovered;
+  Route<dynamic>? _top;
+
+  bool get covered => _top is PopupRoute;
+
+  void _set(Route<dynamic>? top) {
+    final was = covered;
+    _top = top;
+    if (was && !covered) onUncovered();
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _set(route);
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _set(previousRoute);
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route == _top) _set(previousRoute);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (oldRoute == _top) _set(newRoute);
+  }
 }

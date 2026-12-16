@@ -10,6 +10,7 @@ import 'data/app_info.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
 import 'data/services/home_widgets.dart';
+import 'data/services/incoming_share.dart';
 import 'data/services/machine_store.dart';
 import 'data/services/notifier.dart';
 import 'data/services/ssh_link.dart';
@@ -45,6 +46,7 @@ Future<void> main() async {
     notifyTaps: taps.stream,
     launchLink: launchLink,
     homeWidgets: widgets,
+    shares: IncomingShare(),
   );
   widgets.refreshes.listen((_) => unawaited(services.refreshWidgets()));
   // Before the first frame, so the app never flashes the default theme.

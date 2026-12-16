@@ -64,9 +64,23 @@ Iterable<Map<String, Object?>> _maps(Object? v) => v is List
     ? v.whereType<Map>().map((m) => m.cast<String, Object?>())
     : const [];
 
+/// The words for what a share could not bring, for one toast; null when nothing.
+String? notAddedText(List<Rejected> r) => switch (r.length) {
+  0 => null,
+  1 => 'Not added: ${r[0].name} (${r[0].reason})',
+  _ => 'Not added: ${r.length} items (${r[0].reason})',
+};
+
+/// Where shares wait: what [IncomingShare] offers, faked in tests.
+abstract interface class ShareSource {
+  Stream<void> get changes;
+  Future<List<ShareReceipt>> pending();
+  Future<void> acknowledge(String id);
+}
+
 /// Text and files shared into the app from other apps, staged on the phone until a chat
 /// takes them or the person discards them. Never sends anything and never opens a URL.
-class IncomingShare {
+class IncomingShare implements ShareSource {
   IncomingShare([MethodChannel? channel])
     : _channel = channel ?? const MethodChannel('dev.pocketdevdesk/share') {
     _channel.setMethodCallHandler((call) async {
@@ -78,9 +92,11 @@ class IncomingShare {
   final _changes = StreamController<void>.broadcast();
 
   /// Native says the staged shares changed (a share arrived while the app runs).
+  @override
   Stream<void> get changes => _changes.stream;
 
   /// The shares waiting, oldest first. The disk on the native side is the truth.
+  @override
   Future<List<ShareReceipt>> pending() async {
     final String? raw;
     try {
@@ -104,6 +120,7 @@ class IncomingShare {
   }
 
   /// Deletes the staged copies of [id].
+  @override
   Future<void> acknowledge(String id) async {
     try {
       await _channel.invokeMethod<void>('acknowledge', {'id': id});

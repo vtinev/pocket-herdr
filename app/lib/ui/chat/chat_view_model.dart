@@ -593,13 +593,7 @@ class ChatViewModel extends ChangeNotifier {
     for (final (name, bytes) in read) {
       await attach(bytes, name);
     }
-    if (notAdded.length == 1) {
-      toasts.show('Not added: ${notAdded[0].name} (${notAdded[0].reason})');
-    } else if (notAdded.length > 1) {
-      toasts.show(
-        'Not added: ${notAdded.length} items (${notAdded[0].reason})',
-      );
-    }
+    if (notAddedText(notAdded) case final t?) toasts.show(t);
     notifyListeners();
     return true;
   }
