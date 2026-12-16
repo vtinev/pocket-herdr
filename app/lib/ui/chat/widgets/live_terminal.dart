@@ -11,8 +11,34 @@ import '../../../data/services/pocketd_client.dart';
 import '../../theme/tokens.dart';
 
 const _mono = 'JetBrains Mono';
-const _symbols = 'Symbols Nerd Font Mono';
 const _minFont = 7.0;
+
+/// Where a character JetBrains Mono lacks is looked up, in order: Nerd Font icons, then
+/// the symbols agents draw (Claude Code's ⏺ ⎿ ⏵ ✻, ✓, braille spinners). Without them
+/// Android picks a system font of another size and shape.
+const terminalFallbackFonts = [
+  'Symbols Nerd Font Mono',
+  'Noto Sans Symbols 2',
+  'Noto Sans Symbols',
+];
+
+/// The font size for a terminal of [cols] columns in [width] points, with one cell
+/// [ratio] of the size wide: the largest that fits, or [chosen], snapped so each cell is
+/// a whole number of device pixels (fractional cells leave seams between them), and
+/// never below the smallest readable size.
+double terminalFontSize({
+  required double width,
+  required int cols,
+  required double ratio,
+  required double dpr,
+  double? chosen,
+}) {
+  final least = (_minFont * ratio * dpr).ceilToDouble();
+  final pixels = chosen != null
+      ? (chosen * ratio * dpr).roundToDouble()
+      : (width * dpr / cols).floorToDouble();
+  return math.max(pixels, least) / dpr / ratio;
+}
 
 /// A terminal's screen drawn by a real emulator at the terminal's own size, fed by
 /// [updates]. Read-only: input stays in the key row and the composer, and the emulator
@@ -375,11 +401,13 @@ class _LiveTerminalState extends State<LiveTerminal>
             opacity: widget.paused ? 0.5 : 1,
             child: LayoutBuilder(
               builder: (context, box) {
-                final fit = box.maxWidth / (_cols * _ratio);
-                // Whole quarter points, so the columns never spill by rounding.
-                final size =
-                    Tk.terminalFont ??
-                    math.max(_minFont, (fit * 4).floorToDouble() / 4);
+                final size = terminalFontSize(
+                  width: box.maxWidth,
+                  cols: _cols,
+                  ratio: _ratio,
+                  dpr: MediaQuery.devicePixelRatioOf(context),
+                  chosen: Tk.terminalFont,
+                );
                 _charWidth = size * _ratio;
                 final view = TerminalView(
                   _terminal,
@@ -389,10 +417,13 @@ class _LiveTerminalState extends State<LiveTerminal>
                   autoResize: false,
                   hardwareKeyboardOnly: true,
                   theme: _theme,
+                  // The size is fitted here: the phone's text size would widen every
+                  // cell past the fit and cut the right side off.
+                  textScaler: TextScaler.noScaling,
                   textStyle: TerminalStyle(
                     fontSize: size,
                     fontFamily: _mono,
-                    fontFamilyFallback: const [_symbols],
+                    fontFamilyFallback: terminalFallbackFonts,
                   ),
                 );
                 final width = _charWidth * _cols;

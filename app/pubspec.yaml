@@ -43,3 +43,11 @@ flutter:
     - family: Symbols Nerd Font Mono
       fonts:
         - asset: assets/fonts/SymbolsNerdFontMono-Regular.ttf
+    # Cut down to the symbol ranges terminals draw (arrows, technical, shapes,
+    # dingbats, braille); see live_terminal.dart.
+    - family: Noto Sans Symbols 2
+      fonts:
+        - asset: assets/fonts/NotoSansSymbols2-Terminal.ttf
+    - family: Noto Sans Symbols
+      fonts:
+        - asset: assets/fonts/NotoSansSymbols-Terminal.ttf
