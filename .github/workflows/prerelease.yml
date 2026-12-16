@@ -1,9 +1,11 @@
 name: prerelease
 # Each update of release-please's pull request is built exactly like a release and
-# published as the GitHub pre-release `v<next version>-pre`, signed with the release key,
+# published as the GitHub pre-release `v<next version>-pre.<run>`, signed with the release key,
 # for testing before that pull request is merged. The app's update check reads only
 # /releases/latest, which never returns a pre-release, so nobody is offered it.
-# release.yml deletes the pre-release when the real release is published.
+# Each run gets its own tag, because the "release tags" ruleset forbids deleting or moving
+# v* tags; older pre-release pages of the same version are deleted, their tags kept.
+# release.yml deletes the version's pre-release pages when the real release is published.
 on:
   push:
     branches: ['release-please--branches--main--components--pocketdevdesk']
@@ -32,7 +34,7 @@ jobs:
         run: |
           v="$(sed -nE "s/^const appVersion = '([0-9.]+)'.*/\1/p" app/lib/data/app_info.dart)"
           [ -n "$v" ] || { echo "no version in app_info.dart" >&2; exit 1; }
-          echo "tag=v$v-pre" >> "$GITHUB_OUTPUT"
+          echo "tag=v$v-pre.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Draft the pre-release at this commit
         env:
@@ -41,13 +43,10 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
           SHA: ${{ steps.tag.outputs.sha }}
         run: |
-          v="${TAG#v}"; v="${v%-pre}"
+          v="${TAG#v}"; v="${v%-pre.*}"
           awk -v v="$v" '$0 ~ "^## \\[?"v"\\]?" {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Changes since the last release." > notes.md
           { echo "Pre-release for testing before $v ships: the app does not offer it as an update. Install the APK by hand; the release, when it comes, installs over it."; echo; cat notes.md; } > body.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release delete "$TAG" --yes --cleanup-tag
-          fi
           gh release create "$TAG" --draft --prerelease --target "$SHA" --title "$TAG" --notes-file body.md
   build:
     needs: draft
@@ -65,4 +64,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.draft.outputs.tag }}
-        run: gh release edit "$TAG" --draft=false --prerelease --latest=false
+        run: |
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
+          gh release list --limit 100 --json tagName,isPrerelease \
+            --jq ".[] | select(.isPrerelease and (.tagName | startswith(\"${TAG%.*}.\")) and .tagName != \"$TAG\") | .tagName" |
+            while read -r t; do gh release delete "$t" --yes; done
