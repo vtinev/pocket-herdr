@@ -2,8 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
 import 'package:pocketdevdesk/data/wire/agent.dart';
+import 'package:pocketdevdesk/data/wire/ask.dart';
 import 'package:pocketdevdesk/ui/home/agent_card.dart';
 import 'package:pocketdevdesk/ui/home/terminal_row.dart';
+import 'package:pocketdevdesk/ui/shell/hold_button.dart';
 import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import 'support/home_fakes.dart';
@@ -30,7 +32,68 @@ Future<void> show(
   ),
 );
 
+/// A card with a prompt, counting what each gesture did.
+Future<void> showAsk(WidgetTester tester, Ask a, {required List<String> did}) =>
+    tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          body: AgentCard(
+            item: onMachine('a', agent('t1', phase: Phase.needsYou, ask: a)),
+            now: DateTime(2026, 12, 9),
+            onOpen: () => did.add('chat'),
+            ask: a,
+            answering: false,
+            onAnswer: (id) => did.add('answer $id'),
+            onHold: () => did.add('session'),
+          ),
+        ),
+      ),
+    );
+
+/// A press that lasts [d]: past the card's long press, under a hold's time or over it.
+Future<void> press(WidgetTester tester, Finder f, Duration d) async {
+  final g = await tester.startGesture(tester.getCenter(f));
+  await tester.pump(); // the first frame starts a hold's fill
+  await tester.pump(d);
+  await g.up();
+  await tester.pump();
+}
+
 void main() {
+  testWidgets('a_slow_tap_on_a_choice_answers_and_opens_nothing', (
+    tester,
+  ) async {
+    final did = <String>[];
+    await showAsk(tester, ask(), did: did);
+    await press(tester, find.text('No'), const Duration(milliseconds: 550));
+    expect(did, ['answer 2'], reason: 'not the session sheet');
+  });
+
+  testWidgets('holding_a_risky_choice_answers_and_opens_nothing', (
+    tester,
+  ) async {
+    final did = <String>[];
+    await showAsk(tester, ask(risk: Risk.high), did: did);
+    await press(
+      tester,
+      find.byType(HoldButton),
+      const Duration(milliseconds: 900),
+    );
+    expect(did, ['answer 1'], reason: 'not the session sheet');
+  });
+
+  testWidgets(
+    'a_long_press_elsewhere_on_a_card_with_a_prompt_opens_its_actions',
+    (tester) async {
+      final did = <String>[];
+      await showAsk(tester, ask(), did: did);
+      await tester.longPress(find.text('Fix the thing'));
+      await tester.tap(find.text('Fix the thing'));
+      expect(did, ['session', 'chat']);
+    },
+  );
+
   testWidgets('a_needs_you_agent_without_a_prompt_says_open_it', (
     tester,
   ) async {
