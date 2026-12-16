@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
@@ -32,6 +34,7 @@ Widget app(HomeViewModel m, {void Function(MachineAgent)? onOpen}) =>
     );
 
 void main() {
+  _cardsKeepTheirPlace();
   testWidgets('plus_starts_a_new_agent', (tester) async {
     final m = await model([]);
     var opened = 0;
@@ -375,6 +378,28 @@ void main() {
     expect(pathOf('wsl-cleanup · 1'), isNull, reason: 'no folder of its name');
   });
 
+  testWidgets('a_project_on_two_machines_shows_neither_logo', (tester) async {
+    final m = await model([
+      onMachine('a', agent('t1', cwd: '/w/app')),
+      onMachine('b', agent('t2', cwd: '/w/app')),
+      onMachine('a', agent('t3', cwd: '/w/site')),
+      onMachine('a', agent('t4', cwd: '/w/site')),
+    ]);
+    m.sortMode = SortMode.projects;
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    bool hasInfo(String group) => find
+        .ancestor(
+          of: find.text(group),
+          matching: find.byType(ProjectInfoBuilder),
+        )
+        .evaluate()
+        .isNotEmpty;
+    expect(find.text('app · 2'), findsOneWidget);
+    expect(hasInfo('app · 2'), isFalse, reason: 'not one machine\'s logo');
+    expect(hasInfo('site · 2'), isTrue, reason: 'one folder on one machine');
+  });
+
   testWidgets('idle_agents_fold_away_under_what_needs_attention', (
     tester,
   ) async {
@@ -458,5 +483,37 @@ void main() {
     final p = NotifyPolicy();
     p.update([], DateTime(2026), foreground: false);
     expect(p.update([forced], DateTime(2026), foreground: false), isEmpty);
+  });
+}
+
+class _LiveSource extends FakeSource {
+  _LiveSource(super.list);
+  final ctl = StreamController<List<MachineAgent>>();
+  @override
+  Stream<List<MachineAgent>> get agents => ctl.stream;
+}
+
+void _cardsKeepTheirPlace() {
+  testWidgets('a card keeps its state when the card above it leaves', (
+    tester,
+  ) async {
+    final a = onMachine('a', agent('t1', phase: Phase.working));
+    final b = onMachine('a', agent('t2', phase: Phase.working));
+    final src = _LiveSource([a, b]);
+    final m = HomeViewModel(
+      source: src,
+      prefs: MemoryPrefs(),
+      toasts: Toasts(),
+    );
+    await m.load();
+    src.ctl.add([a, b]);
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    final before = tester.element(find.byKey(const ValueKey('a/t2')));
+    src.ctl.add([b]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('a/t1')), findsNothing);
+    expect(tester.element(find.byKey(const ValueKey('a/t2'))), same(before));
   });
 }

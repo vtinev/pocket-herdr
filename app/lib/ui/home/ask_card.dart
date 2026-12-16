@@ -29,7 +29,7 @@ class AskCard extends StatefulWidget {
   final String? refusal;
 
   static final _approves = RegExp(
-    r'^\s*(yes|allow|approve|run|accept)\b',
+    r'^\s*(yes|allow|approve|run|accept|trust)\b',
     caseSensitive: false,
   );
   static final _standing = RegExp(

@@ -75,7 +75,10 @@ class HomeScreen extends StatelessWidget {
     final own = s.items.where(
       (a) => folderOf(a).isNotEmpty && folderOf(a).split('/').last == s.title,
     );
-    if (own.isEmpty) {
+    // Same-named folders on two machines (or in two places) have their own logos
+    // and branches: the header shows neither rather than one of them.
+    final places = {for (final a in own) (a.machineId, folderOf(a))};
+    if (places.length != 1) {
       return Row(
         children: [
           ProjectLogo(info: null, name: s.title, size: 24),
@@ -169,6 +172,13 @@ class HomeScreen extends StatelessWidget {
       SliverList.separated(
         itemCount: s.items.length,
         separatorBuilder: (_, _) => const SizedBox(height: Tk.s8),
+        // Keys follow their agent when a row above leaves, so a tap in progress survives.
+        findItemIndexCallback: (key) {
+          final i = s.items.indexWhere(
+            (it) => ValueKey('${it.machineId}/${it.agent.terminal}') == key,
+          );
+          return i < 0 ? null : i;
+        },
         itemBuilder: (context, i) {
           final item = s.items[i];
           if (item.agent.kind == AgentKind.shell) {
@@ -179,9 +189,9 @@ class HomeScreen extends StatelessWidget {
             );
           }
           return Padding(
+            key: ValueKey('${item.machineId}/${item.agent.terminal}'),
             padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
             child: AgentCard(
-              key: ValueKey('${item.machineId}/${item.agent.terminal}'),
               item: item,
               now: now,
               onOpen: () => onOpen(item),

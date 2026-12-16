@@ -99,137 +99,169 @@ class AgentCard extends StatelessWidget {
         side: needs ? BorderSide(color: Tk.attention) : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        onLongPress: onHold,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Tk.s16,
-            vertical: Tk.s12,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: onOpen,
+            onLongPress: onHold,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                Tk.s16,
+                Tk.s12,
+                Tk.s16,
+                ask == null ? Tk.s12 : 0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ProviderLogo(a.kind),
-                  const SizedBox(width: Tk.s12),
-                  Expanded(
-                    child: Text(
-                      a.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
+                  Row(
+                    children: [
+                      ProviderLogo(a.kind),
+                      const SizedBox(width: Tk.s12),
+                      Expanded(
+                        child: Text(
+                          a.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                          ),
+                        ),
                       ),
-                    ),
+                      if (pinned) ...[
+                        const SizedBox(width: Tk.s8),
+                        Icon(
+                          Icons.push_pin_outlined,
+                          key: const Key('pinned'),
+                          size: 14,
+                          color: Tk.muted,
+                          semanticLabel: 'Pinned',
+                        ),
+                      ],
+                      if (finished && a.phase != Phase.needsYou) ...[
+                        const SizedBox(width: Tk.s8),
+                        Text(
+                          'Done',
+                          style: TextStyle(color: Tk.ok, fontSize: 12),
+                        ),
+                      ],
+                      if (_phaseDot(a.phase) case final dot?) ...[
+                        const SizedBox(width: Tk.s8),
+                        DecoratedBox(
+                          key: const Key('phase-dot'),
+                          decoration: BoxDecoration(
+                            color: dot,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const SizedBox.square(dimension: 8),
+                        ),
+                      ],
+                    ],
                   ),
-                  if (pinned) ...[
-                    const SizedBox(width: Tk.s8),
-                    Icon(
-                      Icons.push_pin_outlined,
-                      key: const Key('pinned'),
-                      size: 14,
-                      color: Tk.muted,
-                      semanticLabel: 'Pinned',
-                    ),
-                  ],
-                  if (finished && a.phase != Phase.needsYou) ...[
-                    const SizedBox(width: Tk.s8),
-                    Text('Done', style: TextStyle(color: Tk.ok, fontSize: 12)),
-                  ],
-                  if (_phaseDot(a.phase) case final dot?) ...[
-                    const SizedBox(width: Tk.s8),
-                    DecoratedBox(
-                      key: const Key('phase-dot'),
-                      decoration: BoxDecoration(
-                        color: dot,
-                        shape: BoxShape.circle,
+                  const SizedBox(height: Tk.s4),
+                  Padding(
+                    // Under the title, past the logo.
+                    padding: const EdgeInsets.only(left: 30),
+                    child: ProjectInfoBuilder(
+                      backend: info,
+                      machineId: item.machineId,
+                      path: (a.projectRoot ?? a.cwd).replaceAll(
+                        RegExp(r'/+$'),
+                        '',
                       ),
-                      child: const SizedBox.square(dimension: 8),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: Tk.s4),
-              Padding(
-                // Under the title, past the logo.
-                padding: const EdgeInsets.only(left: 30),
-                child: ProjectInfoBuilder(
-                  backend: info,
-                  machineId: item.machineId,
-                  path: (a.projectRoot ?? a.cwd).replaceAll(RegExp(r'/+$'), ''),
-                  builder: (context, p) => Text(
-                    [
-                      a.projectName,
-                      ?p?.branchLabel,
-                      ?a.paneLabel,
-                      item.machineName,
-                      age,
-                    ].join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Tk.muted, fontSize: 13),
-                  ),
-                ),
-              ),
-              if (item.stale && item.offlineReason != null) ...[
-                const SizedBox(height: Tk.s4),
-                Text(
-                  seen == null
-                      ? item.offlineReason!
-                      : '${item.offlineReason!} · last seen ${_seenText(ago(seen))}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Tk.attention, fontSize: 13),
-                ),
-              ] else if (a.activity != null) ...[
-                const SizedBox(height: Tk.s4),
-                Text(
-                  a.activity!,
-                  // Two lines only for what needs the person; the rest stays quiet.
-                  maxLines: needs ? 2 : 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14),
-                ),
-              ],
-              // Waiting on the person with nothing the phone could read (and not an answer just
-              // given): point at the real screen, where the prompt is.
-              if (needs &&
-                  ask == null &&
-                  a.ask == null &&
-                  !item.stale &&
-                  onOpenScreen != null) ...[
-                const SizedBox(height: Tk.s8),
-                InkWell(
-                  onTap: onOpenScreen,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: Tk.minTouch),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Needs you — open it to answer',
+                      builder: (context, p) => Text(
+                        [
+                          a.projectName,
+                          ?p?.branchLabel,
+                          ?a.paneLabel,
+                          item.machineName,
+                          age,
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: Tk.muted, fontSize: 13),
                       ),
                     ),
                   ),
+                  if (item.stale && item.offlineReason != null) ...[
+                    const SizedBox(height: Tk.s4),
+                    Text(
+                      seen == null
+                          ? item.offlineReason!
+                          : '${item.offlineReason!} · last seen ${_seenText(ago(seen))}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Tk.attention, fontSize: 13),
+                    ),
+                  ] else if (a.activity != null) ...[
+                    const SizedBox(height: Tk.s4),
+                    Text(
+                      a.activity!,
+                      // Two lines only for what needs the person; the rest stays quiet.
+                      maxLines: needs ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                  ],
+                  // Waiting on the person with nothing the phone could read (and not an answer just
+                  // given): point at the real screen, where the prompt is.
+                  if (needs &&
+                      ask == null &&
+                      a.ask == null &&
+                      !item.stale &&
+                      onOpenScreen != null) ...[
+                    const SizedBox(height: Tk.s8),
+                    InkWell(
+                      onTap: onOpenScreen,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: Tk.minTouch,
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Needs you — open it to answer',
+                            style: TextStyle(color: Tk.muted, fontSize: 13),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          // The prompt sits outside the card's long press: a slow tap or a hold on a
+          // choice must answer, never lose the arena to the session sheet (500 ms).
+          if (ask != null)
+            GestureDetector(
+              onTap: onOpen,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Tk.s16,
+                  Tk.s12,
+                  Tk.s16,
+                  Tk.s12,
                 ),
-              ],
-              if (ask != null) ...[
-                const SizedBox(height: Tk.s12),
-                AskCard(
+                child: AskCard(
                   key: ValueKey('ask/${ask!.id}'),
                   ask: ask!,
                   enabled: !item.stale && !answering && a.can('answer'),
                   onChoose: onAnswer,
                   onSubmit: onAnswerMany,
-                  refusal: refusal ?? a.whyNot('answer'),
+                  // Stale with no reason yet: the link is coming back. The choices
+                  // are off until then; this says why a tap does nothing.
+                  refusal:
+                      refusal ??
+                      (item.stale && item.offlineReason == null
+                          ? 'Connecting to ${item.machineName}…'
+                          : a.whyNot('answer')),
                 ),
-              ],
-            ],
-          ),
-        ),
+              ),
+            ),
+        ],
       ),
     );
     return Opacity(opacity: item.stale ? 0.6 : 1, child: card);

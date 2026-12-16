@@ -871,6 +871,9 @@ void main() {
     expect(AskCard.needsHold(c('Yes, run command'), false), isFalse);
     expect(AskCard.needsHold(c('Yes, run command'), true), isTrue);
     expect(AskCard.needsHold(c('No, cancel'), true), isFalse);
+    // Codex's folder trust (high risk) words its Yes this way.
+    expect(AskCard.needsHold(c('Trust and continue'), true), isTrue);
+    expect(AskCard.needsHold(c('Back to Agent Command Center'), true), isFalse);
   });
 
   testWidgets('a_permission_choice_the_phone_cannot_give_is_dimmed_with_why', (
