@@ -28,11 +28,10 @@ pub const NO_CHAT: i64 = -32041;
 pub const NO_LOG: i64 = -32042;
 pub const LOG_UNREADABLE: i64 = -32043;
 pub const AGENT_CHANGED: i64 = -32044;
-/// The agent's backend cannot do this (yet): data `{"capability": <name>}`, the
-/// message says why.
-pub const UNSUPPORTED: i64 = -32045;
 /// tmux failed: data `{"kind": "missing" | "no_server" | "failed" | "timeout"}`.
 pub const TMUX_ERROR: i64 = -32051;
+/// A summary CLI ran and failed, or took too long.
+pub const SUMMARY_FAILED: i64 = -32053;
 
 /// A JSON-RPC error to send back.
 #[derive(Debug, Clone, PartialEq)]

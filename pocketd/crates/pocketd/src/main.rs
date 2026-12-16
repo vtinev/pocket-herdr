@@ -10,6 +10,7 @@ mod screen;
 mod serve;
 mod start;
 mod state;
+mod summarize;
 mod tmux;
 mod wire_io;
 

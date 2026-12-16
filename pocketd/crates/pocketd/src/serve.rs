@@ -614,6 +614,39 @@ impl Session {
             self.spawn_project_info(id, &req["params"]);
             return;
         }
+        // A summary is a model call on this machine: off the request loop too.
+        if method == "agent.summarize" && !id.is_null() {
+            match self.summarize_plan(&req["params"]) {
+                Ok((cli, model, log)) => {
+                    let (out, id) = (self.out.clone(), id.clone());
+                    tokio::spawn(async move {
+                        match crate::summarize::run(&cli, &model, &log).await {
+                            Ok(v) => out.response(&id, v),
+                            Err(e) => out.error(&id, &e),
+                        }
+                    });
+                }
+                Err(e) => self.out.error(id, &e),
+            }
+            return;
+        }
+        // OpenCode's model list is a slow subprocess: off the request loop.
+        if method == "agent.models" && !id.is_null() {
+            match self.models_plan(&req["params"]).await {
+                Ok(ModelsPlan::Opencode { bin, cwd }) => {
+                    let (out, id) = (self.out.clone(), id.clone());
+                    tokio::spawn(async move {
+                        match run_opencode_models(&bin, &cwd).await {
+                            Ok(v) => out.response(&id, v),
+                            Err(e) => out.error(&id, &e),
+                        }
+                    });
+                }
+                Ok(ModelsPlan::Done(v)) => self.out.response(id, v),
+                Err(e) => self.out.error(id, &e),
+            }
+            return;
+        }
         let result = self.dispatch(method, &req["params"]).await;
         if id.is_null() {
             return; // a notification: nothing to answer
@@ -644,17 +677,25 @@ impl Session {
             if !self.ready {
                 return Err(hello_first());
             }
+            let options = match &params["options"] {
+                Value::Null => serde_json::Map::new(),
+                Value::Object(m) => m.clone(),
+                _ => return Err(RpcError::new(INVALID_PARAMS, "options: an object")),
+            };
             Ok((
                 param_str(params, "name")?.to_string(),
                 params["arg"].as_str().map(str::to_string),
+                options,
             ))
         })();
         let (out, id, home) = (self.out.clone(), id.clone(), self.home.clone());
         tokio::spawn(async move {
             let result = match args {
-                Ok((name, arg)) => crate::mods::run(&home, &name, arg.as_deref())
-                    .await
-                    .map(|blocks| json!({"blocks": blocks})),
+                Ok((name, arg, options)) => {
+                    crate::mods::run(&home, &name, arg.as_deref(), &options)
+                        .await
+                        .map(|blocks| json!({"blocks": blocks}))
+                }
                 Err(e) => Err(e),
             };
             match result {
@@ -810,14 +851,7 @@ impl Session {
             }
             "agent.put" => {
                 let t = param_str(params, "terminal")?;
-                if t.starts_with("tmux-") {
-                    return Err(RpcError::new(
-                        UNSUPPORTED,
-                        "Attaching files isn't available for tmux yet",
-                    ));
-                }
                 self.check_run(t, params).await?;
-                let hc = connected(&self.hc)?;
                 let name = param_str(params, "name")?;
                 let data = param_str(params, "data")?;
                 // A bare file name: hc keeps it, and a path in it would be a path.
@@ -828,7 +862,18 @@ impl Session {
                 if data.len() > 8 * 1024 * 1024 / 3 * 4 + 4 {
                     return Err(RpcError::new(INVALID_PARAMS, "data: at most 8 MiB"));
                 }
-                let r: Value = hc
+                if t.starts_with("tmux-") {
+                    // Only a listed pane has a folder: never a path made of the address.
+                    self.pane_id(t)?;
+                    let bytes = crate::fs::unbase64(data)
+                        .ok_or_else(|| RpcError::new(INVALID_PARAMS, "data: base64"))?;
+                    // Where hc keeps its own: one folder per terminal, never overwritten.
+                    let dir = self.home.join(".local/state/pocketdevdesk/files").join(t);
+                    let path = crate::fs::put_new(&dir, name, &bytes)
+                        .map_err(|e| crate::fs::fs_error(&e, &dir))?;
+                    return Ok(json!({"path": path}));
+                }
+                let r: Value = connected(&self.hc)?
                     .call(
                         "terminal.put",
                         json!({"terminal": t, "name": name, "data": data}),
@@ -838,10 +883,12 @@ impl Session {
                 Ok(json!({"path": r["path"]}))
             }
             "fs.list" => {
-                crate::fs::list(&crate::fs::resolve(param_str(params, "path")?, &self.home)?)
+                let path = crate::fs::resolve(param_str(params, "path")?, &self.home)?;
+                blocking(move || crate::fs::list(&path)).await
             }
             "fs.read" => {
-                crate::fs::read(&crate::fs::resolve(param_str(params, "path")?, &self.home)?)
+                let path = crate::fs::resolve(param_str(params, "path")?, &self.home)?;
+                blocking(move || crate::fs::read(&path)).await
             }
             "fs.write" => {
                 let expect = params.get("expect");
@@ -852,22 +899,17 @@ impl Session {
                         "expect: the size and mtime that fs.read gave",
                     ));
                 };
-                crate::fs::write(
-                    &crate::fs::resolve(param_str(params, "path")?, &self.home)?,
-                    param_str(params, "text")?,
-                    size,
-                    mtime,
-                )
+                let path = crate::fs::resolve(param_str(params, "path")?, &self.home)?;
+                let text = param_str(params, "text")?.to_string();
+                blocking(move || crate::fs::write(&path, &text, size, mtime)).await
             }
             "fs.chunk" => {
                 let offset = params
                     .get("offset")
                     .and_then(Value::as_u64)
                     .ok_or_else(|| RpcError::new(INVALID_PARAMS, "offset must be a number"))?;
-                crate::fs::chunk(
-                    &crate::fs::resolve(param_str(params, "path")?, &self.home)?,
-                    offset,
-                )
+                let path = crate::fs::resolve(param_str(params, "path")?, &self.home)?;
+                blocking(move || crate::fs::chunk(&path, offset)).await
             }
             "mods.list" => Ok(crate::mods::list(&self.home)),
             "mods.install" => crate::mod_source::install(
@@ -888,6 +930,43 @@ impl Session {
                 let commands = agents::commands::commands_for(a.kind, &self.home, &project);
                 Ok(json!({"commands": commands}))
             }
+            "agent.type" => {
+                // Straight from the phone's keyboard, as typed: only into a plain shell. An
+                // agent's screen may hold a prompt a typed letter would answer.
+                let t = param_str(params, "terminal")?;
+                self.check_run(t, params).await?;
+                // The live read decides (never the cache): `Ok(false)` is a plain shell.
+                let shell = matches!(self.guard(t, params, Stage::Keys).await, Ok(false));
+                if !shell {
+                    return Err(RpcError::new(
+                        INVALID_PARAMS,
+                        "Typing straight in is only for a plain terminal",
+                    ));
+                }
+                let text = param_str(params, "text")?;
+                if text.is_empty()
+                    || text.chars().count() > 256
+                    || text.chars().any(char::is_control)
+                {
+                    return Err(RpcError::new(
+                        INVALID_PARAMS,
+                        "text: 1 to 256 characters, no control keys (they are keys)",
+                    ));
+                }
+                self.term_type(t, text.as_bytes())
+                    .await
+                    .map_err(|(e, maybe)| {
+                        if maybe {
+                            RpcError::new(
+                                UNCONFIRMED,
+                                "Couldn't tell if it was typed — look at the screen",
+                            )
+                        } else {
+                            e
+                        }
+                    })?;
+                Ok(json!({}))
+            }
             "agent.keys" => {
                 let t = param_str(params, "terminal")?;
                 self.check_run(t, params).await?;
@@ -895,9 +974,8 @@ impl Session {
                 self.guard(t, params, Stage::Keys).await?;
                 let bytes: Vec<u8> = keys
                     .iter()
-                    .filter_map(|k| hc::key_bytes(k))
+                    .filter_map(|k| crate::tmux::key_bytes(k))
                     .flatten()
-                    .copied()
                     .collect();
                 // Typed at once; terminal.keys is the fallback, slow but always there, and
                 // only for keys that surely did not land: a second arrow moves on, a second
@@ -913,8 +991,12 @@ impl Session {
                     if t.starts_with("tmux-") {
                         return Err(e);
                     }
-                    // terminal.keys presses after ~3 s of quiet: no gap before an Enter.
-                    if keys.iter().any(|k| k == "enter") {
+                    // terminal.keys presses after ~3 s of quiet: no gap before an Enter,
+                    // and it knows only the panel's keys.
+                    if keys
+                        .iter()
+                        .any(|k| k == "enter" || hc::key_bytes(k).is_none())
+                    {
                         return Err(RpcError::new(HC_ERROR, "Couldn't type into the terminal"));
                     }
                     self.term_keys(t, &keys).await?;
@@ -986,31 +1068,35 @@ impl Session {
     /// `agent.models`: the models the agent's own picker offers. Claude's and Codex's are
     /// read from the picker itself (opened, read, closed); OpenCode's from its CLI.
     async fn models(&mut self, params: &Value) -> Result<Value, RpcError> {
-        let t = param_str(params, "terminal")?.to_string();
-        if t.starts_with("tmux-") {
-            return Err(unsupported("model"));
+        match self.models_plan(params).await? {
+            ModelsPlan::Done(v) => Ok(v),
+            ModelsPlan::Opencode { bin, cwd } => run_opencode_models(&bin, &cwd).await,
         }
+    }
+
+    /// Everything of `agent.models` that needs the session; OpenCode's slow CLI call is
+    /// left to the caller, so it can run off the request loop.
+    async fn models_plan(&mut self, params: &Value) -> Result<ModelsPlan, RpcError> {
+        self.ready()?;
+        let t = param_str(params, "terminal")?.to_string();
         let kind = self.model_ready(&t, params).await?;
-        let rows = if kind == AgentKind::Opencode {
-            self.opencode_models(&t).await?
-        } else {
-            let screen = self.open_model_picker(&t, kind).await?;
-            // Closed again at once: reading is all this was for.
-            let _ = self.term_type(&t, ESC).await;
-            parse_picker(kind, &screen)
-                .map(|p| p.rows)
-                .unwrap_or_default()
-        };
-        Ok(json!({"models": rows}))
+        if kind == AgentKind::Opencode {
+            let (bin, cwd) = self.opencode_cmd(&t)?;
+            return Ok(ModelsPlan::Opencode { bin, cwd });
+        }
+        let screen = self.open_model_picker(&t, kind).await?;
+        // Closed again at once: reading is all this was for.
+        let _ = self.term_type(&t, ESC).await;
+        let rows = parse_picker(kind, &screen)
+            .map(|p| p.rows)
+            .unwrap_or_default();
+        Ok(ModelsPlan::Done(json!({"models": rows})))
     }
 
     /// `agent.set_model {terminal, id}`: picks `id` in the agent's own picker, for this
     /// session only, one checked step at a time. Anything unexpected backs out with Esc.
     async fn set_model(&mut self, params: &Value) -> Result<Value, RpcError> {
         let t = param_str(params, "terminal")?.to_string();
-        if t.starts_with("tmux-") {
-            return Err(unsupported("model"));
-        }
         self.check_run(&t, params).await?;
         let id = param_str(params, "id")?.to_string();
         let kind = self.model_ready(&t, params).await?;
@@ -1198,6 +1284,12 @@ impl Session {
 
     /// `opencode models --verbose`, run by the agent's own binary in its folder.
     async fn opencode_models(&self, t: &str) -> Result<Vec<agents::models::ModelRow>, RpcError> {
+        let (bin, cwd) = self.opencode_cmd(t)?;
+        opencode_rows(&bin, &cwd).await
+    }
+
+    /// The OpenCode binary of terminal `t` and the folder to run it in.
+    fn opencode_cmd(&self, t: &str) -> Result<(PathBuf, PathBuf), RpcError> {
         let term = self
             .table
             .terminal(t)
@@ -1223,28 +1315,7 @@ impl Session {
                 None
             });
         let bin = bin.unwrap_or_else(|| PathBuf::from("opencode"));
-        let out = tokio::time::timeout(
-            Duration::from_secs(20),
-            tokio::process::Command::new(&bin)
-                .args(["models", "--verbose"])
-                .current_dir(work_dir(term))
-                .stdin(std::process::Stdio::null())
-                .kill_on_drop(true)
-                .output(),
-        )
-        .await
-        .map_err(|_| RpcError::new(NO_MODELS, "OpenCode took too long to list its models"))?
-        .map_err(|e| {
-            RpcError::new(
-                NO_MODELS,
-                format!("Couldn't ask OpenCode for its models: {e}"),
-            )
-        })?;
-        let rows = opencode_models(&String::from_utf8_lossy(&out.stdout));
-        if rows.is_empty() {
-            return Err(RpcError::new(NO_MODELS, "OpenCode listed no models"));
-        }
-        Ok(rows)
+        Ok((bin, PathBuf::from(work_dir(term))))
     }
 
     /// The log a line sent to `t` will show up in, if pocketd can tell: for Claude the
@@ -3011,6 +3082,26 @@ impl Session {
         Ok(json!({"sub": sub, "cols": cols, "rows": rows}))
     }
 
+    /// Checks an `agent.summarize` call and reads the chat log it will summarize.
+    fn summarize_plan(&mut self, params: &Value) -> Result<(String, String, String), RpcError> {
+        self.ready()?;
+        let terminal = param_str(params, "terminal")?;
+        let cli = param_str(params, "cli")?;
+        let model = match params.get("model") {
+            None | Some(Value::Null) => "",
+            Some(Value::String(s)) => s.as_str(),
+            Some(_) => return Err(RpcError::new(INVALID_PARAMS, "model: a string")),
+        };
+        crate::summarize::check(cli, model)?;
+        let mut source = self.open_source(terminal, None, None, false)?;
+        let page = source.window(200).map_err(unreadable)?;
+        Ok((
+            cli.to_string(),
+            model.to_string(),
+            crate::summarize::log_text(&page.events),
+        ))
+    }
+
     fn chat_older(&mut self, params: &Value) -> Result<Value, RpcError> {
         let terminal = param_str(params, "terminal")?;
         let before: Cursor = serde_json::from_value(params["before"].clone())
@@ -3071,6 +3162,49 @@ fn live_phase(a: &agents::Agent) -> bool {
 
 /// What a failed tmux command means to the phone: a pane that is gone, or is not the one
 /// listed, is `NO_SUCH_TERMINAL`; anything else `TMUX_ERROR` with its kind.
+/// A filesystem call on the blocking pool, so a slow disk never stalls the request loop.
+async fn blocking(
+    f: impl FnOnce() -> Result<Value, RpcError> + Send + 'static,
+) -> Result<Value, RpcError> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| RpcError::new(INVALID_PARAMS, format!("file call failed: {e}")))?
+}
+
+enum ModelsPlan {
+    Done(Value),
+    Opencode { bin: PathBuf, cwd: PathBuf },
+}
+
+async fn run_opencode_models(bin: &Path, cwd: &Path) -> Result<Value, RpcError> {
+    Ok(json!({"models": opencode_rows(bin, cwd).await?}))
+}
+
+async fn opencode_rows(bin: &Path, cwd: &Path) -> Result<Vec<agents::models::ModelRow>, RpcError> {
+    let out = tokio::time::timeout(
+        Duration::from_secs(20),
+        tokio::process::Command::new(bin)
+            .args(["models", "--verbose"])
+            .current_dir(cwd)
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| RpcError::new(NO_MODELS, "OpenCode took too long to list its models"))?
+    .map_err(|e| {
+        RpcError::new(
+            NO_MODELS,
+            format!("Couldn't ask OpenCode for its models: {e}"),
+        )
+    })?;
+    let rows = opencode_models(&String::from_utf8_lossy(&out.stdout));
+    if rows.is_empty() {
+        return Err(RpcError::new(NO_MODELS, "OpenCode listed no models"));
+    }
+    Ok(rows)
+}
+
 fn tmux_error(e: TmuxError) -> RpcError {
     let (kind, message) = match e {
         TmuxError::NoPane => {
@@ -3084,7 +3218,6 @@ fn tmux_error(e: TmuxError) -> RpcError {
     RpcError::new(TMUX_ERROR, message).with_data(json!({"kind": kind}))
 }
 
-/// What a tmux pane cannot do yet: `UNSUPPORTED`, naming the capability.
 /// The argv that starts agent `kind` through the login shell; refused unless `kind` is
 /// known and installed on this machine.
 async fn known_argv(kind: &str) -> Result<Vec<String>, RpcError> {
@@ -3096,15 +3229,6 @@ async fn known_argv(kind: &str) -> Result<Vec<String>, RpcError> {
         ));
     }
     Ok(crate::start::agent_argv(kind))
-}
-
-fn unsupported(capability: &str) -> RpcError {
-    let why = if capability == "model" {
-        "Model control isn't available for tmux yet"
-    } else {
-        "Not available for tmux yet"
-    };
-    RpcError::new(UNSUPPORTED, why).with_data(json!({"capability": capability}))
 }
 
 /// Something may or may not have landed (a key whose send errored, a send the log never
@@ -3221,21 +3345,39 @@ fn machine_name() -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
-/// The keys a command's panel needs, and nothing that types or signals.
+/// The keys of the key bar: a command's panel's, Backspace, Shift+Tab, and Ctrl or Alt
+/// with one character. Never a bare character: that would type.
 fn nav_keys(v: &Value) -> Result<Vec<String>, RpcError> {
-    const ALLOWED: &[&str] = &[
-        "up", "down", "left", "right", "enter", "esc", "tab", "space",
+    const NAMED: &[&str] = &[
+        "up",
+        "down",
+        "left",
+        "right",
+        "enter",
+        "esc",
+        "tab",
+        "space",
+        "backspace",
+        "shift+tab",
     ];
+    let allowed = |k: &str| {
+        NAMED.contains(&k)
+            || (k.starts_with("ctrl+") || k.starts_with("alt+"))
+                && crate::tmux::key_bytes(k).is_some()
+    };
     let keys: Vec<String> = v
         .as_array()
         .ok_or_else(|| RpcError::new(INVALID_PARAMS, "keys: a list"))?
         .iter()
         .map(|k| k.as_str().unwrap_or_default().to_string())
         .collect();
-    if keys.is_empty() || keys.len() > 16 || keys.iter().any(|k| !ALLOWED.contains(&k.as_str())) {
+    if keys.is_empty() || keys.len() > 16 || keys.iter().any(|k| !allowed(k)) {
         return Err(RpcError::new(
             INVALID_PARAMS,
-            format!("keys: 1 to 16 of {}", ALLOWED.join(", ")),
+            format!(
+                "keys: 1 to 16 of {}, ctrl+a-z, alt+<char>",
+                NAMED.join(", ")
+            ),
         ));
     }
     Ok(keys)
