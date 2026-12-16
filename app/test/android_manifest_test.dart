@@ -49,4 +49,21 @@ void main() {
     expect(main, isNot(contains(old)));
     expect(gradle, isNot(contains(old)));
   });
+
+  test('the_app_takes_shares_of_any_kind', () {
+    final main = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
+    final filters = RegExp(
+      r'<intent-filter>.*?</intent-filter>',
+      dotAll: true,
+    ).allMatches(main).map((m) => m.group(0)!).toList();
+    for (final action in ['SEND', 'SEND_MULTIPLE']) {
+      final own = filters
+          .where((f) => f.contains('"android.intent.action.$action"'))
+          .toList();
+      expect(own, hasLength(1), reason: action);
+      expect(own.single, contains('android.intent.category.DEFAULT'));
+      expect(own.single, contains('android:mimeType="*/*"'));
+    }
+  });
 }

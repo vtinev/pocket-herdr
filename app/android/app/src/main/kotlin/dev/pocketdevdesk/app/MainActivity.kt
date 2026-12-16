@@ -12,6 +12,7 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var widgets: MethodChannel? = null
+    private var share: MethodChannel? = null
 
     /** A widget's link, when a widget tap opened the app: taken once. */
     private var launchLink: String? = null
@@ -39,6 +40,19 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        share = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketdevdesk/share").also {
+            it.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "pending" -> result.success(IncomingShare.pending(this))
+                    "acknowledge" -> {
+                        IncomingShare.acknowledge(this, call.argument<String>("id") ?: "")
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+        IncomingShare.take(this, intent) { share?.invokeMethod("changed", null) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketdevdesk/update")
             .setMethodCallHandler { call, result ->
                 if (call.method != "install") {
@@ -89,6 +103,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         widgetLink(intent)?.let { widgets?.invokeMethod("link", it) }
+        IncomingShare.take(this, intent) { share?.invokeMethod("changed", null) }
     }
 
     companion object {
