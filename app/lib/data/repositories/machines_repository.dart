@@ -69,7 +69,13 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     required this.linkFactory,
     this.reconnectDelay = defaultReconnectDelay,
     this.backgroundGrace = const Duration(seconds: 30),
+    this.steadyAfter = const Duration(seconds: 60),
   });
+
+  /// How long a link must stay ready before its reconnect backoff starts over: a link
+  /// that drops right after each connect keeps backing off.
+  final Duration steadyAfter;
+  final _steady = <String, Timer>{};
 
   /// How long links stay up in the background (a glance at another app) before they
   /// close; pocketd then stops everything it does for this phone.
@@ -185,6 +191,7 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     await store.remove(id);
     _machines.remove(id);
     _timers.remove(id)?.cancel();
+    _steady.remove(id)?.cancel();
     await _stateSubs.remove(id)?.cancel();
     await _links.remove(id)?.close();
     _clients.remove(id);
@@ -205,6 +212,9 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     // arrives meanwhile replaces this one instead of running beside it.
     final oldSub = _stateSubs.remove(id);
     final old = _links.remove(id);
+    // The old link's client dies with it: nothing may be sent over it meanwhile.
+    _clients.remove(id);
+    _steady.remove(id)?.cancel();
     final link = linkFactory();
     _links[id] = link;
     _setState(id, LinkState.connecting);
@@ -218,7 +228,11 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     _stateSubs[id] = link.states.listen((s) {
       if (!identical(_links[id], link)) return;
       _setState(id, s);
+      if (s != LinkState.ready) _steady.remove(id)?.cancel();
       if (s == LinkState.closed) {
+        // A dropped link answers nothing: callers see "not connected", never an
+        // answer sent into a dead link.
+        _clients.remove(id);
         _scheduleReconnect(id);
       }
     });
@@ -230,7 +244,10 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
         return;
       }
       _clients[id] = PocketdClient(link);
-      _attempts[id] = 0;
+      _steady[id] = Timer(steadyAfter, () {
+        _steady.remove(id);
+        _attempts[id] = 0;
+      });
       _setState(id, LinkState.ready);
       final seen = link.observedHostKey;
       final seenJump = profile.jumpHost == null
@@ -284,6 +301,7 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
       unawaited(_stateSubs.remove(id)?.cancel());
       unawaited(_links.remove(id)!.close());
       _clients.remove(id);
+      _steady.remove(id)?.cancel();
       _setState(id, LinkState.closed);
     }
   }
@@ -326,6 +344,10 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
   Future<void> dispose() async {
     pause();
     _idle?.cancel();
+    for (final t in _steady.values) {
+      t.cancel();
+    }
+    _steady.clear();
     for (final s in _stateSubs.values) {
       await s.cancel();
     }

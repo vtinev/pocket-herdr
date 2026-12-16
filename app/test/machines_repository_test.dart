@@ -369,6 +369,75 @@ void main() {
     await r.dispose();
   });
 
+  group('the reconnect backoff', () {
+    Future<(MachinesRepository, List<DroppingLink>, List<int>)> up(
+      Duration steadyAfter,
+    ) async {
+      final links = <DroppingLink>[];
+      final attempts = <int>[];
+      final r = MachinesRepository(
+        store: MachineStore(MemorySecretStore()),
+        linkFactory: () => DroppingLink()..also(links),
+        reconnectDelay: (attempt) {
+          attempts.add(attempt);
+          return Duration.zero;
+        },
+        steadyAfter: steadyAfter,
+      );
+      await r.save(profile);
+      await r.connect('m');
+      return (r, links, attempts);
+    }
+
+    Future<void> dropAndWait(
+      MachinesRepository r,
+      List<DroppingLink> links,
+    ) async {
+      final n = links.length;
+      links.last.stateCtl.add(LinkState.closed);
+      for (var i = 0; i < 100; i++) {
+        if (links.length > n && r.linkStates['m'] == LinkState.ready) return;
+        await pumpEventQueue();
+      }
+      fail('it did not come back');
+    }
+
+    test('grows_while_each_link_drops_right_after_it_connects', () async {
+      final (r, links, attempts) = await up(const Duration(hours: 1));
+      for (var i = 0; i < 3; i++) {
+        await dropAndWait(r, links);
+      }
+      expect(attempts, [0, 1, 2]);
+      await r.dispose();
+    });
+
+    test('starts_over_once_a_link_stayed_up', () async {
+      final (r, links, attempts) = await up(Duration.zero);
+      for (var i = 0; i < 3; i++) {
+        await pumpEventQueue();
+        await dropAndWait(r, links);
+      }
+      expect(attempts, [0, 0, 0]);
+      await r.dispose();
+    });
+  });
+
+  test('a_dropped_link_has_no_client', () async {
+    final links = <DroppingLink>[];
+    final r = MachinesRepository(
+      store: MachineStore(MemorySecretStore()),
+      linkFactory: () => DroppingLink()..also(links),
+      reconnectDelay: (_) => const Duration(hours: 1),
+    );
+    await r.save(profile);
+    await r.connect('m');
+    expect(r.clientFor('m'), isNotNull);
+    links.last.stateCtl.add(LinkState.closed);
+    await pumpEventQueue();
+    expect(r.clientFor('m'), isNull, reason: 'nothing goes into a dead link');
+    await r.dispose();
+  });
+
   test('a_watched_app_keeps_reconnecting_in_the_background', () async {
     final links = <DroppingLink>[];
     final r = MachinesRepository(
