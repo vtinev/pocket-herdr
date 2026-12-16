@@ -301,11 +301,21 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
     }());
   }
 
+  /// The client to answer [agent] with: only a live copy over a ready link. A link
+  /// that just dropped gets "not live" (nothing sent), never an unsure answer.
+  PocketdClient? _liveClient(MachineAgent agent) {
+    if (agent.stale ||
+        feed.linkStates[agent.machineId] != LinkState.ready) {
+      return null;
+    }
+    return feed.clientFor(agent.machineId);
+  }
+
   @override
   Future<void> answer(MachineAgent agent, String choiceId) async {
     final ask = agent.agent.ask;
-    final client = feed.clientFor(agent.machineId);
-    if (agent.stale || ask == null || client == null) {
+    final client = _liveClient(agent);
+    if (ask == null || client == null) {
       throw StateError('This copy is not live, so it cannot answer.');
     }
     await client.answer(
@@ -319,8 +329,8 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
   @override
   Future<void> answerMany(MachineAgent agent, List<String> choiceIds) async {
     final ask = agent.agent.ask;
-    final client = feed.clientFor(agent.machineId);
-    if (agent.stale || ask == null || client == null) {
+    final client = _liveClient(agent);
+    if (ask == null || client == null) {
       throw StateError('This copy is not live, so it cannot answer.');
     }
     await client.answerMany(
