@@ -39,6 +39,22 @@ Future<void> _scriptWorker(List<Object?> init) async {
   });
 }
 
+/// Stands in for the SSH worker: asks for an asset and fails with what it heard back.
+Future<void> _assetWorker(List<Object?> init) async {
+  final toMain = init[0]! as SendPort;
+  final inbox = ReceivePort();
+  toMain.send(['port', inbox.sendPort]);
+  toMain.send(['asset', 'pocketd-linux-x86_64']);
+  inbox.listen((Object? m) {
+    final msg = m! as List<Object?>;
+    if (msg[0] == 'close') {
+      inbox.close();
+      Isolate.exit();
+    }
+    toMain.send(['failed', 'unreachable', '${msg[0]}: ${msg[2]}', null, false]);
+  });
+}
+
 Future<LinkError> _connectWith(List<Object?> failed) async {
   final link = SshLink(
     version: '0.1.1',
@@ -179,6 +195,34 @@ void main() {
       ),
     );
     expect(link.hello?['launch'], 'tmux');
+    await link.close();
+  }, timeout: const Timeout(Duration(seconds: 10)));
+
+  test('an_asset_that_cannot_be_read_fails_the_connect', () async {
+    final link = SshLink(
+      version: '0.1.1',
+      sumsText: '',
+      loadAsset: (_) => Future.error(StateError('not bundled')),
+      worker: _assetWorker,
+    );
+    await expectLater(
+      link.connect(
+        const MachineProfile(
+          id: 'm1',
+          name: 'm',
+          host: 'h',
+          user: 'u',
+          auth: PasswordAuth('p'),
+        ),
+      ),
+      throwsA(
+        isA<LinkError>().having(
+          (e) => e.detail,
+          'detail',
+          contains('asset.failed'),
+        ),
+      ),
+    );
     await link.close();
   }, timeout: const Timeout(Duration(seconds: 10)));
 }
