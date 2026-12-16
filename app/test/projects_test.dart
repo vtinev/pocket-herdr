@@ -56,7 +56,7 @@ void main() {
     expect(find.text('Fix the thing'), findsOneWidget);
     await tester.tap(find.text('Files'));
     expect(filesAt, 'm1:/w/site');
-    await tester.tap(find.text('New agent here'));
+    await tester.tap(find.text('New agent'));
     expect(newAt, 'm1:/w/site');
     vm.dispose();
   });

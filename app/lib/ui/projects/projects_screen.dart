@@ -27,6 +27,7 @@ class ProjectsScreen extends StatelessWidget {
     this.machines,
     this.toasts,
     this.info,
+    this.onAddMachine,
   });
 
   final ProjectsViewModel viewModel;
@@ -42,11 +43,15 @@ class ProjectsScreen extends StatelessWidget {
   final List<(String, String)> Function()? machines;
   final Toasts? toasts;
 
+  /// With no machine saved, Open folder adds one instead.
+  final VoidCallback? onAddMachine;
+
   Future<void> _openFolder(BuildContext context) async {
     final files = this.files;
     if (files == null) return;
     final all = machines?.call() ?? const [];
     if (all.isEmpty) {
+      if (onAddMachine case final add?) return add();
       toasts?.show('Add a machine first, in the Machines tab.');
       return;
     }
@@ -379,7 +384,7 @@ class ProjectPage extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: () => onNewAgent(p),
                     icon: const Icon(Icons.add_rounded),
-                    label: const Text('New agent here'),
+                    label: const Text('New agent'),
                   ),
                 ),
               ],
