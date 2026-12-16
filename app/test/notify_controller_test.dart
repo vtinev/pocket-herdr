@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
@@ -68,6 +69,7 @@ void main() {
   late NotifyController c;
   late MemoryPrefs prefs;
   var idled = 0;
+  var now = DateTime(2026, 12, 16, 12);
 
   Future<void> feed(List<MachineAgent> l) async {
     src.ctrl.add(l);
@@ -84,6 +86,7 @@ void main() {
       source: src,
       prefs: prefs,
       onIdleInBackground: () => idled++,
+      clock: () => now,
     );
     await c.load();
     c.start();
@@ -136,11 +139,59 @@ void main() {
     c.didChangeAppLifecycleState(AppLifecycleState.paused);
     await pumpEventQueue();
     await feed([
-      onMachine('m1', agent('t1', phase: Phase.working), stale: true),
+      onMachine(
+        'm1',
+        agent('t1', phase: Phase.working),
+        stale: true,
+        seenAt: now,
+      ),
     ]);
     expect(idled, 0, reason: 'the links keep reconnecting behind the service');
     expect(c.shouldWatch, isTrue);
     expect(n.log, isNot(contains('stop')));
+  });
+
+  test('a_machine_that_stays_offline_stops_the_watch_after_a_while', () {
+    fakeAsync((async) {
+      final start = DateTime(2026, 12, 16, 12);
+      final c = NotifyController(
+        notifier: n,
+        source: src,
+        prefs: prefs,
+        onIdleInBackground: () => idled++,
+        clock: () => start.add(async.elapsed),
+      )..start();
+      unawaited(c.setEnabled(true));
+      async.flushMicrotasks();
+      src.ctrl.add([busy('t1')]);
+      c.didChangeAppLifecycleState(AppLifecycleState.paused);
+      async.flushMicrotasks();
+      src.ctrl.add([
+        onMachine(
+          'm1',
+          agent('t1', phase: Phase.working),
+          stale: true,
+          seenAt: start,
+        ),
+      ]);
+      async.flushMicrotasks();
+      async.elapse(NotifyController.staleGrace - const Duration(seconds: 1));
+      expect(c.shouldWatch, isTrue, reason: 'still within the grace');
+      expect(n.log, isNot(contains('stop')));
+      async.elapse(const Duration(seconds: 1));
+      expect(c.shouldWatch, isFalse);
+      expect(n.log.last, 'stop');
+      expect(idled, 1, reason: 'the links can close');
+      c.dispose();
+    });
+  });
+
+  test('a_saved_copy_never_seen_to_drop_does_not_keep_the_watch', () async {
+    await c.setEnabled(true);
+    await feed([
+      onMachine('m1', agent('t1', phase: Phase.working), stale: true),
+    ]);
+    expect(c.shouldWatch, isFalse);
   });
 
   test('coming_back_stops_watching_and_clears', () async {
