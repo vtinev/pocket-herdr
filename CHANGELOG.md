@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/vtinev/pocketdevdesk/compare/v0.16.2...v0.17.0) (2026-12-16)
+
+
+### Features
+
+* **app:** download open models and run them on the phone ([9a00380](https://github.com/vtinev/pocketdevdesk/commit/9a00380a9c6ff859b38dee0c4544fbc2599b4666))
+
 ## [0.16.2](https://github.com/vtinev/pocketdevdesk/compare/v0.16.1...v0.16.2) (2026-12-16)
 
 
