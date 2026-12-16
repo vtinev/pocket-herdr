@@ -203,9 +203,29 @@ fn folder_digest(dir: &Path) -> Option<String> {
     Some(crate::gallery::digest(&files))
 }
 
-/// Write the bundled mod when its folder is missing, or holds an older version that is
-/// still exactly what we wrote (its marker digest). Edited, unmarked, newer or linked
-/// folders are never touched.
+/// Folder digests of every plan-quotas version pocketd has shipped (mod.json and
+/// collect.py only). A folder written before the marker existed is pocketd's own when it
+/// still matches one of these. Add the digest of each release that changes the files.
+const SHIPPED_DIGESTS: [&str; 4] = [
+    "sha256:1f54b12cf3487d0963ac3c3350307ac5978b7f34b4169039d7dd175bc760123a",
+    "sha256:c03cb9f94b6f74bf80b9363c7790811093347011bda2bce36067d7a09bef0d6a",
+    "sha256:3c03fc252133e5fadd51da3dc41a8a7196203219482a83083f274e73f3f00c34",
+    "sha256:b4bc2cc53a10691d8ffb5076261a410dfe33d165c398e43da10af3cb08d03b59",
+];
+
+fn bundled_files() -> Vec<(String, Vec<u8>)> {
+    vec![
+        ("mod.json".to_string(), BUNDLED_MANIFEST.as_bytes().to_vec()),
+        (
+            "collect.py".to_string(),
+            BUNDLED_COLLECT.as_bytes().to_vec(),
+        ),
+    ]
+}
+
+/// Write the bundled mod when its folder is missing, or is still exactly what pocketd
+/// wrote (its marker digest, or a shipped digest when it has no marker) and is older or
+/// differs from what is bundled now. Edited, newer or linked folders are never touched.
 pub(crate) fn ensure_bundled(home: &Path) {
     let dir = mods_dir(home).join(BUNDLED_NAME);
     let bundled: Manifest = match serde_json::from_str(BUNDLED_MANIFEST) {
@@ -216,17 +236,24 @@ pub(crate) fn ensure_bundled(home: &Path) {
         Err(_) => true,
         Ok(m) if !m.is_dir() => false,
         Ok(_) => {
-            let ours = std::fs::read(dir.join(BUNDLED_MARKER))
+            let marked = std::fs::read(dir.join(BUNDLED_MARKER))
                 .ok()
                 .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
                 .and_then(|v| v["digest"].as_str().map(str::to_string));
             let have = std::fs::read_to_string(dir.join("mod.json"))
                 .ok()
                 .and_then(|t| serde_json::from_str::<Manifest>(&t).ok());
-            match (ours, have) {
-                (Some(d), Some(have)) => {
-                    folder_digest(&dir).as_deref() == Some(d.as_str())
-                        && older(&have.version, &bundled.version)
+            let now = folder_digest(&dir);
+            match (now, have) {
+                (Some(now), Some(have)) => {
+                    let ours = match &marked {
+                        Some(d) => *d == now,
+                        None => SHIPPED_DIGESTS.contains(&now.as_str()),
+                    };
+                    let current = crate::gallery::digest(&bundled_files());
+                    ours && (older(&have.version, &bundled.version)
+                        || (!older(&bundled.version, &have.version) && now != current)
+                        || marked.is_none())
                 }
                 _ => false,
             }
@@ -242,13 +269,7 @@ pub(crate) fn ensure_bundled(home: &Path) {
     if std::fs::write(&collect, BUNDLED_COLLECT).is_ok() {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&collect, std::fs::Permissions::from_mode(0o755));
-        let files = vec![
-            ("mod.json".to_string(), BUNDLED_MANIFEST.as_bytes().to_vec()),
-            (
-                "collect.py".to_string(),
-                BUNDLED_COLLECT.as_bytes().to_vec(),
-            ),
-        ];
+        let files = bundled_files();
         let marker = json!({"id": BUNDLED_NAME, "version": bundled.version,
             "digest": crate::gallery::digest(&files)});
         let _ = std::fs::write(dir.join(BUNDLED_MARKER), marker.to_string());
@@ -360,6 +381,8 @@ pub async fn collect(
     if let Some(a) = arg {
         cmd.arg(a);
     }
+    // Bytecode next to the script would change the folder's digest.
+    cmd.env("PYTHONDONTWRITEBYTECODE", "1");
     cmd.envs(env.iter().map(|(k, v)| (k, v)));
     let mut child = cmd
         .current_dir(dir)
@@ -531,6 +554,57 @@ mod tests {
         for bad in ["", ".", "..", "a/b", "/x"] {
             assert!(!valid_name(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn the_current_bundled_files_are_a_shipped_digest() {
+        // Fails when the bundled files change without their digest joining the list.
+        assert!(SHIPPED_DIGESTS.contains(&crate::gallery::digest(&bundled_files()).as_str()));
+    }
+
+    #[test]
+    fn a_folder_without_a_marker_is_updated_only_when_it_is_a_shipped_version() {
+        let home = tempfile::tempdir().unwrap();
+        ensure_bundled(home.path());
+        let dir = mods_dir(home.path()).join(BUNDLED_NAME);
+        // A pre-marker install of a shipped version gets its marker back.
+        std::fs::remove_file(dir.join(BUNDLED_MARKER)).unwrap();
+        ensure_bundled(home.path());
+        assert!(dir.join(BUNDLED_MARKER).is_file());
+        // An edited pre-marker folder is left alone.
+        std::fs::remove_file(dir.join(BUNDLED_MARKER)).unwrap();
+        std::fs::write(dir.join("collect.py"), "# mine").unwrap();
+        ensure_bundled(home.path());
+        assert!(!dir.join(BUNDLED_MARKER).exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("collect.py")).unwrap(),
+            "# mine"
+        );
+    }
+
+    #[test]
+    fn same_version_with_changed_files_is_rewritten_when_untouched() {
+        let home = tempfile::tempdir().unwrap();
+        ensure_bundled(home.path());
+        let dir = mods_dir(home.path()).join(BUNDLED_NAME);
+        // What an earlier build of this version wrote: marker matches the folder.
+        std::fs::write(dir.join("collect.py"), "# older build").unwrap();
+        let mut marker: Value =
+            serde_json::from_slice(&std::fs::read(dir.join(BUNDLED_MARKER)).unwrap()).unwrap();
+        marker["digest"] = json!(folder_digest(&dir).unwrap());
+        std::fs::write(dir.join(BUNDLED_MARKER), marker.to_string()).unwrap();
+        ensure_bundled(home.path());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("collect.py")).unwrap(),
+            BUNDLED_COLLECT
+        );
+        // Edited after we wrote it (marker no longer matches): kept.
+        std::fs::write(dir.join("collect.py"), "# mine").unwrap();
+        ensure_bundled(home.path());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("collect.py")).unwrap(),
+            "# mine"
+        );
     }
 
     #[test]
