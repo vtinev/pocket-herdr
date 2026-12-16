@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import '../models/chat_state.dart';
 import '../repositories/chat_repository.dart';
@@ -138,4 +139,103 @@ class FileChatCache implements ChatCache {
       ),
     );
   }
+}
+
+// Top level, so the isolate's closure carries only these three values.
+Future<String> _encodeLogo(String key, String name, Uint8List logo) =>
+    Isolate.run(
+      () => jsonEncode({'key': key, 'name': name, 'logo': base64Encode(logo)}),
+    );
+
+/// Project logos on disk, so the rows paint them at once on a cold start and offline.
+abstract interface class LogoStore {
+  /// Every stored logo by key.
+  Future<Map<String, ({Uint8List logo, String name})>> loadAll();
+
+  /// Stores (or refreshes) a key's logo; a logo over [FileLogoStore.maxBytes] is
+  /// not kept.
+  Future<void> save(String key, Uint8List logo, String name);
+  Future<void> remove(String key);
+}
+
+/// One small file per logo, named from a hash of the key so no machine or folder
+/// name reaches a path. At most [maxLogos] are kept: the least recently fetched go.
+class FileLogoStore implements LogoStore {
+  FileLogoStore(Directory dir, {DateTime Function()? clock})
+    : _dir = Directory('${dir.path}/logos'),
+      _clock = clock ?? DateTime.now;
+
+  static const maxBytes = 64 * 1024;
+  static const maxLogos = 100;
+
+  final Directory _dir;
+  final DateTime Function() _clock;
+  Future<void> _chain = Future<void>.value();
+
+  File _file(String key) => File(
+    '${_dir.path}/${key.hashCode.toUnsigned(32).toRadixString(16)}-${key.length}.json',
+  );
+
+  @override
+  Future<Map<String, ({Uint8List logo, String name})>> loadAll() async {
+    final dir = _dir;
+    try {
+      return await Isolate.run(() async {
+        final out = <String, ({Uint8List logo, String name})>{};
+        await for (final f in dir.list()) {
+          if (f is! File || !f.path.endsWith('.json')) continue;
+          try {
+            final raw =
+                jsonDecode(await f.readAsString()) as Map<String, Object?>;
+            out[raw['key']! as String] = (
+              logo: base64Decode(raw['logo']! as String),
+              name: raw['name']! as String,
+            );
+          } on Object {
+            // A damaged file is skipped; the next fetch writes it again.
+          }
+        }
+        return out;
+      });
+    } on Object {
+      return {};
+    }
+  }
+
+  // One write at a time, so the count stays within the cap.
+  Future<void> _then(Future<void> Function() step) {
+    final next = _chain.catchError((Object _) {}).then((_) => step());
+    _chain = next;
+    return next;
+  }
+
+  @override
+  Future<void> save(String key, Uint8List logo, String name) {
+    if (logo.length > maxBytes) return remove(key);
+    return _then(() async {
+      await _dir.create(recursive: true);
+      final file = _file(key);
+      final text = await _encodeLogo(key, name, logo);
+      await _writeAtomic(file, text);
+      // The file's time is when it was last fetched: the oldest go first.
+      await file.setLastModified(_clock());
+      final files = await _dir
+          .list()
+          .where((f) => f is File && f.path.endsWith('.json'))
+          .cast<File>()
+          .toList();
+      if (files.length <= maxLogos) return;
+      final dated = [for (final f in files) (f, await f.lastModified())]
+        ..sort((a, b) => a.$2.compareTo(b.$2));
+      for (final (f, _) in dated.take(files.length - maxLogos)) {
+        await f.delete();
+      }
+    });
+  }
+
+  @override
+  Future<void> remove(String key) => _then(() async {
+    final file = _file(key);
+    if (await file.exists()) await file.delete();
+  });
 }

@@ -1,3 +1,4 @@
+import '../services/cache_store.dart';
 import '../services/link.dart';
 import '../services/pocketd_client.dart';
 import '../wire/project_info.dart';
@@ -15,14 +16,19 @@ abstract interface class ProjectInfoBackend {
 
 /// Branch and logo per (machine, folder): one request in flight, kept for ten
 /// minutes. A failure is kept as nothing for the same time, so a broken folder
-/// is not asked again at once and no error is ever shown.
+/// is not asked again at once and no error is ever shown. Logos are also kept in
+/// [logos], so they paint at once after a cold start and offline.
 class ProjectInfoRepository implements ProjectInfoBackend {
-  ProjectInfoRepository({required this.feed, DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+  ProjectInfoRepository({
+    required this.feed,
+    this.logos,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
 
   static const ttl = Duration(minutes: 10);
 
   final MachineFeed feed;
+  final LogoStore? logos;
   final DateTime Function() _clock;
   final _entries = <String, ({ProjectInfo? info, DateTime at})>{};
   final _inFlight = <String, Future<ProjectInfo?>>{};
@@ -39,6 +45,23 @@ class ProjectInfoRepository implements ProjectInfoBackend {
 
   bool _fresh(({ProjectInfo? info, DateTime at}) e) =>
       _clock().difference(e.at) < ttl;
+
+  /// Fills the memory from [logos]: a logo with no branch, already due for a fetch.
+  /// Never replaces what a fetch brought in meanwhile.
+  Future<void> warm() async {
+    final store = logos;
+    if (store == null) return;
+    final long = DateTime.fromMillisecondsSinceEpoch(0);
+    for (final e in (await store.loadAll()).entries) {
+      _entries.putIfAbsent(
+        e.key,
+        () => (
+          info: ProjectInfo(logo: e.value.logo, logoName: e.value.name),
+          at: long,
+        ),
+      );
+    }
+  }
 
   @override
   ProjectInfo? cached(String machineId, String path) =>
@@ -64,11 +87,28 @@ class ProjectInfoRepository implements ProjectInfoBackend {
     ProjectInfo? info;
     try {
       info = await c.projectInfo(path);
+      await _store(key, info);
     } on Object {
       // Keep what was known, so a radio blip does not blank the row.
       info = _entries[key]?.info;
     }
     _entries[key] = (info: info, at: _clock());
     return info;
+  }
+
+  /// Every answer refreshes the stored logo; a folder that lost its logo loses it
+  /// here too. A disk failure never fails the fetch.
+  Future<void> _store(String key, ProjectInfo info) async {
+    final store = logos;
+    if (store == null) return;
+    try {
+      if (info.logo case final logo?) {
+        await store.save(key, logo, info.logoName ?? '');
+      } else {
+        await store.remove(key);
+      }
+    } on Object {
+      // Only a cache.
+    }
   }
 }

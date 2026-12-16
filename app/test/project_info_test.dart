@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocketdevdesk/data/repositories/project_info_repository.dart';
+import 'package:pocketdevdesk/data/services/cache_store.dart';
 import 'package:pocketdevdesk/data/services/link.dart';
 import 'package:pocketdevdesk/data/wire/project_info.dart';
 import 'package:pocketdevdesk/ui/home/home_screen.dart';
@@ -29,6 +31,19 @@ class FakeInfo implements ProjectInfoBackend {
   Future<ProjectInfo?> load(String machineId, String path) async => info;
   @override
   Stream<String> get machineReady => const Stream.empty();
+}
+
+class MemoryLogos implements LogoStore {
+  final stored = <String, ({Uint8List logo, String name})>{};
+  @override
+  Future<Map<String, ({Uint8List logo, String name})>> loadAll() async => {
+    ...stored,
+  };
+  @override
+  Future<void> save(String key, Uint8List logo, String name) async =>
+      stored[key] = (logo: logo, name: name);
+  @override
+  Future<void> remove(String key) async => stored.remove(key);
 }
 
 Future<void> show(WidgetTester tester, ProjectInfo? info) async {
@@ -174,6 +189,11 @@ void main() {
     expect(find.text('main'), findsOneWidget);
   });
 
+  testWidgets('ahead_and_behind_show_together', (tester) async {
+    await show(tester, const ProjectInfo(branch: 'main', ahead: 2, behind: 3));
+    expect(find.text('main ↑2 ↓3'), findsOneWidget);
+  });
+
   testWidgets('behind_shows_when_it_is_not_zero', (tester) async {
     await show(tester, const ProjectInfo(branch: 'dev', ahead: 0, behind: 3));
     expect(find.text('dev ↓3'), findsOneWidget);
@@ -285,5 +305,78 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('main ↑2'), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
+  });
+
+  test(
+    'a_fetched_logo_is_stored_and_paints_after_a_cold_start_offline',
+    () async {
+      final logos = MemoryLogos();
+      await ProjectInfoRepository(
+        feed: feed,
+        logos: logos,
+        clock: () => now,
+      ).load('m1', '/w');
+      expect(logos.stored.length, 1);
+      // Next start: the machine is not connected yet.
+      feed.setState('m1', LinkState.connecting);
+      final cold = ProjectInfoRepository(feed: feed, logos: logos);
+      await cold.warm();
+      expect(cold.cached('m1', '/w')?.logo, base64Decode(png));
+      expect(cold.cached('m1', '/w')?.branch, isNull);
+      expect((await cold.load('m1', '/w'))?.logo, isNotNull);
+      expect(calls, 1);
+      // Connected: the stored logo is due, so the branch is fetched at once.
+      feed.setState('m1', LinkState.ready);
+      expect((await cold.load('m1', '/w'))?.branch, 'main');
+      expect(calls, 2);
+    },
+  );
+
+  test('a_folder_that_lost_its_logo_loses_the_stored_one', () async {
+    final logos = MemoryLogos();
+    final r = ProjectInfoRepository(feed: feed, logos: logos, clock: () => now);
+    await r.load('m1', '/w');
+    feed.fakeLinks['m1']!.handlers['project.info'] = (_) => {'branch': 'main'};
+    now = now.add(const Duration(minutes: 11));
+    await r.load('m1', '/w');
+    expect(logos.stored, isEmpty);
+  });
+
+  testWidgets('a_stored_logo_shows_offline_and_the_branch_follows', (
+    tester,
+  ) async {
+    final f = FakeFeed();
+    f.add('m1', state: LinkState.connecting).handlers['project.info'] = (_) => {
+      'branch': 'main',
+      'ahead': 2,
+      'behind': 0,
+      'logo': png,
+    };
+    final logos = MemoryLogos()
+      ..stored['m1\u0000/w/app'] = (logo: base64Decode(png), name: 'a.png');
+    final repo = ProjectInfoRepository(feed: f, logos: logos);
+    await repo.warm();
+    final vm = ProjectsViewModel(
+      source: FakeSource([onMachine('m1', agent('t1', cwd: '/w/app'))]),
+    )..start();
+    addTearDown(vm.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: ProjectsScreen(
+          viewModel: vm,
+          info: repo,
+          onOpenAgent: (_) {},
+          onFiles: (_) {},
+          onNewAgent: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(Image), findsWidgets);
+    expect(find.text('main ↑2'), findsNothing);
+    f.setState('m1', LinkState.ready);
+    await tester.pumpAndSettle();
+    expect(find.text('main ↑2'), findsOneWidget);
   });
 }

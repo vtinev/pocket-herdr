@@ -62,6 +62,7 @@ class AppServices {
     required this.cache,
     required this.chatCache,
     required this.prefs,
+    this.logos,
     this.releases,
     this.notifier,
     this.notifyTaps,
@@ -72,7 +73,7 @@ class AppServices {
     chats = ChatRepository(feed: machines, cache: chatCache);
     files = FilesRepository(feed: machines);
     launch = LaunchRepository(feed: machines);
-    projectInfo = ProjectInfoRepository(feed: machines);
+    projectInfo = ProjectInfoRepository(feed: machines, logos: logos);
     agents = AgentsRepository(feed: machines, cache: cache);
     projects = ProjectsViewModel(
       source: agents,
@@ -144,6 +145,7 @@ class AppServices {
   final CacheStore cache;
   final ChatCache chatCache;
   final PrefStore prefs;
+  final LogoStore? logos;
   late final ChatRepository chats;
 
   /// Each agent's chat, kept when it is left: draft, photos, outbox, first message.
@@ -205,6 +207,8 @@ class AppServices {
 
   /// Load what was saved, connect every machine, and keep connecting new or edited ones.
   Future<void> start() async {
+    // Before the links: stored logos paint at once, then each fetch refreshes them.
+    await projectInfo.warm();
     await machines.load();
     await home.load();
     await mods.load();

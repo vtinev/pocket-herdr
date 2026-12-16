@@ -208,6 +208,11 @@ narrow or short widget shows the first items that fit. `tone: "bad"`, and a mete
 from 90%, draws in the attention colour; `muted` is grey; everything else is white.
 An old reading is dimmed with its time, as for rings.
 
+A mod with `widget` in `places` that prints no `widget` gets one made from its page:
+the first `meter`, `stat` or `list` block (inside cards and rows too) decides the kind,
+and every block of that kind fills it, in page order (a meter's `suffix` becomes the
+unit).
+
 ### Blocks
 
 Every block is an object with a `type`. Unknown types are skipped, so a mod written

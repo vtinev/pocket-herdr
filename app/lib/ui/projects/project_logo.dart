@@ -124,12 +124,13 @@ class _ProjectInfoBuilderState extends State<ProjectInfoBuilder> {
     final got = await b.load(m, p);
     if (!mounted || m != widget.machineId || p != widget.path) return;
     if (got != _info) setState(() => _info = got);
-    if (_info != null) {
+    if (_info?.branch != null) {
       unawaited(_ready?.cancel());
       _ready = null;
     } else {
-      // Not known yet (maybe the machine is still connecting): ask again when
-      // its link is ready. Cached misses answer without a request.
+      // Not known yet, or only a stored logo (maybe the machine is still
+      // connecting): ask again when its link is ready. Fresh answers come from
+      // memory without a request.
       _ready ??= b.machineReady.listen((id) {
         if (id == widget.machineId) unawaited(_ask());
       });

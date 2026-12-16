@@ -121,13 +121,15 @@ class ModOutput {
     final map = v is Map ? v.cast<String, Object?>() : null;
     final list = v is List ? v : map?['blocks'];
     final strip = map?['strip'];
+    final blocks = [
+      if (list is List)
+        for (final b in list)
+          if (b is Map) b.cast<String, Object?>(),
+    ];
     return ModOutput(
-      blocks: [
-        if (list is List)
-          for (final b in list)
-            if (b is Map) b.cast<String, Object?>(),
-      ],
-      widget: ModWidget.fromJson(map?['widget']),
+      blocks: blocks,
+      widget:
+          ModWidget.fromJson(map?['widget']) ?? ModWidget.fromBlocks(blocks),
       strip: strip is Map && strip['text'] is String
           ? ModStrip(
               text: strip['text']! as String,
@@ -189,6 +191,46 @@ sealed class ModWidget {
       'meters' => MetersWidget._read(items, unit),
       _ => null,
     };
+  }
+
+  /// For a mod that prints no `widget`: one drawn from its page. The kind of the
+  /// first meter, stat or list block (cards and rows looked into) decides, and the
+  /// blocks of that kind fill it, in page order; null without any.
+  static ModWidget? fromBlocks(List<Map<String, Object?>> blocks) {
+    final flat = <Map<String, Object?>>[];
+    void walk(Object? list) {
+      if (list is! List) return;
+      for (final b in list) {
+        if (b is! Map) continue;
+        final m = b.cast<String, Object?>();
+        if (m['type'] == 'card' || m['type'] == 'row') {
+          walk(m['children']);
+        } else {
+          flat.add(m);
+        }
+      }
+    }
+
+    walk(blocks);
+    for (final b in flat) {
+      final of = [
+        for (final x in flat)
+          if (x['type'] == b['type']) x,
+      ];
+      final w = switch (b['type']) {
+        'meter' => MetersWidget._read(
+          of,
+          of.first['suffix'] is String ? of.first['suffix']! as String : '',
+        ),
+        'stat' => StatWidget._read(of),
+        'list' => ListWidget._read([
+          for (final x in of) ...?x['items'] as List?,
+        ]),
+        _ => null,
+      };
+      if (w != null) return w;
+    }
+    return null;
   }
 }
 

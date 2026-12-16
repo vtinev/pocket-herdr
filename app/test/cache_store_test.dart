@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocketdevdesk/data/models/chat_state.dart';
@@ -41,5 +42,42 @@ void main() {
     });
     final back = await cache.load();
     expect(back['m1']!.single.terminal, 't1');
+  });
+
+  group('logos', () {
+    var tick = 0;
+    DateTime clock() => DateTime(2026, 1, 1).add(Duration(seconds: tick++));
+    final small = Uint8List.fromList([1, 2, 3]);
+
+    test('a_stored_logo_comes_back_by_key', () async {
+      final store = FileLogoStore(dir, clock: clock);
+      await store.save('m1\u0000/w/app', small, 'favicon.png');
+      final back = await FileLogoStore(dir).loadAll();
+      expect(back['m1\u0000/w/app']!.logo, small);
+      expect(back['m1\u0000/w/app']!.name, 'favicon.png');
+      await store.remove('m1\u0000/w/app');
+      expect(await FileLogoStore(dir).loadAll(), isEmpty);
+    });
+
+    test('a_logo_over_the_cap_is_not_kept', () async {
+      final store = FileLogoStore(dir, clock: clock);
+      await store.save('k', small, 'a.png');
+      await store.save('k', Uint8List(FileLogoStore.maxBytes + 1), 'big.png');
+      expect(await store.loadAll(), isEmpty);
+    });
+
+    test('the_least_recently_fetched_logo_goes_past_the_cap', () async {
+      final store = FileLogoStore(dir, clock: clock);
+      for (var i = 0; i < FileLogoStore.maxLogos; i++) {
+        await store.save('k$i', small, 'a.png');
+      }
+      // Fetched again: k0 is now the newest, so k1 is the oldest.
+      await store.save('k0', small, 'a.png');
+      await store.save('new', small, 'a.png');
+      final keys = (await store.loadAll()).keys.toSet();
+      expect(keys.length, FileLogoStore.maxLogos);
+      expect(keys, containsAll(['k0', 'new', 'k2']));
+      expect(keys, isNot(contains('k1')));
+    });
   });
 }

@@ -296,5 +296,94 @@ void main() {
         );
       }
     });
+
+    group('from_blocks', () {
+      ModWidget? fromPage(List<Object?> blocks, [Object? widget]) =>
+          ModOutput.fromJson({'blocks': blocks, 'widget': ?widget}).widget;
+
+      test('meters_in_cards_make_a_meters_widget', () {
+        final w = fromPage([
+          {'type': 'text', 'text': 'hello'},
+          {
+            'type': 'card',
+            'title': 'Claude',
+            'children': [
+              {'type': 'stat', 'label': 'Plan', 'value': 'Max'},
+              {
+                'type': 'row',
+                'children': [
+                  {
+                    'type': 'meter',
+                    'label': '5-Hour',
+                    'value': 42,
+                    'max': 100,
+                    'suffix': 'used',
+                  },
+                ],
+              },
+            ],
+          },
+          {'type': 'meter', 'label': '7-Day', 'value': 9, 'max': 10},
+        ]);
+        // The stat comes first in the page, so the stats make it.
+        expect(w, isA<StatWidget>());
+        expect((w! as StatWidget).items.single.value, 'Max');
+        final m =
+            fromPage([
+                  {
+                    'type': 'meter',
+                    'label': '5-Hour',
+                    'value': 42,
+                    'max': 100,
+                    'suffix': 'used',
+                  },
+                  {'type': 'meter', 'label': '7-Day', 'value': 9, 'max': 10},
+                  {'type': 'stat', 'label': 'Plan', 'value': 'Max'},
+                ])!
+                as MetersWidget;
+        expect([for (final i in m.items) i.label], ['5-Hour', '7-Day']);
+        expect(m.items.last.fraction, closeTo(0.9, 1e-9));
+        expect(m.unit, 'used');
+      });
+
+      test('list_blocks_make_a_list_widget', () {
+        final w = fromPage([
+          {'type': 'badge', 'text': 'Max'},
+          {
+            'type': 'list',
+            'items': ['one', 'two'],
+          },
+          {
+            'type': 'list',
+            'items': ['three'],
+          },
+        ]);
+        expect(
+          [for (final l in (w! as ListWidget).items) l.text],
+          ['one', 'two', 'three'],
+        );
+      });
+
+      test('a_printed_widget_wins_and_no_usable_block_means_none', () {
+        final w = fromPage(
+          [
+            {'type': 'stat', 'label': 'Plan', 'value': 'Max'},
+          ],
+          {
+            'type': 'list',
+            'items': ['own'],
+          },
+        );
+        expect(w, isA<ListWidget>());
+        expect(
+          fromPage([
+            {'type': 'text', 'text': 'hello'},
+            {'type': 'meter', 'value': 3},
+            {'type': 'button', 'label': 'Go', 'arg': 'x'},
+          ]),
+          isNull,
+        );
+      });
+    });
   });
 }
