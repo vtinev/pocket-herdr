@@ -71,7 +71,7 @@ class OpenAiCompatClient {
       req.contentLength = payload.length;
       req.add(payload);
       final resp = await req.close().timeout(timeout);
-      final body = await _readCapped(resp);
+      final body = await _readCapped(resp).timeout(timeout);
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         throw StateError(_errorMessage(resp.statusCode, body));
       }
@@ -112,7 +112,7 @@ class OpenAiCompatClient {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $t');
       }
       final resp = await req.close().timeout(const Duration(seconds: 15));
-      final body = await _readCapped(resp);
+      final body = await _readCapped(resp).timeout(const Duration(seconds: 15));
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         throw StateError(_errorMessage(resp.statusCode, body));
       }

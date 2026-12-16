@@ -141,4 +141,40 @@ void main() {
       expect(seenAuth, isNull);
     },
   );
+
+  test('a server that sends headers and then stalls times out', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final stalled = <HttpResponse>[];
+    addTearDown(() async {
+      for (final r in stalled) {
+        await r.close();
+      }
+      await server.close(force: true);
+    });
+    server.listen((req) async {
+      await req.drain<void>();
+      req.response.bufferOutput = false;
+      req.response.statusCode = 200;
+      await req.response.flush(); // the headers, then silence
+      stalled.add(req.response);
+    });
+    final client = OpenAiCompatClient(
+      timeout: const Duration(milliseconds: 200),
+    );
+    await expectLater(
+      client.complete(
+        baseUrl: 'http://127.0.0.1:${server.port}/v1',
+        model: 'm',
+        system: '',
+        user: 'hi',
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('timed out'),
+        ),
+      ),
+    );
+  });
 }
