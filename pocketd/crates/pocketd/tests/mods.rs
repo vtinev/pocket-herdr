@@ -125,6 +125,44 @@ fn a_hanging_mod_times_out() {
     assert_eq!(r["error"]["data"]["kind"], "timeout", "{r}");
 }
 
+/// Whether `pid` still runs (a zombie waiting for its reaper does not).
+fn running(pid: i32) -> bool {
+    fs::read_to_string(format!("/proc/{pid}/stat"))
+        .ok()
+        .and_then(|s| s.rsplit_once(") ").map(|(_, rest)| rest.to_string()))
+        .is_some_and(|rest| !rest.starts_with('Z'))
+}
+
+#[test]
+fn a_timeout_ends_what_the_mod_started_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = make_mod(
+        dir.path(),
+        "spawner",
+        manifest("spawner", json!(["./collect.sh"]), Some(1)),
+        "sleep 300 & echo $! > child.pid; wait",
+    );
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("mods.run", json!({"name": "spawner"}));
+    assert_eq!(r["error"]["data"]["kind"], "timeout", "{r}");
+    let pid: i32 = fs::read_to_string(folder.join("child.pid"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    // Polled, not slept: the kill and the reaping take their own time.
+    let start = std::time::Instant::now();
+    while running(pid) && start.elapsed() < WAIT {
+        std::thread::yield_now();
+    }
+    let left = running(pid);
+    if left {
+        // The test started it: it may end it, so a failure leaves nothing behind.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+    assert!(!left, "the background sleep outlived the mod's timeout");
+}
+
 #[test]
 fn bad_json_is_reported() {
     let dir = tempfile::tempdir().unwrap();

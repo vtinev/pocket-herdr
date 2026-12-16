@@ -1,13 +1,13 @@
 //! Mods: folders at `~/.config/pocketdevdesk/mods/<name>/` with a `mod.json`. pocketd lists
 //! them and runs their `collect` by argv, never through a shell, with a timeout and caps.
 
+use crate::child::{kill_group, read_capped};
 use crate::wire_io::{RpcError, INVALID_PARAMS};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
 pub const MODS_ERROR: i64 = -32061;
@@ -332,25 +332,6 @@ fn clip(s: &str) -> String {
     s.trim().chars().take(300).collect()
 }
 
-async fn read_capped<R: AsyncRead + Unpin>(r: Option<R>, cap: usize, drain: bool) -> Vec<u8> {
-    let Some(mut r) = r else { return Vec::new() };
-    let mut buf = Vec::new();
-    let mut chunk = [0u8; 8192];
-    while let Ok(n) = r.read(&mut chunk).await {
-        if n == 0 {
-            break;
-        }
-        if buf.len() < cap {
-            buf.extend_from_slice(&chunk[..n.min(cap - buf.len())]);
-        }
-        // Stdout past its cap is already an error: stop reading, the caller kills the mod.
-        if buf.len() >= cap && !drain {
-            break;
-        }
-    }
-    buf
-}
-
 /// Run `collect` once: argv only, in the mod folder, with a timeout, and parse what it prints.
 pub async fn collect(
     dir: &Path,
@@ -390,6 +371,8 @@ pub async fn collect(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
+        // Its own process group, so a timeout ends what it started too.
+        .process_group(0)
         .spawn()
         .map_err(|e| mods_error("exit", format!("cannot start {}: {e}", c.argv[0])))?;
     let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
@@ -399,6 +382,7 @@ pub async fn collect(
             read_capped(stderr, MAX_STDERR, true)
         );
         if out.len() > MAX_OUTPUT {
+            kill_group(&child);
             let _ = child.kill().await;
             return (out, err, None);
         }
@@ -406,7 +390,8 @@ pub async fn collect(
         (out, err, status)
     };
     let Ok((out, err, status)) = tokio::time::timeout(timeout, work).await else {
-        // Dropping `child` kills it (kill_on_drop).
+        // Not reaped yet: its group goes, then dropping `child` reaps it (kill_on_drop).
+        kill_group(&child);
         return Err(mods_error(
             "timeout",
             format!("timed out after {}s", timeout.as_secs()),
