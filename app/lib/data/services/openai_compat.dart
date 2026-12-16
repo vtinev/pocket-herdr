@@ -20,9 +20,7 @@ class OpenAiCompatClient {
     if (uri == null ||
         !(uri.scheme == 'http' || uri.scheme == 'https') ||
         uri.host.isEmpty) {
-      throw const FormatException(
-        'Base URL must start with http:// or https://',
-      );
+      throw StateError('The base URL must start with http:// or https://');
     }
     return uri;
   }
@@ -33,14 +31,12 @@ class OpenAiCompatClient {
     if (uri == null || uri.scheme != 'http') return false;
     final h = uri.host.toLowerCase();
     if (h == 'localhost' || h == '127.0.0.1' || h == '::1') return false;
-    if (h.startsWith('10.') ||
-        h.startsWith('192.168.') ||
-        h.startsWith('100.')) {
-      return false;
-    }
-    if (h.startsWith('172.')) {
-      final second = int.tryParse(h.split('.').elementAtOrNull(1) ?? '');
-      if (second != null && second >= 16 && second <= 31) return false;
+    if (h.startsWith('10.') || h.startsWith('192.168.')) return false;
+    final second = int.tryParse(h.split('.').elementAtOrNull(1) ?? '');
+    // 172.16/12 is a LAN; 100.64/10 is carrier-grade NAT (Tailscale), not the rest of 100/8.
+    if (second != null) {
+      if (h.startsWith('172.') && second >= 16 && second <= 31) return false;
+      if (h.startsWith('100.') && second >= 64 && second <= 127) return false;
     }
     return true;
   }
@@ -92,6 +88,10 @@ class OpenAiCompatClient {
       throw StateError('Unexpected response from ${uri.host}.');
     } on TimeoutException {
       throw StateError('Request to ${uri.host} timed out.');
+    } on FormatException {
+      throw StateError('Unexpected response from ${uri.host}.');
+    } on IOException catch (e) {
+      throw StateError(_unreachable(uri, e));
     } finally {
       client.close(force: true);
     }
@@ -115,6 +115,8 @@ class OpenAiCompatClient {
       }
     } on TimeoutException {
       throw StateError('Timed out connecting to ${uri.host}.');
+    } on IOException catch (e) {
+      throw StateError(_unreachable(uri, e));
     } finally {
       client.close(force: true);
     }
@@ -131,6 +133,10 @@ class OpenAiCompatClient {
     }
     return utf8.decode(bytes, allowMalformed: true);
   }
+
+  static String _unreachable(Uri uri, IOException e) => e is HandshakeException
+      ? 'Secure connection to ${uri.host} failed.'
+      : 'Could not reach ${uri.host}${uri.hasPort ? ':${uri.port}' : ''}. Is the server running?';
 
   String _errorMessage(int status, String body) {
     try {

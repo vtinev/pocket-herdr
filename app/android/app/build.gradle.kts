@@ -62,6 +62,7 @@ android {
 
     buildTypes {
         release {
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Never the debug keys: a release signed with them could not update the real app.
             if (canSignRelease) {
                 signingConfig = signingConfigs.getByName("release")

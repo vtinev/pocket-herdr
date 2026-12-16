@@ -224,6 +224,21 @@ pub async fn gather(
     })
 }
 
+/// Hidden files and folders (`.env`, `.ssh`, `.aws`), keys and names that say secret.
+fn secret_like(name: &str) -> bool {
+    let n = name.to_lowercase();
+    n.starts_with('.')
+        || ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"]
+            .iter()
+            .any(|k| n.starts_with(k))
+        || [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx"]
+            .iter()
+            .any(|e| n.ends_with(e))
+        || ["secret", "credential", "password", "token"]
+            .iter()
+            .any(|w| n.contains(w))
+}
+
 fn should_skip_dir(name: &str) -> bool {
     SKIP_DIRS.contains(&name)
 }
@@ -354,6 +369,10 @@ fn find_snippets(root: &Path, terms: &[String], budget: usize) -> Vec<Snippet> {
                 continue;
             }
             let name = entry.file_name().to_string_lossy().into_owned();
+            // Snippets can go to an external endpoint: never what looks like a secret.
+            if secret_like(&name) {
+                continue;
+            }
             if ft.is_dir() {
                 if !should_skip_dir(&name) {
                     stack.push(entry.path());
