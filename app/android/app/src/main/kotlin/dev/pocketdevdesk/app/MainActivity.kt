@@ -117,11 +117,6 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         widgetLink(intent)?.let { widgets?.invokeMethod("link", it) }
         IncomingShare.take(this, intent) { share?.invokeMethod("changed", null) }
-        localAi = LocalAiBridge(applicationContext)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketdevdesk/local_ai")
-            .setMethodCallHandler { call, result ->
-                localAi?.handle(call, result) ?: result.error("closed", "App is closing", null)
-            }
     }
 
     companion object {
