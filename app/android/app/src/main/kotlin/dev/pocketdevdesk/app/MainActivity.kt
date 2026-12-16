@@ -54,7 +54,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         IncomingShare.take(this, intent) { share?.invokeMethod("changed", null) }
-        localAi = LocalAiBridge(applicationContext)
+        localAi = LocalAiBridge.get(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketdevdesk/local_ai")
             .setMethodCallHandler { call, result ->
                 localAi?.handle(call, result) ?: result.error("closed", "App is closing", null)
@@ -105,7 +105,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        localAi?.close()
+        // The bridge outlives the activity: a generation may still be inside native code.
+        localAi?.unloadLiteRt()
         localAi = null
         if (running === widgets) running = null
         // Swiped away or backed out of: nothing watches until the next open.
