@@ -94,7 +94,8 @@ What tmux cannot do yet:
 | **Home screen widgets** | An agents widget (what needs you first, tap a row for its chat) and mod widgets such as Plan Quotas' usage rings. They never poll: the app updates them, and ↻ refreshes. |
 | **Files and notes** | Browse any folder, view code and pictures, save files to the phone, and edit `.md` and `.txt` files without ever overwriting an agent's change. |
 | **Web preview** | Open a dev server running on a machine in a browser tab on the phone, through the app's SSH connection. Pick a listening port or type one. |
-| **Notifications** | A notification when an agent needs you, with the app in the background. Tap it to land on the answer. |
+| **Notifications** | A notification when an agent needs you, with the app in the background. Tap it to land on the answer. Alerts when an agent reports an error or its turn ends are there too, off by default. |
+| **Share into a chat** | Share text, photos or files from any app into an agent's chat, or start a new agent with them. They wait in the composer: nothing is sent until you tap Send. |
 | **Honest state** | Offline says offline, stale says stale, and a cached screen never answers anything. |
 | **Updates** | The app updates itself from GitHub releases, checks each download's checksum, and shows what's new. |
 

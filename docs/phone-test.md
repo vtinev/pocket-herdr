@@ -353,6 +353,30 @@ pane (`Ctrl-b %`) a plain shell. Keep that terminal on screen throughout.
 6. On the machine, `pocketd-* mod add <that URL>` again → it shows the installed and the
    new commit and the files that changed; answer `n` → nothing changes.
 
+## L. Release 4: error alerts and sharing
+
+1. Settings › Notifications: turn on "Notify me when an agent reports an error". Make an
+   agent fail at the desk with the phone locked → the alert says `<title> reported an
+   error` and the machine, and shows no error text.
+2. Turn on "Notify me when an agent's turn ends"; let an agent finish a turn with the
+   phone locked → `<title>: turn ended`.
+3. Tap an alert for an agent that has since ended → `That agent isn't there any more.`
+   (or, if a new agent took its place, its chat with `A new agent started here since this
+   alert`); nothing breaks.
+4. Share a link from Chrome into a running Claude chat (app open in the background) →
+   the link is in the draft, not sent.
+5. Swipe the app away, then share a screenshot from Photos → the Share to… screen
+   appears; pick a chat → the photo is attached, not sent.
+6. Share three files from Files at once, one over 8 MB → two attached, one named as not
+   added with its reason.
+7. Type a draft in a chat, then share text into it → `Add to your draft?`; Cancel leaves
+   the draft untouched and the share comes back on the next app open; Add puts it below.
+8. Share → **New agent with this** → Terminal is off with its reason; start an agent →
+   the share waits in the new chat's composer, and no first message is sent.
+9. Open an approval sheet, then share from another app → the share screen waits until
+   the sheet closes.
+10. Widget taps still open the right chat; the shared source files are untouched.
+
 Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`. In
 tmux, `tmux kill-session -t desk` and, if you keep nothing of your own there,
 `tmux kill-session -t pocket`. Remove the test mods from Add mods (or
