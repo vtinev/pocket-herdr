@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pocketdevdesk/data/services/drafts.dart';
 import 'package:pocketdevdesk/data/services/link.dart';
 import 'package:pocketdevdesk/data/models/chat_state.dart';
 import 'package:pocketdevdesk/data/models/model_choice.dart';
@@ -716,6 +717,117 @@ void main() {
       await settle();
       expect(backend.runs, isEmpty, reason: 'ended once: it waits for a tap');
       expect(vm.draft, 'fix the build');
+    });
+  });
+
+  group('a first message waiting for the agent', () {
+    test('an_edited_first_message_waits_for_a_tap', () async {
+      final (vm, backend, feed) = await _live(
+        _withRun(agent('t1', phase: Phase.needsYou), 'p1-1'),
+        sendWhenReady: 'fix the build',
+      );
+      vm.edit('fix the bu');
+      feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p1-1'))]);
+      await settle();
+      expect(backend.sent, isEmpty, reason: 'half edited: never sent alone');
+      expect(vm.draft, 'fix the bu');
+    });
+
+    test('the_unchanged_first_message_still_goes', () async {
+      final (vm, backend, feed) = await _live(
+        _withRun(agent('t1', phase: Phase.needsYou), 'p1-1'),
+        sendWhenReady: 'fix the build',
+      );
+      vm.edit('fix the build');
+      feed.ctrl.add([onMachine('m1', _withRun(agent('t1'), 'p1-1'))]);
+      await settle();
+      expect(backend.sent, ['fix the build']);
+    });
+  });
+
+  group('the text of an unsure or refused message', () {
+    final key = Drafts.keyOf('m1', 't1');
+
+    Future<(ChatViewModel, FakeBackend, Drafts)> withDrafts() async {
+      final backend = FakeBackend();
+      final item = onMachine('m1', agent('t1', phase: Phase.working));
+      final drafts = Drafts(MemoryPrefs());
+      final vm = ChatViewModel(
+        backend: backend,
+        source: FakeSource([item]),
+        initial: item,
+        toasts: Toasts(),
+        drafts: drafts,
+      )..start();
+      await settle();
+      return (vm, backend, drafts);
+    }
+
+    test('an_unsure_message_is_kept_as_a_waiting_draft', () async {
+      final (vm, backend, drafts) = await withDrafts();
+      backend.sendError = const LinkError(LinkFailure.closed);
+      vm.draft = 'deploy it';
+      await vm.send();
+      expect(drafts.entry(key).waiting.map((d) => d.text), ['deploy it']);
+      await drafts.saved;
+      expect(drafts.dirty, isFalse, reason: 'written down at once');
+      expect(vm.restoreOffer, isNull, reason: 'its bubble offers it here');
+    });
+
+    test('its_echo_removes_the_kept_text', () async {
+      final (vm, backend, drafts) = await withDrafts();
+      backend.sendError = const Unconfirmed();
+      vm.draft = 'deploy it';
+      await vm.send();
+      backend.controller.add(
+        const ChatState().apply([userMsg('u1', 'deploy it')], cur(10)),
+      );
+      await settle();
+      expect(vm.outbox, isEmpty);
+      expect(drafts.entry(key).waiting, isEmpty);
+    });
+
+    test('a_retry_that_lands_removes_the_kept_text', () async {
+      final (vm, backend, drafts) = await withDrafts();
+      backend.sendError = const Unconfirmed();
+      vm.draft = 'deploy it';
+      await vm.send();
+      backend.sendError = null;
+      await vm.resend(vm.outbox.single.id);
+      expect(drafts.entry(key).waiting, isEmpty);
+    });
+
+    test('a_refused_message_is_kept_until_taken_back', () async {
+      final (vm, backend, drafts) = await withDrafts();
+      backend.sendGate = Completer<void>();
+      backend.sendError = const PromptShowing('Answer it from its card');
+      vm.draft = 'hi';
+      final done = vm.send();
+      vm.draft = 'x';
+      backend.sendGate!.complete();
+      await done;
+      expect(drafts.entry(key).waiting.map((d) => d.text), ['hi']);
+      vm.draft = '';
+      vm.takeBack(vm.outbox.single.id);
+      expect(vm.draft, 'hi');
+      expect(drafts.entry(key).waiting, isEmpty, reason: 'never twice');
+    });
+
+    test('a_new_chat_offers_the_kept_text_to_restore', () async {
+      final (vm, backend, drafts) = await withDrafts();
+      backend.sendError = const Unconfirmed();
+      vm.draft = 'deploy it';
+      await vm.send();
+      vm.dispose();
+      final item = onMachine('m1', agent('t1', phase: Phase.working));
+      final again = ChatViewModel(
+        backend: FakeBackend(),
+        source: FakeSource([item]),
+        initial: item,
+        toasts: Toasts(),
+        drafts: drafts,
+      );
+      expect(again.restoreOffer?.text, 'deploy it');
     });
   });
 }

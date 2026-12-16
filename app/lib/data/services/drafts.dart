@@ -104,6 +104,29 @@ class Drafts {
     return waiting.last;
   }
 
+  /// Adds [draft] at the end of the waiting list. Blank text adds nothing.
+  void addWaiting(String key, Draft draft) {
+    if (draft.text.trim().isEmpty) return;
+    final old = entry(key);
+    _put(key, DraftEntry(current: old.current, waiting: [...old.waiting, draft]));
+  }
+
+  /// Takes this very [draft] out of the waiting list. Nothing when it is not there.
+  void removeWaiting(String key, Draft draft) {
+    final old = entry(key);
+    if (!old.waiting.any((d) => identical(d, draft))) return;
+    _put(
+      key,
+      DraftEntry(
+        current: old.current,
+        waiting: [
+          for (final d in old.waiting)
+            if (!identical(d, draft)) d,
+        ],
+      ),
+    );
+  }
+
   /// Drops the newest waiting draft for good. Nothing when none waits.
   void discardNewest(String key) {
     final old = entry(key);
