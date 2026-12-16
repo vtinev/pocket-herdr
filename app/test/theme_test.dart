@@ -207,6 +207,8 @@ void main() {
     for (final t in Themes.all) {
       expect(find.text(t.name), findsOneWidget);
     }
+    await tester.ensureVisible(find.text('Nord'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Nord'));
     await tester.pump();
     expect(c.palette.id, 'nord');
