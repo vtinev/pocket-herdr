@@ -1,7 +1,7 @@
 name: release
 on:
   push:
-    tags: ['v*', '!v*-pre']
+    tags: ['v*', '!v*-pre*']
 permissions:
   contents: write
 jobs:
@@ -32,13 +32,14 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - name: Publish the release and drop its pre-release
+      - name: Publish the release and drop its pre-releases
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           gh release edit "$TAG" --draft=false --latest
-          if gh release view "$TAG-pre" >/dev/null 2>&1; then
-            gh release delete "$TAG-pre" --yes --cleanup-tag
-          fi
+          # Their tags stay: the "release tags" ruleset forbids deleting or moving v* tags.
+          gh release list --limit 100 --json tagName,isPrerelease \
+            --jq ".[] | select(.isPrerelease and (.tagName | startswith(\"$TAG-pre\"))) | .tagName" |
+            while read -r t; do gh release delete "$t" --yes; done
