@@ -29,6 +29,18 @@ your machines, so its security matters as much as its features.
   program line and the files before a hold installs it. Every install or update arrives
   switched off, so a new version never runs because the old one was on. Read a mod before
   you switch it on.
+- **AI features are off until you pick a model.**
+  - **Your CLI.** Summaries and project questions can run your own CLI (Claude, Codex,
+    OpenCode) on the machine, in an empty folder, with its tools switched off. The text
+    it reads (an agent's chat, project snippets) can contain anything the agent saw.
+  - **No secret files.** Project questions skip files that look like secrets
+    (`.env*`, keys, `*.tfvars`, credentials and the like) and lines that look like keys.
+  - **On the phone.** A model on the phone sends nothing anywhere. Its engine comes from
+    Google's Maven repository and is checked against SHA-256 hashes pinned in the app
+    before it is loaded. Listed models come from Hugging Face at pinned revisions.
+  - **Your own endpoint.** A custom OpenAI-compatible endpoint gets only the text of
+    that one request. Its token stays in keystore-backed storage, and the app warns
+    before sending it over plain `http://` to a public address.
 
 ## Reporting a vulnerability
 

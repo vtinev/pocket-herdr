@@ -25,7 +25,7 @@ body:
     id: machine
     attributes:
       label: Machine
-      description: OS (or WSL), architecture, and herdr-core version (`hc --version`).
+      description: OS (or WSL), architecture, and the herdr-core version (`hc --version`) or tmux version (`tmux -V`).
   - type: input
     id: phone
     attributes:

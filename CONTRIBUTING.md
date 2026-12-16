@@ -19,7 +19,9 @@ are all welcome.
 
 ## Set up
 
-You need Flutter (stable), Rust with the musl targets, and the Android SDK.
+You need Flutter (stable), Rust with the musl targets, the Android SDK and JDK 17. To
+try a change end to end you also need a Linux, macOS or WSL machine running
+[herdr-core](https://herdr.dev) or tmux, with a coding agent in it.
 
 ```bash
 git clone https://github.com/vtinev/pocketdevdesk && cd pocketdevdesk
@@ -36,7 +38,8 @@ the signing secrets and are made by CI.
 
 Read the product principles in [AGENTS.md](AGENTS.md) and the parts of
 [docs/design.md](docs/design.md) your change touches. If you change how prompts are
-read or answered, read [docs/answering.md](docs/answering.md) first. The short version:
+read or answered, read [docs/answering.md](docs/answering.md) first; for the
+protocol between the phone and `pocketd`, [docs/wire.md](docs/wire.md). The short version:
 
 - What needs the person is the only loud thing on any screen.
 - Nothing is ever approved silently, by default or on a timeout.

@@ -14,7 +14,7 @@ and a flaky radio. Every time they pick up the phone they ask, in order:
 4. Steer it: correct, redirect, stop, start.
 5. Can I trust it, and what this app shows?
 
-**Product principles** (go into the repo's `AGENTS.md`):
+**Product principles:**
 
 1. Attention is the product: what needs the person is the loudest thing on any
    screen, and the only loud thing. Nothing moves at rest.
@@ -34,12 +34,11 @@ and a flaky radio. Every time they pick up the phone they ask, in order:
 8. Respect the battery and the radio: every timer, poll and subscription stops
    when nobody looks.
 
-**Feel:** like the new Claude mobile app (owner's screenshot): calm dark
+**Feel:** calm dark
 surfaces, rounded cards, a pill composer, generous text, bottom tabs. Its own
 colours, never Claude's.
 
 ## Rules that do real damage when forgotten
-
 
   - Never kill a process you did not start: no `pkill -f`, `killall` or name
     kills; keep the PID of what you spawn. The owner's machines run other
@@ -63,8 +62,8 @@ colours, never Claude's.
 Conventional Commits: `type(scope): summary`, imperative, lower case, no full
 stop, about 70 characters. Types: `feat` (the person notices something new),
 `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`. They drive
-the changelog and the version (release-please). Commits are authored by the
-repository owner only: no `Co-Authored-By` or other trailer.
+the changelog and the version (release-please). Commits carry their human
+author only: no `Co-Authored-By` or other trailer for AI tools.
 
 ## Commands
 
@@ -72,9 +71,16 @@ repository owner only: no `Co-Authored-By` or other trailer.
 tool/check.sh [--quick]   # fmt, clippy, cargo test, flutter analyze, flutter test
 ```
 
-Design: `docs/design.md`. Contributing: `CONTRIBUTING.md`. Mods: `docs/MODS.md`. Answering prompts and typing safely (read before
-touching `ask/` or the answer, keys and send paths): `docs/answering.md`.
-What is left: `docs/TODO.md`. Phone test before a release: `docs/phone-test.md`. Plans: `docs/superpowers/plans/`. Captured
-prompt screens and their keys: `fixtures/<agent>/prompts/NOTES.md` (capture new ones
-with `tool/capture-screen.sh`, a private tmux server and scratch repo). AI features
-(summaries) run the user's own CLI on the machine: `app/lib/ui/ai/ai.dart`.
+- Design: `docs/design.md`. Contributing: `CONTRIBUTING.md`. Security: `SECURITY.md`.
+- The phone ↔ pocketd protocol: `docs/wire.md`. Mods: `docs/MODS.md`.
+- Answering prompts and typing safely (read before touching `ask/` or the answer,
+  keys and send paths): `docs/answering.md`.
+- What is left: `docs/TODO.md`. Next release and its plan: `docs/plans/`. Phone test
+  before a release: `docs/phone-test.md`.
+- Captured prompt screens and their keys: `fixtures/<agent>/prompts/NOTES.md`
+  (capture new ones with `tool/capture-screen.sh`, a private tmux server and a
+  scratch repo).
+- AI features (summaries, project questions): the person's own CLI on the machine
+  with its tools off, a model on the phone (Gemini Nano, or LiteRT-LM whose
+  engine and models download on demand), or their own OpenAI-compatible endpoint:
+  `app/lib/ui/ai/ai.dart`, `app/lib/data/services/ai_service.dart`.

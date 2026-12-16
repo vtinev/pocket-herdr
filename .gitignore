@@ -12,3 +12,5 @@ app/assets/pocketd/*
 *.jks
 # Local tooling
 .superpowers/
+.claude/worktrees/
+.claude/settings.local.json

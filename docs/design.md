@@ -433,7 +433,7 @@ GitHub Actions in the public repo (free runner minutes, including macOS):
   including macOS runners for the macOS companion, and anonymous release
   downloads for updates). Secrets stay in repository secrets; PRs from forks
   get none. New app id, its own signing key.
-- **Commits:** authored by the owner only, with no co-author trailer.
+- **Commits:** carry their human author only, with no co-author trailer for AI tools.
 - **Licence: Apache-2.0** *(my call; the owner asked for the best fit)*.
   Permissive, fits a public repo; includes a patent grant
   that MIT lacks; matches the owner's herdr-setup repo, whose Plan Quotas
@@ -443,7 +443,7 @@ GitHub Actions in the public repo (free runner minutes, including macOS):
 
 - App id: `dev.pocketdevdesk.app`.
 - Exact default palette (prototype 2-4 palettes).
-- pocketd wire format and framing.
+- pocketd wire format and framing: decided, see `docs/wire.md`.
 - Whether to also write new agents/projects into the `herdr-app` doc (with
   the version check).
 - Risk rules for "hold to allow".
