@@ -253,11 +253,7 @@ class _MachineFormState extends State<MachineForm> {
           ),
           const SizedBox(height: 8),
           Text('Was', style: muted),
-          SelectableText(
-            change.pinned,
-            key: const Key('key-was'),
-            style: mono,
-          ),
+          SelectableText(change.pinned, key: const Key('key-was'), style: mono),
           const SizedBox(height: 4),
           Text('Now', style: muted),
           SelectableText(

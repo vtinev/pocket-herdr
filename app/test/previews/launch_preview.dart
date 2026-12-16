@@ -21,15 +21,7 @@ import '../support/files_fakes.dart';
 import '../support/home_fakes.dart';
 import '../support/mods_fakes.dart';
 import 'screens_preview.dart'
-    show
-        agents,
-        DemoInfo,
-        home,
-        modsWithStrip,
-        note,
-        now,
-        quotas,
-        setUpPhone;
+    show agents, DemoInfo, home, modsWithStrip, note, now, quotas, setUpPhone;
 import 'widget_replica.dart';
 
 const out = '../../../docs/images/launch/screens';
@@ -49,7 +41,6 @@ Widget app(Widget home) => MaterialApp(
 );
 
 void main() {
-
   testWidgets('home', (tester) async {
     await setUpPhone(tester);
     final m = await home();
@@ -80,9 +71,8 @@ void main() {
       toasts: Toasts(),
     )..start();
     // A screenshot of the app and a log: what a person really sends an agent.
-    final photo = File(
-      '../docs/images/screens/home-dark.png',
-    ).readAsBytesSync();
+    final photo = File('../docs/images/screens/home-dark.png')
+        .readAsBytesSync();
     await tester.pumpWidget(app(ChatScreen(viewModel: vm)));
     backend.controller.add(
       ChatState(

@@ -22,9 +22,8 @@ void main() {
   test('a_preview_needs_no_cleartext_and_can_use_a_custom_tab', () {
     // Chrome loads the preview from the phone's own 127.0.0.1, a secure origin: the app
     // never loads http itself, so nothing may relax cleartext rules.
-    final main = File(
-      'android/app/src/main/AndroidManifest.xml',
-    ).readAsStringSync();
+    final main = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
     expect(main, isNot(contains('usesCleartextTraffic')));
     expect(main, isNot(contains('networkSecurityConfig')));
     final xml = Directory('android/app/src/main/res/xml');
@@ -45,7 +44,9 @@ void main() {
     final gradle = File('android/app/build.gradle.kts').readAsStringSync();
     expect(main, contains('android:label="PocketDev"'));
     // Built in two parts so this file does not carry the old name itself.
-    final old = 'pocket' 'herdr';
+    final old =
+        'pocket'
+        'herdr';
     expect(main, isNot(contains(old)));
     expect(gradle, isNot(contains(old)));
   });

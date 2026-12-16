@@ -338,7 +338,9 @@ void main() {
     );
   });
 
-  testWidgets('a_workspace_logo_comes_from_its_own_folder_only', (tester) async {
+  testWidgets('a_workspace_logo_comes_from_its_own_folder_only', (
+    tester,
+  ) async {
     final m = await model([
       // herdr-app's dropkeep workspace, but the agent works in onescan's folder.
       onMachine('a', agent('t1', cwd: '/w/onescan', workspace: 'dropkeep')),

@@ -26,7 +26,10 @@ class PendingMessage extends StatelessWidget {
     final (status, color) = switch (m.state) {
       OutgoingState.sending => ('Sending…', Tk.muted),
       OutgoingState.queued => ('Queued — the agent is busy', Tk.muted),
-      OutgoingState.refused => ('Not sent: ${m.reason ?? 'refused'}', Tk.danger),
+      OutgoingState.refused => (
+        'Not sent: ${m.reason ?? 'refused'}',
+        Tk.danger,
+      ),
       OutgoingState.unsure => (
         m.reason ?? "Couldn't tell if it was sent",
         Tk.attention,
@@ -53,8 +56,14 @@ class PendingMessage extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              TextButton(onPressed: onCheckScreen, child: const Text('Check screen')),
-              TextButton(onPressed: onSendAgain, child: const Text('Send again')),
+              TextButton(
+                onPressed: onCheckScreen,
+                child: const Text('Check screen'),
+              ),
+              TextButton(
+                onPressed: onSendAgain,
+                child: const Text('Send again'),
+              ),
             ],
           ),
         if (m.state == OutgoingState.refused)

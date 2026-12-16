@@ -19,7 +19,9 @@ class OlderPages {
   /// [live] with the kept pages above it. Pages of another log ([wasFile] was the log
   /// shown) belong to another session and go.
   ChatState over(ChatState live, {String? wasFile}) {
-    if (wasFile != null && live.cursor != null && live.cursor!.file != wasFile) {
+    if (wasFile != null &&
+        live.cursor != null &&
+        live.cursor!.file != wasFile) {
       clear();
     }
     return _events.isEmpty
