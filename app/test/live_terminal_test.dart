@@ -175,6 +175,89 @@ void main() {
     expect(terminalOf(tester).isUsingAltBuffer, isFalse);
   });
 
+  // An agent at work redraws its spinner many times a second, with the cursor at the
+  // bottom: a swipe up to read what came before must stay where it was put.
+  testWidgets('a_swipe_up_stays_while_the_agent_keeps_drawing', (tester) async {
+    await show(tester);
+    updates.add(const ScreenStart(200, 120));
+    final lines = [for (var i = 0; i < 119; i++) 'row $i'].join('\r\n');
+    updates.add(ScreenBytes(1, Uint8List.fromList('$lines\r\n> '.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    final scroll = tester
+        .widget<TerminalView>(find.byType(TerminalView))
+        .scrollController!;
+    expect(
+      scroll.offset,
+      scroll.position.maxScrollExtent,
+      reason: 'at the cursor',
+    );
+    await tester.dragFrom(
+      tester.getCenter(find.byType(LiveTerminal)),
+      const Offset(0, 300),
+    );
+    await tester.pumpAndSettle();
+    final read = scroll.offset;
+    expect(read, lessThan(scroll.position.maxScrollExtent));
+    for (var i = 2; i < 6; i++) {
+      updates.add(
+        ScreenBytes(i, Uint8List.fromList('\x1b[120;1H> spin $i'.codeUnits)),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+    expect(scroll.offset, read, reason: 'the redraws left the view alone');
+  });
+
+  testWidgets('scrolling_back_to_the_cursor_follows_it_again', (tester) async {
+    await show(tester);
+    updates.add(const ScreenStart(200, 120));
+    final lines = [for (var i = 0; i < 119; i++) 'row $i'].join('\r\n');
+    updates.add(ScreenBytes(1, Uint8List.fromList('$lines\r\n> '.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    final scroll = tester
+        .widget<TerminalView>(find.byType(TerminalView))
+        .scrollController!;
+    final center = tester.getCenter(find.byType(LiveTerminal));
+    await tester.dragFrom(center, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(center, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, scroll.position.maxScrollExtent);
+    // A clear and a prompt at the top: followed again, the view goes to it.
+    updates.add(
+      ScreenBytes(2, Uint8List.fromList('\x1b[2J\x1b[H> '.codeUnits)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(scroll.offset, 0, reason: 'following the cursor again');
+  });
+
+  test('only_the_alternate_screen_modes_are_dropped', () {
+    expect(dropAltScreen('a\x1b[?1049hb'), 'ab');
+    expect(dropAltScreen('\x1b[?1049;25l'), '\x1b[?25l');
+    expect(dropAltScreen('\x1b[?25;47h'), '\x1b[?25h');
+    expect(dropAltScreen('\x1b[?2004h'), '\x1b[?2004h');
+  });
+
+  testWidgets('an_alternate_screen_switch_split_in_two_still_scrolls', (
+    tester,
+  ) async {
+    await show(tester);
+    updates.add(const ScreenStart(200, 120));
+    final lines = [for (var i = 0; i < 120; i++) 'row $i'].join('\r\n');
+    updates.add(ScreenBytes(1, Uint8List.fromList('\x1b[?10'.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    updates.add(
+      ScreenBytes(2, Uint8List.fromList('49h\x1b[2J\x1b[H$lines'.codeUnits)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(terminalOf(tester).isUsingAltBuffer, isFalse);
+  });
+
   testWidgets('a_set_terminal_font_overrides_the_fit', (tester) async {
     Tk.terminalFont = 12;
     addTearDown(() => Tk.terminalFont = null);
