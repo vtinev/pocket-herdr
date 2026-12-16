@@ -21,7 +21,7 @@ class _FakeLocalAi implements LocalAi {
   bool shouldFail = false;
   @override
   Future<LocalAiStatus> status() async =>
-      const LocalAiStatus(nano: NanoStatus.available);
+      const LocalAiStatus(nano: NanoStatus.available, liteRtSupported: true);
   @override
   Future<void> downloadNano() async {}
   @override
@@ -29,10 +29,23 @@ class _FakeLocalAi implements LocalAi {
     required String backend,
     required String system,
     required String user,
+    String? modelPath,
   }) async {
     if (shouldFail) throw StateError('model busy');
     return 'Uses **Flutter** and Rust.';
   }
+
+  @override
+  Future<String?> modelsDir() async => null;
+  @override
+  Future<int> download(PhoneModel model) async => 1;
+  @override
+  Future<ModelDownload?> downloadStatus(int id) async => null;
+  @override
+  Future<void> cancelDownload(int id) async {}
+
+  @override
+  Future<void> unload() async {}
 }
 
 class _FakeRemote implements AiRemoteBackend {
