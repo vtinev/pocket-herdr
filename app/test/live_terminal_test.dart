@@ -89,9 +89,16 @@ void main() {
     await show(tester);
     updates.add(const ScreenStart(60, 30));
     await tester.pump();
-    final bg = tester.widget<TerminalView>(find.byType(TerminalView)).theme.background;
+    final bg = tester
+        .widget<TerminalView>(find.byType(TerminalView))
+        .theme
+        .background;
     expect(bg.a, 1.0, reason: 'opaque, so xterm draws exactly this');
-    expect(bg.computeLuminance(), lessThan(0.2), reason: 'dark on the dark theme');
+    expect(
+      bg.computeLuminance(),
+      lessThan(0.2),
+      reason: 'dark on the dark theme',
+    );
   });
 
   testWidgets('claudeFixtureRendersAtTerminalWidth', (tester) async {
@@ -112,17 +119,25 @@ void main() {
     }
   });
 
-  testWidgets('a_prompt_at_the_top_of_a_tall_screen_is_in_view', (tester) async {
+  testWidgets('a_prompt_at_the_top_of_a_tall_screen_is_in_view', (
+    tester,
+  ) async {
     // A fresh shell on a 120-row terminal: its prompt is on row 1, the rest is empty.
     await show(tester);
     updates.add(const ScreenStart(200, 120));
-    updates.add(ScreenBytes(1, Uint8List.fromList('\$ echo hi\r\nhi\r\n\$ '.codeUnits)));
+    updates.add(
+      ScreenBytes(1, Uint8List.fromList('\$ echo hi\r\nhi\r\n\$ '.codeUnits)),
+    );
     await tester.pump();
     await tester.pump();
     final scroll = tester
         .widget<TerminalView>(find.byType(TerminalView))
         .scrollController!;
-    expect(scroll.position.maxScrollExtent, greaterThan(0), reason: 'taller than the view');
+    expect(
+      scroll.position.maxScrollExtent,
+      greaterThan(0),
+      reason: 'taller than the view',
+    );
     expect(scroll.offset, 0, reason: 'the cursor row is at the top');
   });
 
@@ -133,7 +148,10 @@ void main() {
     updates.add(const ScreenStart(200, 120));
     final lines = [for (var i = 0; i < 120; i++) 'row $i'].join('\r\n');
     updates.add(
-      ScreenBytes(1, Uint8List.fromList('\x1b[?1049h\x1b[2J\x1b[H$lines\x1b[H'.codeUnits)),
+      ScreenBytes(
+        1,
+        Uint8List.fromList('\x1b[?1049h\x1b[2J\x1b[H$lines\x1b[H'.codeUnits),
+      ),
     );
     await tester.pump();
     await tester.pump();

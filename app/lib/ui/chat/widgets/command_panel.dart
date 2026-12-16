@@ -86,7 +86,6 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-
     final away =
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||

@@ -114,7 +114,6 @@ keyForm(KeyServer server, {MachineProfile saved = desk}) async {
   );
 }
 
-
 MachineFormViewModel viewModel({
   LinkFailure? failure,
   MachineProfile? editing,
@@ -330,7 +329,6 @@ void main() {
     final moved = viewModel(editing: pinned)..jumpHost = 'me@other';
     expect((await moved.save())!.jumpHostKey, isNull);
   });
-
 
   group('a changed host key', () {
     test('the_failed_test_shows_both_keys', () async {
@@ -552,7 +550,10 @@ void main() {
     testWidgets('an_edit_after_the_test_disables_the_hold', (tester) async {
       final (_, repository, _) = await failedTest(tester);
       expect(find.text('Test again'), findsNothing);
-      await tester.enterText(find.byKey(const Key('field-host')), 'other.local');
+      await tester.enterText(
+        find.byKey(const Key('field-host')),
+        'other.local',
+      );
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('trust-key')));
       await tester.pumpAndSettle();
@@ -619,10 +620,7 @@ void main() {
     });
 
     test('what_was_found_reads_as_one_line', () {
-      expect(
-        MachineFormViewModel.foundText(hcOnly),
-        'Found herdr-core.',
-      );
+      expect(MachineFormViewModel.foundText(hcOnly), 'Found herdr-core.');
       expect(
         MachineFormViewModel.foundText(tmuxOnly),
         'Found tmux 3.5a (no sessions yet).',

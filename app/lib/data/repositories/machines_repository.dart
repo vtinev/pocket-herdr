@@ -389,8 +389,7 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     LinkFailure.unreachable =>
       'Check the address and port, and that the machine is on and reachable.',
     LinkFailure.authFailed => 'The machine refused this sign-in. Check the user name and the key or password.',
-    LinkFailure.hostKeyChanged =>
-      'A key changed since the first connection. Compare the fingerprints before trusting the new one.',
+    LinkFailure.hostKeyChanged => 'A key changed since the first connection. Compare the fingerprints before trusting the new one.',
     LinkFailure.unsupportedArch =>
       "This machine's processor is not supported yet.",
     LinkFailure.hcMissing =>

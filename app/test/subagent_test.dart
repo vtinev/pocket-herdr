@@ -112,7 +112,11 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(s);
     }
     await tester.pump();
-    expect(find.text('found three files'), findsOneWidget, reason: 'the page stays');
+    expect(
+      find.text('found three files'),
+      findsOneWidget,
+      reason: 'the page stays',
+    );
     for (final s in [
       AppLifecycleState.hidden,
       AppLifecycleState.inactive,
@@ -121,7 +125,10 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(s);
     }
     await tester.pump();
-    expect(backend.openedThreads, ['toolu_1', 'toolu_1'], reason: 'opened again on return');
+    expect(backend.openedThreads, [
+      'toolu_1',
+      'toolu_1',
+    ], reason: 'opened again on return');
   });
 
   test('a_thread_is_cached_apart_from_its_parent', () async {

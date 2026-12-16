@@ -120,7 +120,10 @@ void main() {
         now: _now,
       );
       final rows = (d['rows']! as List).cast<Map<String, Object?>>();
-      expect(rows.single['link'], 'pocketdevdesk://agent/m1/tmux-7?run=p42-1700');
+      expect(
+        rows.single['link'],
+        'pocketdevdesk://agent/m1/tmux-7?run=p42-1700',
+      );
     });
 
     test('nothing_waiting_is_all_clear_with_the_working_count', () {

@@ -9,11 +9,7 @@ import '../shell/toast.dart';
 
 /// The saved machines and how each link is doing. Tap one to edit, add with the button.
 class MachinesScreen extends StatelessWidget {
-  const MachinesScreen({
-    super.key,
-    required this.repository,
-    this.toasts,
-  });
+  const MachinesScreen({super.key, required this.repository, this.toasts});
 
   final MachinesRepository repository;
   final Toasts? toasts;

@@ -66,31 +66,39 @@ Future<LinkError> _connectWith(List<Object?> failed) async {
 }
 
 void main() {
-  test('a_changed_jump_host_key_reaches_the_app_with_the_presented_key', () async {
-    final e = await _connectWith([
-      'failed',
-      'hostKeyChanged',
-      'the jump host presented a different host key',
-      'ssh-ed25519:bb',
-      true,
-    ]);
-    expect(e.kind, LinkFailure.hostKeyChanged);
-    expect(e.detail, 'the jump host presented a different host key');
-    expect(e.presentedKey, 'ssh-ed25519:bb');
-    expect(e.jump, isTrue);
-  }, timeout: const Timeout(Duration(seconds: 10)));
+  test(
+    'a_changed_jump_host_key_reaches_the_app_with_the_presented_key',
+    () async {
+      final e = await _connectWith([
+        'failed',
+        'hostKeyChanged',
+        'the jump host presented a different host key',
+        'ssh-ed25519:bb',
+        true,
+      ]);
+      expect(e.kind, LinkFailure.hostKeyChanged);
+      expect(e.detail, 'the jump host presented a different host key');
+      expect(e.presentedKey, 'ssh-ed25519:bb');
+      expect(e.jump, isTrue);
+    },
+    timeout: const Timeout(Duration(seconds: 10)),
+  );
 
-  test('a_changed_machine_key_reaches_the_app_with_the_presented_key', () async {
-    final e = await _connectWith([
-      'failed',
-      'hostKeyChanged',
-      'the machine presented a different host key',
-      'ssh-ed25519:cc',
-      false,
-    ]);
-    expect(e.presentedKey, 'ssh-ed25519:cc');
-    expect(e.jump, isFalse);
-  }, timeout: const Timeout(Duration(seconds: 10)));
+  test(
+    'a_changed_machine_key_reaches_the_app_with_the_presented_key',
+    () async {
+      final e = await _connectWith([
+        'failed',
+        'hostKeyChanged',
+        'the machine presented a different host key',
+        'ssh-ed25519:cc',
+        false,
+      ]);
+      expect(e.presentedKey, 'ssh-ed25519:cc');
+      expect(e.jump, isFalse);
+    },
+    timeout: const Timeout(Duration(seconds: 10)),
+  );
 
   test('other_failures_carry_no_key', () async {
     final e = await _connectWith([
@@ -116,7 +124,13 @@ void main() {
         worker: _scriptWorker,
         workerExtra: [
           ['found', found],
-          ['failed', 'hcMissing', 'herdr-core (hc) is not installed', null, false],
+          [
+            'failed',
+            'hcMissing',
+            'herdr-core (hc) is not installed',
+            null,
+            false,
+          ],
         ],
       );
       expect(link.found, isNull);
@@ -140,35 +154,31 @@ void main() {
     timeout: const Timeout(Duration(seconds: 10)),
   );
 
-  test(
-    'the_hello_answer_reaches_the_app',
-    () async {
-      final link = SshLink(
-        version: '0.1.1',
-        sumsText: '',
-        loadAsset: (_) async => Uint8List(0),
-        worker: _scriptWorker,
-        workerExtra: [
-          [
-            'hello',
-            {'pocketd_version': '0.1.1', 'backend': 'tmux', 'launch': 'tmux'},
-          ],
-          ['ready'],
+  test('the_hello_answer_reaches_the_app', () async {
+    final link = SshLink(
+      version: '0.1.1',
+      sumsText: '',
+      loadAsset: (_) async => Uint8List(0),
+      worker: _scriptWorker,
+      workerExtra: [
+        [
+          'hello',
+          {'pocketd_version': '0.1.1', 'backend': 'tmux', 'launch': 'tmux'},
         ],
-      );
-      expect(link.hello, isNull);
-      await link.connect(
-        const MachineProfile(
-          id: 'm1',
-          name: 'm',
-          host: 'h',
-          user: 'u',
-          auth: PasswordAuth('p'),
-        ),
-      );
-      expect(link.hello?['launch'], 'tmux');
-      await link.close();
-    },
-    timeout: const Timeout(Duration(seconds: 10)),
-  );
+        ['ready'],
+      ],
+    );
+    expect(link.hello, isNull);
+    await link.connect(
+      const MachineProfile(
+        id: 'm1',
+        name: 'm',
+        host: 'h',
+        user: 'u',
+        auth: PasswordAuth('p'),
+      ),
+    );
+    expect(link.hello?['launch'], 'tmux');
+    await link.close();
+  }, timeout: const Timeout(Duration(seconds: 10)));
 }

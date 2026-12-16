@@ -109,20 +109,31 @@ void main() {
     chats.close(vm);
   });
 
-  test('in_the_background_an_open_chat_drops_its_stream_and_keeps_its_page', () async {
-    final vm = chats.open(item(Phase.idle));
-    await pumpEventQueue();
-    backend.controller.add(const ChatState(events: []));
-    await pumpEventQueue();
-    chats.didChangeAppLifecycleState(AppLifecycleState.paused);
-    expect(backend.controller.hasListener, isFalse);
-    expect(vm.state.stale, isFalse, reason: 'the last page stays for the return');
-    chats.didChangeAppLifecycleState(AppLifecycleState.resumed);
-    expect(backend.controller.hasListener, isTrue);
-    chats.close(vm);
-    chats.didChangeAppLifecycleState(AppLifecycleState.resumed);
-    expect(backend.controller.hasListener, isFalse, reason: 'a left chat stays left');
-  });
+  test(
+    'in_the_background_an_open_chat_drops_its_stream_and_keeps_its_page',
+    () async {
+      final vm = chats.open(item(Phase.idle));
+      await pumpEventQueue();
+      backend.controller.add(const ChatState(events: []));
+      await pumpEventQueue();
+      chats.didChangeAppLifecycleState(AppLifecycleState.paused);
+      expect(backend.controller.hasListener, isFalse);
+      expect(
+        vm.state.stale,
+        isFalse,
+        reason: 'the last page stays for the return',
+      );
+      chats.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      expect(backend.controller.hasListener, isTrue);
+      chats.close(vm);
+      chats.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      expect(
+        backend.controller.hasListener,
+        isFalse,
+        reason: 'a left chat stays left',
+      );
+    },
+  );
 
   test('a_new_agent_on_a_reused_address_gets_its_first_message', () async {
     final old = chats.open(item(Phase.idle));

@@ -100,7 +100,11 @@ void main() {
   // stayed that way on every open, since a fresh window was merged into it.
   test('a_fresh_window_replaces_a_saved_copy_without_a_cursor', () {
     final saved = ChatState(
-      events: [agentMsg('m1', 'one'), agentMsg('m3', 'newest'), agentMsg('m2', 'old')],
+      events: [
+        agentMsg('m1', 'one'),
+        agentMsg('m3', 'newest'),
+        agentMsg('m2', 'old'),
+      ],
     ).trimmed(2);
     expect(saved.cursor, isNull, reason: 'a trimmed copy resumes from nothing');
     final s = saved.snapshot(

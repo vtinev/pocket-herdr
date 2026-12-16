@@ -145,10 +145,7 @@ class _MachineModsState extends State<_MachineMods> {
     final broken = m.error != null;
     return ListTile(
       minTileHeight: 60,
-      leading: Icon(
-        modIcon(m.icon),
-        color: broken ? Tk.muted : Tk.accent,
-      ),
+      leading: Icon(modIcon(m.icon), color: broken ? Tk.muted : Tk.accent),
       title: Text(
         m.title,
         style: TextStyle(color: broken ? Tk.muted : Tk.text),

@@ -65,7 +65,8 @@ void main() {
   testWidgets('a_wide_table_scrolls_sideways_and_wraps_long_cells', (
     tester,
   ) async {
-    const md = '| Repo | Task | Checks run |\n|---|---|---|\n'
+    const md =
+        '| Repo | Task | Checks run |\n|---|---|---|\n'
         '| dropkeep | slugify() and nine tests for it | ruff format and pytest pass after the change |\n';
     await tester.pumpWidget(host(md, (_) {}));
     expect(tester.takeException(), isNull);

@@ -132,9 +132,9 @@ void main() {
 
   test('the_test_reports_what_the_machine_has', () async {
     const found = BackendsFound(tmuxInstalled: true, tmuxVersion: '3.5a');
-    final ok = await repo(
-      () => ScriptedLink(null)..found = found,
-    ).test(profile).toList();
+    final ok = await repo(() => ScriptedLink(null)..found = found)
+        .test(profile)
+        .toList();
     expect(ok.last.status, TestStatus.ok);
     expect(ok.last.found, found);
     expect(ok.where((e) => e.found != null), hasLength(1));
@@ -145,9 +145,9 @@ void main() {
     expect(missing.last.status, TestStatus.failed);
     expect(missing.last.found, found);
 
-    final early = await repo(
-      () => ScriptedLink(LinkFailure.unreachable),
-    ).test(profile).toList();
+    final early = await repo(() => ScriptedLink(LinkFailure.unreachable))
+        .test(profile)
+        .toList();
     expect(early.last.found, isNull);
   });
 
@@ -497,30 +497,33 @@ void main() {
     });
   });
 
-  test('a_preview_keeps_the_link_in_the_background_until_30s_after_it_closes', () {
-    fakeAsync((async) {
-      final links = <ClosingLink>[];
-      var previewOpen = true;
-      final r = MachinesRepository(
-        store: MachineStore(MemorySecretStore()),
-        linkFactory: () => ClosingLink()..also(links),
-        backgroundGrace: const Duration(seconds: 30),
-      )..keepAlive = () => previewOpen;
-      r.save(profile);
-      async.flushMicrotasks();
-      r.connect('m');
-      async.flushMicrotasks();
-      r.didChangeAppLifecycleState(AppLifecycleState.paused);
-      async.elapse(const Duration(minutes: 20));
-      expect(links.single.closed, isFalse, reason: 'the preview holds it');
-      previewOpen = false;
-      r.keepAliveEnded();
-      async.elapse(const Duration(seconds: 29));
-      expect(links.single.closed, isFalse, reason: 'the usual grace');
-      async.elapse(const Duration(seconds: 2));
-      expect(links.single.closed, isTrue);
-    });
-  });
+  test(
+    'a_preview_keeps_the_link_in_the_background_until_30s_after_it_closes',
+    () {
+      fakeAsync((async) {
+        final links = <ClosingLink>[];
+        var previewOpen = true;
+        final r = MachinesRepository(
+          store: MachineStore(MemorySecretStore()),
+          linkFactory: () => ClosingLink()..also(links),
+          backgroundGrace: const Duration(seconds: 30),
+        )..keepAlive = () => previewOpen;
+        r.save(profile);
+        async.flushMicrotasks();
+        r.connect('m');
+        async.flushMicrotasks();
+        r.didChangeAppLifecycleState(AppLifecycleState.paused);
+        async.elapse(const Duration(minutes: 20));
+        expect(links.single.closed, isFalse, reason: 'the preview holds it');
+        previewOpen = false;
+        r.keepAliveEnded();
+        async.elapse(const Duration(seconds: 29));
+        expect(links.single.closed, isFalse, reason: 'the usual grace');
+        async.elapse(const Duration(seconds: 2));
+        expect(links.single.closed, isTrue);
+      });
+    },
+  );
 
   test('keep_alive_ended_in_front_closes_nothing', () {
     fakeAsync((async) {

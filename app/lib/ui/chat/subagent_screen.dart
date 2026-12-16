@@ -55,7 +55,8 @@ class _SubagentScreenState extends State<SubagentScreen>
   /// In the background the stream goes (pocketd stops polling the log); the page stays.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       unawaited(_sub?.cancel());
       _sub = null;
     } else if (state == AppLifecycleState.resumed && _sub == null) {
