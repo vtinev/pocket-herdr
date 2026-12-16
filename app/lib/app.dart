@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'data/models/machine_profile.dart';
 import 'data/services/drafts.dart';
 import 'data/repositories/agents_repository.dart';
 import 'data/repositories/chat_repository.dart';
@@ -17,6 +18,7 @@ import 'data/services/link.dart';
 import 'data/services/notifier.dart';
 import 'data/services/update_check.dart';
 import 'data/wire/mods.dart';
+import 'ui/shell/drop_focus.dart';
 import 'ui/update/whats_new.dart';
 import 'data/repositories/machines_repository.dart';
 import 'data/services/cache_store.dart';
@@ -31,6 +33,9 @@ import 'ui/home/home_screen.dart';
 import 'ui/home/home_view_model.dart';
 import 'ui/machines/machines_screen.dart';
 import 'ui/mods/home_strips.dart';
+import 'ui/home/session_sheet.dart';
+import 'ui/mods/mod_icon.dart';
+import 'ui/ai/ai.dart';
 import 'ui/mods/mod_page.dart';
 import 'ui/mods/mods_controller.dart';
 import 'ui/notify/notify_controller.dart';
@@ -149,6 +154,9 @@ class AppServices {
   late final ProjectsViewModel projects;
   late final ThemeController theme = ThemeController(prefs: prefs);
 
+  /// The model the AI features use (summaries); none until chosen.
+  late final AiSettings ai = AiSettings(prefs: prefs);
+
   /// What was typed to each agent and not sent, across app runs.
   late final Drafts drafts = Drafts(prefs);
   late final ModsController mods;
@@ -200,6 +208,7 @@ class AppServices {
     await machines.load();
     await home.load();
     await mods.load();
+    await ai.load();
     await projects.load();
     if (notify case final n?) {
       await n.load();
@@ -257,9 +266,7 @@ class AppServices {
   }
 
   void _connectChanged() {
-    final current = {
-      for (final m in machines.machines) m.id: jsonEncode(m.toJson()),
-    };
+    final current = {for (final m in machines.machines) m.id: connectKey(m)};
     _connected.removeWhere((id, _) => !current.containsKey(id));
     for (final e in current.entries) {
       if (_connected[e.key] != e.value) {
@@ -269,6 +276,15 @@ class AppServices {
     }
   }
 }
+
+/// What a reconnect depends on. The host keys are left out: saving the key trusted on the
+/// first connect must not reconnect the machine it just connected.
+@visibleForTesting
+String connectKey(MachineProfile m) => jsonEncode(
+  m.toJson()
+    ..remove('host_key')
+    ..remove('jump_host_key'),
+);
 
 class PocketDevDeskApp extends StatefulWidget {
   const PocketDevDeskApp({super.key, required this.services});
@@ -285,9 +301,12 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
   late final _top = _TopRoute(onUncovered: () => _shares?.check());
   ShareFlow? _shares;
 
+  late final _lifecycle = dropFocusWhenLeaving();
+
   @override
   void initState() {
     super.initState();
+    _lifecycle;
     _taps = services.notifyTaps?.listen(_openLink);
     if (services.shares case final s?) {
       _shares = ShareFlow(
@@ -316,6 +335,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     unawaited(_taps?.cancel());
     _shares?.dispose();
     super.dispose();
@@ -364,6 +384,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
       nav.push(
         MaterialPageRoute<void>(
           builder: (_) => _ChatRoute(
+            onNewHere: _newHere,
             services: services,
             item: picked as MachineAgent,
             share: r,
@@ -399,7 +420,8 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
     unawaited(
       nav.push(
         MaterialPageRoute<void>(
-          builder: (_) => _ChatRoute(services: services, item: item),
+          builder: (_) =>
+              _ChatRoute(onNewHere: _newHere, services: services, item: item),
         ),
       ),
     );
@@ -408,6 +430,35 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
     if (runId != null && now != null && now != runId) {
       services.toasts.show('A new agent started here since this alert');
     }
+  }
+
+  /// The mod button in the bottom bar opens its page.
+  void _openTab(ModTab t) {
+    final machine = [
+      for (final (id, name) in services.mods.machines())
+        if (id == t.machineId) name,
+    ].firstOrNull;
+    if (machine == null) {
+      services.toasts.show("That mod's machine isn't set up any more.");
+      return;
+    }
+    services.navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => ModPage(
+          mods: services.mods.backend,
+          machineId: t.machineId,
+          machineName: machine,
+          mod: ModInfo(
+            name: t.name,
+            title: t.title,
+            version: '',
+            places: const ['page', 'tab'],
+            icon: t.icon,
+          ),
+          options: services.mods.options(t.machineId, t.name),
+        ),
+      ),
+    );
   }
 
   /// A tapped mod widget opens that mod's page, once its strips are read.
@@ -445,6 +496,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
             machineId: strip!.$1,
             machineName: strip.$2,
             mod: strip.$3,
+            options: services.mods.options(strip.$1, strip.$3.name),
           ),
         ),
       ),
@@ -468,9 +520,16 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
   void _openChat(BuildContext context, MachineAgent item) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => _ChatRoute(services: services, item: item),
+        builder: (_) =>
+            _ChatRoute(services: services, item: item, onNewHere: _newHere),
       ),
     );
+  }
+
+  /// The chat menu's New session here: from the navigator, the chat's route stays below.
+  void _newHere(String machineId, String folder) {
+    final ctx = services.navigatorKey.currentContext;
+    if (ctx != null) _newAgent(ctx, machineId: machineId, folder: folder);
   }
 
   Future<void> _newAgent(
@@ -540,6 +599,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
             nav.pushReplacement(
               MaterialPageRoute<void>(
                 builder: (_) => _ChatRoute(
+                  onNewHere: _newHere,
                   services: services,
                   item: item,
                   sendWhenReady: s.sendWhenReady,
@@ -573,58 +633,79 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
       },
       home: ToastHost(
         toasts: services.toasts,
-        child: Tabs(
-          // Builder: `context` above is outside the MaterialApp's Navigator.
-          agents: Builder(
-            builder: (context) => HomeScreen(
-              viewModel: services.home,
-              onOpen: (item) => _openChat(context, item),
-              onOpenScreen: (item) => _openScreen(context, item),
-              onNew: () => _newAgent(context),
-              top: HomeStrips(controller: services.mods),
-              info: services.projectInfo,
+        // The mod button in the bottom bar comes and goes with the mod settings.
+        child: ListenableBuilder(
+          listenable: services.mods,
+          builder: (context, _) => Tabs(
+            extra: switch (services.mods.tab) {
+              final t? => (
+                icon: modIcon(t.icon),
+                label: t.title,
+                onTap: () => _openTab(t),
+              ),
+              null => null,
+            },
+            // Builder: `context` above is outside the MaterialApp's Navigator.
+            agents: Builder(
+              builder: (context) => HomeScreen(
+                viewModel: services.home,
+                onOpen: (item) => _openChat(context, item),
+                onHold: (item) => showSessionSheet(
+                  context,
+                  item: item,
+                  home: services.home,
+                  backend: services.chats,
+                  ai: services.ai,
+                  toasts: services.toasts,
+                ),
+                onOpenScreen: (item) => _openScreen(context, item),
+                onNew: () => _newAgent(context),
+                top: HomeStrips(controller: services.mods),
+                info: services.projectInfo,
+              ),
             ),
-          ),
-          projects: Builder(
-            builder: (context) => ProjectsScreen(
-              viewModel: services.projects,
-              info: services.projectInfo,
-              onOpenAgent: (item) => _openChat(context, item),
-              onFiles: (p) => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => FilesScreen(
-                    files: services.files,
-                    machineId: p.machineId,
-                    machineName: p.machineName,
-                    path: p.path,
+            projects: Builder(
+              builder: (context) => ProjectsScreen(
+                viewModel: services.projects,
+                info: services.projectInfo,
+                onOpenAgent: (item) => _openChat(context, item),
+                onFiles: (p) => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => FilesScreen(
+                      files: services.files,
+                      machineId: p.machineId,
+                      machineName: p.machineName,
+                      path: p.path,
+                    ),
                   ),
                 ),
-              ),
-              files: services.files,
-              toasts: services.toasts,
-              machines: () => [
-                for (final m in services.machines.machines) (m.id, m.name),
-              ],
-              onNewAgent: (p) =>
-                  _newAgent(context, machineId: p.machineId, folder: p.path),
-              onAddMachine: () => openMachineForm(
-                context,
-                services.machines,
+                files: services.files,
                 toasts: services.toasts,
+                machines: () => [
+                  for (final m in services.machines.machines) (m.id, m.name),
+                ],
+                onNewAgent: (p) =>
+                    _newAgent(context, machineId: p.machineId, folder: p.path),
+                onAddMachine: () => openMachineForm(
+                  context,
+                  services.machines,
+                  toasts: services.toasts,
+                ),
               ),
             ),
+            machines: MachinesScreen(
+              repository: services.machines,
+              toasts: services.toasts,
+            ),
+            settings: SettingsScreen(
+              theme: services.theme,
+              mods: services.mods,
+              updates: services.updates,
+              notify: services.notify,
+              ai: services.ai,
+            ),
+            settingsDot: services.updateDot,
           ),
-          machines: MachinesScreen(
-            repository: services.machines,
-            toasts: services.toasts,
-          ),
-          settings: SettingsScreen(
-            theme: services.theme,
-            mods: services.mods,
-            updates: services.updates,
-            notify: services.notify,
-          ),
-          settingsDot: services.updateDot,
         ),
       ),
     );
@@ -636,6 +717,7 @@ class _ChatRoute extends StatefulWidget {
   const _ChatRoute({
     required this.services,
     required this.item,
+    required this.onNewHere,
     this.sendWhenReady,
     this.share,
     this.shareTaken,
@@ -644,6 +726,9 @@ class _ChatRoute extends StatefulWidget {
   final AppServices services;
   final MachineAgent item;
   final String? sendWhenReady;
+
+  /// Starts a new agent in this one's project.
+  final void Function(String machineId, String folder) onNewHere;
 
   /// Something shared from another app, put into the composer once the chat is up.
   final ShareReceipt? share;
@@ -664,6 +749,9 @@ class _ChatRouteState extends State<_ChatRoute> {
   @override
   void initState() {
     super.initState();
+    // Not while the route builds: the home list listens.
+    final home = widget.services.home, item = widget.item;
+    scheduleMicrotask(() => home.markSeen(item));
     if (widget.share case final r?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _takeShare(r));
     }
@@ -713,14 +801,21 @@ class _ChatRouteState extends State<_ChatRoute> {
 
   @override
   void dispose() {
+    // A turn that ended while the chat was open was seen; after this frame, as the
+    // tree is locked while routes are disposed.
+    final home = widget.services.home, item = widget.item;
+    scheduleMicrotask(() => home.markSeen(item));
     _shareDone();
     widget.services.chatViewModels.close(_vm);
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) =>
-      ChatScreen(viewModel: _vm, preview: widget.services.chatPreview);
+  Widget build(BuildContext context) => ChatScreen(
+    viewModel: _vm,
+    preview: widget.services.chatPreview,
+    onNewHere: widget.onNewHere,
+  );
 }
 
 enum _ShareTo { newAgent, discard }

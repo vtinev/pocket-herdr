@@ -130,6 +130,20 @@ class _OfflineLink extends FakeLink {
 }
 
 void main() {
+  // Working agents' chats pulse forever: with animations off they stand still, so a
+  // route can settle.
+  setUp(() {
+    TestWidgetsFlutterBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+  });
+  tearDown(
+    () => TestWidgetsFlutterBinding.instance.platformDispatcher
+        .clearAccessibilityFeaturesTestValue(),
+  );
   testWidgets('tapping_an_agent_in_the_real_app_opens_its_chat', (
     tester,
   ) async {

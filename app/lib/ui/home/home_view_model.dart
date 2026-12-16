@@ -54,6 +54,7 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   static const _prefKey = 'home.sort';
+  static const _pinsKey = 'home.pins';
 
   final AgentsSource source;
   final PrefStore prefs;
@@ -97,17 +98,72 @@ class HomeViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Read the saved sort and start following the agents.
+  /// Read the saved sort and pins, and start following the agents.
   Future<void> load() async {
     final saved = await prefs.read(_prefKey);
     _mode = SortMode.values.firstWhere(
       (m) => m.name == saved,
       orElse: () => SortMode.needsYou,
     );
+    final pins = await prefs.read(_pinsKey);
+    if (pins != null && pins.isNotEmpty) _pins.addAll(pins.split('\n'));
     _sub = source.agents.listen((a) {
+      _track(a);
       _agents = a;
       _rebuild();
     });
+  }
+
+  static String _key(MachineAgent a) => '${a.machineId}/${a.agent.terminal}';
+
+  // shortcut: pins of agents that are gone stay saved (a few bytes each); pruning
+  // them would need to know every machine answered.
+  final Set<String> _pins = {};
+
+  bool isPinned(MachineAgent a) => _pins.contains(_key(a));
+
+  Future<void> togglePin(MachineAgent a) async {
+    if (!_pins.remove(_key(a))) _pins.add(_key(a));
+    _rebuild();
+    await prefs.write(_pinsKey, _pins.join('\n'));
+  }
+
+  /// Turns that ended while nobody looked, for backends that only say idle (tmux).
+  final Set<String> _finished = {};
+  final Map<String, Phase> _was = {};
+
+  /// herdr-core's done, as of when the person last opened that chat.
+  final Map<String, int> _seenDone = {};
+
+  void _track(List<MachineAgent> agents) {
+    for (final a in agents) {
+      final k = _key(a), phase = a.agent.phase;
+      if (_was[k] == Phase.working && phase == Phase.idle) _finished.add(k);
+      if (phase == Phase.working || phase == Phase.needsYou) {
+        _finished.remove(k);
+      }
+      _was[k] = phase;
+    }
+  }
+
+  /// Finished a turn the person has not looked at yet.
+  bool isFinished(MachineAgent a) {
+    final k = _key(a);
+    if (a.agent.phase == Phase.done) {
+      return _seenDone[k] != a.agent.phaseSinceMs;
+    }
+    return a.agent.phase == Phase.idle && _finished.contains(k);
+  }
+
+  /// The person opened or left its chat: what it finished has been seen. Read from the
+  /// latest list, so a turn that ended while the chat was open counts as seen too.
+  void markSeen(MachineAgent item) {
+    final k = _key(item);
+    final a = _agents.where((x) => _key(x) == k).firstOrNull ?? item;
+    final had = isFinished(a);
+    _finished.remove(k);
+    if (a.agent.phase == Phase.done) _seenDone[k] = a.agent.phaseSinceMs;
+    if (had) _rebuild();
   }
 
   @override
@@ -225,11 +281,27 @@ class HomeViewModel extends ChangeNotifier {
             for (final a in _agents)
               if (_isTerminal(a)) a,
           ]..sort(_compare));
-    _sections = switch (_mode) {
+    final sections = switch (_mode) {
       SortMode.needsYou => _byPhase(),
       SortMode.projects => _grouped((a) => a.agent.projectName),
       SortMode.machines => _grouped((a) => a.machineName),
     };
+    // Pinned ones lead every sort, in their own section, and nowhere else.
+    final pinned = [
+      for (final a in _agents)
+        if (isPinned(a)) a,
+    ]..sort(_compare);
+    _terminals = [
+      for (final a in _terminals)
+        if (!isPinned(a)) a,
+    ];
+    _sections = [
+      if (pinned.isNotEmpty) HomeSection('Pinned', pinned),
+      for (final s in sections)
+        if (s.items.where((a) => !isPinned(a)).toList() case final rest
+            when rest.isNotEmpty)
+          HomeSection(s.title, rest),
+    ];
     notifyListeners();
   }
 
@@ -261,10 +333,18 @@ class HomeViewModel extends ChangeNotifier {
               .compareTo(_idleRank(b.agent.phase));
           return r != 0 ? r : _compare(a, b);
         });
+    // A turn that ended unseen is not folded away with the idle ones.
     return [
       HomeSection('Needs you', pick((p) => p == Phase.needsYou)),
       HomeSection('Working', pick((p) => p == Phase.working)),
-      HomeSection('Idle', idle),
+      HomeSection('Finished', [
+        for (final a in idle)
+          if (isFinished(a)) a,
+      ]),
+      HomeSection('Idle', [
+        for (final a in idle)
+          if (!isFinished(a)) a,
+      ]),
     ].where((s) => s.items.isNotEmpty).toList();
   }
 

@@ -304,9 +304,6 @@ class PocketdClient {
         ),
       );
 
-  Stream<ChatDelta> chatEvents(String sub) =>
-      allChatEvents.where((d) => d.sub == sub);
-
   Future<OlderPage> older(
     String terminal,
     Cursor before, {
@@ -361,6 +358,20 @@ class PocketdClient {
 
   Future<void> interrupt(String terminal, {String? runId}) =>
       _call('agent.interrupt', {'terminal': terminal, 'run_id': ?runId});
+
+  /// Runs [cli] with [model] on this machine over the session's chat; its answer.
+  Future<String> summarize(
+    String terminal, {
+    required String cli,
+    required String model,
+  }) async =>
+      (await _call('agent.summarize', {
+            'terminal': terminal,
+            'cli': cli,
+            'model': model,
+          }))['text']
+          as String? ??
+      '';
 
   Future<void> end(String terminal, {String? runId}) =>
       _call('agent.end', {'terminal': terminal, 'run_id': ?runId});
@@ -441,6 +452,12 @@ class PocketdClient {
     'run_id': ?runId,
   });
 
+  /// Text typed straight into a plain shell, as it is: no Enter (that is a key).
+  Future<void> type(String terminal, String text, {String? runId}) => _call(
+    'agent.type',
+    {'terminal': terminal, 'text': text, 'run_id': ?runId},
+  );
+
   /// A file beside the agent (a photo), as base64; returns its path there.
   Future<String> put(
     String terminal,
@@ -496,10 +513,17 @@ class PocketdClient {
   ];
 
   /// Runs a mod's collect; what it printed.
-  Future<ModOutput> runMod(String name, {String? arg}) async =>
-      ModOutput.fromJson(
-        (await _call('mods.run', {'name': name, 'arg': ?arg}))['blocks'],
-      );
+  Future<ModOutput> runMod(
+    String name, {
+    String? arg,
+    Map<String, String> options = const {},
+  }) async => ModOutput.fromJson(
+    (await _call('mods.run', {
+      'name': name,
+      'arg': ?arg,
+      if (options.isNotEmpty) 'options': options,
+    }))['blocks'],
+  );
 
   /// The gallery mods on this machine: the version offered and what is installed.
   Future<List<GalleryStatus>> galleryStatus() async => [

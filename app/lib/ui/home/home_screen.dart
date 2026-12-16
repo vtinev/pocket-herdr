@@ -17,6 +17,7 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.viewModel,
     required this.onOpen,
+    this.onHold,
     this.onOpenScreen,
     this.onNew,
     this.top,
@@ -26,6 +27,9 @@ class HomeScreen extends StatelessWidget {
 
   final HomeViewModel viewModel;
   final void Function(MachineAgent) onOpen;
+
+  /// A long press on a card: its actions (pin, summarize, delete).
+  final void Function(MachineAgent)? onHold;
 
   /// Opens an agent's terminal screen, for a prompt the phone cannot read.
   final void Function(MachineAgent)? onOpenScreen;
@@ -190,6 +194,9 @@ class HomeScreen extends StatelessWidget {
               refusal: viewModel.refusalFor(item),
               onAnswer: (choice) => viewModel.answer(item, choice),
               onAnswerMany: (ids) => viewModel.answerMany(item, ids),
+              finished: viewModel.isFinished(item),
+              pinned: viewModel.isPinned(item),
+              onHold: onHold == null ? null : () => onHold!(item),
             ),
           );
         },

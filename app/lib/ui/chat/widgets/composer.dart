@@ -69,7 +69,7 @@ const _imageTypes = [
   'image/heic',
 ];
 
-class _ComposerState extends State<Composer> with WidgetsBindingObserver {
+class _ComposerState extends State<Composer> {
   void _inserted(KeyboardInsertedContent c) {
     final bytes = c.data;
     if (bytes == null || bytes.isEmpty) return;
@@ -91,25 +91,10 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
     super.initState();
     _controller.text = widget.draft();
     widget.listenable.addListener(_sync);
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  /// Coming back to the app leaves the keyboard closed. Flutter gives focus back to
-  /// the field on resume, which asked for the keyboard while Android was still
-  /// coming back and left an empty keyboard-sized space (seen on the owner's phone).
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) return;
-    // After Flutter's own restore, which runs in this same notification.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _focus.hasFocus) _focus.unfocus();
-    });
-    WidgetsBinding.instance.scheduleFrame();
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _focus.dispose();
     widget.listenable.removeListener(_sync);
     _controller.dispose();
@@ -204,31 +189,36 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                    if (widget.canStop)
-                      IconButton(
+                    // While it works and nothing is typed, send becomes stop: one
+                    // button in one place, so a slip never hits the other.
+                    if (widget.canStop && !canSend)
+                      IconButton.filled(
                         key: const Key('stop'),
                         tooltip: 'Stop',
                         onPressed: widget.onStop,
-                        icon: Icon(
-                          Icons.stop_circle_outlined,
-                          color: Tk.danger,
+                        style: IconButton.styleFrom(
+                          backgroundColor: Tk.text,
+                          foregroundColor: Tk.background,
+                          fixedSize: const Size.square(40),
                         ),
+                        icon: const Icon(Icons.stop_rounded, size: 20),
+                      )
+                    else
+                      IconButton.filled(
+                        key: const Key('send'),
+                        tooltip: 'Send',
+                        onPressed: canSend && widget.enabled
+                            ? widget.onSend
+                            : null,
+                        style: IconButton.styleFrom(
+                          backgroundColor: Tk.text,
+                          foregroundColor: Tk.background,
+                          disabledBackgroundColor: Tk.codeBg,
+                          disabledForegroundColor: Tk.muted,
+                          fixedSize: const Size.square(40),
+                        ),
+                        icon: const Icon(Icons.arrow_upward, size: 20),
                       ),
-                    IconButton.filled(
-                      key: const Key('send'),
-                      tooltip: 'Send',
-                      onPressed: canSend && widget.enabled
-                          ? widget.onSend
-                          : null,
-                      style: IconButton.styleFrom(
-                        backgroundColor: Tk.text,
-                        foregroundColor: Tk.background,
-                        disabledBackgroundColor: Tk.codeBg,
-                        disabledForegroundColor: Tk.muted,
-                        fixedSize: const Size.square(40),
-                      ),
-                      icon: const Icon(Icons.arrow_upward, size: 20),
-                    ),
                   ],
                 ),
               ],

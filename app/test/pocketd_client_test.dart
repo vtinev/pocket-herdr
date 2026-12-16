@@ -170,7 +170,7 @@ void main() {
   });
 
   test('routes_chat_notifications_by_sub', () async {
-    final s1 = client.chatEvents('s1');
+    final s1 = client.allChatEvents.where((d) => d.sub == 's1');
     final got = <String>[];
     final sub = s1.listen(
       (d) => got.addAll(d.events.map((e) => (e as ChatMessage).text)),

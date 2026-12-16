@@ -944,7 +944,7 @@ void main() {
     expect(find.textContaining('saved copy'), findsOneWidget);
   });
 
-  testWidgets('send is dimmed while empty and Stop shows while working', (
+  testWidgets('while working an empty field offers stop in send\'s place', (
     tester,
   ) async {
     final (vm, _) = await open(
@@ -952,13 +952,12 @@ void main() {
       a: agent('t1', phase: Phase.working),
       state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
     );
-    expect(
-      tester.widget<IconButton>(find.byKey(const Key('send'))).onPressed,
-      isNull,
-    );
+    expect(find.byKey(const Key('send')), findsNothing);
     expect(find.byKey(const Key('stop')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('composer')), 'go on');
     await tester.pump();
+    // Typed text: send again, and stop is gone, never side by side.
+    expect(find.byKey(const Key('stop')), findsNothing);
     expect(
       tester.widget<IconButton>(find.byKey(const Key('send'))).onPressed,
       isNotNull,
