@@ -1,4 +1,3 @@
-import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_info.dart';
@@ -176,36 +175,6 @@ class SettingsScreen extends StatelessWidget {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _chooseAiModel(context, ai, localAi: localAi),
                   ),
-                  if (ai.model == AiModel.phoneLiteRt)
-                    ListTile(
-                      key: const Key('ai-litert-model'),
-                      leading: const Icon(Icons.memory_outlined),
-                      title: Text(
-                        ai.liteRtModelPath == null
-                            ? 'Import local model (.litertlm / .task)'
-                            : 'Local model file',
-                      ),
-                      subtitle: Text(
-                        ai.liteRtModelPath == null
-                            ? 'Pick a Gemma LiteRT model file from device storage'
-                            : ai.liteRtModelPath!.split('/').last,
-                        style: TextStyle(color: Tk.muted, fontSize: 12),
-                      ),
-                      trailing: ai.liteRtModelPath == null
-                          ? const Icon(Icons.upload_file_outlined)
-                          : IconButton(
-                              tooltip: 'Remove model',
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () async {
-                                final old = ai.liteRtModelPath;
-                                await localAi?.unload();
-                                await ai.setLiteRtModelPath(null);
-                                await deleteLocalModelFile(old);
-                              },
-                            ),
-                      onTap: () =>
-                          _importLiteRtModel(context, ai, localAi: localAi),
-                    ),
                   if (ai.model == AiModel.customEndpoint)
                     ListTile(
                       key: const Key('ai-custom-endpoint'),
@@ -546,33 +515,6 @@ class _SizeChoice<T> extends StatelessWidget {
   );
 }
 
-Future<void> _importLiteRtModel(
-  BuildContext context,
-  AiSettings ai, {
-  LocalAi? localAi,
-}) async {
-  try {
-    final picked = await FlutterFileDialog.pickFile(
-      params: const OpenFileDialogParams(
-        dialogType: OpenFileDialogType.document,
-      ),
-    );
-    if (picked == null) return;
-    final old = ai.liteRtModelPath;
-    final copied = await copyLocalModelFile(picked);
-    await localAi?.unload();
-    await ai.setLiteRtModelPath(copied);
-    if (old != null && old != copied) {
-      await deleteLocalModelFile(old);
-    }
-  } on Object catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text("Couldn't import model: $e")));
-    }
-  }
-}
-
 /// The AI models to choose from, grouped by On this phone, Custom endpoint, and Machine CLIs.
 Future<void> _chooseAiModel(
   BuildContext context,
@@ -720,26 +662,6 @@ class _AiModelPickerSheetState extends State<_AiModelPickerSheet> {
                       Navigator.of(context).pop();
                       ai.select(AiModel.phoneNano);
                     },
-            ),
-            ListTile(
-              key: Key('ai-${AiModel.phoneLiteRt.id}'),
-              enabled: _status?.liteRtSupported ?? true,
-              title: Text(AiModel.phoneLiteRt.label),
-              subtitle: Text(
-                (_status?.liteRtSupported ?? true)
-                    ? 'Import a .litertlm or .task model file · no tokens'
-                    : 'Requires a 64-bit (arm64) phone',
-                style: TextStyle(color: Tk.muted, fontSize: 12),
-              ),
-              trailing: ai.model?.id == AiModel.phoneLiteRt.id
-                  ? Icon(Icons.check, color: Tk.accent)
-                  : null,
-              onTap: (_status?.liteRtSupported ?? true)
-                  ? () {
-                      Navigator.of(context).pop();
-                      ai.select(AiModel.phoneLiteRt);
-                    }
-                  : null,
             ),
             _section('Custom endpoint (OpenAI-compatible)'),
             ListTile(

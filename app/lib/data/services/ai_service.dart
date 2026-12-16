@@ -125,7 +125,6 @@ class AiService extends ChangeNotifier {
         backend: model.model,
         system: _summarizeSystemPrompt,
         user: log,
-        modelPath: settings.liteRtModelPath,
       );
     } else if (model.isCustomEndpoint) {
       final cfg = _requireCustomEndpoint();
@@ -175,7 +174,6 @@ class AiService extends ChangeNotifier {
         backend: model.model,
         system: _askProjectSystemPrompt,
         user: '${ctx.formatForPrompt()}\n\nQuestion: $q',
-        modelPath: settings.liteRtModelPath,
       );
       return ProjectAnswer(text: text, sources: ctx.sources);
     }

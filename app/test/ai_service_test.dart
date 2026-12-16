@@ -20,7 +20,7 @@ class _FakeLocalAi implements LocalAi {
 
   @override
   Future<LocalAiStatus> status() async =>
-      const LocalAiStatus(nano: NanoStatus.available, liteRtSupported: true);
+      const LocalAiStatus(nano: NanoStatus.available);
 
   @override
   Future<void> downloadNano() async {}
@@ -30,15 +30,11 @@ class _FakeLocalAi implements LocalAi {
     required String backend,
     required String system,
     required String user,
-    String? modelPath,
   }) async {
     lastBackend = backend;
     lastUser = user;
     return reply;
   }
-
-  @override
-  Future<void> unload() async {}
 }
 
 class _FakeRemote implements AiRemoteBackend {

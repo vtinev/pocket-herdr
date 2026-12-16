@@ -232,6 +232,7 @@ class AppServices {
     await home.load();
     await mods.load();
     await ai.load();
+    unawaited(removeImportedModels());
     await projects.load();
     if (notify case final n?) {
       await n.load();
