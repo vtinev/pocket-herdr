@@ -36,6 +36,42 @@ class HomeModWidget {
   final ModWidget widget;
 }
 
+/// The mod whose button sits in the bottom bar: enough to draw it before any machine
+/// answers.
+class ModTab {
+  const ModTab({
+    required this.machineId,
+    required this.name,
+    required this.title,
+    this.icon,
+  });
+
+  final String machineId;
+  final String name;
+  final String title;
+  final String? icon;
+
+  Map<String, Object?> toJson() => {
+    'machine': machineId,
+    'name': name,
+    'title': title,
+    'icon': ?icon,
+  };
+
+  static ModTab? fromJson(Object? v) =>
+      v is Map &&
+          v['machine'] is String &&
+          v['name'] is String &&
+          v['title'] is String
+      ? ModTab(
+          machineId: v['machine'] as String,
+          name: v['name'] as String,
+          title: v['title'] as String,
+          icon: v['icon'] as String?,
+        )
+      : null;
+}
+
 /// Which mods the person turned on, per machine (kept on the phone), and their home
 /// strips. Nothing runs for a mod that is off.
 class ModsController extends ChangeNotifier {
@@ -59,10 +95,18 @@ class ModsController extends ChangeNotifier {
 
   static const _key = 'mods.enabled';
 
+  /// Per machine and mod: whether its home line shows, and its options.
+  static const _settingsKey = 'mods.settings';
+  static const _tabKey = 'mods.tab';
+
   /// Strips cost a run of every enabled mod: at most this often.
   static const stripEvery = Duration(minutes: 5);
 
   final Map<String, Set<String>> _enabled = {};
+  Map<String, Object?> _settings = {};
+
+  /// The mod with a button in the bottom bar; at most one.
+  ModTab? tab;
   List<HomeStrip> strips = const [];
 
   /// The enabled mods' home-screen widgets, read with the strips.
@@ -84,7 +128,85 @@ class ModsController extends ChangeNotifier {
         _enabled[e.key] = {for (final n in e.value! as List) n as String};
       }
     }
+    final settings = await prefs.read(_settingsKey);
+    _settings = settings == null
+        ? {}
+        : jsonDecode(settings) as Map<String, Object?>;
+    final t = await prefs.read(_tabKey);
+    tab = t == null ? null : ModTab.fromJson(jsonDecode(t));
     notifyListeners();
+  }
+
+  Map<String, Object?> _of(String machineId, String name) =>
+      ((_settings[machineId] as Map?)?[name] as Map?)
+          ?.cast<String, Object?>() ??
+      const {};
+
+  Future<void> _put(String machineId, String name, String key, Object? v) {
+    final machine =
+        (_settings[machineId] as Map?)?.cast<String, Object?>() ??
+        <String, Object?>{};
+    final mod = Map<String, Object?>.of(_of(machineId, name))..[key] = v;
+    _settings = {
+      ..._settings,
+      machineId: {...machine, name: mod},
+    };
+    notifyListeners();
+    return prefs.write(_settingsKey, jsonEncode(_settings));
+  }
+
+  /// Whether a mod that offers a home line shows it; on until the person turns it off.
+  bool showsStrip(String machineId, String name) =>
+      _of(machineId, name)['strip'] != false;
+
+  Future<void> setShowsStrip(String machineId, String name, bool on) async {
+    if (!on) {
+      strips = [
+        for (final s in strips)
+          if (!(s.machineId == machineId && s.mod.name == name)) s,
+      ];
+    }
+    _stripsAt = null;
+    await _put(machineId, name, 'strip', on);
+  }
+
+  /// The values the person set; a mod's own defaults fill the rest on the machine.
+  Map<String, String> options(String machineId, String name) => {
+    for (final e
+        in ((_of(machineId, name)['options'] as Map?) ?? const {}).entries)
+      if (e.key is String && e.value is String)
+        e.key as String: e.value as String,
+  };
+
+  Future<void> setOption(
+    String machineId,
+    String name,
+    String key,
+    String value,
+  ) {
+    _stripsAt = null;
+    return _put(machineId, name, 'options', {
+      ...options(machineId, name),
+      key: value,
+    });
+  }
+
+  bool hasTab(String machineId, String name) =>
+      tab?.machineId == machineId && tab?.name == name;
+
+  /// Gives [mod] the bottom-bar button, taking it from any other; or takes it away.
+  Future<void> setTab(String machineId, ModInfo mod, bool on) async {
+    if (!on && !hasTab(machineId, mod.name)) return;
+    tab = on
+        ? ModTab(
+            machineId: machineId,
+            name: mod.name,
+            title: mod.title,
+            icon: mod.icon,
+          )
+        : null;
+    notifyListeners();
+    await prefs.write(_tabKey, jsonEncode(tab?.toJson()));
   }
 
   /// What is kept for a mod that is on: its name, or `name#digest` when it has a digest,
@@ -105,6 +227,10 @@ class ModsController extends ChangeNotifier {
     // Any version that was on before is forgotten: at most this one stays on.
     set.removeWhere((e) => e == name || e.startsWith('$name#'));
     if (on) set.add(_entry(name, digest));
+    if (!on && hasTab(machineId, name)) {
+      tab = null;
+      await prefs.write(_tabKey, jsonEncode(null));
+    }
     if (!on) {
       strips = [
         for (final s in strips)
@@ -146,10 +272,15 @@ class ModsController extends ChangeNotifier {
           if (!on.contains(_entry(m.name, m.digest)) || m.error != null) {
             continue;
           }
-          if (!m.onHome && !m.hasWidget) continue;
+          final strip = m.onHome && showsStrip(id, m.name);
+          if (!strip && !m.hasWidget) continue;
           try {
-            final o = await backend.run(id, m.name);
-            if (o.strip case final s? when m.onHome) {
+            final o = await backend.run(
+              id,
+              m.name,
+              options: options(id, m.name),
+            );
+            if (o.strip case final s? when strip) {
               out.add(
                 HomeStrip(machineId: id, machineName: name, mod: m, strip: s),
               );

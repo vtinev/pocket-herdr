@@ -6,8 +6,14 @@ import 'agents_repository.dart';
 abstract interface class ModsBackend {
   Future<List<ModInfo>> list(String machineId);
 
-  /// Runs its collect, with [arg] last when a button gave one.
-  Future<ModOutput> run(String machineId, String name, {String? arg});
+  /// Runs its collect, with [arg] last when a button gave one, and the person's
+  /// [options] in its environment.
+  Future<ModOutput> run(
+    String machineId,
+    String name, {
+    String? arg,
+    Map<String, String> options = const {},
+  });
 }
 
 /// Installing mods on a machine, from the gallery or from a git URL. Every call throws
@@ -87,8 +93,12 @@ class ModsRepository implements ModsBackend, ModsInstaller {
       _on(machineId, (c) => c.mods());
 
   @override
-  Future<ModOutput> run(String machineId, String name, {String? arg}) =>
-      _on(machineId, (c) => c.runMod(name, arg: arg));
+  Future<ModOutput> run(
+    String machineId,
+    String name, {
+    String? arg,
+    Map<String, String> options = const {},
+  }) => _on(machineId, (c) => c.runMod(name, arg: arg, options: options));
 
   @override
   Future<List<GalleryStatus>> galleryStatus(String machineId) =>

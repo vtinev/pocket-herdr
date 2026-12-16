@@ -30,6 +30,113 @@ pub struct Manifest {
     pub collect: Collect,
     #[serde(default)]
     pub places: Vec<String>,
+    /// Settings the person sets on the phone; each reaches `collect` as
+    /// `POCKETDEVDESK_OPT_<KEY>`.
+    #[serde(default)]
+    pub options: Vec<ModOption>,
+}
+
+#[derive(Debug, Deserialize, serde::Serialize)]
+pub struct ModOption {
+    pub key: String,
+    pub label: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
+    #[serde(default)]
+    pub default: String,
+}
+
+/// The longest option value the phone may send.
+const MAX_OPTION: usize = 200;
+
+/// Whether `v` is a value `o` accepts.
+fn option_value_ok(o: &ModOption, v: &str) -> bool {
+    match o.kind.as_str() {
+        "switch" => v == "true" || v == "false",
+        "choice" => o.choices.iter().any(|c| c == v),
+        _ => v.chars().count() <= MAX_OPTION && !v.chars().any(char::is_control),
+    }
+}
+
+/// Checks the declared options and fills an empty default: `false` for a switch, the
+/// first choice for a choice.
+fn check_options(options: &mut [ModOption]) -> Result<(), String> {
+    let mut seen = std::collections::HashSet::new();
+    for o in options {
+        let key_ok = !o.key.is_empty()
+            && o.key.len() <= 32
+            && o.key
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        if !key_ok || !seen.insert(o.key.clone()) {
+            return Err(format!(
+                "mod.json: option key {:?}: a-z, 0-9 and _, once each",
+                o.key
+            ));
+        }
+        match o.kind.as_str() {
+            "switch" | "text" => {}
+            "choice" if !o.choices.is_empty() => {}
+            "choice" => return Err(format!("mod.json: option {}: choices is empty", o.key)),
+            _ => {
+                return Err(format!(
+                    "mod.json: option {}: type is switch, choice or text",
+                    o.key
+                ))
+            }
+        }
+        if o.default.is_empty() {
+            o.default = match o.kind.as_str() {
+                "switch" => "false".into(),
+                "choice" => o.choices[0].clone(),
+                _ => String::new(),
+            };
+        }
+        if !option_value_ok(o, &o.default) {
+            return Err(format!(
+                "mod.json: option {}: default is not one of its values",
+                o.key
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The environment for one run: every declared option, the person's value or its
+/// default. A key the mod did not declare, or a value it does not accept, is refused.
+pub fn option_env(
+    declared: &[ModOption],
+    given: &serde_json::Map<String, Value>,
+) -> Result<Vec<(String, String)>, RpcError> {
+    for (k, v) in given {
+        let Some(o) = declared.iter().find(|o| &o.key == k) else {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                format!("options: no option {k}"),
+            ));
+        };
+        if !v.as_str().is_some_and(|v| option_value_ok(o, v)) {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                format!("options.{k}: not a value it accepts"),
+            ));
+        }
+    }
+    Ok(declared
+        .iter()
+        .map(|o| {
+            let v = given
+                .get(&o.key)
+                .and_then(Value::as_str)
+                .unwrap_or(&o.default);
+            (
+                format!("POCKETDEVDESK_OPT_{}", o.key.to_ascii_uppercase()),
+                v.to_string(),
+            )
+        })
+        .collect())
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,10 +162,11 @@ pub(crate) fn mods_error(kind: &str, message: impl Into<String>) -> RpcError {
 pub(crate) fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     let text =
         std::fs::read_to_string(dir.join("mod.json")).map_err(|e| format!("mod.json: {e}"))?;
-    let m: Manifest = serde_json::from_str(&text).map_err(|e| format!("mod.json: {e}"))?;
+    let mut m: Manifest = serde_json::from_str(&text).map_err(|e| format!("mod.json: {e}"))?;
     if m.collect.argv.is_empty() || m.collect.argv[0].is_empty() {
         return Err("mod.json: collect.argv is empty".into());
     }
+    check_options(&mut m.options)?;
     Ok(m)
 }
 
@@ -77,25 +185,52 @@ fn older(have: &str, bundled: &str) -> bool {
     a < b
 }
 
-/// Write the bundled mod when its folder is missing or holds an older version. A newer or
-/// equal one (the person may have edited it) is never touched.
+const BUNDLED_MARKER: &str = ".pocket-gallery.json";
+
+/// The digest gallery.rs uses, over what is in the folder now (marker and settings aside).
+fn folder_digest(dir: &Path) -> Option<String> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name == BUNDLED_MARKER || name == "config.json" {
+            continue;
+        }
+        if !entry.file_type().ok()?.is_file() {
+            return None;
+        }
+        files.push((name, std::fs::read(entry.path()).ok()?));
+    }
+    Some(crate::gallery::digest(&files))
+}
+
+/// Write the bundled mod when its folder is missing, or holds an older version that is
+/// still exactly what we wrote (its marker digest). Edited, unmarked, newer or linked
+/// folders are never touched.
 pub(crate) fn ensure_bundled(home: &Path) {
     let dir = mods_dir(home).join(BUNDLED_NAME);
     let bundled: Manifest = match serde_json::from_str(BUNDLED_MANIFEST) {
         Ok(m) => m,
         Err(_) => return,
     };
-    let write = if dir.join("mod.json").exists() {
-        match std::fs::read_to_string(dir.join("mod.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str::<Manifest>(&t).ok())
-        {
-            Some(have) => older(&have.version, &bundled.version),
-            // Unreadable by the person's own edit: not ours to repair.
-            None => false,
+    let write = match std::fs::symlink_metadata(&dir) {
+        Err(_) => true,
+        Ok(m) if !m.is_dir() => false,
+        Ok(_) => {
+            let ours = std::fs::read(dir.join(BUNDLED_MARKER))
+                .ok()
+                .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                .and_then(|v| v["digest"].as_str().map(str::to_string));
+            let have = std::fs::read_to_string(dir.join("mod.json"))
+                .ok()
+                .and_then(|t| serde_json::from_str::<Manifest>(&t).ok());
+            match (ours, have) {
+                (Some(d), Some(have)) => {
+                    folder_digest(&dir).as_deref() == Some(d.as_str())
+                        && older(&have.version, &bundled.version)
+                }
+                _ => false,
+            }
         }
-    } else {
-        true
     };
     if !write {
         return;
@@ -107,6 +242,16 @@ pub(crate) fn ensure_bundled(home: &Path) {
     if std::fs::write(&collect, BUNDLED_COLLECT).is_ok() {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&collect, std::fs::Permissions::from_mode(0o755));
+        let files = vec![
+            ("mod.json".to_string(), BUNDLED_MANIFEST.as_bytes().to_vec()),
+            (
+                "collect.py".to_string(),
+                BUNDLED_COLLECT.as_bytes().to_vec(),
+            ),
+        ];
+        let marker = json!({"id": BUNDLED_NAME, "version": bundled.version,
+            "digest": crate::gallery::digest(&files)});
+        let _ = std::fs::write(dir.join(BUNDLED_MARKER), marker.to_string());
         // mod.json last: a half-written folder is tried again next time.
         let _ = std::fs::write(dir.join("mod.json"), BUNDLED_MANIFEST);
     }
@@ -129,7 +274,8 @@ pub fn list(home: &Path) -> Value {
             let digest = crate::mod_source::read_origin(&path).map(|o| o["digest"].clone());
             let item = match read_manifest(&path) {
                 Ok(m) => json!({"name": name, "title": m.title, "icon": m.icon,
-                    "version": m.version, "places": m.places, "digest": digest}),
+                    "version": m.version, "places": m.places, "digest": digest,
+                    "options": m.options}),
                 Err(e) => json!({"name": name, "title": name, "icon": null,
                     "version": "", "places": [], "error": e}),
             };
@@ -140,8 +286,14 @@ pub fn list(home: &Path) -> Value {
     json!({"mods": found.into_iter().map(|f| f.1).collect::<Vec<_>>()})
 }
 
-/// Run a mod by folder name. `arg` (from a button) goes last in argv.
-pub async fn run(home: &Path, name: &str, arg: Option<&str>) -> Result<Value, RpcError> {
+/// Run a mod by folder name. `arg` (from a button) goes last in argv; `options` are the
+/// person's settings, checked against what its mod.json declares.
+pub async fn run(
+    home: &Path,
+    name: &str,
+    arg: Option<&str>,
+    options: &serde_json::Map<String, Value>,
+) -> Result<Value, RpcError> {
     if !valid_name(name) {
         return Err(RpcError::new(INVALID_PARAMS, "name: a mod folder name"));
     }
@@ -150,7 +302,8 @@ pub async fn run(home: &Path, name: &str, arg: Option<&str>) -> Result<Value, Rp
         return Err(mods_error("not_found", format!("no mod {name}")));
     }
     let manifest = read_manifest(&dir).map_err(|e| mods_error("bad_json", e))?;
-    collect(&dir, &manifest.collect, arg).await
+    let env = option_env(&manifest.options, options)?;
+    collect(&dir, &manifest.collect, arg, &env).await
 }
 
 /// The first 300 characters, for a message that fits a toast.
@@ -178,7 +331,12 @@ async fn read_capped<R: AsyncRead + Unpin>(r: Option<R>, cap: usize, drain: bool
 }
 
 /// Run `collect` once: argv only, in the mod folder, with a timeout, and parse what it prints.
-pub async fn collect(dir: &Path, c: &Collect, arg: Option<&str>) -> Result<Value, RpcError> {
+pub async fn collect(
+    dir: &Path,
+    c: &Collect,
+    arg: Option<&str>,
+    env: &[(String, String)],
+) -> Result<Value, RpcError> {
     let program = &c.argv[0];
     let program: PathBuf = if program.starts_with("./") {
         let p = Path::new(program);
@@ -202,6 +360,7 @@ pub async fn collect(dir: &Path, c: &Collect, arg: Option<&str>) -> Result<Value
     if let Some(a) = arg {
         cmd.arg(a);
     }
+    cmd.envs(env.iter().map(|(k, v)| (k, v)));
     let mut child = cmd
         .current_dir(dir)
         .stdin(Stdio::null())
@@ -267,7 +426,8 @@ pub fn check(dir: &Path) -> i32 {
         .build()
         .expect("tokio runtime");
     let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    match runtime.block_on(collect(&dir, &manifest.collect, None)) {
+    let env = option_env(&manifest.options, &serde_json::Map::new()).unwrap_or_default();
+    match runtime.block_on(collect(&dir, &manifest.collect, None, &env)) {
         Ok(v) if v.is_object() || v.is_array() => {
             println!("OK {} {}", manifest.title, manifest.version);
             0
@@ -371,5 +531,53 @@ mod tests {
         for bad in ["", ".", "..", "a/b", "/x"] {
             assert!(!valid_name(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn an_edited_bundled_collect_survives_and_a_linked_folder_is_not_written() {
+        let home = tempfile::tempdir().unwrap();
+        ensure_bundled(home.path());
+        let dir = mods_dir(home.path()).join(BUNDLED_NAME);
+        // Pretend an older version was installed, then the owner edited collect.py.
+        let old = BUNDLED_MANIFEST.replacen(
+            &format!(
+                "\"version\": \"{}\"",
+                serde_json::from_str::<Manifest>(BUNDLED_MANIFEST)
+                    .unwrap()
+                    .version
+            ),
+            "\"version\": \"0.0.1\"",
+            1,
+        );
+        std::fs::write(dir.join("mod.json"), &old).unwrap();
+        std::fs::write(dir.join("collect.py"), "# mine").unwrap();
+        ensure_bundled(home.path());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("collect.py")).unwrap(),
+            "# mine"
+        );
+
+        // An older version that is still exactly what we wrote is replaced.
+        std::fs::remove_dir_all(&dir).unwrap();
+        ensure_bundled(home.path());
+        std::fs::write(dir.join("mod.json"), &old).unwrap();
+        let marker: Value =
+            serde_json::from_slice(&std::fs::read(dir.join(BUNDLED_MARKER)).unwrap()).unwrap();
+        let mut marker = marker;
+        marker["digest"] = json!(folder_digest(&dir).unwrap());
+        std::fs::write(dir.join(BUNDLED_MARKER), marker.to_string()).unwrap();
+        ensure_bundled(home.path());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("mod.json")).unwrap(),
+            BUNDLED_MANIFEST
+        );
+
+        let h2 = tempfile::tempdir().unwrap();
+        let target = h2.path().join("elsewhere");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::create_dir_all(mods_dir(h2.path())).unwrap();
+        std::os::unix::fs::symlink(&target, mods_dir(h2.path()).join(BUNDLED_NAME)).unwrap();
+        ensure_bundled(h2.path());
+        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
     }
 }

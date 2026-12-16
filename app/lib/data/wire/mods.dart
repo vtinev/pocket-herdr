@@ -8,6 +8,7 @@ class ModInfo {
     this.icon,
     this.error,
     this.digest,
+    this.options = const [],
   });
 
   factory ModInfo.fromJson(Map<String, Object?> j) => ModInfo(
@@ -18,6 +19,9 @@ class ModInfo {
     icon: j['icon'] as String?,
     error: j['error'] as String?,
     digest: j['digest'] as String?,
+    options: [
+      for (final o in j['options'] as List? ?? const []) ?ModOption.fromJson(o),
+    ],
   );
 
   final String name;
@@ -37,6 +41,58 @@ class ModInfo {
 
   /// It offers a home-screen widget.
   bool get hasWidget => places.contains('widget');
+
+  /// It offers a button in the bottom bar that opens its page.
+  bool get hasTab => places.contains('tab');
+
+  /// Settings the person sets on the phone; the program gets them in its environment.
+  final List<ModOption> options;
+}
+
+enum ModOptionType { toggle, choice, text }
+
+/// One setting a mod declares in its mod.json.
+class ModOption {
+  const ModOption({
+    required this.key,
+    required this.label,
+    required this.type,
+    this.choices = const [],
+    this.defaultValue = '',
+  });
+
+  /// Null for an option of the wrong shape: skipped, as an unknown block is.
+  static ModOption? fromJson(Object? v) {
+    if (v is! Map) return null;
+    final key = v['key'], label = v['label'];
+    final type = switch (v['type']) {
+      'switch' => ModOptionType.toggle,
+      'choice' => ModOptionType.choice,
+      'text' => ModOptionType.text,
+      _ => null,
+    };
+    if (key is! String || label is! String || type == null) return null;
+    final choices = [
+      for (final c in v['choices'] as List? ?? const [])
+        if (c is String) c,
+    ];
+    if (type == ModOptionType.choice && choices.isEmpty) return null;
+    return ModOption(
+      key: key,
+      label: label,
+      type: type,
+      choices: choices,
+      defaultValue: v['default'] is String ? v['default'] as String : '',
+    );
+  }
+
+  final String key;
+  final String label;
+  final ModOptionType type;
+  final List<String> choices;
+
+  /// What it is until the person changes it: `true`/`false` for a switch.
+  final String defaultValue;
 }
 
 enum ModTone { muted, ok, warn, bad }

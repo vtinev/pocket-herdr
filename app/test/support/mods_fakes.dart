@@ -6,13 +6,20 @@ class FakeMods implements ModsBackend {
   final outputs = <String, Object?>{};
   ModException? error;
   final runs = <(String, String, String?)>[];
+  final runOptions = <Map<String, String>>[];
 
   @override
   Future<List<ModInfo>> list(String machineId) async => mods[machineId] ?? [];
 
   @override
-  Future<ModOutput> run(String machineId, String name, {String? arg}) async {
+  Future<ModOutput> run(
+    String machineId,
+    String name, {
+    String? arg,
+    Map<String, String> options = const {},
+  }) async {
     runs.add((machineId, name, arg));
+    runOptions.add(options);
     if (error != null) throw error!;
     return ModOutput.fromJson(outputs[name]);
   }
