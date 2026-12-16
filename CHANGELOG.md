@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1](https://github.com/vtinev/pocketdevdesk/compare/v0.16.0...v0.16.1) (2026-12-16)
+
+
+### Fixes
+
+* **android:** remove duplicate local_ai channel setup in onNewIntent ([f164998](https://github.com/vtinev/pocketdevdesk/commit/f164998f3196393493e28c7cad456c2bd17cfb58))
+
 ## [0.16.0](https://github.com/vtinev/pocketdevdesk/compare/v0.15.2...v0.16.0) (2026-12-16)
 
 
