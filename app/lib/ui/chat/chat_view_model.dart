@@ -124,6 +124,9 @@ class ChatViewModel extends ChangeNotifier {
   /// run, conversation and title of the agent it is typed to.
   String get draft => _draft;
   set draft(String text) {
+    // A first message waiting for the agent goes only as it was written: once the
+    // text changes, it waits for a tap like any draft.
+    if (_sendWhenReady != null && text != _sendWhenReady) _sendWhenReady = null;
     _draft = text;
     _drafts?.setCurrent(
       Drafts.keyOf(machineId, terminal),
@@ -171,8 +174,11 @@ class ChatViewModel extends ChangeNotifier {
     final was = waiting.stamp.file;
     // An empty file is pocketd's "no log found": it matches nothing.
     if (was != null && was.isNotEmpty && was == file && _draft.trim().isEmpty) {
-      final back = _drafts?.restoreNewest(Drafts.keyOf(machineId, terminal));
-      if (back != null) draft = back.text;
+      final back = restoreOffer;
+      if (back != null) {
+        _drafts?.removeWaiting(Drafts.keyOf(machineId, terminal), back);
+        draft = back.text;
+      }
     }
     notifyListeners();
   }
@@ -181,29 +187,64 @@ class ChatViewModel extends ChangeNotifier {
   /// waits or a parked draft is still being matched.
   Draft? get restoreOffer {
     if (_matching != null) return null;
-    final waiting = _drafts?.entry(Drafts.keyOf(machineId, terminal)).waiting;
-    return waiting == null || waiting.isEmpty ? null : waiting.last;
+    return _offers.lastOrNull;
   }
 
   /// How many more drafts wait behind [restoreOffer].
   int get moreWaiting {
-    final n = _drafts?.entry(Drafts.keyOf(machineId, terminal)).waiting.length;
-    return n == null || n < 2 ? 0 : n - 1;
+    final n = _offers.length;
+    return n < 2 ? 0 : n - 1;
   }
+
+  /// The drafts waiting here, oldest first, but for the text of messages this chat
+  /// still shows in its outbox: those are offered there.
+  List<Draft> get _offers => [
+    for (final d
+        in _drafts?.entry(Drafts.keyOf(machineId, terminal)).waiting ??
+            const <Draft>[])
+      if (!_kept.values.any((k) => identical(k, d))) d,
+  ];
 
   /// Puts the newest waiting draft in the composer, below any text already there,
   /// stamped for this agent.
   void restoreDraft() {
-    final back = _drafts?.restoreNewest(Drafts.keyOf(machineId, terminal));
+    final back = restoreOffer;
     if (back == null) return;
+    _drafts?.removeWaiting(Drafts.keyOf(machineId, terminal), back);
     draft = _draft.trim().isEmpty ? back.text : '$_draft\n${back.text}';
     notifyListeners();
   }
 
   /// Drops the newest waiting draft for good (behind a hold on screen).
   void discardDraft() {
-    _drafts?.discardNewest(Drafts.keyOf(machineId, terminal));
+    final back = restoreOffer;
+    if (back == null) return;
+    _drafts?.removeWaiting(Drafts.keyOf(machineId, terminal), back);
     notifyListeners();
+  }
+
+  /// The text of each unsure or refused message, by its id, kept as a waiting draft
+  /// so it outlives the app; gone once the message arrives or is taken back.
+  final _kept = <String, Draft>{};
+
+  void _keep(Outgoing out) {
+    final drafts = _drafts;
+    if (drafts == null || _kept.containsKey(out.id)) return;
+    if (out.typed.trim().isEmpty) return;
+    final kept = Draft(
+      text: out.typed,
+      stamp: DraftStamp(runId: out.runId, file: _seenFile, title: agent.title),
+    );
+    drafts.addWaiting(Drafts.keyOf(machineId, terminal), kept);
+    _kept[out.id] = kept;
+    drafts.save();
+  }
+
+  void _unkeep(Outgoing out) {
+    final kept = _kept.remove(out.id);
+    if (kept != null) {
+      _drafts?.removeWaiting(Drafts.keyOf(machineId, terminal), kept);
+    }
   }
 
   bool sending = false;
@@ -282,6 +323,7 @@ class ChatViewModel extends ChangeNotifier {
       if (o.state == OutgoingState.sending || o.state == OutgoingState.queued) {
         o.state = OutgoingState.refused;
         o.reason = reason;
+        _keep(o);
       }
     }
   }
@@ -374,6 +416,7 @@ class ChatViewModel extends ChangeNotifier {
     _chat = null;
     state = const ChatState(stale: true);
     _older.clear();
+    _previews.clear();
     if (_sendWhenReady == null) unawaited(_agents?.cancel());
   }
 
@@ -774,6 +817,7 @@ class ChatViewModel extends ChangeNotifier {
         out.state = OutgoingState.unsure;
         // Said under the message itself, with its actions: no toast on top.
         out.reason = e is Unconfirmed ? e.message : reasonOf(e);
+        _keep(out);
       }
     } finally {
       sending = false;
@@ -788,6 +832,7 @@ class ChatViewModel extends ChangeNotifier {
       return;
     }
     outbox.remove(out);
+    _unkeep(out);
     _giveBack(out);
     notifyListeners();
   }
@@ -803,6 +848,8 @@ class ChatViewModel extends ChangeNotifier {
       out.logOffset = r.logOffset;
       out.logFile = r.logFile;
     }
+    // It got there: its text needs no keeping.
+    _unkeep(out);
     switch (r.outcome) {
       // Its echo takes its place; until then it stays, now known to be there.
       case SendOutcome.seen:
@@ -828,6 +875,7 @@ class ChatViewModel extends ChangeNotifier {
       out.reason = e is Unconfirmed
           ? e.message
           : "Couldn't tell if it was sent";
+      _keep(out);
       return;
     }
     toasts.show('Not sent: ${reasonOf(e)}');
@@ -837,6 +885,7 @@ class ChatViewModel extends ChangeNotifier {
     } else {
       out.state = OutgoingState.refused;
       out.reason = reasonOf(e);
+      _keep(out);
     }
   }
 
@@ -856,6 +905,7 @@ class ChatViewModel extends ChangeNotifier {
       if (out != null) {
         _echoed.add(e.key);
         outbox.remove(out);
+        _unkeep(out);
       }
     }
   }
