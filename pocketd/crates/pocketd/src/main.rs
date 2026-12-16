@@ -13,6 +13,7 @@ mod serve;
 mod start;
 mod state;
 mod summarize;
+mod supervisor;
 mod tmux;
 mod wire_io;
 
@@ -41,6 +42,17 @@ enum Command {
         /// The herdr-core session to look for.
         #[arg(long, default_value = "default")]
         session: String,
+    },
+    /// Own standalone sessions past the SSH connection: a private, single-instance,
+    /// local-socket-only process. Foreground unless --detach.
+    Supervisor {
+        /// The private runtime directory (default: $XDG_RUNTIME_DIR/pocketdevdesk, else
+        /// ~/.local/state/pocketdevdesk).
+        #[arg(long)]
+        runtime_dir: Option<std::path::PathBuf>,
+        /// Start it in its own session away from this terminal, print its pid, return.
+        #[arg(long)]
+        detach: bool,
     },
     /// Work with mods.
     Mod {
@@ -91,6 +103,10 @@ fn main() {
             "{}",
             serde_json::to_string_pretty(&gallery::catalogue_json()).expect("json")
         ),
+        Command::Supervisor {
+            runtime_dir,
+            detach,
+        } => std::process::exit(supervisor::run(runtime_dir, detach)),
         Command::Backends { session } => {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
