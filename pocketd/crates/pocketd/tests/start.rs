@@ -60,7 +60,7 @@ fn start_takes_cwd_verbatim() {
     assert_eq!(run["cwd"], json!(odd));
     assert_eq!(
         run["argv"],
-        json!(["/bin/sh", "-lic", "exec \"$0\"", "claude"])
+        json!(["/bin/sh", "-lic", "exec /bin/sh -c 'exec \"$0\"' 'claude'"])
     );
     assert_eq!(run["labels"]["pocketdevdesk"], "1");
     assert!(!dir.path().join("pwned").exists());
