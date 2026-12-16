@@ -1,18 +1,23 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
 import 'package:pocketdevdesk/data/services/notifier.dart';
 import 'package:pocketdevdesk/data/wire/agent.dart';
 import 'package:pocketdevdesk/ui/notify/notify_controller.dart';
+import 'package:pocketdevdesk/ui/mods/mods_controller.dart';
 import 'package:pocketdevdesk/ui/notify/notify_policy.dart';
+import 'package:pocketdevdesk/ui/settings/settings_screen.dart';
+import 'package:pocketdevdesk/ui/theme/theme_controller.dart';
 
 import 'support/home_fakes.dart';
+import 'support/mods_fakes.dart';
 
 class FakeNotifier implements Notifier {
   bool grant = true;
   final log = <String>[];
+  final shows = <Show>[];
 
   @override
   Future<bool> requestPermission() async {
@@ -21,7 +26,10 @@ class FakeNotifier implements Notifier {
   }
 
   @override
-  Future<void> show(Show s) async => log.add('show ${s.key}');
+  Future<void> show(Show s) async {
+    shows.add(s);
+    log.add('show ${s.key}');
+  }
 
   @override
   Future<void> cancel(String key) async => log.add('cancel $key');
@@ -48,6 +56,7 @@ class StreamSource extends FakeSource {
   Stream<List<MachineAgent>> get agents => ctrl.stream;
 }
 
+MachineAgent erred(String t) => onMachine('m1', agent(t, phase: Phase.error));
 MachineAgent busy(String t) => onMachine('m1', agent(t, phase: Phase.working));
 MachineAgent asks(String t) =>
     onMachine('m1', agent(t, phase: Phase.needsYou, ask: ask()));
@@ -57,6 +66,7 @@ void main() {
   late FakeNotifier n;
   late StreamSource src;
   late NotifyController c;
+  late MemoryPrefs prefs;
   var idled = 0;
 
   Future<void> feed(List<MachineAgent> l) async {
@@ -68,10 +78,11 @@ void main() {
     n = FakeNotifier();
     src = StreamSource();
     idled = 0;
+    prefs = MemoryPrefs();
     c = NotifyController(
       notifier: n,
       source: src,
-      prefs: MemoryPrefs(),
+      prefs: prefs,
       onIdleInBackground: () => idled++,
     );
     await c.load();
@@ -192,5 +203,83 @@ void main() {
     expect(n.log.last, 'watch Watching 1 agent', reason: 'still watching');
     expect(n.log, isNot(contains('stop')));
     expect(idled, 0);
+  });
+
+  test('failures_switch_is_off_by_default_and_persists', () async {
+    expect(c.failures, isFalse);
+    await c.setFailures(true);
+    expect(prefs.values['notify.failures'], '1');
+    final d = NotifyController(notifier: n, source: src, prefs: prefs);
+    await d.load();
+    expect(d.failures, isTrue);
+  });
+
+  test('failures_on_announces_an_error_in_background', () async {
+    await c.setEnabled(true);
+    await c.setFailures(true);
+    c.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await feed([busy('t1')]);
+    await feed([erred('t1')]);
+    expect(n.shows.single.title, endsWith('reported an error'));
+  });
+
+  test('turning_finished_on_keeps_failures', () async {
+    await c.setEnabled(true);
+    await c.setFailures(true);
+    await c.setFinished(true);
+    c.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await feed([busy('t1')]);
+    await feed([erred('t1')]);
+    expect(n.shows.single.title, endsWith('reported an error'));
+  });
+
+  test('permission_refused_leaves_everything_off', () async {
+    n.grant = false;
+    await c.setFailures(true);
+    await c.setEnabled(true);
+    expect(c.enabled, isFalse);
+    expect(c.failures, isTrue, reason: 'the switch alone enables nothing');
+    c.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await feed([busy('t1')]);
+    await feed([erred('t1')]);
+    expect(n.shows, isEmpty);
+  });
+
+  test('background_disable_stops_announcing', () async {
+    await c.setEnabled(true);
+    await c.setFailures(true);
+    c.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await c.setEnabled(false);
+    await feed([busy('t1')]);
+    await feed([erred('t1')]);
+    expect(n.shows, isEmpty);
+  });
+
+  testWidgets('settings_failures_switch_follows_notifications', (tester) async {
+    final theme = ThemeController(prefs: prefs);
+    tester.view.physicalSize = const Size(1080, 4800);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          theme: theme,
+          notify: c,
+          mods: ModsController(
+            backend: FakeMods(),
+            prefs: prefs,
+            machines: () => const [],
+          ),
+        ),
+      ),
+    );
+    Finder sw() => find.byKey(const Key('notify-failures'));
+    expect(tester.widget<SwitchListTile>(sw()).onChanged, isNull);
+    await tester.runAsync(() => c.setEnabled(true));
+    await tester.pump();
+    expect(tester.widget<SwitchListTile>(sw()).onChanged, isNotNull);
+    await tester.tap(sw());
+    await tester.pump();
+    expect(c.failures, isTrue);
   });
 }

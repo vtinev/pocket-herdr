@@ -33,25 +33,30 @@ class Cancel extends NotifyAction {
 class NotifyPolicy {
   NotifyPolicy({
     this.finished = false,
+    this.failures = false,
     this.burstMax = 3,
     this.burstWindow = const Duration(seconds: 30),
     this.flapGap = const Duration(minutes: 1),
   });
 
-  /// Also announce an agent that finished (working, then done or idle).
+  /// Also announce an agent whose turn ended (working, then done or idle).
   final bool finished;
+
+  /// Also announce an agent that reports an error.
+  final bool failures;
   final int burstMax;
   final Duration burstWindow;
   final Duration flapGap;
 
   static const summaryKey = 'summary';
 
-  Map<String, Phase>? _phases;
+  Map<String, ({Phase phase, String? run, bool stale})>? _phases;
   final _announced = <String, DateTime>{};
   final _shown = <String>{};
   DateTime? _burstStart;
   int _burstCount = 0;
   int _summarised = 0;
+  bool _summaryAllAsks = true;
 
   List<NotifyAction> update(
     List<MachineAgent> agents,
@@ -65,7 +70,14 @@ class NotifyPolicy {
           '${a.machineId}/${a.agent.terminal}': a,
     };
     final before = _phases;
-    _phases = {for (final e in next.entries) e.key: e.value.agent.phase};
+    _phases = {
+      for (final e in next.entries)
+        e.key: (
+          phase: e.value.agent.phase,
+          run: e.value.agent.runId,
+          stale: e.value.stale,
+        ),
+    };
     if (before == null) return const [];
 
     final out = <NotifyAction>[];
@@ -73,6 +85,7 @@ class NotifyPolicy {
       out.addAll([for (final k in _shown) Cancel(k)]);
       _shown.clear();
       _summarised = 0;
+      _summaryAllAsks = true;
       return out;
     }
 
@@ -81,15 +94,45 @@ class NotifyPolicy {
     }
 
     final candidates = <Show>[];
+    final askKeys = <String>{};
     for (final MapEntry(key: k, value: a) in next.entries) {
-      final was = before[k];
+      final prev = before[k];
       final phase = a.agent.phase;
+      final run = a.agent.runId;
+      if (prev != null && prev.run != null && run != null && prev.run != run) {
+        // A new agent at an old address: its alert's link names the old run.
+        if (_shown.remove(k)) out.add(Cancel(k));
+        continue;
+      }
+      final was = prev?.phase;
+      final calm = !a.stale && prev?.stale == false;
       if (phase == Phase.needsYou && was != Phase.needsYou) {
         final last = _announced[k];
         if (last != null && now.difference(last) < flapGap) continue;
         candidates.add(_ask(k, a));
+        askKeys.add(k);
       } else if (was == Phase.needsYou && phase != Phase.needsYou) {
         if (_shown.remove(k)) out.add(Cancel(k));
+      } else if (was == Phase.error && phase != Phase.error) {
+        if (_shown.remove(k)) out.add(Cancel(k));
+      } else if (!calm) {
+        // Across a stale link the change may be old news: start a new baseline.
+        continue;
+      } else if (failures &&
+          was != null &&
+          was != Phase.error &&
+          phase == Phase.error) {
+        final last = _announced[k];
+        if (last != null && now.difference(last) < flapGap) continue;
+        // Never the error text: it can hold anything, and the lock screen shows it.
+        candidates.add(
+          Show(
+            k,
+            title: '${a.agent.title} reported an error',
+            body: a.machineName,
+            link: agentLink(a),
+          ),
+        );
       } else if (finished &&
           was == Phase.working &&
           // herdr-core reports a finished turn nobody has looked at as done.
@@ -97,7 +140,7 @@ class NotifyPolicy {
         candidates.add(
           Show(
             k,
-            title: '${a.agent.title} finished',
+            title: '${a.agent.title}: turn ended',
             body: a.machineName,
             link: agentLink(a),
           ),
@@ -118,6 +161,7 @@ class NotifyPolicy {
         out.add(s);
       } else {
         extra++;
+        if (!askKeys.contains(s.key)) _summaryAllAsks = false;
       }
     }
     if (extra > 0) {
@@ -126,8 +170,9 @@ class NotifyPolicy {
       out.add(
         Show(
           summaryKey,
-          title:
-              '$_summarised more agent${_summarised == 1 ? '' : 's'} need${_summarised == 1 ? 's' : ''} you',
+          title: _summaryAllAsks
+              ? '$_summarised more agent${_summarised == 1 ? '' : 's'} need${_summarised == 1 ? 's' : ''} you'
+              : '$_summarised more agent update${_summarised == 1 ? '' : 's'}',
           body: 'Open PocketDevDesk to see them.',
         ),
       );
