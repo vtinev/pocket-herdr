@@ -246,7 +246,10 @@ void main() {
 
   test('a_link_that_just_dropped_answers_nothing', () async {
     final feed = FakeFeed()
-      ..add('m1', agents: [agent('t1', phase: Phase.needsYou, ask: ask())]);
+      ..add(
+        'm1',
+        agents: [agent('t1', phase: Phase.needsYou, ask: ask())],
+      );
     final repo = AgentsRepository(feed: feed, cache: MemoryCache());
     await repo.start();
     await settle();

@@ -108,7 +108,10 @@ class Drafts {
   void addWaiting(String key, Draft draft) {
     if (draft.text.trim().isEmpty) return;
     final old = entry(key);
-    _put(key, DraftEntry(current: old.current, waiting: [...old.waiting, draft]));
+    _put(
+      key,
+      DraftEntry(current: old.current, waiting: [...old.waiting, draft]),
+    );
   }
 
   /// Takes this very [draft] out of the waiting list. Nothing when it is not there.
