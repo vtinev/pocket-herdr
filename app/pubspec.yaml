@@ -1,7 +1,7 @@
 name: pocketdevdesk
 description: PocketDevDesk, supervise coding agents from your phone.
 publish_to: none
-version: 0.14.0
+version: 0.15.0
 environment:
   sdk: ^3.14.2
 dependencies:
@@ -43,8 +43,6 @@ flutter:
     - family: Symbols Nerd Font Mono
       fonts:
         - asset: assets/fonts/SymbolsNerdFontMono-Regular.ttf
-    # Cut down to the symbol ranges terminals draw (arrows, technical, shapes,
-    # dingbats, braille); see live_terminal.dart.
     - family: Noto Sans Symbols 2
       fonts:
         - asset: assets/fonts/NotoSansSymbols2-Terminal.ttf

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.15.0](https://github.com/vtinev/pocketdevdesk/compare/v0.14.0...v0.15.0) (2026-12-16)
+
+
+### Features
+
+* **app:** keep project logos across restarts and draw mod widgets from pages ([fdf62f6](https://github.com/vtinev/pocketdevdesk/commit/fdf62f6ed54b4dff7294f014beef739623f41ed6))
+* **app:** select and copy text in chats and terminals ([2c54dfc](https://github.com/vtinev/pocketdevdesk/commit/2c54dfcfece634d572f6abc0519d073021043d27))
+* **pocketd:** answer codex folder trust, agy file writes and two questions ([970c843](https://github.com/vtinev/pocketdevdesk/commit/970c84376c04baaf5b1612958abfd3c760c89303))
+
+
+### Fixes
+
+* **app:** a slow tap or hold on a prompt answers it instead of opening actions ([5de3a51](https://github.com/vtinev/pocketdevdesk/commit/5de3a51ea0979d515b09275c2fd6129aac4ed533))
+* **app:** draw agent symbols in the terminal and keep cells on pixels ([39b3f23](https://github.com/vtinev/pocketdevdesk/commit/39b3f23a76f049bc05a373f0f0ebbc7b4802393e))
+* **app:** let the terminal view scroll while the agent keeps drawing ([4f2e319](https://github.com/vtinev/pocketdevdesk/commit/4f2e3193c852d1f7eb572af54022459b4d68b1af))
+* **pocketd:** keep the branch when git is too slow for the counts ([6190aa7](https://github.com/vtinev/pocketdevdesk/commit/6190aa724094656732f16e81aa29c7a8b3d39dbe))
+
 ## [0.14.0](https://github.com/vtinev/pocketdevdesk/compare/v0.13.1...v0.14.0) (2026-12-16)
 
 
