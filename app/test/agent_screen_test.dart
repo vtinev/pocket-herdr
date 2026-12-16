@@ -91,6 +91,9 @@ void main() {
     await tester.pump();
     expect(backend.sent, ['y']);
     expect(backend.sentHashes, ['h1'], reason: 'the screen it was typed for');
+    // The arrows are in their pad.
+    await tester.tap(find.byKey(const Key('key-arrows')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('key-down')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('key-enter')));
@@ -176,13 +179,25 @@ void main() {
     final backend = FakeBackend()..autoScreen = false;
     await open(tester, backend);
     expect(composerOn(tester), isFalse);
-    for (final k in ['key-esc', 'key-tab', 'key-down', 'key-enter']) {
+    for (final k in [
+      'key-esc',
+      'key-tab',
+      'key-ctrl',
+      'key-backspace',
+      'key-enter',
+    ]) {
       expect(tappable(tester, k), isFalse, reason: k);
     }
     backend.showScreen('hello');
     await settle(tester);
     expect(composerOn(tester), isTrue);
-    for (final k in ['key-esc', 'key-tab', 'key-down', 'key-enter']) {
+    for (final k in [
+      'key-esc',
+      'key-tab',
+      'key-ctrl',
+      'key-backspace',
+      'key-enter',
+    ]) {
       expect(tappable(tester, k), isTrue, reason: k);
     }
     await tester.pumpWidget(const SizedBox());
@@ -242,7 +257,7 @@ void main() {
     await settle(tester);
     await tester.pump(const Duration(seconds: 10));
     expect(composerOn(tester), isFalse);
-    expect(tappable(tester, 'key-down'), isFalse);
+    expect(tappable(tester, 'key-esc'), isFalse);
     expect(tappable(tester, 'key-enter'), isFalse);
     expect(find.text('Offline — showing the last screen'), findsOneWidget);
     expect(find.textContaining('Offline. Typing is off'), findsOneWidget);
@@ -283,7 +298,7 @@ void main() {
     await settle(tester);
     expect(backend.screenSubs, 2, reason: 'a fresh stream, a full redraw');
     expect(tappable(tester, 'key-enter'), isFalse, reason: 'no hash yet');
-    expect(tappable(tester, 'key-down'), isFalse);
+    expect(tappable(tester, 'key-esc'), isFalse);
     backend.showScreen('again');
     await settle(tester);
     expect(tappable(tester, 'key-enter'), isTrue);
@@ -351,7 +366,7 @@ void main() {
         "Couldn't tell if the keys landed — look at the screen",
       );
     final toasts = await open(tester, backend);
-    await tester.tap(find.byKey(const Key('key-down')));
+    await tester.tap(find.byKey(const Key('key-esc')));
     await tester.pump();
     await tester.pump();
     expect(
@@ -368,7 +383,7 @@ void main() {
         'the connection closed',
       );
     final toasts = await open(tester, backend);
-    await tester.tap(find.byKey(const Key('key-down')));
+    await tester.tap(find.byKey(const Key('key-esc')));
     await tester.pump();
     await tester.pump();
     expect(

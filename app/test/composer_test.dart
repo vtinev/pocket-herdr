@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocketdevdesk/ui/chat/widgets/composer.dart';
+import 'package:pocketdevdesk/ui/shell/drop_focus.dart';
 import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 void main() {
@@ -9,7 +10,9 @@ void main() {
     tester,
   ) async {
     // Android can hide the keyboard while the app is away without telling it, which
-    // left an empty keyboard-sized space on return.
+    // left an empty keyboard-sized space on return: the field lets go before it leaves.
+    final leaving = dropFocusWhenLeaving();
+    addTearDown(leaving.dispose);
     await tester.pumpWidget(
       MaterialApp(
         theme: PocketTheme.current(),
@@ -30,8 +33,10 @@ void main() {
     await tester.tap(find.byKey(const Key('composer')));
     await tester.pump();
     expect(tester.testTextInput.isVisible, isTrue);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(tester.testTextInput.hasAnyClients, isFalse, reason: 'let go first');
     for (final s in [
-      AppLifecycleState.inactive,
       AppLifecycleState.hidden,
       AppLifecycleState.paused,
       AppLifecycleState.hidden,

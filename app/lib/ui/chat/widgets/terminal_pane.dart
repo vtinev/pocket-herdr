@@ -34,7 +34,12 @@ class TerminalPane extends StatefulWidget {
     this.hint = 'Type to the terminal',
     this.note,
     this.onPromptShowing,
+    this.typeText,
   });
+
+  /// Types text straight in, no Enter: a plain terminal offers typing key by key with
+  /// it. Null for an agent's screen, where a typed letter could answer a prompt.
+  final Future<void> Function(String text)? typeText;
 
   /// A new screen stream each call: subscribing gives a full redraw, so it is called again
   /// on every resume.
@@ -75,6 +80,16 @@ class _Draft extends ChangeNotifier {
 class _TerminalPaneState extends State<TerminalPane>
     with WidgetsBindingObserver {
   final _draft = _Draft();
+
+  /// `ctrl` or `alt` from the key bar, waiting for the next typed character.
+  String? _armed;
+
+  /// Every key typed goes to the terminal at once (a plain terminal only); otherwise a
+  /// line is typed and sent.
+  var _direct = false;
+
+  /// Keys and text typed straight in arrive in the order typed.
+  Future<void> _queue = Future.value();
 
   /// The hash of the screen as drawn; null until one arrives, and again on a reset, a
   /// pause or a changed screen. A hash having arrived is what makes the view fresh.
@@ -180,6 +195,67 @@ class _TerminalPaneState extends State<TerminalPane>
     }
   }
 
+  void _later(Future<void> Function() op) => _queue = _queue.then((_) => op());
+
+  Future<void> _type(String text) async {
+    try {
+      await widget.typeText!(text);
+    } on Unconfirmed catch (e) {
+      widget.toasts.show(e.message);
+    } on LinkError {
+      widget.toasts.show(ChatViewModel.unsureKeys);
+    } on Object catch (e) {
+      widget.toasts.show('Not typed: ${ChatViewModel.reasonOf(e)}');
+    }
+  }
+
+  /// The armed modifier with [c]: `ctrl+c`, `alt+b`. Ctrl goes with a letter only.
+  void _withModifier(String c) {
+    final armed = _armed!;
+    setState(() => _armed = null);
+    final ch = armed == 'ctrl' ? c.toLowerCase() : c;
+    final ok = armed == 'ctrl'
+        ? RegExp(r'^[a-z]$').hasMatch(ch)
+        : RegExp(r'^[!-~]$').hasMatch(ch);
+    if (!ok) {
+      widget.toasts.show(
+        armed == 'ctrl'
+            ? 'Ctrl goes with a letter'
+            : 'Alt goes with a letter or sign',
+      );
+      return;
+    }
+    _later(() => _press('$armed+$ch'));
+  }
+
+  /// A typed line, or with Ctrl or Alt armed the one character typed, sent with it.
+  void _edited(String text) {
+    final before = _draft.text;
+    if (_armed != null && text.length == before.length + 1) {
+      var i = 0;
+      while (i < before.length && before[i] == text[i]) {
+        i++;
+      }
+      // The box keeps what it had: the character went with the modifier.
+      _draft.changed();
+      _withModifier(text[i]);
+      return;
+    }
+    _draft.text = text;
+  }
+
+  /// From the keyboard in direct mode: text, Enter or Backspace, in order.
+  void _typedKey(String? text, String? key) {
+    if (text != null && _armed != null) {
+      _withModifier(text.characters.first);
+      final rest = text.characters.skip(1).toString();
+      if (rest.isNotEmpty) _later(() => _type(rest));
+      return;
+    }
+    if (text != null) _later(() => _type(text));
+    if (key != null) _later(() => _press(key));
+  }
+
   Future<void> _send() async {
     final text = _draft.text.trim();
     if (text.isEmpty || _draft.sending) return;
@@ -269,24 +345,146 @@ class _TerminalPaneState extends State<TerminalPane>
             child: Text(why, style: TextStyle(color: Tk.muted, fontSize: 12)),
           ),
         KeyRow(
-          onPress: _press,
+          onPress: (k) => _later(() => _press(k)),
           enabled: canPress,
           enterEnabled: live && widget.keysOff == null,
+          armed: _armed,
+          onArm: (m) => setState(() => _armed = m),
+          trailing: widget.typeText == null
+              ? null
+              : IconButton(
+                  key: const Key('typing-mode'),
+                  tooltip: _direct
+                      ? 'Type a line, then send it'
+                      : 'Type straight to the terminal',
+                  icon: Icon(
+                    _direct ? Icons.edit_outlined : Icons.keyboard_outlined,
+                  ),
+                  onPressed: () => setState(() => _direct = !_direct),
+                ),
         ),
-        Composer(
-          draft: () => _draft.text,
-          listenable: _draft,
-          onChanged: (t) => _draft.text = t,
-          canSend: canType && !_draft.sending && _draft.text.trim().isNotEmpty,
-          hint: widget.hint,
-          capitalize: false,
-          enabled: canType,
-          onSend: _send,
-          onStop: widget.stop ?? () async {},
-          canStop: widget.canStop && widget.stop != null,
-          sending: _draft.sending,
-        ),
+        if (_direct && widget.typeText != null)
+          _DirectInput(enabled: canType, onTyped: _typedKey)
+        else
+          Composer(
+            draft: () => _draft.text,
+            listenable: _draft,
+            onChanged: _edited,
+            canSend:
+                canType && !_draft.sending && _draft.text.trim().isNotEmpty,
+            hint: widget.hint,
+            capitalize: false,
+            enabled: canType,
+            onSend: _send,
+            onStop: widget.stop ?? () async {},
+            canStop: widget.canStop && widget.stop != null,
+            sending: _draft.sending,
+          ),
       ],
     );
   }
+}
+
+/// Typing straight to the terminal: each character as it is typed, Enter and Backspace
+/// as keys. The field keeps a marker so Backspace has something to delete.
+class _DirectInput extends StatefulWidget {
+  const _DirectInput({required this.enabled, required this.onTyped});
+
+  final bool enabled;
+
+  /// Text typed, or a key (`enter`, `backspace`).
+  final void Function(String? text, String? key) onTyped;
+
+  @override
+  State<_DirectInput> createState() => _DirectInputState();
+}
+
+const _mark = '\u200b\u200b';
+
+class _DirectInputState extends State<_DirectInput> {
+  final _controller = TextEditingController(text: _mark);
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _changed(String v) {
+    final deleted = _mark.length - v.length;
+    final typed = v.replaceAll('\u200b', '');
+    if (typed.isEmpty) {
+      for (var i = 0; i < deleted; i++) {
+        widget.onTyped(null, 'backspace');
+      }
+    } else {
+      final lines = typed.split('\n');
+      for (final (i, line) in lines.indexed) {
+        if (line.isNotEmpty) widget.onTyped(line, null);
+        if (i < lines.length - 1) widget.onTyped(null, 'enter');
+      }
+    }
+    _controller.value = const TextEditingValue(
+      text: _mark,
+      selection: TextSelection.collapsed(offset: _mark.length),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(Tk.s12, 0, Tk.s12, Tk.s8),
+      child: Material(
+        color: Tk.raised,
+        shape: StadiumBorder(side: BorderSide(color: Tk.line)),
+        child: Stack(
+          alignment: Alignment.centerLeft,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Tk.s16),
+              child: Text(
+                widget.enabled
+                    ? 'Typing straight to the terminal'
+                    : 'Typing is off',
+                style: TextStyle(color: Tk.muted, fontSize: 14),
+              ),
+            ),
+            TextField(
+              key: const Key('direct-input'),
+              controller: _controller,
+              focusNode: _focus,
+              enabled: widget.enabled,
+              // No suggestions or autocorrect: every key goes as typed.
+              keyboardType: TextInputType.visiblePassword,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.send,
+              onChanged: _changed,
+              onSubmitted: (_) => widget.onTyped(null, 'enter'),
+              // Enter keeps the keyboard up.
+              onEditingComplete: () {},
+              showCursor: false,
+              style: const TextStyle(color: Colors.transparent),
+              decoration: const InputDecoration(
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: Tk.s16,
+                  vertical: Tk.s16,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

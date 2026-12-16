@@ -166,6 +166,7 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
             KeyRow(
               onPress: (key) => widget.press([key]),
               enabled: !_stale && _hash != null,
+              arrowsInline: true,
             ),
           ],
         ),
