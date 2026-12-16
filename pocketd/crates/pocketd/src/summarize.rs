@@ -1,13 +1,16 @@
 //! `agent.summarize`: the agent's chat log, summarized by a CLI installed on this machine.
-//! Argv only, through the login shell; the log goes on stdin, never into a string run
-//! by a shell, and the CLI starts in an empty directory.
+//! Argv only, through `sh` from the login shell; the log goes on stdin, never into a string
+//! run by a shell, and the CLI starts in an empty directory with its tools turned off: the
+//! log and the project files are untrusted text, and a prompt inside them must not be able
+//! to run anything.
 
+use crate::child::{kill_group, read_capped};
 use crate::wire_io::*;
 use agents::{ChatEvent, Role};
 use serde_json::{json, Value};
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 const PROMPT: &str = "Summarize this coding session for someone checking in from their phone. Reply with two short markdown bullet lists, at most 5 bullets each: **Done** (what was finished) and **Still going** (what is in progress or left). No preamble.";
@@ -61,18 +64,32 @@ pub fn log_text(events: &[ChatEvent]) -> String {
     log_text_capped(events, LOG_CHARS).0
 }
 
+/// The CLI's arguments, tools and permissions off: Claude gets no built-in tools, no MCP
+/// servers and denies anything that would ask; Codex runs read-only (exec never asks for
+/// approval); OpenCode's are denied by [`env`]. Flags as `--help` documents them in Claude
+/// Code 2.1.350, Codex 0.178.0 and OpenCode 1.19.6.
 fn args(cli: &str, model: &str) -> Vec<String> {
     let mut a: Vec<String> = Vec::new();
     let has = !model.is_empty();
     match cli {
         "claude" => {
-            a.push("-p".into());
+            a.extend(
+                [
+                    "-p",
+                    "--tools",
+                    "",
+                    "--strict-mcp-config",
+                    "--permission-mode",
+                    "dontAsk",
+                ]
+                .map(String::from),
+            );
             if has {
                 a.extend(["--model".into(), model.into()]);
             }
         }
         "codex" => {
-            a.extend(["exec".into(), "--skip-git-repo-check".into()]);
+            a.extend(["exec", "--skip-git-repo-check", "--sandbox", "read-only"].map(String::from));
             if has {
                 a.extend(["-m".into(), model.into()]);
             }
@@ -88,12 +105,13 @@ fn args(cli: &str, model: &str) -> Vec<String> {
     a
 }
 
-async fn read_capped<R: tokio::io::AsyncRead + Unpin>(r: Option<R>, cap: usize) -> Vec<u8> {
-    let mut buf = Vec::new();
-    if let Some(r) = r {
-        let _ = r.take(cap as u64).read_to_end(&mut buf).await;
+/// Environment for the CLI: OpenCode reads `OPENCODE_PERMISSION` last, over its config
+/// files, and a `*` rule denies every tool.
+fn env(cli: &str) -> Vec<(&'static str, &'static str)> {
+    match cli {
+        "opencode" => vec![("OPENCODE_PERMISSION", r#"{"*":"deny"}"#)],
+        _ => Vec::new(),
     }
-    buf
 }
 
 pub async fn run(cli: &str, model: &str, log: &str) -> Result<Value, RpcError> {
@@ -117,15 +135,21 @@ pub async fn run_ask(
 async fn run_cli(cli: &str, model: &str, input: &str) -> Result<String, RpcError> {
     let failed = |m: String| RpcError::new(SUMMARY_FAILED, m);
     let dir = tempfile::tempdir().map_err(|e| failed(format!("no scratch folder: {e}")))?;
-    let mut child = Command::new(crate::start::shell())
-        .args(["-lc", "exec \"$0\" \"$@\""])
-        .arg(cli)
-        .args(args(cli, model))
+    let mut parts = vec![cli.to_string()];
+    parts.extend(args(cli, model));
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+    let argv = crate::start::login_sh("-lc", "exec \"$0\" \"$@\"", &parts)
+        .ok_or_else(|| RpcError::new(INVALID_PARAMS, "model: not a model name"))?;
+    let mut child = Command::new(&argv[0])
+        .args(&argv[1..])
+        .envs(env(cli))
         .current_dir(dir.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
+        // Its own process group, so a timeout ends what the CLI started too.
+        .process_group(0)
         .spawn()
         .map_err(|e| failed(format!("cannot start the shell: {e}")))?;
     let mut stdin = child.stdin.take();
@@ -137,16 +161,18 @@ async fn run_cli(cli: &str, model: &str, input: &str) -> Result<String, RpcError
                 let _ = s.write_all(input.as_bytes()).await;
             }
         };
+        // Both drained past their cap: a CLI that writes more must not die of EPIPE.
         let (_, out, err) = tokio::join!(
             write,
-            read_capped(stdout, MAX_OUT),
-            read_capped(stderr, MAX_ERR)
+            read_capped(stdout, MAX_OUT, true),
+            read_capped(stderr, MAX_ERR, true)
         );
         let status = child.wait().await;
         (out, err, status)
     };
-    // Dropping `child` on timeout kills it (kill_on_drop).
     let Ok((out, err, status)) = tokio::time::timeout(TIMEOUT, work).await else {
+        // Not reaped yet: its group goes, then dropping `child` reaps it (kill_on_drop).
+        kill_group(&child);
         return Err(failed(format!("{cli} took longer than 2 minutes")));
     };
     let status = status.map_err(|e| failed(format!("{cli}: {e}")))?;
@@ -167,4 +193,42 @@ async fn run_cli(cli: &str, model: &str, input: &str) -> Result<String, RpcError
         return Err(failed(why));
     }
     Ok(String::from_utf8_lossy(&out).trim().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_cli_starts_with_its_tools_off() {
+        assert_eq!(
+            args("claude", "haiku"),
+            [
+                "-p",
+                "--tools",
+                "",
+                "--strict-mcp-config",
+                "--permission-mode",
+                "dontAsk",
+                "--model",
+                "haiku"
+            ]
+        );
+        assert_eq!(
+            args("codex", ""),
+            [
+                "exec",
+                "--skip-git-repo-check",
+                "--sandbox",
+                "read-only",
+                "-"
+            ]
+        );
+        assert_eq!(args("opencode", "a/b"), ["run", "-m", "a/b"]);
+        assert_eq!(
+            env("opencode"),
+            [("OPENCODE_PERMISSION", r#"{"*":"deny"}"#)]
+        );
+        assert!(env("claude").is_empty() && env("codex").is_empty());
+    }
 }

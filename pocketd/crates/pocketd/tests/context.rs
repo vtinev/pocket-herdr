@@ -129,7 +129,12 @@ fn project_ask_pipes_context_and_query_on_stdin_without_shell_injection() {
     let text = r["result"]["text"]
         .as_str()
         .unwrap_or_else(|| panic!("{r}"));
-    assert!(text.contains("argv:-p --model haiku\n"), "{text}");
+    assert!(
+        text.contains(
+            "argv:-p --tools  --strict-mcp-config --permission-mode dontAsk --model haiku\n"
+        ),
+        "{text}"
+    );
     assert!(text.contains("calculate_tax"), "{text}");
     assert!(text.contains("$(touch pwned)"), "{text}");
     assert!(!dir.path().join("pwned").exists());
