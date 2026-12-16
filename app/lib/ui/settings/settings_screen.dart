@@ -9,7 +9,14 @@ import '../theme/palette.dart';
 import '../theme/theme_controller.dart';
 import '../theme/themes.dart';
 import '../theme/tokens.dart';
+import '../chat/widgets/markdown_style.dart' show openLink;
 import '../update/update_tile.dart';
+import '../ai/ai.dart';
+
+/// Where the project lives, and how to support it.
+const repoUrl = 'https://github.com/vtinev/pocketdevdesk';
+const issuesUrl = '$repoUrl/issues/new/choose';
+const donateUrl = 'https://revolut.me/vasiltinev';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -18,56 +25,104 @@ class SettingsScreen extends StatelessWidget {
     required this.mods,
     this.updates,
     this.notify,
+    this.ai,
+    this.open = openLink,
   });
+
+  /// The model the AI features use; the group is left out without it.
+  final AiSettings? ai;
 
   final ThemeController theme;
   final ModsController mods;
   final UpdateChecker? updates;
   final NotifyController? notify;
 
+  /// Opens a link in the browser.
+  final Future<void> Function(String url) open;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
+        padding: const EdgeInsets.only(bottom: Tk.s24),
         children: [
-          const _Section('Appearance'),
+          if (notify case final n?)
+            ListenableBuilder(
+              listenable: n,
+              builder: (context, _) => _Group(
+                title: 'Notifications',
+                children: [
+                  SwitchListTile(
+                    key: const Key('notify-asks'),
+                    secondary: const Icon(Icons.notifications_active_outlined),
+                    title: const Text('When an agent needs me'),
+                    subtitle: Text(
+                      n.refused ??
+                          'Keeps your machines connected while an agent works, '
+                              'shown as "Watching N agents".',
+                      style: TextStyle(
+                        color: n.refused != null ? Tk.danger : Tk.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    value: n.enabled,
+                    onChanged: n.setEnabled,
+                  ),
+                  SwitchListTile(
+                    key: const Key('notify-finished'),
+                    secondary: const Icon(Icons.task_alt_outlined),
+                    title: const Text("When an agent's turn ends"),
+                    value: n.finished,
+                    onChanged: n.enabled ? n.setFinished : null,
+                  ),
+                  SwitchListTile(
+                    key: const Key('notify-failures'),
+                    secondary: const Icon(Icons.error_outline),
+                    title: const Text('When an agent reports an error'),
+                    subtitle: Text(
+                      'It says only that it happened; open the chat for what.',
+                      style: TextStyle(color: Tk.muted, fontSize: 12),
+                    ),
+                    value: n.failures,
+                    onChanged: n.enabled ? n.setFailures : null,
+                  ),
+                ],
+              ),
+            ),
           ListenableBuilder(
             listenable: theme,
-            builder: (context, _) => Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: Tk.s16,
-                vertical: Tk.s8,
-              ),
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  // Three to a row: each theme shown in its own colours.
-                  final w = (box.maxWidth - 2 * Tk.s12) / 3;
-                  return Wrap(
-                    spacing: Tk.s12,
-                    runSpacing: Tk.s12,
+            builder: (context, _) => _Group(
+              title: 'Appearance',
+              children: [
+                // One row that scrolls sideways: each theme in its own colours.
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(
+                    Tk.s16,
+                    Tk.s16,
+                    Tk.s4,
+                    Tk.s8,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       for (final t in Themes.all)
-                        SizedBox(
-                          width: w,
-                          child: _ThemeTile(
-                            key: Key('theme-${t.id}'),
-                            palette: t,
-                            selected: t.id == theme.palette.id,
-                            onTap: () => theme.select(t.id),
+                        Padding(
+                          padding: const EdgeInsets.only(right: Tk.s12),
+                          child: SizedBox(
+                            width: 92,
+                            child: _ThemeTile(
+                              key: Key('theme-${t.id}'),
+                              palette: t,
+                              selected: t.id == theme.palette.id,
+                              onTap: () => theme.select(t.id),
+                            ),
                           ),
                         ),
                     ],
-                  );
-                },
-              ),
-            ),
-          ),
-          ListenableBuilder(
-            listenable: theme,
-            builder: (context, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+                  ),
+                ),
                 _SizeChoice<double>(
                   key: const Key('chat-size'),
                   label: 'Chat text',
@@ -90,82 +145,181 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
-          if (notify case final n?) ...[
-            const _Section('Notifications'),
+          if (ai case final ai?)
             ListenableBuilder(
-              listenable: n,
-              builder: (context, _) => Column(
+              listenable: ai,
+              builder: (context, _) => _Group(
+                title: 'AI',
                 children: [
-                  SwitchListTile(
-                    key: const Key('notify-asks'),
-                    title: const Text('Notify me when an agent needs me'),
-                    subtitle: Text(
-                      n.refused ??
-                          'Keeps your machines connected while an agent works, '
-                              'shown as "Watching N agents".',
-                      style: TextStyle(
-                        color: n.refused != null ? Tk.danger : Tk.muted,
-                        fontSize: 12,
-                      ),
-                    ),
-                    value: n.enabled,
-                    onChanged: n.setEnabled,
-                  ),
-                  SwitchListTile(
-                    key: const Key('notify-finished'),
-                    title: const Text("Notify me when an agent's turn ends"),
-                    value: n.finished,
-                    onChanged: n.enabled ? n.setFinished : null,
-                  ),
-                  SwitchListTile(
-                    key: const Key('notify-failures'),
-                    title: const Text(
-                      'Notify me when an agent reports an error',
-                    ),
-                    subtitle: Text(
-                      'It says only that it happened; open the chat for what.',
-                      style: TextStyle(color: Tk.muted, fontSize: 12),
-                    ),
-                    value: n.failures,
-                    onChanged: n.enabled ? n.setFailures : null,
+                  ListTile(
+                    key: const Key('ai-model'),
+                    leading: const AiBadge(size: 22),
+                    title: const Text('AI model'),
+                    subtitle: Text(switch (ai.model) {
+                      null => 'Off. AI features stay off until you choose one.',
+                      final m => '${m.label} · uses your own tokens',
+                    }, style: TextStyle(color: Tk.muted, fontSize: 12)),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _chooseAiModel(context, ai),
                   ),
                 ],
               ),
             ),
-          ],
-          const _Section('Machines'),
-          ListTile(
-            leading: const Icon(Icons.extension_outlined),
-            title: const Text('Mods'),
-            subtitle: const Text(
-              'Extra pages and home lines, such as Plan Quotas',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context)
-                .push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ModsSettings(controller: mods),
-                  ),
-                  // A mod just turned on gets its home line now, not at the next reconnect.
-                )
-                .then((_) => mods.refreshStrips(force: true)),
+          _Group(
+            title: 'Extend',
+            children: [
+              ListTile(
+                key: const Key('settings-mods'),
+                leading: const Icon(Icons.extension_outlined),
+                title: const Text('Mods'),
+                subtitle: Text(
+                  'Pages, home lines, widgets and buttons from your machines',
+                  style: TextStyle(color: Tk.muted, fontSize: 12),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context)
+                    .push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ModsSettings(controller: mods),
+                      ),
+                    )
+                    // A mod just turned on shows now, not at the next reconnect.
+                    .then((_) => mods.refreshStrips(force: true)),
+              ),
+            ],
           ),
-          const _Section('About'),
-          if (updates case final u?) UpdateTile(checker: u),
-          const ListTile(title: Text('Version'), trailing: Text(appVersion)),
-          ListTile(
-            title: const Text('Licences'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => showLicensePage(
-              context: context,
-              applicationName: 'PocketDevDesk',
-              applicationVersion: appVersion,
-            ),
+          _Group(
+            title: 'Support',
+            children: [
+              _SupportCard(onDonate: () => open(donateUrl)),
+              ListTile(
+                key: const Key('settings-github'),
+                leading: const Icon(Icons.code),
+                title: const Text('Source code on GitHub'),
+                subtitle: Text(
+                  'github.com/vtinev/pocketdevdesk',
+                  style: TextStyle(color: Tk.muted, fontSize: 12),
+                ),
+                trailing: const Icon(Icons.open_in_new, size: 18),
+                onTap: () => open(repoUrl),
+              ),
+              ListTile(
+                key: const Key('settings-issue'),
+                leading: const Icon(Icons.bug_report_outlined),
+                title: const Text('Report a problem'),
+                subtitle: Text(
+                  'Or ask for a feature',
+                  style: TextStyle(color: Tk.muted, fontSize: 12),
+                ),
+                trailing: const Icon(Icons.open_in_new, size: 18),
+                onTap: () => open(issuesUrl),
+              ),
+            ],
+          ),
+          _Group(
+            title: 'About',
+            children: [
+              if (updates case final u?) UpdateTile(checker: u),
+              const ListTile(
+                leading: Icon(Icons.info_outline),
+                title: Text('Version'),
+                trailing: Text(appVersion),
+              ),
+              ListTile(
+                leading: const Icon(Icons.description_outlined),
+                title: const Text('Licences'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: 'PocketDevDesk',
+                  applicationVersion: appVersion,
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
+
+/// A titled group of rows on one rounded card, a thin line between rows.
+class _Group extends StatelessWidget {
+  const _Group({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s24, Tk.s16, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Tk.s4, 0, Tk.s4, Tk.s8),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: TextStyle(
+                color: Tk.muted,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+        Material(
+          color: Tk.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Tk.radiusCard),
+            side: BorderSide(color: Tk.line),
+          ),
+          child: Column(
+            children: [
+              for (final (i, c) in children.indexed) ...[
+                if (i > 0) Divider(height: 1, indent: Tk.s16, color: Tk.line),
+                c,
+              ],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Why and how to support the app: one plain line and a single Donate button.
+class _SupportCard extends StatelessWidget {
+  const _SupportCard({required this.onDonate});
+
+  final VoidCallback onDonate;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(Tk.s16),
+    child: Row(
+      children: [
+        Icon(Icons.favorite_outline, color: Tk.accent),
+        const SizedBox(width: Tk.s16),
+        Expanded(
+          child: Text(
+            'PocketDevDesk is free and open source, made by one person. '
+            'A donation keeps it going.',
+            style: TextStyle(color: Tk.textSoft, fontSize: 13, height: 1.4),
+          ),
+        ),
+        const SizedBox(width: Tk.s12),
+        FilledButton(
+          key: const Key('settings-donate'),
+          onPressed: onDonate,
+          child: const Text('Donate'),
+        ),
+      ],
+    ),
+  );
 }
 
 /// One theme as a small preview: its background, a card with a line of text,
@@ -300,7 +454,7 @@ class _SizeChoice<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s12, Tk.s16, Tk.s4),
+    padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s4, Tk.s16, Tk.s16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -330,21 +484,58 @@ class _SizeChoice<T> extends StatelessWidget {
   );
 }
 
-class _Section extends StatelessWidget {
-  const _Section(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s24, Tk.s16, Tk.s4),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: Tk.muted,
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
+/// The AI models to choose from, with Off; the chosen one ticked.
+Future<void> _chooseAiModel(BuildContext context, AiSettings ai) =>
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Tk.sheet,
+      showDragHandle: true,
+      // Scrolls rather than overflows: a short screen or large text.
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Tk.s16, 0, Tk.s16, Tk.s8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const AiBadge(),
+                    const SizedBox(width: Tk.s8),
+                    Expanded(
+                      child: Text(
+                        'AI features, such as Summarize on a held session, run this '
+                        "model with its CLI on the session's machine. Each use "
+                        'spends tokens from your own account there.',
+                        style: TextStyle(color: Tk.muted, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              for (final m in <AiModel?>[null, ...AiModel.all])
+                ListTile(
+                  key: Key('ai-${m?.id ?? 'off'}'),
+                  title: Text(m?.label ?? 'Off'),
+                  subtitle: m == null || m.model.isNotEmpty
+                      ? null
+                      : Text(
+                          'Its default model',
+                          style: TextStyle(color: Tk.muted, fontSize: 12),
+                        ),
+                  trailing: ai.model?.id == m?.id
+                      ? Icon(Icons.check, color: Tk.accent)
+                      : null,
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    ai.select(m);
+                  },
+                ),
+            ],
+          ),
+        ),
       ),
-    ),
-  );
-}
+    );
