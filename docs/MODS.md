@@ -316,7 +316,7 @@ a new version never runs because the old one was on: read it, then switch it on 
 ## Tips
 
 - **Be quick.** The home strip runs when a machine connects and then at most every five
-  minutes. Cache slow lookups in a file next to the script.
+  minutes. Cache slow lookups under `~/.cache/pocketdevdesk/<mod>/`, never in the mod folder: a changed folder looks edited and is no longer updated or removed.
 - **Keep secrets on the machine.** The phone only ever sees what you print.
 - **Test without the phone:** `python3 collect.py | python3 -m json.tool`.
 - **Look at a real one:** [Plan Quotas](../pocketd/mods/plan-quotas/collect.py) reads
