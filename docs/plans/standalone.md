@@ -45,10 +45,17 @@ own session ran `pocketd supervisor --detach` and launched `sh -c 'echo ready; c
 session on its own pts) were alive; a new connection listed the same `g1-1`, generation 1,
 wrote to it and read `ready`/`alive` back. Both were then stopped and the directory removed.
 
+Real sshd, 2026-12-16 (same machine, OpenSSH from Windows with the owner's existing key):
+one SSH command ran `pocketd supervisor --detach` and launched a ticking `sh`, then
+logged out; a second launched another and killed its own `sshd-session` with SIGKILL (a
+dropped connection). Each time a new SSH connection listed both sessions running,
+generation 1, nothing lost, and read the output written while nobody was connected. Both
+were then stopped through the supervisor and the supervisor with SIGTERM.
+
 Survives: closing the terminal/SSH session that started it (setsid, no controlling tty,
-stdio on /dev/null and the log), the launching client disconnecting.
-Not tested: a real sshd session close (same mechanism, but sshd/PAM may put it in a
-`session-N.scope`); logout with `KillUserProcesses=yes` (logind would kill the scope; this
+stdio on /dev/null and the log), a clean SSH logout, an SSH connection killed mid-way,
+the launching client disconnecting.
+Not tested: logout with `KillUserProcesses=yes` (logind would kill the scope; this
 machine has the default `no` and `Linger=yes`); logout without lingering, where logind also
 removes `$XDG_RUNTIME_DIR` and with it the socket and state, even if the process lives;
 `wsl --shutdown` or the WSL VM idling out; reboot (nothing restarts it; no promise made).
