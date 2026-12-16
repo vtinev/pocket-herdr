@@ -1,13 +1,32 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="kit.js"></script></head><body>
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+.copy { width:960px }
+.items { position:absolute; left:150px; top:470px; width:960px; display:flex; flex-direction:column; gap:44px }
+.item { display:flex; gap:30px; align-items:flex-start }
+.item b { display:block; font-size:42px }
+.item p { font-size:36px; color:var(--soft); margin-top:6px; line-height:1.38 }
+.custom { position:absolute; left:150px; top:1010px; width:1000px }
+.custom h2 { font-size:36px; font-weight:600; color:var(--ink); display:flex; align-items:center; gap:18px }
+.custom h2 i { width:42px; height:42px }
+.chips { display:flex; flex-wrap:wrap; gap:16px; margin-top:26px }
+.chips .pill { font-size:30px; height:68px }
+.chips .pill code { font-size:28px; color:var(--ink) }
+</style>
 <div class="copy">
-  <h1>Check on everything from the home screen.</h1>
-  <p class="lede">Widgets list your agents with what needs you first, and your plan usage as rings. Nothing to open.</p>
+  <h1>Your agents on the home screen.</h1>
 </div>
-<div class="facts">Two widgets, resizable<br>Mods can draw their own</div>
-<script>
-page(3, 5);
-const s = screen('widgets', 1000, 250, 860, { top: 150, bottom: 1420 });
-callout(s, 1, [44, 187, 992, 253], 'Plan usage as rings', 'Tap a ring for the full page.', { at: 1960 });
-callout(s, 2, [88, 525, 560, 62], 'What needs you, first', '', { hot: true, at: 1960 });
-callout(s, 3, [72, 614, 936, 175], 'Tap a row to open it', '', { at: 1960, dy: 30 });
-</script></body></html>
+<div class="items">
+  <div class="item"><span class="tile"><i data-icon="chat"></i></span><div><b>Agents</b><p>Every agent, with what needs you first. Tap a row to open its chat.</p></div></div>
+  <div class="item"><span class="tile"><i data-icon="gauge"></i></span><div><b>Plan Quotas</b><p>A ring for each plan you pay for. Resize, scroll, refresh with a tap.</p></div></div>
+</div>
+<div class="custom">
+  <h2><i data-icon="blocks"></i>Or draw your own from a mod</h2>
+  <div class="chips">
+    <span class="pill"><i data-icon="rings"></i><code>rings</code>Plan Quotas</span>
+    <span class="pill"><i data-icon="stat"></i><code>stat</code>Disk</span>
+    <span class="pill"><i data-icon="list"></i><code>list</code>Git work</span>
+    <span class="pill"><i data-icon="meters"></i><code>meters</code>System load</span>
+  </div>
+</div>
+<script src="kit.js"></script>
+<script>zoom('widgets', [0, 150, 1080, 1040], 1250, 200, 1140)</script>

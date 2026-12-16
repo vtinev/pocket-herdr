@@ -1,13 +1,43 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="kit.js"></script></head><body>
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+.copy { left:1000px; top:130px; width:1390px }
+.stack { position:absolute; left:1000px; top:580px; width:1390px; display:flex; flex-direction:column; gap:26px }
+.card { padding:34px 40px }
+.head { display:flex; align-items:center; gap:22px; font-size:34px }
+.head code { font-size:34px; flex:1 }
+.head .count { font:500 30px Mono,monospace; color:var(--muted) }
+.head .count em { font-style:normal; color:var(--ins) } .head .count s { text-decoration:none; color:var(--del) }
+pre { margin-top:24px; font-size:32px; line-height:1.6; white-space:pre }
+.del { color:var(--del) } .ins { color:var(--ins) }
+.test { display:flex; align-items:center; gap:22px; font-size:32px }
+.test code { flex:1 }
+.test .soft { font:450 30px Mono,monospace }
+.steer { display:flex; flex-wrap:wrap; gap:18px; margin-top:6px }
+.copy .lede { max-width:1340px }
+
+</style>
 <div class="copy">
-  <h1>Read what it did. Reply with a file.</h1>
-  <p class="lede">Claude Code, Codex, OpenCode and Antigravity get a native chat: messages, diffs and tool calls, not a terminal squeezed onto a phone.</p>
+  <h1>Read what it did. Steer what it does next.</h1>
+  <p class="lede">A native chat for every session. Expand a tool call for the patch or the test output.</p>
 </div>
-<div class="facts">Others open in a live terminal<br>with the keyboard they need</div>
-<script>
-page(2, 5);
-const s = screen('chat', 1000, 110, 600);
-callout(s, 1, [176, 201, 220, 34], 'Switch the model', 'From a sheet of the models the agent offers.', { pad: 5 });
-callout(s, 2, [35, 1325, 815, 72], 'Every step folded to one line', 'Diffs and output one tap down.');
-callout(s, 3, [62, 1870, 385, 175], 'Attach photos and files', 'They land beside the agent, the path goes with your message.');
-</script></body></html>
+<div class="stack">
+  <div class="card">
+    <div class="head"><span class="tile"><i data-icon="diff"></i></span><code>lib/home/home_screen.dart</code><span class="count"><em>+3</em> <s>−1</s></span></div>
+    <pre><span class="del">- final name = session.user!.name;</span>
+<span class="ins">+ final user = session.user;
++ if (user == null) return const Loading();
++ final name = user.name;</span></pre>
+  </div>
+  <div class="card test">
+    <span class="tile"><i data-icon="checkCircle"></i></span><code>flutter test test/home_test.dart</code><span class="soft">+14: All tests passed!</span>
+  </div>
+  <div class="steer">
+    <span class="pill"><i data-icon="clip"></i>Attach a screenshot or log</span>
+    <span class="pill"><i data-icon="swap"></i>Switch model</span>
+    <span class="pill"><i data-icon="terminal"></i>Live terminal</span>
+    <span class="pill"><i data-icon="globe"></i>Preview the dev server</span>
+    <span class="pill"><i data-icon="stop"></i>Stop</span>
+  </div>
+</div>
+<script src="kit.js"></script>
+<script>phone('chat', 180, 105, 620)</script>

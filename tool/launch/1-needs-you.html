@@ -1,13 +1,36 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="kit.js"></script></head><body>
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+.brand { display:flex; align-items:center; gap:26px; font-size:60px; font-weight:600; letter-spacing:-.03em }
+.copy { top:130px; width:1300px }
+h1 { margin-top:84px; font-size:104px }
+.lede { max-width:1180px }
+.features { position:absolute; left:150px; top:850px; width:1180px; display:flex; flex-wrap:wrap; gap:20px }
+.agents { position:absolute; left:150px; bottom:120px; display:flex; align-items:center; gap:44px; font-size:34px; color:var(--soft) }
+.agents span { display:flex; align-items:center; gap:14px }
+.agents i { width:40px; height:40px }
+.agents .muted { margin-right:-8px }
+</style>
 <div class="copy">
-  <h1>Step in only when an agent needs you.</h1>
-  <p class="lede">Every coding agent on your machines, in one list on your phone. Questions and approvals come first, with the exact command shown.</p>
+  <div class="brand" data-mark></div>
+  <h1>See which agent needs you. Answer in seconds.</h1>
+  <p class="lede">Supervise the coding agents on your own machines from Android, over SSH to herdr-core or tmux.</p>
 </div>
-<div class="facts"><b>Open source</b> and free<br>Android, over SSH to herdr-core<br>Claude Code, Codex, OpenCode, Antigravity</div>
-<script>
-page(1, 5);
-const s = screen('home', 1000, 110, 600);
-callout(s, 1, [40, 425, 1000, 74], 'Plan usage stays in sight', 'A mod adds it. Any script can.');
-callout(s, 2, [88, 836, 904, 615], 'Questions come first', 'Every option in full. Answer from the list.', { hot: true });
-callout(s, 3, [88, 1695, 904, 360], 'The exact command, before you approve', 'Risky ones need a hold, never one tap.', { hot: true });
-</script></body></html>
+<div class="features">
+  <span class="pill hot"><i data-icon="bell"></i>Needs you, first</span>
+  <span class="pill"><i data-icon="shield"></i>Hold to approve risky commands</span>
+  <span class="pill"><i data-icon="chat"></i>Native chat</span>
+  <span class="pill"><i data-icon="grid"></i>Home screen widgets</span>
+  <span class="pill"><i data-icon="blocks"></i>Mods from scripts</span>
+  <span class="pill"><i data-icon="sparkle"></i>AI summaries</span>
+  <span class="pill"><i data-icon="note"></i>Notes</span>
+  <span class="pill"><i data-icon="palette"></i>Seven themes</span>
+</div>
+<div class="agents">
+  <span class="muted">Works with</span>
+  <span><i data-logo="openai"></i>Codex</span>
+  <span><i data-logo="claude"></i>Claude Code</span>
+  <span><i data-logo="opencode"></i>OpenCode</span>
+  <span><i data-logo="agy"></i>Antigravity</span>
+</div>
+<script src="kit.js"></script>
+<script>phone('home', 1740, 105, 620)</script>

@@ -1,36 +1,27 @@
 // Renders the README's phone screens from the real widgets with demo data.
-// Not part of the suite (no _test suffix). Run with tool/previews.sh.
+// Not part of the suite (no _test suffix). Run with tool/launch.sh.
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocketdevdesk/data/models/chat_state.dart';
 import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
 import 'package:pocketdevdesk/data/repositories/project_info_repository.dart';
 import 'package:pocketdevdesk/data/wire/agent.dart';
 import 'package:pocketdevdesk/data/wire/ask.dart';
-import 'package:pocketdevdesk/data/wire/chat_event.dart';
 import 'package:pocketdevdesk/data/wire/project_info.dart';
-import 'package:pocketdevdesk/ui/chat/chat_screen.dart';
-import 'package:pocketdevdesk/ui/chat/chat_view_model.dart';
 import 'package:pocketdevdesk/ui/files/file_viewer.dart';
 import 'package:pocketdevdesk/ui/home/home_screen.dart';
 import 'package:pocketdevdesk/ui/home/home_view_model.dart';
 import 'package:pocketdevdesk/ui/mods/home_strips.dart';
-import 'package:pocketdevdesk/ui/mods/mod_page.dart';
 import 'package:pocketdevdesk/ui/mods/mods_controller.dart';
-import 'package:pocketdevdesk/ui/settings/settings_screen.dart';
 import 'package:pocketdevdesk/ui/shell/toast.dart';
-import 'package:pocketdevdesk/ui/theme/theme_controller.dart';
 import 'package:pocketdevdesk/ui/theme/themes.dart';
 import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
-import '../support/chat_fakes.dart';
 import '../support/files_fakes.dart';
 import '../support/home_fakes.dart';
 import '../support/mods_fakes.dart';
-import 'widget_replica.dart';
 
 const out = '../../../docs/images/screens';
 final now = DateTime(2026, 12, 10, 9, 41);
@@ -244,6 +235,10 @@ Before **0.8** goes out:
 """;
 
 Future<void> setUpPhone(WidgetTester tester) async {
+  // Keep the working agent's repeating pulse still for both galleries.
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   await font('Inter', 'assets/fonts/Inter.ttf');
   await font('JetBrains Mono', 'assets/fonts/JetBrainsMono.ttf');
   await font(
@@ -324,138 +319,6 @@ void main() {
     });
   }
 
-  testWidgets('chat', (tester) async {
-    await setUpPhone(tester);
-    final backend = FakeBackend();
-    final item = agents[2];
-    final vm = ChatViewModel(
-      backend: backend,
-      source: FakeSource([item]),
-      initial: item,
-      toasts: Toasts(),
-    )..start();
-    await tester.pumpWidget(
-      MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: PocketTheme.current(),
-        home: ChatScreen(viewModel: vm),
-      ),
-    );
-    backend.controller.add(
-      ChatState(
-        model: 'claude-opus-4-1',
-        events: [
-          userMsg('u0', 'Pull main and run the app tests first.'),
-          agentMsg('m0', 'Done. `main` is at 4f2c1a9 and all 212 tests pass.'),
-          userMsg(
-            'u1',
-            'The app crashes right after login on Android 15. Find out why '
-                'and fix it, with a test.',
-          ),
-          agentMsg(
-            'm1',
-            'The crash is a null `session.user` when the token refresh '
-                'finishes after the home screen has already built.\n\n'
-                '- Android 15 made the keystore read slower\n'
-                '- the home screen reads the user before it lands\n\n'
-                'I\'ll guard the read and add a test that refreshes late.',
-          ),
-          tool(
-            'x1',
-            kind: ToolKind.read,
-            name: 'Read',
-            title: 'lib/auth/session.dart',
-          ),
-          tool(
-            'x2',
-            kind: ToolKind.edit,
-            name: 'Edit',
-            title: 'lib/home/home_screen.dart',
-            diff:
-                '@@ -41,3 +41,4 @@\n-    final name = session.user!.name;\n'
-                '+    final user = session.user;\n'
-                '+    if (user == null) return const Loading();\n'
-                '+    final name = user.name;\n',
-          ),
-          tool(
-            'x3',
-            title: 'flutter test test/home_test.dart',
-            out: '00:03 +14: All tests passed!',
-          ),
-          agentMsg(
-            'm2',
-            'Fixed. The home screen now waits for the session, and '
-                '`late_refresh_shows_loading` covers it. All 14 tests pass.',
-          ),
-        ],
-      ),
-    );
-    await tester.pump();
-    await shot(tester, 'chat');
-  });
-
-  testWidgets('mod', (tester) async {
-    await setUpPhone(tester);
-    final mods = FakeMods()..outputs['plan-quotas'] = quotas;
-    await tester.pumpWidget(
-      MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: PocketTheme.current(),
-        home: ModPage(
-          mods: mods,
-          machineId: 'workstation',
-          machineName: 'Workstation',
-          mod: modInfo('plan-quotas'),
-        ),
-      ),
-    );
-    await shot(tester, 'mod');
-  });
-
-  testWidgets('widgets', (tester) async {
-    await setUpPhone(tester);
-    final (icons, rings) = await paintSamples(tester);
-    await tester.pumpWidget(
-      MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: PocketTheme.current(),
-        home: Scaffold(
-          // A calm evening wallpaper, so the widgets read as on a home screen.
-          body: DecoratedBox(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFF2A2F3A),
-                  Color(0xFF3B3530),
-                  Color(0xFF6B4A2E),
-                  Color(0xFF1B1A1E),
-                ],
-                stops: [0, 0.45, 0.72, 1],
-              ),
-            ),
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ringsPill(rings, count: 4, height: 92),
-                    const SizedBox(height: 18),
-                    agentsWidget(icons, count: 4),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await decodeImages(tester, [...icons, ...rings]);
-    await shot(tester, 'widgets');
-  });
-
   for (final editing in [false, true]) {
     testWidgets('editor ${editing ? 'edit' : 'preview'}', (tester) async {
       await setUpPhone(tester);
@@ -487,26 +350,4 @@ void main() {
       await shot(tester, editing ? 'editor-edit' : 'editor');
     });
   }
-
-  testWidgets('settings', (tester) async {
-    await setUpPhone(tester);
-    final prefs = MemoryPrefs();
-    final c = ThemeController(prefs: prefs);
-    await c.load();
-    await tester.pumpWidget(
-      MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: PocketTheme.current(),
-        home: SettingsScreen(
-          theme: c,
-          mods: ModsController(
-            backend: FakeMods(),
-            prefs: prefs,
-            machines: () => const [],
-          ),
-        ),
-      ),
-    );
-    await shot(tester, 'settings');
-  });
 }

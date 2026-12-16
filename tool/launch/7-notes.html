@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+.copy { width:1080px }
+.lede { max-width:1060px }
+.warn { position:absolute; left:150px; top:620px; width:1020px; padding:36px 40px; display:flex; gap:28px; align-items:flex-start }
+.warn p { font-size:32px; line-height:1.4; color:var(--soft) }
+.warn b { display:block; font-size:34px; margin-bottom:6px }
+.facts { position:absolute; left:150px; top:900px; width:1050px; display:flex; flex-wrap:wrap; gap:18px }
+.label { position:absolute; font-size:30px; color:var(--muted); display:flex; align-items:center; gap:12px; justify-content:center }
+.label i { width:34px; height:34px; color:var(--muted) }
+</style>
+<div class="copy">
+  <h1>Edit the notes on your machines.</h1>
+  <p class="lede">Markdown and text files open formatted. Fix a checklist or a plan from your phone and save it in place.</p>
+</div>
+<div class="card warn"><span class="tile"><i data-icon="warn"></i></span><div><b>Changed since you opened it?</b><p>If an agent saved the file meanwhile, the app asks before it overwrites anything. Your edit is kept.</p></div></div>
+<div class="facts">
+  <span class="pill"><i data-icon="note"></i>Markdown, formatted</span>
+  <span class="pill"><i data-icon="folder"></i>Browse the machine’s files</span>
+  <span class="pill"><i data-icon="download"></i>Save to phone</span>
+</div>
+<div class="label" style="left:1300px;top:1290px;width:540px"><i data-icon="eye"></i>Read</div>
+<div class="label" style="left:1910px;top:1290px;width:540px"><i data-icon="note"></i>Edit</div>
+<script src="kit.js"></script>
+<script>phone('editor', 1300, 120, 540, { dir: 'readme' }); phone('editor-edit', 1910, 120, 540, { dir: 'readme' })</script>

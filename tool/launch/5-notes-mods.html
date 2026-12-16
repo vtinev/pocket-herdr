@@ -1,14 +1,52 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="kit.js"></script></head><body>
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+.copy { width:1400px }
+.lede { max-width:1360px }
+.flow { position:absolute; left:150px; top:580px; width:1400px; display:flex; align-items:center; gap:34px }
+.json { flex:none; width:920px; padding:34px 40px }
+.json .row { font-size:26px; color:var(--muted) }
+.json .row i { width:38px; height:38px; color:var(--muted) }
+pre { margin-top:18px; font-size:28px; line-height:1.55; white-space:pre; color:var(--soft) }
+pre em { font-style:normal; color:var(--ink) }
+.to { width:60px; height:60px; color:var(--muted) }
+.places { display:flex; flex-direction:column; gap:16px }
+.places .pill { font-size:31px }
+.gallery { position:absolute; left:150px; top:1150px; width:1400px }
+.gallery h2 { font-size:34px; font-weight:600; display:flex; align-items:center; gap:16px }
+.gallery h2 i { width:40px; height:40px }
+.gallery .chips { display:flex; gap:16px; margin-top:24px; flex-wrap:wrap }
+</style>
 <div class="copy">
-  <h1>Edit a note. Add a page of your own.</h1>
-  <p class="lede">Open Markdown and text files on your machines and change them in place. Mods are scripts that add pages and widgets, like Plan Quotas.</p>
+  <h1>Your own scripts, as pages and widgets.</h1>
+  <p class="lede">A mod is a script on your machine that prints JSON. PocketDevDesk draws it natively, in every theme.</p>
 </div>
-<div class="facts">A mod is any script<br>that prints JSON</div>
-<script>
-page(5, 5);
-screen('editor', 1060, 130, 560);
-screen('mod', 1760, 130, 560);
-</script>
-<div class="cap" style="left:1060px;top:1385px;width:560px">RELEASE.md on Workstation</div>
-<div class="cap" style="left:1760px;top:1385px;width:560px">Plan Quotas, a mod</div>
-</body></html>
+<div class="flow">
+  <div class="card json">
+    <div class="row"><i data-icon="terminal"></i><code>~/.config/pocketdevdesk/mods/disk/collect.py</code></div>
+<pre>{
+  <em>"strip"</em>: { "text": "Disk 64% used" },
+  <em>"blocks"</em>: [{ "type": "meter",
+    "label": "Root disk", "value": 64 }],
+  <em>"widget"</em>: { "type": "stat", "items": [
+    { "label": "Free", "value": "694 GiB" }] }
+}</pre>
+  </div>
+  <i class="to" data-icon="arrow"></i>
+  <div class="places">
+    <span class="pill"><i data-icon="note"></i>A page</span>
+    <span class="pill"><i data-icon="strip"></i>A home strip</span>
+    <span class="pill"><i data-icon="grid"></i>A widget</span>
+    <span class="pill"><i data-icon="tab"></i>A tab</span>
+  </div>
+</div>
+<div class="gallery">
+  <h2><i data-icon="download"></i>Or install one from the gallery</h2>
+  <div class="chips">
+    <span class="pill"><i data-icon="gauge"></i>Plan Quotas</span>
+    <span class="pill"><i data-icon="disk"></i>Disk</span>
+    <span class="pill"><i data-icon="branch"></i>Git work</span>
+    <span class="pill"><i data-icon="pulse"></i>System load</span>
+  </div>
+</div>
+<script src="kit.js"></script>
+<script>phone('mod', 1760, 105, 620)</script>
