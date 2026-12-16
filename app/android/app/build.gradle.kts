@@ -16,11 +16,11 @@ val signingEnv = listOf("ANDROID_KEYSTORE_B64", "ANDROID_KEYSTORE_PASSWORD", "AN
 val canSignRelease = signingEnv.values.all { !it.isNullOrBlank() }
 
 android {
-    // LiteRT-LM runs open models on 64-bit ARM only, on the CPU: drop its 32-bit and GPU
-    // libraries, which nothing loads (about 10 MB).
+    // LiteRT-LM runs open models on 64-bit ARM only, on the CPU: drop its 32-bit, GPU and
+    // x86 libraries, which nothing loads (about 30 MB). The app itself is ARM only.
     packaging {
         jniLibs {
-            excludes += listOf("lib/armeabi-v7a/libLiteRt*.so", "lib/armeabi-v7a/liblitert_jni.so", "lib/*/libLiteRtClGlAccelerator.so")
+            excludes += listOf("lib/armeabi-v7a/libLiteRt*.so", "lib/armeabi-v7a/liblitert_jni.so", "lib/*/libLiteRtClGlAccelerator.so", "lib/x86_64/**", "lib/x86/**")
         }
     }
 
