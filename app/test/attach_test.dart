@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
+import 'package:pocketdevdesk/data/services/incoming_share.dart';
+import 'package:pocketdevdesk/data/wire/agent.dart';
 import 'package:pocketdevdesk/ui/chat/chat_view_model.dart';
 import 'package:pocketdevdesk/ui/chat/widgets/composer.dart';
 import 'package:pocketdevdesk/ui/shell/toast.dart';
@@ -256,5 +259,185 @@ void main() {
     );
     expect(find.text('PDF'), findsOneWidget);
     expect(find.byType(Image), findsNothing);
+  });
+
+  group('a share', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('share'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    SharedItem file(String name, [List<int>? bytes]) {
+      final f = File('${dir.path}/$name')..writeAsBytesSync(bytes ?? _png);
+      return SharedItem(
+        name: name,
+        mime: 'image/png',
+        path: f.path,
+        size: f.lengthSync(),
+      );
+    }
+
+    final acked = <String>[];
+    setUp(acked.clear);
+    Future<void> ack(String id) async => acked.add(id);
+
+    test('a_share_fills_an_empty_draft_and_attaches_without_sending', () async {
+      final (v, backend, _) = vm();
+      final r = ShareReceipt(
+        id: 's1',
+        text: 'shared',
+        items: [file('a.png'), file('b.png')],
+      );
+      var asked = 0;
+      final ok = await v.acceptShare(
+        r,
+        confirmMerge: () async => (asked++ > 0),
+        acknowledge: ack,
+      );
+      expect(ok, isTrue);
+      expect(asked, 0);
+      expect(v.draft, 'shared');
+      expect(v.attachments.map((a) => a.path), everyElement(isNotNull));
+      expect(v.attachments, hasLength(2));
+      expect(backend.puts, hasLength(2));
+      expect(backend.sent, isEmpty);
+      expect(acked, ['s1']);
+    });
+
+    test('a_draft_asks_before_adding_and_keeps_it_on_no', () async {
+      final (v, backend, _) = vm(draft: 'mine');
+      final ok = await v.acceptShare(
+        ShareReceipt(id: 's1', text: 'shared', items: [file('a.png')]),
+        confirmMerge: () async => false,
+        acknowledge: ack,
+      );
+      expect(ok, isFalse);
+      expect(v.draft, 'mine');
+      expect(v.attachments, isEmpty);
+      expect(backend.puts, isEmpty);
+      expect(acked, isEmpty);
+    });
+
+    test('a_draft_and_yes_appends_below', () async {
+      final (v, _, _) = vm(draft: 'mine  ');
+      await v.acceptShare(
+        const ShareReceipt(id: 's1', text: 'shared'),
+        confirmMerge: () async => true,
+        acknowledge: ack,
+      );
+      expect(v.draft, 'mine\n\nshared');
+    });
+
+    test('files_only_never_ask', () async {
+      final (v, _, _) = vm(draft: 'mine');
+      var asked = false;
+      final ok = await v.acceptShare(
+        ShareReceipt(id: 's1', items: [file('a.png')]),
+        confirmMerge: () async => asked = true,
+        acknowledge: ack,
+      );
+      expect(ok, isTrue);
+      expect(asked, isFalse);
+      expect(v.draft, 'mine');
+      expect(v.attachments, hasLength(1));
+    });
+
+    test('a_slash_command_in_shared_text_is_only_draft_text', () async {
+      final (v, backend, _) = vm();
+      await v.acceptShare(
+        const ShareReceipt(id: 's1', text: '/clear'),
+        confirmMerge: () async => true,
+        acknowledge: ack,
+      );
+      expect(v.draft, '/clear');
+      expect(backend.sent, isEmpty);
+    });
+
+    test('a_vanished_staged_file_is_reported_and_the_rest_attach', () async {
+      final (v, backend, toasts) = vm();
+      final gone = file('gone.png');
+      File(gone.path).deleteSync();
+      await v.acceptShare(
+        ShareReceipt(id: 's1', items: [gone, file('a.png')]),
+        confirmMerge: () async => true,
+        acknowledge: ack,
+      );
+      expect(v.attachments.map((a) => a.name), ['a.png']);
+      expect(backend.puts, hasLength(1));
+      expect(toasts.message, contains('gone.png'));
+    });
+
+    test('rejected_items_are_named', () async {
+      final (v, _, toasts) = vm();
+      await v.acceptShare(
+        ShareReceipt(
+          id: 's1',
+          items: [file('a.png')],
+          rejected: const [Rejected(name: 'big.zip', reason: 'Over 8 MB')],
+        ),
+        confirmMerge: () async => true,
+        acknowledge: ack,
+      );
+      expect(toasts.message, 'Not added: big.zip (Over 8 MB)');
+
+      await v.acceptShare(
+        const ShareReceipt(
+          id: 's2',
+          rejected: [
+            Rejected(name: 'a.zip', reason: 'Over 8 MB'),
+            Rejected(name: 'b.zip', reason: 'Too many files'),
+          ],
+        ),
+        confirmMerge: () async => true,
+        acknowledge: ack,
+      );
+      expect(toasts.message, 'Not added: 2 items (Over 8 MB)');
+    });
+
+    test('an_ended_chat_refuses_and_keeps_the_share', () async {
+      final backend = FakeBackend();
+      final toasts = Toasts();
+      final a = Agent(
+        terminal: 't1',
+        kind: AgentKind.claude,
+        title: 'x',
+        cwd: '/',
+        phase: Phase.idle,
+        phaseSinceMs: 1,
+        hasChat: true,
+        capabilities: const {'screen'},
+        unavailableReasons: const {'send': 'Busy elsewhere'},
+      );
+      final item = onMachine('m1', a);
+      final v = ChatViewModel(
+        backend: backend,
+        source: FakeSource([item]),
+        initial: item,
+        toasts: toasts,
+      );
+      final ok = await v.acceptShare(
+        ShareReceipt(id: 's1', text: 'shared', items: [file('a.png')]),
+        confirmMerge: () async => true,
+        acknowledge: ack,
+      );
+      expect(ok, isFalse);
+      expect(acked, isEmpty);
+      expect(v.draft, '');
+      expect(backend.puts, isEmpty);
+      expect(toasts.message, "This chat can't take it: Busy elsewhere");
+    });
+
+    test('a_failed_upload_says_not_attached_and_never_sends', () async {
+      final (v, backend, toasts) = vm();
+      backend.putError = StateError('This machine is not reachable.');
+      await v.acceptShare(
+        ShareReceipt(id: 's1', items: [file('a.png')]),
+        confirmMerge: () async => true,
+        acknowledge: ack,
+      );
+      expect(v.attachments, isEmpty);
+      expect(backend.sent, isEmpty);
+      expect(toasts.message, contains('Not attached'));
+      expect(acked, ['s1']);
+    });
   });
 }
