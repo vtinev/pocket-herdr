@@ -399,6 +399,34 @@ void main() {
     expect(row(2), 'row3');
   });
 
+  testWidgets('the_history_above_the_screen_can_be_scrolled_up_to', (
+    tester,
+  ) async {
+    await show(tester);
+    updates.add(const ScreenStart(80, 24));
+    updates.add(ScreenHistory([for (var i = 0; i < 100; i++) 'old $i']));
+    // The attach's redraw: the screen alone.
+    updates.add(
+      ScreenBytes(1, Uint8List.fromList('\x1b[H\x1b[2Jscreen top'.codeUnits)),
+    );
+    await tester.pump();
+    await tester.pump();
+    final b = terminalOf(tester).buffer;
+    expect(b.scrollBack, greaterThanOrEqualTo(100));
+    expect(b.lines[0].getText().trimRight(), 'old 0');
+    expect(b.lines[b.scrollBack].getText().trimRight(), 'screen top');
+    final scroll = tester
+        .widget<TerminalView>(find.byType(TerminalView))
+        .scrollController!;
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    await tester.dragFrom(
+      tester.getCenter(find.byType(LiveTerminal)),
+      const Offset(0, 300),
+    );
+    await tester.pumpAndSettle();
+    expect(scroll.offset, lessThan(scroll.position.maxScrollExtent));
+  });
+
   testWidgets('resizeChangesBufferNotRemote', (tester) async {
     final link = FakeLink();
     link.handlers['screen.subscribe'] = (_) => {
@@ -432,7 +460,7 @@ void main() {
     await tester.pump();
     final t = terminalOf(tester);
     expect((t.viewWidth, t.viewHeight), (100, 30));
-    expect(link.calls.map((c) => c.$1), ['screen.subscribe']);
+    expect(link.calls.map((c) => c.$1), ['screen.read', 'screen.subscribe']);
   });
 
   testWidgets('hashOnlyAfterItsBytes', (tester) async {
