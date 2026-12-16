@@ -48,11 +48,12 @@ void main() {
     bool paused = false,
     String? note,
     double width = 400,
+    TextScaler textScaler = TextScaler.noScaling,
   }) => tester.pumpWidget(
     Directionality(
       textDirection: TextDirection.ltr,
       child: MediaQuery(
-        data: MediaQueryData(size: Size(width, 800)),
+        data: MediaQueryData(size: Size(width, 800), textScaler: textScaler),
         child: Center(
           child: SizedBox(
             width: width,
@@ -258,6 +259,81 @@ void main() {
     expect(terminalOf(tester).isUsingAltBuffer, isFalse);
   });
 
+  // A phone set to large text made every cell wider than the fit allowed for: the right
+  // side of the screen was cut off.
+  testWidgets('the_phone_text_size_does_not_widen_the_cells', (tester) async {
+    await show(tester, textScaler: const TextScaler.linear(1.15));
+    updates.add(const ScreenStart(60, 30));
+    await tester.pump();
+    final view = tester.widget<TerminalView>(find.byType(TerminalView));
+    expect(view.textScaler, TextScaler.noScaling);
+  });
+
+  test('every_fallback_font_is_bundled', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    for (final family in terminalFallbackFonts) {
+      expect(pubspec, contains('family: $family'));
+    }
+    // Claude Code's bullet and tool corner, a spinner, a check and braille: in no
+    // monospace font the app ships, so each needs a fallback.
+    expect(
+      terminalFallbackFonts,
+      containsAll(['Noto Sans Symbols 2', 'Noto Sans Symbols']),
+    );
+  });
+
+  group('the terminal font size', () {
+    const ratio = 0.6001;
+
+    test('fits_the_width_in_whole_device_pixels', () {
+      for (final dpr in [1.0, 2.0, 2.625, 3.0, 3.5]) {
+        for (final cols in [80, 120, 200]) {
+          final size = terminalFontSize(
+            width: 412,
+            cols: cols,
+            ratio: ratio,
+            dpr: dpr,
+          );
+          final cell = size * ratio * dpr;
+          expect(
+            cell,
+            closeTo(cell.roundToDouble(), 1e-6),
+            reason: '$dpr $cols',
+          );
+          // Too many columns for a readable size: the smallest one, scrolled across.
+          if ((412 * dpr / cols).floor() >= (7 * ratio * dpr).ceil()) {
+            expect(size * ratio * cols, lessThanOrEqualTo(412 + 1e-6));
+          }
+        }
+      }
+    });
+
+    test('never_goes_below_the_smallest_readable_size', () {
+      final size = terminalFontSize(
+        width: 300,
+        cols: 400,
+        ratio: ratio,
+        dpr: 3,
+      );
+      expect(size, greaterThanOrEqualTo(7));
+      final cell = size * ratio * 3;
+      expect(cell, closeTo(cell.roundToDouble(), 1e-6));
+    });
+
+    test('a_chosen_size_is_kept_near_and_snapped', () {
+      final size = terminalFontSize(
+        width: 412,
+        cols: 200,
+        ratio: ratio,
+        dpr: 2.625,
+        chosen: 11,
+      );
+      expect(size, closeTo(11, 0.5));
+      final cell = size * ratio * 2.625;
+      expect(cell, closeTo(cell.roundToDouble(), 1e-6));
+    });
+  });
+
   testWidgets('a_set_terminal_font_overrides_the_fit', (tester) async {
     Tk.terminalFont = 12;
     addTearDown(() => Tk.terminalFont = null);
@@ -266,7 +342,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     final view = tester.widget<TerminalView>(find.byType(TerminalView));
-    expect(view.textStyle.fontSize, 12);
+    expect(view.textStyle.fontSize, closeTo(12, 0.5), reason: 'snapped');
   });
 
   testWidgets('resizeChangesBufferNotRemote', (tester) async {
