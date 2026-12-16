@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.13.0](https://github.com/vtinev/pocketdevdesk/compare/v0.12.0...v0.13.0) (2026-12-16)
+
+
+### Features
+
+* **app:** announce an agent that reports an error, off by default ([969e3c1](https://github.com/vtinev/pocketdevdesk/commit/969e3c1d7890f39ca8fd230e50e00fcc081eacdb))
+* **app:** choose where a share goes, or start an agent with it ([fbe3b0e](https://github.com/vtinev/pocketdevdesk/commit/fbe3b0e5284fcaceb738ea5d7d434fbdd8efa18c))
+* **app:** put a share into a chat's composer, never sending it ([70e6219](https://github.com/vtinev/pocketdevdesk/commit/70e6219552830a0ce28e5da6c67c3de17d4ccf4d))
+* **app:** read shared items waiting on the phone ([a53fee4](https://github.com/vtinev/pocketdevdesk/commit/a53fee46d9b5376bf233e8f9e5772ba867162dcb))
+* **app:** receive text and files shared from other apps ([5f25c08](https://github.com/vtinev/pocketdevdesk/commit/5f25c08dff7f55fd3ac71fe38e28e2aefe5a17bf))
+
 ## [0.12.0](https://github.com/vtinev/pocketdevdesk/compare/v0.11.0...v0.12.0) (2026-12-15)
 
 
