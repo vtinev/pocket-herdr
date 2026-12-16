@@ -199,6 +199,32 @@ fn a_slow_git_does_not_hold_up_other_requests() {
 }
 
 #[test]
+fn slow_counts_keep_the_branch() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let fake = bin.join("git");
+    // Answers the branch at once; the counts never come back within the deadline.
+    fs::write(
+        &fake,
+        "#!/bin/sh\ncase \"$*\" in *rev-parse*) echo main;; *) exec sleep 10;; esac\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let p = dir.path().join("p");
+    fs::create_dir_all(&p).unwrap();
+    let hc = FakeHc::start(dir.path(), vec![]);
+    let mut phone = Phone::start_with(dir.path(), &hc.path, &[("PATH", &path)]);
+    phone.hello();
+    let r = phone.call("project.info", json!({"path": p}));
+    assert_eq!(r["result"]["branch"], "main", "{r}");
+    assert_eq!(r["result"]["ahead"], Value::Null);
+    assert_eq!(r["result"]["behind"], Value::Null);
+}
+
+#[test]
 fn a_detached_head_has_no_branch() {
     let dir = tempfile::tempdir().unwrap();
     let work = dir.path().join("work");

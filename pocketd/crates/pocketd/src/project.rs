@@ -108,10 +108,7 @@ pub async fn info(path: &str, home: &Path) -> Result<Value, RpcError> {
     })
     .await
     .map_err(|e| RpcError::new(INVALID_PARAMS, format!("project.info: {e}")))??;
-    // One deadline for both git calls, so the answer never waits 2 x the timeout.
-    let (branch, behind, ahead) = tokio::time::timeout(GIT_TIMEOUT, git_state(&root))
-        .await
-        .unwrap_or((None, None, None));
+    let (branch, behind, ahead) = git_state(&root).await;
     let (logo_name, logo) = match logo {
         Some((name, bytes)) => (Some(name), Some(base64(&bytes))),
         None => (None, None),
@@ -121,18 +118,19 @@ pub async fn info(path: &str, home: &Path) -> Result<Value, RpcError> {
 }
 
 async fn git_state(root: &Path) -> (Option<String>, Option<u64>, Option<u64>) {
+    // One deadline for both git calls, so the answer never waits 2 x the timeout, but
+    // each call has its own timeout: slow counts keep the branch already read.
+    let deadline = tokio::time::Instant::now() + GIT_TIMEOUT;
+    let timed = |args: &'static [&'static str]| {
+        let run = git(root, args);
+        async move { tokio::time::timeout_at(deadline, run).await.ok().flatten() }
+    };
     // A detached checkout prints the literal "HEAD": it has no branch.
-    let branch = git(root, &["rev-parse", "--abbrev-ref", "HEAD"])
+    let branch = timed(&["rev-parse", "--abbrev-ref", "HEAD"])
         .await
         .filter(|b| b != "HEAD");
     let counts = match branch {
-        Some(_) => {
-            git(
-                root,
-                &["rev-list", "--left-right", "--count", "@{upstream}...HEAD"],
-            )
-            .await
-        }
+        Some(_) => timed(&["rev-list", "--left-right", "--count", "@{upstream}...HEAD"]).await,
         None => None,
     };
     let (behind, ahead) = counts

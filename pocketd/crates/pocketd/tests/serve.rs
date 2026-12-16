@@ -240,6 +240,19 @@ fn a_waiting_chat_waits_for_its_log_to_have_a_first_record() {
 }
 
 #[test]
+fn unsubscribe_stops_the_waiting_search() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone, sub1, sub2, other_log) = waiting_pair(dir.path());
+    let gone = phone.call("chat.unsubscribe", json!({"sub": sub1}));
+    assert!(gone["error"].is_null(), "{gone}");
+    // Its log appears after the chat was closed: nothing is bound or sent for it.
+    claude_log(dir.path(), "/w/fresh", &[&user_line("m1", "mine")]);
+    for n in 0..2 {
+        after_a_poll_tick(&mut phone, &other_log, &sub2, n);
+    }
+}
+
+#[test]
 fn chat_subscribe_with_cursor_sends_only_newer() {
     let dir = tempfile::tempdir().unwrap();
     let cwd = "/w/resume";
@@ -332,6 +345,58 @@ fn a_subagent_thread_streams_its_own_log() {
         json!({"terminal": "t1", "subagent": "toolu_9"}),
     );
     assert_eq!(unknown["error"]["code"], -32042);
+}
+
+#[test]
+fn a_subagent_thread_pages_back_through_its_own_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = "/w/subolder";
+    let main = claude_log(
+        dir.path(),
+        cwd,
+        &[&user_line("u1", "main one"), &user_line("u2", "main two")],
+    );
+    let subs = main.with_extension("").join("subagents");
+    std::fs::create_dir_all(&subs).unwrap();
+    let side = |id: &str, text: &str| {
+        let mut v: serde_json::Value = serde_json::from_str(&user_line(id, text)).unwrap();
+        v["isSidechain"] = json!(true);
+        v.to_string()
+    };
+    let lines: String = (0..5)
+        .map(|i| side(&format!("s{i}"), &format!("s{i}")) + "\n")
+        .collect();
+    std::fs::write(subs.join("agent-a1.jsonl"), lines).unwrap();
+    std::fs::write(
+        subs.join("agent-a1.meta.json"),
+        json!({"toolUseId": "toolu_1", "description": "look around"}).to_string(),
+    )
+    .unwrap();
+    let hc = FakeHc::start(dir.path(), vec![claude_terminal("t1", cwd, "working")]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let sub = phone.call(
+        "chat.subscribe",
+        json!({"terminal": "t1", "subagent": "toolu_1", "window": 2}),
+    );
+    assert_eq!(texts(&sub["result"]["events"]), ["s3", "s4"], "{sub}");
+    assert_eq!(sub["result"]["has_older"], true);
+    let older = phone.call(
+        "chat.older",
+        json!({"terminal": "t1", "subagent": "toolu_1", "before": sub["result"]["start"], "limit": 2}),
+    );
+    assert_eq!(texts(&older["result"]["events"]), ["s1", "s2"], "{older}");
+    assert_eq!(older["result"]["has_older"], true);
+    let first = phone.call(
+        "chat.older",
+        json!({"terminal": "t1", "subagent": "toolu_1", "before": older["result"]["start"], "limit": 2}),
+    );
+    assert_eq!(
+        texts(&first["result"]["events"]),
+        ["s0"],
+        "never the parent's: {first}"
+    );
+    assert_eq!(first["result"]["has_older"], false);
 }
 
 #[test]
