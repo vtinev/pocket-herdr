@@ -232,7 +232,14 @@ class AppServices {
     await home.load();
     await mods.load();
     await ai.load();
-    unawaited(removeImportedModels());
+    unawaited(
+      removeOldImportedModels().then((old) {
+        final p = ai.liteRtModelPath;
+        if (old != null && p != null && p.startsWith('$old/')) {
+          return ai.setLiteRtModelPath(null);
+        }
+      }),
+    );
     await projects.load();
     if (notify case final n?) {
       await n.load();

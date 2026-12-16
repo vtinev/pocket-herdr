@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Gemini Nano (ML Kit GenAI) says Android 8; LocalAi.kt never calls it below that. -->
+    <!-- Gemini Nano (ML Kit GenAI) and LiteRT-LM say Android 8; LocalAi.kt never calls them below that. -->
     <uses-sdk tools:overrideLibrary="com.google.mlkit.genai.prompt,com.google.mlkit.genai.common" />
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Notify when an agent needs the person (asked for when the setting is turned on). -->

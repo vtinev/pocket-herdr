@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_info.dart';
@@ -175,6 +179,31 @@ class SettingsScreen extends StatelessWidget {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _chooseAiModel(context, ai, localAi: localAi),
                   ),
+                  if (ai.model == AiModel.phoneLiteRt)
+                    ListTile(
+                      key: const Key('ai-litert-model'),
+                      leading: const Icon(Icons.memory_outlined),
+                      title: const Text('Model on this phone'),
+                      subtitle: Text(switch ((
+                        ai.liteRtModelPath,
+                        ai.download,
+                      )) {
+                        (_, (:final file, id: _)?) => 'Downloading $file…',
+                        (null, _) => 'None yet: download or import one',
+                        (final p?, _) => _modelName(p),
+                      }, style: TextStyle(color: Tk.muted, fontSize: 12)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: localAi == null
+                          ? null
+                          : () => showModalBottomSheet<void>(
+                              context: context,
+                              backgroundColor: Tk.sheet,
+                              showDragHandle: true,
+                              isScrollControlled: true,
+                              builder: (_) =>
+                                  _PhoneModelsSheet(ai: ai, localAi: localAi!),
+                            ),
+                    ),
                   if (ai.model == AiModel.customEndpoint)
                     ListTile(
                       key: const Key('ai-custom-endpoint'),
@@ -515,6 +544,272 @@ class _SizeChoice<T> extends StatelessWidget {
   );
 }
 
+/// A model file's name as the person knows it: the listed label, else the file name.
+String _modelName(String path) {
+  final file = path.split('/').last;
+  return PhoneModel.all.where((m) => m.file == file).firstOrNull?.label ?? file;
+}
+
+String _gb(int bytes) => '${(bytes / 1e9).toStringAsFixed(1)} GB';
+
+/// The open models to download, the ones on the phone, and importing one's own file.
+class _PhoneModelsSheet extends StatefulWidget {
+  const _PhoneModelsSheet({required this.ai, required this.localAi});
+
+  final AiSettings ai;
+  final LocalAi localAi;
+
+  @override
+  State<_PhoneModelsSheet> createState() => _PhoneModelsSheetState();
+}
+
+class _PhoneModelsSheetState extends State<_PhoneModelsSheet> {
+  String? _dir;
+  List<String> _files = const [];
+  ModelDownload? _progress;
+  String? _error;
+  Timer? _poll;
+
+  AiSettings get _ai => widget.ai;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final dir = await widget.localAi.modelsDir();
+    final pending = _ai.download?.file;
+    final files = dir == null
+        ? const <String>[]
+        : [
+            for (final f in Directory(dir).listSync().whereType<File>())
+              // Hidden files are the download manager's partial ones.
+              if (f.uri.pathSegments.last != pending &&
+                  !f.uri.pathSegments.last.startsWith('.'))
+                f.path,
+          ];
+    if (!mounted) return;
+    final chosen = _ai.liteRtModelPath;
+    if (chosen != null && !files.contains(chosen)) {
+      await _ai.setLiteRtModelPath(null);
+    }
+    if (!mounted) return;
+    setState(() {
+      _dir = dir;
+      _files = files..sort();
+    });
+    _watch();
+  }
+
+  /// Polls Android's download manager once a second, only while this sheet shows one.
+  void _watch() {
+    _poll?.cancel();
+    final d = _ai.download;
+    if (d == null) return;
+    _poll = Timer.periodic(const Duration(seconds: 1), (_) => _tick(d));
+    _tick(d);
+  }
+
+  Future<void> _tick(({int id, String file}) d) async {
+    final p = await widget.localAi.downloadStatus(d.id);
+    if (!mounted) return;
+    if (p == null || p.status == 'failed') {
+      _poll?.cancel();
+      await widget.localAi.cancelDownload(d.id);
+      await _ai.setDownload(null);
+      setState(() {
+        _progress = null;
+        _error = p?.note ?? 'The download was cancelled.';
+      });
+      return _refresh();
+    }
+    if (p.status == 'done') {
+      _poll?.cancel();
+      await _ai.setDownload(null);
+      if (_ai.liteRtModelPath == null && _dir != null) {
+        await _ai.setLiteRtModelPath('$_dir/${d.file}');
+      }
+      setState(() => _progress = null);
+      return _refresh();
+    }
+    setState(() => _progress = p);
+  }
+
+  Future<void> _download(PhoneModel m) async {
+    setState(() => _error = null);
+    try {
+      final id = await widget.localAi.download(m);
+      await _ai.setDownload((id: id, file: m.file));
+      _watch();
+    } on Object catch (e) {
+      setState(() => _error = "Couldn't start the download: ${_why(e)}");
+    }
+  }
+
+  Future<void> _cancel() async {
+    final d = _ai.download;
+    if (d == null) return;
+    _poll?.cancel();
+    await widget.localAi.cancelDownload(d.id);
+    await _ai.setDownload(null);
+    setState(() => _progress = null);
+    await _refresh();
+  }
+
+  Future<void> _use(String path) async {
+    await widget.localAi.unload();
+    await _ai.setLiteRtModelPath(path);
+    setState(() {});
+  }
+
+  Future<void> _delete(String path) async {
+    final dir = _dir;
+    if (dir == null) return;
+    if (_ai.liteRtModelPath == path) {
+      await widget.localAi.unload();
+      await _ai.setLiteRtModelPath(null);
+    }
+    deleteModelFile(path, dir);
+    await _refresh();
+  }
+
+  Future<void> _import() async {
+    final dir = _dir;
+    if (dir == null) return;
+    setState(() => _error = null);
+    try {
+      final picked = await FlutterFileDialog.pickFile(
+        params: const OpenFileDialogParams(
+          dialogType: OpenFileDialogType.document,
+          fileExtensionsFilter: ['litertlm', 'task'],
+        ),
+      );
+      if (picked == null) return;
+      await _use(await importModelFile(picked, dir));
+      await _refresh();
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = "Couldn't import it: ${_why(e)}");
+    }
+  }
+
+  Widget _row(String path, String title, String note) => ListTile(
+    key: Key('phone-model-${path.split('/').last}'),
+    title: Text(title),
+    subtitle: Text(note, style: TextStyle(color: Tk.muted, fontSize: 12)),
+    leading: _ai.liteRtModelPath == path
+        ? Icon(Icons.check_circle, color: Tk.accent)
+        : const Icon(Icons.radio_button_unchecked),
+    trailing: IconButton(
+      tooltip: 'Delete from the phone',
+      icon: const Icon(Icons.delete_outline),
+      onPressed: () => _delete(path),
+    ),
+    onTap: () => _use(path),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = _ai.download;
+    final names = {for (final f in _files) f.split('/').last: f};
+    return SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Tk.s16, 0, Tk.s16, Tk.s8),
+              child: Text(
+                'Open models run on this phone, with no tokens and nothing sent '
+                'anywhere. Downloads use Wi-Fi only.',
+                style: TextStyle(color: Tk.muted, fontSize: 13),
+              ),
+            ),
+            if (_dir == null)
+              Padding(
+                padding: const EdgeInsets.all(Tk.s16),
+                child: Text(
+                  'This phone has no storage for models.',
+                  style: TextStyle(color: Tk.muted),
+                ),
+              ),
+            for (final m in PhoneModel.all)
+              if (names[m.file] case final path?)
+                _row(path, m.label, '${_gb(m.bytes)} · ${m.note}')
+              else
+                ListTile(
+                  key: Key('phone-model-${m.file}'),
+                  title: Text(m.label),
+                  subtitle: pending?.file == m.file
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: Tk.s4),
+                            LinearProgressIndicator(
+                              value: (_progress?.total ?? 0) > 0
+                                  ? _progress!.bytes / _progress!.total
+                                  : null,
+                            ),
+                            const SizedBox(height: Tk.s4),
+                            Text(
+                              _progress?.note ?? 'Starting…',
+                              style: TextStyle(color: Tk.muted, fontSize: 12),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          '${_gb(m.bytes)} · ${m.note}',
+                          style: TextStyle(color: Tk.muted, fontSize: 12),
+                        ),
+                  trailing: pending?.file == m.file
+                      ? TextButton(
+                          onPressed: _cancel,
+                          child: const Text('Cancel'),
+                        )
+                      : TextButton(
+                          onPressed: pending == null && _dir != null
+                              ? () => _download(m)
+                              : null,
+                          child: const Text('Download'),
+                        ),
+                ),
+            for (final f in _files)
+              if (!PhoneModel.all.any((m) => f.endsWith('/${m.file}')))
+                _row(f, f.split('/').last, 'Imported'),
+            ListTile(
+              key: const Key('phone-model-import'),
+              leading: const Icon(Icons.upload_file_outlined),
+              title: const Text('Import a model file'),
+              subtitle: Text(
+                'A .litertlm or .task file already on the phone',
+                style: TextStyle(color: Tk.muted, fontSize: 12),
+              ),
+              enabled: _dir != null,
+              onTap: _import,
+            ),
+            if (_error case final e?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Tk.s16, 0, Tk.s16, Tk.s16),
+                child: Text(
+                  e,
+                  style: TextStyle(color: Tk.danger, fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// The AI models to choose from, grouped by On this phone, Custom endpoint, and Machine CLIs.
 Future<void> _chooseAiModel(
   BuildContext context,
@@ -662,6 +957,26 @@ class _AiModelPickerSheetState extends State<_AiModelPickerSheet> {
                       Navigator.of(context).pop();
                       ai.select(AiModel.phoneNano);
                     },
+            ),
+            ListTile(
+              key: Key('ai-${AiModel.phoneLiteRt.id}'),
+              enabled: _status?.liteRtSupported ?? true,
+              title: Text(AiModel.phoneLiteRt.label),
+              subtitle: Text(
+                (_status?.liteRtSupported ?? true)
+                    ? 'Download an open model (Gemma, Qwen) · no tokens'
+                    : 'Requires a 64-bit (arm64) phone',
+                style: TextStyle(color: Tk.muted, fontSize: 12),
+              ),
+              trailing: ai.model?.id == AiModel.phoneLiteRt.id
+                  ? Icon(Icons.check, color: Tk.accent)
+                  : null,
+              onTap: (_status?.liteRtSupported ?? true)
+                  ? () {
+                      Navigator.of(context).pop();
+                      ai.select(AiModel.phoneLiteRt);
+                    }
+                  : null,
             ),
             _section('Custom endpoint (OpenAI-compatible)'),
             ListTile(

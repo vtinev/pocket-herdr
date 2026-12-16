@@ -1,15 +1,9 @@
 # On-phone AI: Summarize & Ask about a project
 
-Status: shipped in 0.16.0, 2026-12-16; the LiteRT-LM part was taken out again.
-
-**Change after release:** the LiteRT-LM engine doubled the APK (54 MB to 107 MB: its
-native libraries ship in every install) and an imported model was copied twice. Nothing is
-bundled now: on-phone means Gemini Nano, which Android (AICore) downloads only when the
-person taps Download. Other local models run through the custom endpoint (Ollama, LM
-Studio or Termux on the phone). Files imported by 0.16.x are deleted at start. minSdk is
-back to Flutter's 24; the ML Kit GenAI libraries are allowed through
-`tools:overrideLibrary` and never called below Android 8. Sections below that mention
-LiteRT describe what was removed.
+Status: shipped in 0.16.0, 2026-12-16. 0.16.2 took LiteRT-LM out (its WorkManager broke
+release builds); 0.16.3 brings it back with keep rules, arm64-only libraries, and models
+downloaded in Settings (Gemma 4 E2B, Qwen3 0.6B, pinned revisions, Android's download
+manager on Wi-Fi only) or imported from a file.
 
 Adds on-phone LLM support (Gemini Nano via Android ML Kit GenAI / AICore first, with a
 downloadable/importable LiteRT-LM fallback for other `arm64-v8a` phones) and a **Custom

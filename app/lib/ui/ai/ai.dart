@@ -49,6 +49,11 @@ class AiModel {
   bool get onMachine => !onPhone && !isCustomEndpoint;
 
   static const phoneNano = AiModel('phone', 'nano', 'On-phone (Gemini Nano)');
+  static const phoneLiteRt = AiModel(
+    'phone',
+    'litert',
+    'On-phone (Local model)',
+  );
   static const customEndpoint = AiModel('openai', 'custom', 'Custom endpoint');
 
   static const machineAll = [
@@ -58,7 +63,7 @@ class AiModel {
     AiModel('opencode', '', 'OpenCode'),
   ];
 
-  static const all = [...machineAll, phoneNano, customEndpoint];
+  static const all = [...machineAll, phoneNano, phoneLiteRt, customEndpoint];
 }
 
 /// The model every AI feature uses; none until the person picks one.
@@ -66,6 +71,8 @@ class AiSettings extends ChangeNotifier {
   AiSettings({required this.prefs, this.secrets});
 
   static const _key = 'ai.model';
+  static const _liteRtKey = 'ai.litert_path';
+  static const _downloadKey = 'ai.litert_download';
   static const _customUrlKey = 'ai.custom_url';
   static const _customModelKey = 'ai.custom_model';
   static const _customTokenKey = 'ai.custom_token';
@@ -74,11 +81,20 @@ class AiSettings extends ChangeNotifier {
   final SecretStore? secrets;
 
   AiModel? model;
+  String? liteRtModelPath;
+
+  /// The model download under way, if any: Android's id for it and the file it writes.
+  ({int id, String file})? download;
   CustomEndpointConfig? customEndpoint;
 
   Future<void> load() async {
     final saved = await prefs.read(_key);
     model = AiModel.all.where((m) => m.id == saved).firstOrNull;
+    final lp = await prefs.read(_liteRtKey);
+    liteRtModelPath = (lp != null && lp.isNotEmpty) ? lp : null;
+    final d = (await prefs.read(_downloadKey))?.split(':');
+    final id = int.tryParse(d?.first ?? '');
+    download = id == null || d!.length != 2 ? null : (id: id, file: d[1]);
     final url = (await prefs.read(_customUrlKey)) ?? '';
     final mName = (await prefs.read(_customModelKey)) ?? '';
     String token = '';
@@ -104,6 +120,18 @@ class AiSettings extends ChangeNotifier {
     model = m;
     notifyListeners();
     await prefs.write(_key, m?.id ?? '');
+  }
+
+  Future<void> setLiteRtModelPath(String? path) async {
+    liteRtModelPath = (path != null && path.isNotEmpty) ? path : null;
+    notifyListeners();
+    await prefs.write(_liteRtKey, liteRtModelPath ?? '');
+  }
+
+  Future<void> setDownload(({int id, String file})? d) async {
+    download = d;
+    notifyListeners();
+    await prefs.write(_downloadKey, d == null ? '' : '${d.id}:${d.file}');
   }
 
   Future<void> setCustomEndpoint(CustomEndpointConfig? config) async {
