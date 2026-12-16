@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart'
+    hide NotificationVisibility;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../ui/notify/notify_policy.dart';
@@ -60,7 +62,11 @@ class AndroidNotifier implements Notifier {
   /// The links of tapped notifications (`pocketdevdesk://agent/<machine>/<terminal>`).
   Stream<String> get taps => _taps.stream;
 
-  static const _asks = AndroidNotificationDetails(
+  /// Private: the lock screen shows no title or body (the command may be in them), only that
+  /// there is a notification. The plugin has no public version, so Android's own "contents
+  /// hidden" stands in for it.
+  @visibleForTesting
+  static const asks = AndroidNotificationDetails(
     'needs_you',
     'An agent needs you',
     channelDescription:
@@ -69,6 +75,7 @@ class AndroidNotifier implements Notifier {
     importance: Importance.high,
     priority: Priority.high,
     category: AndroidNotificationCategory.message,
+    visibility: NotificationVisibility.private,
   );
 
   /// Sets up both plugins; the link that launched the app, if a notification did.
@@ -123,7 +130,7 @@ class AndroidNotifier implements Notifier {
     id: _id(s.key),
     title: s.title,
     body: s.body,
-    notificationDetails: const NotificationDetails(android: _asks),
+    notificationDetails: const NotificationDetails(android: asks),
     payload: s.link,
   );
 

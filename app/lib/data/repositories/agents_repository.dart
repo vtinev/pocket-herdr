@@ -292,8 +292,7 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
         while (_dirty) {
           _dirty = false;
           await cache.save({
-            for (final e in _byMachine.entries)
-              if (_live.contains(e.key)) e.key: e.value.values.toList(),
+            for (final e in _byMachine.entries) e.key: e.value.values.toList(),
           });
         }
       } finally {

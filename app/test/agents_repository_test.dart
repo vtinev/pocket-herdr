@@ -92,6 +92,29 @@ void main() {
     );
   });
 
+  test(
+    'a_change_on_one_machine_keeps_an_offline_machines_saved_agents',
+    () async {
+      final feed = FakeFeed();
+      final l1 = feed.add('m1', agents: [agent('t1')]);
+      feed.add('m2', agents: [agent('t9')]);
+      final cache = MemoryCache();
+      final repo = AgentsRepository(feed: feed, cache: cache);
+      await repo.start();
+      await settle();
+      feed.setState('m2', LinkState.closed);
+      await settle();
+      l1.notify('agents.changed', {
+        'upsert': [agent('t2').toJson()],
+        'removed': <String>[],
+      });
+      await settle();
+      await settle();
+      expect(cache.data['m2']!.map((a) => a.terminal), ['t9']);
+      expect(cache.data['m1']!.map((a) => a.terminal).toSet(), {'t1', 't2'});
+    },
+  );
+
   test('a_machine_that_drops_says_when_it_was_last_seen', () async {
     var now = DateTime(2026, 12, 9, 10);
     final feed = FakeFeed()..add('m1', agents: [agent('t1')]);

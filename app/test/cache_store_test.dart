@@ -26,6 +26,14 @@ void main() {
     expect(await cache.load('m1\nt2'), isNull);
   });
 
+  test('two_pref_writes_started_together_both_persist', () async {
+    final prefs = FilePrefStore(dir);
+    await Future.wait([prefs.write('a', '1'), prefs.write('b', '2')]);
+    final back = FilePrefStore(dir);
+    expect(await back.read('a'), '1');
+    expect(await back.read('b'), '2');
+  });
+
   test('cached_agents_come_back_as_saved', () async {
     final cache = FileCacheStore(dir);
     await cache.save({

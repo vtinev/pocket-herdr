@@ -61,6 +61,22 @@ class ScriptedLink extends FakeLink {
   Future<void> close() async => closed = true;
 }
 
+/// A link whose connect waits until the test lets it finish.
+class HeldLink extends FakeLink {
+  final gate = Completer<void>();
+  bool closed = false;
+  bool started = false;
+
+  @override
+  Future<void> connect(MachineProfile profile) async {
+    started = true;
+    await gate.future;
+  }
+
+  @override
+  Future<void> close() async => closed = true;
+}
+
 MachinesRepository repo(Link Function() link) => MachinesRepository(
   store: MachineStore(MemorySecretStore()),
   linkFactory: link,
@@ -366,6 +382,28 @@ void main() {
     links.last.stateCtl.add(LinkState.closed);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(links, hasLength(2), reason: 'watching for asks needs the link');
+    await r.dispose();
+  });
+
+  test('a_second_connect_replaces_a_link_that_is_still_starting', () async {
+    final links = <HeldLink>[];
+    final r = repo(() {
+      final l = HeldLink();
+      links.add(l);
+      return l;
+    });
+    await r.save(profile);
+    final first = r.connect('m');
+    final second = r.connect('m');
+    await pumpEventQueue();
+    expect(links, hasLength(2));
+    for (final l in links) {
+      l.gate.complete();
+    }
+    await Future.wait([first, second]);
+    expect(links[0].closed, isTrue, reason: 'the replaced link is closed');
+    expect(links[1].closed, isFalse);
+    expect(r.linkStates['m'], LinkState.ready);
     await r.dispose();
   });
 

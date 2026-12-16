@@ -201,11 +201,19 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
       return;
     }
     _timers.remove(id)?.cancel();
-    await _stateSubs.remove(id)?.cancel();
-    await _links.remove(id)?.close();
+    // The new link is the machine's before the first await, so a second connect() that
+    // arrives meanwhile replaces this one instead of running beside it.
+    final oldSub = _stateSubs.remove(id);
+    final old = _links.remove(id);
     final link = linkFactory();
     _links[id] = link;
     _setState(id, LinkState.connecting);
+    await oldSub?.cancel();
+    await old?.close();
+    if (!identical(_links[id], link)) {
+      await link.close();
+      return;
+    }
     // Only the current link speaks for the machine: a replaced one closing is not a drop.
     _stateSubs[id] = link.states.listen((s) {
       if (!identical(_links[id], link)) return;
@@ -216,6 +224,11 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
     });
     try {
       await link.connect(profile);
+      if (!identical(_links[id], link)) {
+        // Replaced or removed while it was starting: it must not speak for the machine.
+        await link.close();
+        return;
+      }
       _clients[id] = PocketdClient(link);
       _attempts[id] = 0;
       _setState(id, LinkState.ready);
@@ -233,6 +246,7 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
         );
       }
     } on LinkError catch (e) {
+      if (!identical(_links[id], link)) return;
       final attention = _needsAttention(e.kind);
       _setState(id, attention ? LinkState.attention : LinkState.closed);
       // A refused sign-in or a changed key needs the person; retrying would only repeat it.
