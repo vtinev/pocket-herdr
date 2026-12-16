@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/wire/agent.dart';
 import '../../../data/models/model_choice.dart';
 import '../../theme/tokens.dart';
 import '../chat_view_model.dart';
@@ -78,7 +79,10 @@ class _ModelSheetState extends State<_ModelSheet> {
                   ),
                   const SizedBox(height: Tk.s4),
                   Text(
-                    'For this session only.',
+                    // agy has no session-only pick: its picker saves the default.
+                    widget.vm.agent.kind == AgentKind.agy
+                        ? 'Also becomes agy\'s default for new sessions.'
+                        : 'For this session only.',
                     style: TextStyle(color: Tk.muted, fontSize: 13),
                   ),
                   if (_failure case final f?) ...[

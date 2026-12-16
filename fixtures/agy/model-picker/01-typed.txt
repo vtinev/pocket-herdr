@@ -1,0 +1,15 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.32
+     ▀▀▀▀▀▀       demo user (plan)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (Medium)
+   ▄▀▀    ▀▀▄     /work/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> /model
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> /model                   Set a model, or run a single prompt on another model
+  /plans-for-local-models  Use when writing an implementation plan that a weaker or local model (OpenCode on a local server: LM Studio, Ollama, llama.cpp...) will execute, or when handing a task to...
+
+  ↑/↓ Navigate · enter Select · tab Complete
+esc to cancel                                                                                                                                                              auto · Gemini 4 Neon · medium

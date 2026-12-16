@@ -267,3 +267,74 @@ fn opencode_lists_from_its_cli_and_picks_by_typing_the_name() {
         ]
     );
 }
+
+/// agy's idle screen: its input as in the capture, before `/model` was typed.
+fn agy_idle() -> String {
+    let typed = fixture("agy/model-picker/01-typed.txt");
+    let at = typed.find("> /model").expect("input row");
+    // The input row alone, without the command list it suggests under it.
+    let end = typed[at..].find('\n').map_or(typed.len(), |i| at + i);
+    let rule_end = typed[end + 1..]
+        .find('\n')
+        .map_or(typed.len(), |i| end + 1 + i);
+    format!("{}>\n{}", &typed[..at], &typed[end + 1..=rule_end])
+}
+
+#[test]
+fn agy_lists_its_models_from_its_picker_and_closes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = start(dir.path(), agy_terminal("t1", "/w/m", "idle"), &[]);
+    hc.set_screens(&[&agy_idle()]);
+    hc.screens_after(b"/model", &[&fixture("agy/model-picker/01-typed.txt")]);
+    hc.screens_after(b"\r", &[&fixture("agy/model-picker/02-picker.txt")]);
+    let r = phone.call("agent.models", json!({"terminal": "t1"}));
+    let models = r["result"]["models"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"));
+    let labels: Vec<&str> = models
+        .iter()
+        .map(|m| m["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "Gemini 4 Neon",
+            "Gemini 4 Carbon",
+            "Gemini 4 Hydrogen",
+            "Orchestrator",
+            "Claude Opus 5.5",
+            "Claude Sonnet 5.5"
+        ]
+    );
+    assert_eq!(models[0]["current"], true);
+    assert_eq!(models[1]["current"], false);
+    assert_eq!(
+        typed(&hc),
+        [b"/model".to_vec(), b"\r".to_vec(), b"\x1b".to_vec()]
+    );
+}
+
+#[test]
+fn agy_switches_with_enter_and_waits_for_its_word() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = start(dir.path(), agy_terminal("t1", "/w/m", "idle"), &[]);
+    hc.set_screens(&[&agy_idle()]);
+    hc.screens_after(b"/model", &[&fixture("agy/model-picker/01-typed.txt")]);
+    hc.screens_after(b"\r", &[&fixture("agy/model-picker/02-picker.txt")]);
+    hc.screens_after(DOWN, &[&fixture("agy/model-picker/03-moved-down.txt")]);
+    hc.screens_after(b"\r", &[&fixture("agy/model-picker/04-after-select.txt")]);
+    let r = phone.call(
+        "agent.set_model",
+        json!({"terminal": "t1", "id": "Gemini 4 Carbon"}),
+    );
+    assert_eq!(r["result"]["model"], "Gemini 4 Carbon", "{r}");
+    assert_eq!(
+        typed(&hc),
+        [
+            b"/model".to_vec(),
+            b"\r".to_vec(),
+            DOWN.to_vec(),
+            b"\r".to_vec()
+        ]
+    );
+}

@@ -10,8 +10,8 @@ use agents::chat::{ChatSource, Page};
 use agents::claude::{session_log, session_log_path, subagent_log, ClaudeLocator, ClaudeMapper};
 use agents::codex::{CodexLocator, CodexMapper};
 use agents::models::{
-    claude_confirm_selected, claude_confirm_showing, codex_effort_showing, opencode_filtered,
-    opencode_models, opencode_picker_showing, parse_picker, picker_command,
+    agy_model_set, claude_confirm_selected, claude_confirm_showing, codex_effort_showing,
+    opencode_filtered, opencode_models, opencode_picker_showing, parse_picker, picker_command,
 };
 use agents::opencode::{OpencodeLocator, OpencodeMapper};
 use agents::proc::Proc;
@@ -1144,6 +1144,17 @@ impl Session {
                 self.back_out(&t, 2).await;
                 return Err(not_switched());
             }
+        }
+        if kind == AgentKind::Agy {
+            // Enter is agy's only way to pick (it also becomes its default, as the phone
+            // says before switching); done once it says so.
+            self.term_type(&t, b"\r")
+                .await
+                .map_err(|_| unsure(UNSURE_SWITCH))?;
+            self.read_until(&t, |s| agy_model_set(s, &label))
+                .await
+                .ok_or_else(|| unsure(UNSURE_SWITCH))?;
+            return Ok(json!({"model": label}));
         }
         // `s`: this session only, never the default for every new one.
         self.term_type(&t, b"s")

@@ -7,6 +7,10 @@
 //! - Codex: `/model` lists numbered rows, `›` on the selected one, "(current)" on the
 //!   current one; Enter goes on to the reasoning level, where `s` keeps the selected
 //!   level for this session only.
+//! - agy: `/model` lists unnumbered rows under "Switch Model" and a search line, `>`
+//!   on the selected one, "(current)" to the right of the current one; Enter picks it
+//!   and saves it as agy's default (there is no session-only key), then says
+//!   "Model set to …".
 //! - OpenCode: `/models` lists models under provider headings, which plain text cannot
 //!   tell from models: the list comes from `opencode models --verbose`, and a model is
 //!   picked by typing its name, which leaves its row alone under the search line.
@@ -35,7 +39,7 @@ pub struct Picker {
 /// What opens the agent's model picker, for agents whose picker pocketd can drive.
 pub fn picker_command(kind: AgentKind) -> Option<&'static str> {
     match kind {
-        AgentKind::Claude | AgentKind::Codex => Some("/model"),
+        AgentKind::Claude | AgentKind::Codex | AgentKind::Agy => Some("/model"),
         AgentKind::Opencode => Some("/models"),
         _ => None,
     }
@@ -43,6 +47,9 @@ pub fn picker_command(kind: AgentKind) -> Option<&'static str> {
 
 /// The model list showing on `screen`, the last one if history holds older ones.
 pub fn parse_picker(kind: AgentKind, screen: &str) -> Option<Picker> {
+    if kind == AgentKind::Agy {
+        return agy_picker(screen);
+    }
     let (header, marker, current_mark) = match kind {
         AgentKind::Claude => ("Select model", '❯', " ✔"),
         AgentKind::Codex => ("Select Model and Effort", '›', " (current)"),
@@ -75,6 +82,51 @@ pub fn parse_picker(kind: AgentKind, screen: &str) -> Option<Picker> {
         });
     }
     (!rows.is_empty()).then_some(Picker { rows, selected })
+}
+
+/// agy's picker: the rows after the search line's rule, up to the blank line before
+/// its Effort slider.
+fn agy_picker(screen: &str) -> Option<Picker> {
+    let lines: Vec<&str> = screen.lines().collect();
+    let start = lines.iter().rposition(|l| l.trim() == "Switch Model")?;
+    let rule = start
+        + lines[start..]
+            .iter()
+            .position(|l| l.trim().starts_with('─'))?;
+    let mut rows = Vec::new();
+    let mut selected = None;
+    for line in lines[rule + 1..].iter().map(|l| l.trim()) {
+        if line.is_empty() {
+            if rows.is_empty() {
+                continue;
+            }
+            break;
+        }
+        let (is_selected, rest) = match line.strip_prefix('>') {
+            Some(r) => (true, r.trim()),
+            None => (false, line),
+        };
+        let (label, note) = split_columns(rest);
+        if is_selected {
+            selected = Some(rows.len());
+        }
+        rows.push(ModelRow {
+            id: label.to_string(),
+            label: label.to_string(),
+            note: String::new(),
+            current: note == "(current)",
+        });
+    }
+    (!rows.is_empty()).then_some(Picker { rows, selected })
+}
+
+/// agy's word that `label` is now its model.
+pub fn agy_model_set(screen: &str, label: &str) -> bool {
+    let want = format!("Model set to {label}");
+    screen.lines().any(|l| {
+        l.trim_start_matches(|c: char| c.is_whitespace() || c == '⎿')
+            .starts_with(&want)
+    })
 }
 
 /// `❯ 4.  Sonnet 5.5   Most…` → (selected, "Sonnet 5.5   Most…").
