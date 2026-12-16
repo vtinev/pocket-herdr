@@ -304,8 +304,7 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
   /// The client to answer [agent] with: only a live copy over a ready link. A link
   /// that just dropped gets "not live" (nothing sent), never an unsure answer.
   PocketdClient? _liveClient(MachineAgent agent) {
-    if (agent.stale ||
-        feed.linkStates[agent.machineId] != LinkState.ready) {
+    if (agent.stale || feed.linkStates[agent.machineId] != LinkState.ready) {
       return null;
     }
     return feed.clientFor(agent.machineId);

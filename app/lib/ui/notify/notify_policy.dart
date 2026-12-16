@@ -210,7 +210,9 @@ String agentLink(MachineAgent a) {
   String link,
 ) {
   final u = Uri.tryParse(link);
-  if (u == null || u.scheme != 'pocketdevdesk' || u.host != 'agent') return null;
+  if (u == null || u.scheme != 'pocketdevdesk' || u.host != 'agent') {
+    return null;
+  }
   final parts = u.pathSegments;
   if (parts.length != 2 || parts.any((p) => p.isEmpty)) return null;
   final run = u.queryParameters['run'];
