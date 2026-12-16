@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
 import 'package:pocketdevdesk/data/repositories/launch_repository.dart';
+import 'package:pocketdevdesk/data/services/incoming_share.dart';
 import 'package:pocketdevdesk/data/wire/agent.dart';
 import 'package:pocketdevdesk/data/wire/launch.dart';
 import 'package:pocketdevdesk/ui/chat/chat_view_model.dart';
@@ -178,6 +179,50 @@ void main() {
     await pumpEventQueue();
     expect(backend.sent, ['fix the build']);
     v.dispose();
+  });
+
+  group('with a share', () {
+    const share = ShareReceipt(
+      id: 's1',
+      text: 'look',
+      items: [
+        SharedItem(name: 'a.png', mime: 'image/png', path: '/x', size: 3),
+      ],
+    );
+
+    testWidgets('a_share_disables_terminal_with_reason_and_shows_the_strip', (
+      tester,
+    ) async {
+      final v = vm(FakeLaunch());
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PocketTheme.current(),
+          home: NewAgentScreen(viewModel: v, onStarted: (_) {}, share: share),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final terminal = find.widgetWithText(ChoiceChip, 'Terminal');
+      expect(tester.widget<ChoiceChip>(terminal).onSelected, isNull);
+      expect(
+        find.text('A terminal has no chat for what you shared'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('new-agent-share'))).data,
+        'Shared: 1 file and text — it waits in the new chat',
+      );
+    });
+
+    test('a_share_never_becomes_the_first_message', () async {
+      final launch = FakeLaunch();
+      final v = vm(launch);
+      await v.load();
+      v.folder = '/w/app';
+      v.choice = const LaunchChoice.agent('claude');
+      final s = await v.start();
+      expect(s!.sendWhenReady, isNull);
+      expect(launch.starts.single.message, isNull);
+    });
   });
 }
 

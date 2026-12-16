@@ -55,6 +55,7 @@ class ThemedApp extends StatefulWidget {
     required this.home,
     this.builder,
     this.navigatorKey,
+    this.navigatorObservers = const [],
     this.title = 'PocketDevDesk',
   });
 
@@ -62,6 +63,7 @@ class ThemedApp extends StatefulWidget {
   final Widget home;
   final TransitionBuilder? builder;
   final GlobalKey<NavigatorState>? navigatorKey;
+  final List<NavigatorObserver> navigatorObservers;
   final String title;
 
   @override
@@ -95,6 +97,7 @@ class _ThemedAppState extends State<ThemedApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: widget.title,
     navigatorKey: widget.navigatorKey,
+    navigatorObservers: widget.navigatorObservers,
     theme: PocketTheme.current(),
     builder: widget.builder,
     home: widget.home,

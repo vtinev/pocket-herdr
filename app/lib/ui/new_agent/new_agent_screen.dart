@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/files_repository.dart';
+import '../../data/services/incoming_share.dart';
 import '../files/files_screen.dart';
 import '../theme/tokens.dart';
 import 'new_agent_view_model.dart';
@@ -12,11 +13,27 @@ class NewAgentScreen extends StatefulWidget {
     required this.viewModel,
     required this.onStarted,
     this.files,
+    this.share,
   });
 
   final NewAgentViewModel viewModel;
   final void Function(StartedAgent) onStarted;
   final FilesBackend? files;
+
+  /// Something shared from another app, waiting for the new chat's composer.
+  final ShareReceipt? share;
+
+  static const noTerminalForShare =
+      'A terminal has no chat for what you shared';
+
+  /// The line under the form saying a share waits in the new chat.
+  static String shareLine(ShareReceipt r) {
+    final n = r.items.length;
+    final files = n == 0 ? null : (n == 1 ? '1 file' : '$n files');
+    final text = r.text.trim().isEmpty ? null : 'text';
+    final what = [?files, ?text].join(' and ');
+    return 'Shared: $what — it waits in the new chat';
+  }
 
   @override
   State<NewAgentScreen> createState() => _NewAgentScreenState();
@@ -163,10 +180,19 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                       avatar: const Icon(Icons.terminal, size: 16),
                       label: const Text('Terminal'),
                       selected: vm.choice == const LaunchChoice.terminal(),
-                      onSelected: (_) =>
-                          vm.choice = const LaunchChoice.terminal(),
+                      onSelected: widget.share != null
+                          ? null
+                          : (_) => vm.choice = const LaunchChoice.terminal(),
                     ),
                   ],
+                ),
+              if (kinds != null && widget.share != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, 0),
+                  child: Text(
+                    NewAgentScreen.noTerminalForShare,
+                    style: TextStyle(color: Tk.muted, fontSize: 12),
+                  ),
                 ),
               if (kinds != null && kinds.agents.isEmpty && vm.templates.isEmpty)
                 Padding(
@@ -192,6 +218,15 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                   ),
                 ),
               ],
+              if (widget.share case final r?)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s16, Tk.s16, 0),
+                  child: Text(
+                    NewAgentScreen.shareLine(r),
+                    key: const Key('new-agent-share'),
+                    style: TextStyle(color: Tk.muted),
+                  ),
+                ),
               if (vm.error != null)
                 Padding(
                   padding: const EdgeInsets.all(Tk.s16),
