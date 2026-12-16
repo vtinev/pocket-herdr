@@ -329,6 +329,12 @@ class ModWidget : AppWidgetProvider() {
                 R.id.rings, (14 * density).toInt(), (6 * density).toInt(),
                 (14 * density).toInt(), ((if (old) 16 else 6) * density).toInt(),
             )
+            bindAsOf(context, views, id, data, old)
+            return views
+        }
+
+        /** The "as of" time of an old reading, in the muted colour; a tap refreshes. */
+        private fun bindAsOf(context: Context, views: RemoteViews, id: Int, data: JSONObject, old: Boolean) {
             views.setViewVisibility(R.id.mod_as_of, if (old) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.mod_as_of, data.optString("asOf"))
             views.setTextColor(R.id.mod_as_of, data.optInt("muted"))
@@ -341,7 +347,6 @@ class ModWidget : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
-            return views
         }
 
         /** An old reading's colour: the same, dimmed like an old ring picture. */
@@ -359,18 +364,7 @@ class ModWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_root, HomeWidgetStore.open(context, 100 + id, data.text("link")))
             views.setInt(R.id.widget_bg, "setColorFilter", data.optInt("bg"))
             val old = HomeWidgetStore.isOld(data)
-            views.setViewVisibility(R.id.mod_as_of, if (old) View.VISIBLE else View.GONE)
-            views.setTextViewText(R.id.mod_as_of, data.optString("asOf"))
-            views.setTextColor(R.id.mod_as_of, data.optInt("muted"))
-            views.setOnClickPendingIntent(
-                R.id.mod_as_of,
-                PendingIntent.getActivity(
-                    context, 4000 + id,
-                    Intent(context, WidgetRefreshActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                ),
-            )
+            bindAsOf(context, views, id, data, old)
             return views
         }
 
