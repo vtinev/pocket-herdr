@@ -337,15 +337,17 @@ pixels still show the old name until 8.6.
      `mv ~/pocket-herdr-release.txt ~/pocketdevdesk-release.txt`.
      `tool/dev-apk.sh` expects these names after Phase 5. `POCKET_KEYSTORE` and
      `POCKET_KEYSTORE_INFO` still override them.
-   - The CI secret `ANDROID_KEYSTORE_B64` holds the keystore's bytes, not its name, so it
-     stays. `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD` stay too.
+   - `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD` stay. `ANDROID_KEYSTORE_B64`
+     must be re-uploaded after the alias rename below: `-changealias` rewrites the file, and
+     the old bytes still carry the old alias (this broke the v0.12.0 release build).
    - Rename the alias (decided; do it before the next `tool/dev-apk.sh` or release):
      1. Back up the `.jks`.
      2. Run `keytool -list -v -keystore ~/pocketdevdesk-release.jks` and note the SHA-256
         fingerprint.
      3. Run `keytool -changealias -alias pocket-herdr -destalias pocketdevdesk -keystore ~/pocketdevdesk-release.jks`.
      4. List the keystore again: the fingerprint must be identical.
-     5. In the same sitting, set the repo secret `ANDROID_KEY_ALIAS` to `pocketdevdesk`,
+     5. In the same sitting, set the repo secret `ANDROID_KEY_ALIAS` to `pocketdevdesk` and
+        re-upload the keystore (`base64 -w0 ~/pocketdevdesk-release.jks | gh secret set ANDROID_KEYSTORE_B64`),
         (`tool/dev-apk.sh:16` already says `pocketdevdesk` after Phase 5).
      6. Run `tool/dev-apk.sh` and `apksigner verify --print-certs` on the result: the
         certificate digest must equal the previous release's.
