@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/vtinev/pocketdevdesk/compare/v0.15.2...v0.16.0) (2026-12-16)
+
+
+### Features
+
+* add experimental on-phone AI, custom endpoints, and project Q&A ([0526ad8](https://github.com/vtinev/pocketdevdesk/commit/0526ad82423df720491cdaf16ff4a3ce0b249214))
+
 ## [0.15.2](https://github.com/vtinev/pocketdevdesk/compare/v0.15.1...v0.15.2) (2026-12-16)
 
 
