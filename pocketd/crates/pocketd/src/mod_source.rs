@@ -110,6 +110,7 @@ pub fn clone_args(source: &Source, dest: &Path) -> Vec<OsString> {
         "--no-tags",
         "--single-branch",
         "--no-recurse-submodules",
+        "--no-checkout",
         "--template=",
         "--",
     ] {
@@ -352,6 +353,46 @@ pub async fn fetch(home: &Path, source: &Source) -> Result<Value, RpcError> {
     result
 }
 
+/// Refuse a fetched commit with more than [`MAX_FILES`] entries or [`MAX_BYTES`] of blobs,
+/// by its tree, before any file is written (the same limits and words as `walk`).
+async fn check_tree_size(dest: &Path) -> Result<(), RpcError> {
+    let out = git()
+        .arg("-C")
+        .arg(dest)
+        .args(["ls-tree", "-r", "-l", "-z", "HEAD"])
+        .output()
+        .await
+        .map_err(|e| error("clone", format!("git failed: {e}")))?;
+    if !out.status.success() {
+        return Err(error("clone", "cannot list the files git fetched"));
+    }
+    let (mut count, mut total) = (0usize, 0u64);
+    for entry in out.stdout.split(|b| *b == 0).filter(|e| !e.is_empty()) {
+        count += 1;
+        if count > MAX_FILES {
+            return Err(error(
+                "too_big",
+                format!("more than {MAX_FILES} files; a mod should be small"),
+            ));
+        }
+        // `<mode> <type> <sha> <size>\t<path>`; a submodule's size is `-`.
+        let head = entry.split(|b| *b == b'\t').next().unwrap_or_default();
+        let size = String::from_utf8_lossy(head)
+            .split_whitespace()
+            .nth(3)
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0);
+        total = total.saturating_add(size);
+        if total > MAX_BYTES {
+            return Err(error(
+                "too_big",
+                "more than 5 MiB of files; a mod should be small",
+            ));
+        }
+    }
+    Ok(())
+}
+
 async fn clone_and_check(
     home: &Path,
     source: &Source,
@@ -396,6 +437,24 @@ async fn clone_and_check(
         || !commit.chars().all(|c| c.is_ascii_hexdigit())
     {
         return Err(error("clone", "cannot read the commit git fetched"));
+    }
+    // Nothing is written to disk until the tree is known to be small.
+    check_tree_size(dest).await?;
+    let checkout = git()
+        .args(["-c", "core.hooksPath=/dev/null", "-c", "core.symlinks=true"])
+        .arg("-C")
+        .arg(dest)
+        .args(["checkout", "--quiet", "HEAD", "--"])
+        .output()
+        .await
+        .map_err(|e| error("clone", format!("git failed: {e}")))?;
+    if !checkout.status.success() {
+        let line: String = String::from_utf8_lossy(&checkout.stderr)
+            .trim()
+            .chars()
+            .take(300)
+            .collect();
+        return Err(error("clone", format!("git checkout failed: {line}")));
     }
     std::fs::remove_dir_all(dest.join(".git"))
         .map_err(|e| error("io", format!("cannot remove .git: {e}")))?;
@@ -736,6 +795,7 @@ mod tests {
             "--no-tags",
             "--single-branch",
             "--no-recurse-submodules",
+            "--no-checkout",
             "--template=",
             "--",
             "https://github.com/a/b",
@@ -921,6 +981,30 @@ mod tests {
         let mut files: Vec<(&str, &str)> = vec![("mod.json", &m)];
         files.extend(names.iter().map(|n| (n.as_str(), "x")));
         refused(&home, &repo(tmp.path(), &files), "too_big").await;
+    }
+
+    #[tokio::test]
+    async fn a_big_tree_is_refused_before_anything_is_checked_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let big = "x".repeat(MAX_BYTES as usize);
+        let src = repo(
+            tmp.path(),
+            &[("mod.json", &manifest("disk")), ("big", &big), ("a/b", "y")],
+        );
+        let dest = tmp.path().join("clone");
+        let out = git()
+            .args(clone_args(&Source::Local(src), &dest))
+            .output()
+            .await
+            .unwrap();
+        assert!(out.status.success());
+        let names: Vec<_> = std::fs::read_dir(&dest)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, [OsString::from(".git")], "no working files yet");
+        let e = check_tree_size(&dest).await.expect_err("too big");
+        assert_eq!(kind(&e), "too_big", "{}", e.message);
     }
 
     #[tokio::test]
