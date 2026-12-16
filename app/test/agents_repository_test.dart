@@ -244,6 +244,22 @@ void main() {
     );
   });
 
+  test('a_link_that_just_dropped_answers_nothing', () async {
+    final feed = FakeFeed()
+      ..add('m1', agents: [agent('t1', phase: Phase.needsYou, ask: ask())]);
+    final repo = AgentsRepository(feed: feed, cache: MemoryCache());
+    await repo.start();
+    await settle();
+    final live = (await repo.agents.first).single;
+    final link = feed.fakeLinks['m1']!;
+    link.handlers['ask.answer'] = (_) => <String, Object?>{};
+    // The row on screen is still the live copy; the link under it is gone.
+    feed.setState('m1', LinkState.closed);
+    await expectLater(repo.answer(live, '1'), throwsStateError);
+    await expectLater(repo.answerMany(live, ['1']), throwsStateError);
+    expect(link.calls.where((c) => c.$1.startsWith('ask.')), isEmpty);
+  });
+
   test('an_answer_names_the_run_it_was_shown_with', () async {
     final feed = FakeFeed();
     final link = feed.add('m1');
