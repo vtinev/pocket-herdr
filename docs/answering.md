@@ -57,7 +57,9 @@ Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
    skip a card's hold.
 3. A needs-you agent with an unreadable prompt takes keys only with the
    `screen_hash` of the screen the phone showed (16 hex of the last 12 non-blank
-   lines), and refuses lines ("Use the keys for this prompt").
+   lines), and refuses lines ("Use the keys for this prompt"). An agent whose
+   phase is not known (a tmux pane has no status) takes keys sent with a
+   `screen_hash` only while that is still the screen.
 4. Bytes are typed through a short framed attach at the terminal's own size,
    and the attach ends only after hc has answered a request sent after them:
    on a busy terminal hc drops typed bytes it has not handled when the client

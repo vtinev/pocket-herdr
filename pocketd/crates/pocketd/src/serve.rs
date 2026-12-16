@@ -1833,6 +1833,8 @@ impl Session {
     /// - a prompt the cards can answer is showing: it is answered from its card;
     /// - the agent needs the person on a dialog the phone cannot read: keys need the hash
     ///   of the screen the person looked at, and a line cannot answer a dialog;
+    /// - the agent's phase is not known (a tmux pane) and keys carry the hash of a screen
+    ///   that is no longer the one showing.
     async fn guard(&self, t: &str, params: &Value, stage: Stage) -> Result<bool, RpcError> {
         let agent = self
             .live_terminal(t)
@@ -1850,18 +1852,27 @@ impl Session {
         if parse_prompt(agent.kind, &now).is_some() {
             return Err(showing("Answer it from its card"));
         }
+        let changed = |message: &str| {
+            RpcError::new(SCREEN_CHANGED, message).with_data(json!({"kind": "screen_changed"}))
+        };
         if agent.phase == Phase::NeedsYou {
             if stage != Stage::Keys {
                 return Err(showing("Use the keys for this prompt"));
             }
-            let changed = |message: &str| {
-                RpcError::new(SCREEN_CHANGED, message).with_data(json!({"kind": "screen_changed"}))
-            };
             return match params["screen_hash"].as_str() {
                 None => Err(changed("Look at the screen first")),
                 Some(h) if h == screen_hash(&now) => Ok(true),
                 Some(_) => Err(changed("The screen changed; look again")),
             };
+        }
+        // No status says whether it needs the person (a tmux pane): keys sent with the
+        // screen the person looked at go only to that screen.
+        if agent.phase == Phase::Unknown && stage == Stage::Keys {
+            if let Some(h) = params["screen_hash"].as_str() {
+                if h != screen_hash(&now) {
+                    return Err(changed("The screen changed; look again"));
+                }
+            }
         }
         Ok(true)
     }
