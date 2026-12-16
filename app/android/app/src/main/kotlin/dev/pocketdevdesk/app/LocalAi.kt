@@ -23,7 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -70,8 +69,20 @@ private val ENGINE = listOf(
  * and the LiteRT engine unloads automatically after idle to respect phone RAM/battery.
  */
 private const val TAG = "LocalAi"
+private const val TOO_LONG = "The model took too long to answer. Try a smaller model or a shorter question."
 
-class LocalAiBridge(private val context: Context) {
+class LocalAiBridge private constructor(private val context: Context) {
+    companion object {
+        @Volatile
+        private var instance: LocalAiBridge? = null
+
+        /** One bridge, so one LiteRT engine, for the whole process: activities come and go. */
+        fun get(context: Context): LocalAiBridge =
+            instance ?: synchronized(this) {
+                instance ?: LocalAiBridge(context.applicationContext).also { instance = it }
+            }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
 
@@ -212,12 +223,12 @@ class LocalAiBridge(private val context: Context) {
                 scope.launch {
                     try {
                         // An open model on the CPU loads and reads a long prompt slower than Nano.
-                        val text = withTimeout(if (backend == "litert") 180_000L else 90_000L) {
-                            when (backend) {
-                                "nano" -> runNano(system, user)
-                                "litert" -> runLiteRt(modelPath, gpu, system, user)
-                                else -> throw IllegalArgumentException("Unknown backend: $backend")
-                            }
+                        // LiteRT blocks in native code, which a timeout cannot interrupt: it has
+                        // its own watchdog that cancels the generation.
+                        val text = when (backend) {
+                            "nano" -> withTimeout(90_000L) { runNano(system, user) }
+                            "litert" -> runLiteRt(modelPath, gpu, system, user)
+                            else -> throw IllegalArgumentException("Unknown backend: $backend")
                         }
                         replyOk(result, text)
                     } catch (e: Throwable) {
@@ -374,9 +385,22 @@ class LocalAiBridge(private val context: Context) {
             val conversation = engine.createConversation(
                 ConversationConfig(thinkingConfig = ThinkingConfig(false), maxOutputToken = 512),
             )
+            // Only the generation counts, not the wait for the engine above.
+            var tookTooLong = false
+            val watchdog = scope.launch {
+                delay(180_000L)
+                tookTooLong = true
+                runCatching { conversation.cancelProcess() }
+            }
             try {
                 val started = System.currentTimeMillis()
-                val text = conversation.sendMessage(combined).toString().trim()
+                val text = try {
+                    conversation.sendMessage(combined).toString().trim()
+                } catch (e: Throwable) {
+                    if (tookTooLong) throw IllegalStateException(TOO_LONG, e)
+                    throw e
+                }
+                if (tookTooLong) throw IllegalStateException(TOO_LONG)
                 val b = runCatching { conversation.getBenchmarkInfo() }.getOrNull()
                 Log.i(
                     TAG,
@@ -386,6 +410,7 @@ class LocalAiBridge(private val context: Context) {
                 )
                 text
             } finally {
+                watchdog.cancel()
                 runCatching { conversation.close() }
                 scheduleIdleUnload()
             }
@@ -415,13 +440,6 @@ class LocalAiBridge(private val context: Context) {
 
     fun unloadLiteRt() {
         scope.launch { liteRtMutex.withLock { closeLiteRtLocked() } }
-    }
-
-    fun close() {
-        closeLiteRtLocked()
-        runCatching { nanoModel?.close() }
-        nanoModel = null
-        scope.cancel()
     }
 
     private fun replyOk(result: MethodChannel.Result, value: Any?) {
