@@ -2,7 +2,7 @@
 //! `Destination: path`), then options whose last word is a key in parentheses; its question
 //! tool; and its folder-trust screen.
 
-use super::{keys_to, nearest_above, norm, parse_option, Parsed, ParsedChoice};
+use super::{cursor_row, keys_to, nearest_above, norm, parse_option, Parsed, ParsedChoice};
 use crate::{AskKind, Risk};
 
 pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
@@ -99,16 +99,20 @@ fn approval(lines: &[&str]) -> Option<Parsed> {
             .or_else(|| t.strip_prefix("Destination: "))
             .map(|c| c.trim().to_string())
     });
+    let cursor = cursor_row(&options)?;
     let choices = options
         .into_iter()
         .map(|o| {
             let (label, key) = split_shortcut(&o.label).unwrap_or((o.label.as_str(), ""));
-            let key = if key.is_empty() {
-                o.number.to_string()
+            // Esc cancels wherever the cursor is; every other row is reached with arrows and
+            // confirmed with Enter. The letter shortcuts select at once (captured), so they
+            // are not used.
+            let keys = if key == "esc" {
+                vec!["esc".to_string()]
             } else {
-                key.to_string()
+                keys_to(cursor, o.number as usize)
             };
-            ParsedChoice::new(o.number.to_string(), label.trim().to_string(), vec![key])
+            ParsedChoice::new(o.number.to_string(), label.trim().to_string(), keys)
         })
         .collect();
     Some(Parsed {
@@ -118,7 +122,7 @@ fn approval(lines: &[&str]) -> Option<Parsed> {
         choices,
         box_lines: lines[start..=last].iter().map(|l| l.to_string()).collect(),
         risk: None,
-        cursor_on: None,
+        cursor_on: Some(cursor.to_string()),
         multi: None,
         tabs: vec![],
         tab: None,
