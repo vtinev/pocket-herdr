@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.16.2](https://github.com/vtinev/pocketdevdesk/compare/v0.16.1...v0.16.2) (2026-12-16)
+
+
+### Fixes
+
+* **app:** bundle no model engine and install on android 7 again ([d17b9fe](https://github.com/vtinev/pocketdevdesk/commit/d17b9fef7b58a90fd817720586f677643d795abe))
+* **app:** send endpoint requests with a length and wait for projects on a cold ask ([c2149e9](https://github.com/vtinev/pocketdevdesk/commit/c2149e913f35867734371832347202c92d1f764c))
+* start ml kit in release builds, plain endpoint errors and no secrets in ask context ([f8659ee](https://github.com/vtinev/pocketdevdesk/commit/f8659eed46af980e3fc0062359986d8720f15775))
+
 ## [0.16.1](https://github.com/vtinev/pocketdevdesk/compare/v0.16.0...v0.16.1) (2026-12-16)
 
 
