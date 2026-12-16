@@ -64,11 +64,28 @@ const CODEX_BUILTINS: &[(&str, &str)] = &[
     ("status", "Show the session configuration and usage"),
 ];
 
+const OPENCODE_BUILTINS: &[(&str, &str)] = &[
+    ("agents", "Switch agent"),
+    ("init", "Guided AGENTS.md setup"),
+    ("mcps", "Toggle MCPs"),
+    ("models", "Switch model"),
+    ("new", "New session"),
+    (
+        "review",
+        "Review changes [commit|branch|pr], defaults to uncommitted",
+    ),
+    ("sessions", "Switch session"),
+    ("skills", "Skills"),
+    ("status", "View status"),
+];
+
 /// Everything `kind`'s `/` menu would offer for a project at `project`.
 pub fn commands_for(kind: AgentKind, home: &Path, project: &Path) -> Vec<Command> {
     match kind {
         AgentKind::Claude => claude(home, project),
         AgentKind::Codex => codex(home, project),
+        AgentKind::Agy => agy(home, project),
+        AgentKind::Opencode => opencode(home, project),
         _ => Vec::new(),
     }
 }
@@ -110,8 +127,53 @@ fn codex(home: &Path, project: &Path) -> Vec<Command> {
         "prompts:",
         "user",
     ));
-    out.extend(skills(&project.join(".codex/skills"), "", "$", "project"));
+    if project != home {
+        out.extend(skills(&project.join(".agents/skills"), "", "$", "project"));
+        out.extend(skills(&project.join(".codex/skills"), "", "$", "project"));
+    }
+    out.extend(skills(&home.join(".agents/skills"), "", "$", "user"));
     out.extend(skills(&home.join(".codex/skills"), "", "$", "user"));
+    dedupe(out)
+}
+
+/// Antigravity's `/` menu lists its skills (seen in agy 1.5.32); its many built-in
+/// commands change with each version and are left to the person to type.
+fn agy(home: &Path, project: &Path) -> Vec<Command> {
+    let mut out = Vec::new();
+    if project != home {
+        out.extend(skills(&project.join(".agents/skills"), "", "/", "project"));
+        out.extend(skills(&project.join(".agent/skills"), "", "/", "project"));
+    }
+    let g = home.join(".gemini");
+    for dir in [
+        g.join("antigravity-cli/skills"),
+        g.join("config/skills"),
+        g.join("skills"),
+        home.join(".agents/skills"),
+    ] {
+        out.extend(skills(&dir, "", "/", "user"));
+    }
+    out.extend(skills(
+        &g.join("antigravity-cli/builtin/skills"),
+        "",
+        "/",
+        "antigravity",
+    ));
+    dedupe(out)
+}
+
+/// OpenCode's `/` menu (seen in 1.19.6): its built-ins and the commands in its `command`
+/// and `commands` folders. Its skills are not in that menu: `/skills` opens their picker.
+fn opencode(home: &Path, project: &Path) -> Vec<Command> {
+    let mut out = builtin(OPENCODE_BUILTINS);
+    let dirs = [project.join(".opencode"), home.join(".config/opencode")];
+    for (dir, source) in dirs.iter().zip(["project", "user"]) {
+        if source == "project" && project == home {
+            continue;
+        }
+        out.extend(md_commands(&dir.join("command"), "", source));
+        out.extend(md_commands(&dir.join("commands"), "", source));
+    }
     dedupe(out)
 }
 
@@ -155,13 +217,28 @@ fn skills(dir: &Path, prefix: &str, trigger: &str, source: &str) -> Vec<Command>
 
 /// `<dir>/**/<name>.md`; a subfolder becomes part of the name (`git/push` is `git:push`).
 fn md_commands(dir: &Path, prefix: &str, source: &str) -> Vec<Command> {
+    md_commands_at(dir, prefix, source, 0)
+}
+
+/// Folders deeper than this, and linked folders, are not entered: a link back up is a loop.
+const MAX_DEPTH: usize = 4;
+
+fn md_commands_at(dir: &Path, prefix: &str, source: &str, depth: usize) -> Vec<Command> {
     let mut out = Vec::new();
     for p in sorted_entries(dir) {
         let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
             continue;
         };
-        if p.is_dir() {
-            out.extend(md_commands(&p, &format!("{prefix}{stem}:"), source));
+        let real_dir = fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir());
+        if real_dir {
+            if depth < MAX_DEPTH {
+                out.extend(md_commands_at(
+                    &p,
+                    &format!("{prefix}{stem}:"),
+                    source,
+                    depth + 1,
+                ));
+            }
         } else if p.extension().is_some_and(|e| e == "md") {
             let Ok(text) = fs::read_to_string(&p) else {
                 continue;
@@ -419,10 +496,94 @@ mod tests {
     }
 
     #[test]
+    fn codex_also_reads_the_shared_agents_skills() {
+        let home = tempfile::tempdir().unwrap();
+        let proj = tempfile::tempdir().unwrap();
+        let skill = |p: &Path, n: &str| write(&p.join(n).join("SKILL.md"), "---\n---\n");
+        skill(&home.path().join(".agents/skills"), "shared");
+        skill(&proj.path().join(".agents/skills"), "local");
+        let list = commands_for(AgentKind::Codex, home.path(), proj.path());
+        assert_eq!(names(&list), vec!["$local (project)", "$shared (user)"]);
+        // In the home folder the shared ones are the user's, never a project's.
+        let list = commands_for(AgentKind::Codex, home.path(), home.path());
+        assert_eq!(names(&list), vec!["$shared (user)"]);
+    }
+
+    #[test]
+    fn agy_lists_its_skills_from_every_folder_it_reads() {
+        let home = tempfile::tempdir().unwrap();
+        let proj = tempfile::tempdir().unwrap();
+        let skill = |p: &Path, n: &str| {
+            write(
+                &p.join(n).join("SKILL.md"),
+                &format!("---\nname: {n}\ndescription: d\n---\n"),
+            )
+        };
+        let h = home.path();
+        skill(&h.join(".gemini/antigravity-cli/skills"), "u1");
+        skill(&h.join(".gemini/config/skills"), "u2");
+        skill(&h.join(".gemini/skills"), "u3");
+        skill(&h.join(".agents/skills"), "u4");
+        skill(&h.join(".gemini/antigravity-cli/builtin/skills"), "b");
+        skill(&proj.path().join(".agents/skills"), "p1");
+        skill(&proj.path().join(".agent/skills"), "p2");
+        // The project's wins over the user's of the same name.
+        skill(&h.join(".agents/skills"), "p1");
+        let list = commands_for(AgentKind::Agy, h, proj.path());
+        assert_eq!(
+            names(&list),
+            vec![
+                "/p1 (project)",
+                "/p2 (project)",
+                "/u1 (user)",
+                "/u2 (user)",
+                "/u3 (user)",
+                "/u4 (user)",
+                // Its own skills are skills, not built-ins the app would open as a panel.
+                "/b (antigravity)",
+            ]
+        );
+    }
+
+    #[test]
+    fn opencode_lists_its_builtins_and_commands_not_its_skills() {
+        let home = tempfile::tempdir().unwrap();
+        let proj = tempfile::tempdir().unwrap();
+        let h = home.path();
+        write(
+            &h.join(".config/opencode/command/ship.md"),
+            "---\ndescription: Ship it\n---\n",
+        );
+        write(&h.join(".config/opencode/commands/tidy.md"), "Tidy up\n");
+        write(&proj.path().join(".opencode/commands/lint.md"), "Lint\n");
+        write(
+            &h.join(".config/opencode/skills/x/SKILL.md"),
+            "---\nname: x\n---\n",
+        );
+        let list = commands_for(AgentKind::Opencode, h, proj.path());
+        assert_eq!(
+            names(&list),
+            vec!["/lint (project)", "/ship (user)", "/tidy (user)"]
+        );
+        assert!(list
+            .iter()
+            .any(|c| c.name == "skills" && c.source == "builtin"));
+    }
+
+    #[test]
     fn nothing_on_disk_still_lists_the_builtins() {
         let empty = tempfile::tempdir().unwrap();
         let list = commands_for(AgentKind::Claude, empty.path(), empty.path());
         assert!(list.len() >= 10);
         assert!(commands_for(AgentKind::Omp, empty.path(), empty.path()).is_empty());
+    }
+
+    #[test]
+    fn a_link_back_up_does_not_loop_the_command_scan() {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("commands/a.md"), "hi");
+        std::os::unix::fs::symlink("..", dir.path().join("commands/loop")).unwrap();
+        let found = md_commands(&dir.path().join("commands"), "", "x");
+        assert_eq!(found.len(), 1);
     }
 }

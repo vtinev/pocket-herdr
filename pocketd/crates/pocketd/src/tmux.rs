@@ -2,7 +2,7 @@
 //! A pane becomes a terminal record with the address `tmux-<n>` (pane id `%n`).
 
 use agents::proc::Proc;
-use agents::{Agent, AgentKind, CAPABILITIES};
+use agents::{Agent, AgentKind};
 use hc::types::{Foreground, Terminal};
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -290,7 +290,7 @@ pub fn stop_key(kind: AgentKind) -> &'static [u8] {
     }
 }
 
-/// What an agent in a tmux pane can do in this release. `model` is never granted.
+/// What an agent in a tmux pane can do: everything an agent can.
 pub const GRANTS: &[&str] = &[
     "screen",
     "history",
@@ -299,27 +299,14 @@ pub const GRANTS: &[&str] = &[
     "answer",
     "interrupt",
     "end",
+    "model",
 ];
 
-/// Why a tmux pane cannot do `capability`, as the phone shows it.
-pub fn why_not(capability: &str) -> &'static str {
-    if capability == "model" {
-        "Model control isn't available for tmux yet"
-    } else {
-        "Not available for tmux yet"
-    }
-}
-
-/// Marks the agent of a tmux pane: its backend, what it can do ([`GRANTS`]) and why not
-/// the rest. `launch` belongs to the machine, not to an agent: it gets no reason.
+/// Marks the agent of a tmux pane: its backend and what it can do ([`GRANTS`]).
+/// `launch` belongs to the machine, not to an agent.
 pub fn mark(agent: &mut Agent) {
     agent.backend = Some("tmux".into());
     agent.capabilities = Some(GRANTS.iter().map(|g| g.to_string()).collect());
-    agent.unavailable_reasons = CAPABILITIES
-        .iter()
-        .filter(|c| **c != "launch" && !GRANTS.contains(c))
-        .map(|c| (c.to_string(), why_not(c).to_string()))
-        .collect();
 }
 
 /// The bytes a named key types, as herdr-core presses it: its names (`down`, `enter`,
@@ -329,8 +316,19 @@ pub fn key_bytes(key: &str) -> Option<Vec<u8>> {
     if let Some(bytes) = hc::key_bytes(key) {
         return Some(bytes.to_vec());
     }
-    if key == "shift+left" {
-        return Some(b"\x1b[1;2D".to_vec());
+    match key {
+        "shift+left" => return Some(b"\x1b[1;2D".to_vec()),
+        "shift+tab" => return Some(b"\x1b[Z".to_vec()),
+        "backspace" => return Some(vec![0x7f]),
+        _ => {}
+    }
+    if let Some(c) = key.strip_prefix("ctrl+") {
+        let c = c.as_bytes();
+        return (c.len() == 1 && c[0].is_ascii_lowercase()).then(|| vec![c[0] & 0x1f]);
+    }
+    if let Some(c) = key.strip_prefix("alt+") {
+        let c = c.as_bytes();
+        return (c.len() == 1 && c[0].is_ascii_graphic()).then(|| vec![0x1b, c[0]]);
     }
     let mut chars = key.chars();
     match (chars.next(), chars.next()) {
@@ -552,7 +550,8 @@ impl Tmux {
     /// one-item command to a shell, so one item is started as `env <program>`. An empty
     /// `argv` is tmux's own shell.
     pub async fn launch(&self, cwd: &Path, argv: &[String]) -> Result<String, TmuxError> {
-        let cwd = cwd.to_string_lossy();
+        // tmux expands formats (`#(cmd)`) in `-c`: every `#` is doubled to stay a letter.
+        let cwd = cwd.to_string_lossy().replace('#', "##");
         let mut command: Vec<&str> = Vec::new();
         if !argv.is_empty() {
             command.push("--");
