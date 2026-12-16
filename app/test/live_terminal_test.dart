@@ -210,6 +210,38 @@ void main() {
     expect(scroll.offset, read, reason: 'the redraws left the view alone');
   });
 
+  testWidgets('a_swipe_holds_while_the_agent_draws_under_the_finger', (
+    tester,
+  ) async {
+    await show(tester);
+    updates.add(const ScreenStart(200, 120));
+    final lines = [for (var i = 0; i < 119; i++) 'row $i'].join('\r\n');
+    updates.add(ScreenBytes(1, Uint8List.fromList('$lines\r\n> '.codeUnits)));
+    await tester.pump();
+    await tester.pump();
+    final scroll = tester
+        .widget<TerminalView>(find.byType(TerminalView))
+        .scrollController!;
+    final g = await tester.startGesture(
+      tester.getCenter(find.byType(LiveTerminal)),
+    );
+    for (var i = 2; i < 8; i++) {
+      await g.moveBy(const Offset(0, 60));
+      updates.add(
+        ScreenBytes(i, Uint8List.fromList('\x1b[120;1H> spin $i'.codeUnits)),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(
+      scroll.offset,
+      lessThan(scroll.position.maxScrollExtent - 200),
+      reason: 'the writes during the swipe did not pull it back',
+    );
+  });
+
   testWidgets('scrolling_back_to_the_cursor_follows_it_again', (tester) async {
     await show(tester);
     updates.add(const ScreenStart(200, 120));
@@ -343,6 +375,28 @@ void main() {
     await tester.pump();
     final view = tester.widget<TerminalView>(find.byType(TerminalView));
     expect(view.textStyle.fontSize, closeTo(12, 0.5), reason: 'snapped');
+  });
+
+  testWidgets('a_narrower_desk_keeps_each_drawn_row_on_its_row', (
+    tester,
+  ) async {
+    await show(tester);
+    updates.add(const ScreenStart(80, 3));
+    final wide = 'a' * 70;
+    updates.add(
+      ScreenBytes(1, Uint8List.fromList('$wide\r\nrow2\r\nrow3'.codeUnits)),
+    );
+    await tester.pump();
+    await tester.pump();
+    updates.add(const ScreenResized(40, 3));
+    await tester.pump();
+    final b = terminalOf(tester).buffer;
+    String row(int y) => b.lines[b.scrollBack + y].getText().trimRight();
+    // The program redraws itself at the new size; a rewrap would push row2 down
+    // under the overflow of row 1 and leave it there for any cell not redrawn.
+    expect(row(0), 'a' * 40, reason: 'row 1 stays row 1, cut at the new width');
+    expect(row(1), 'row2');
+    expect(row(2), 'row3');
   });
 
   testWidgets('resizeChangesBufferNotRemote', (tester) async {

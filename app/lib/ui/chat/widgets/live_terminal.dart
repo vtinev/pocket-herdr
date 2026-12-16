@@ -106,6 +106,10 @@ class LiveTerminal extends StatefulWidget {
 /// Private modes set or reset in one sequence, such as `ESC[?1049h` or `ESC[?1049;25l`.
 final _privateModes = RegExp(r'\x1b\[\?([\d;]*)([hl])');
 
+/// No reflow: agents draw a full screen (the alternate one is dropped below) and
+/// redraw it at a new size; rewrapping their rows first leaves them misplaced.
+Terminal _newTerminal() => Terminal(maxLines: 2000, reflowEnabled: false);
+
 /// The alternate screen's modes. Dropped: in it xterm turns a swipe into arrow keys for
 /// the program, and this view sends none, so nothing would scroll. hc redraws the whole
 /// screen anyway, so it looks the same in the normal one.
@@ -125,7 +129,7 @@ String dropAltScreen(String text) => text.replaceAllMapped(_privateModes, (m) {
 class _LiveTerminalState extends State<LiveTerminal>
     with WidgetsBindingObserver {
   // onResize stays unset: the phone never resizes the remote.
-  var _terminal = Terminal(maxLines: 2000);
+  var _terminal = _newTerminal();
   final _scroll = ScrollController();
   final _rowsScroll = ScrollController();
   final _utf8 = StringBuffer();
@@ -187,7 +191,7 @@ class _LiveTerminalState extends State<LiveTerminal>
   /// margins and modes survive a redraw otherwise, and its counters would mislead).
   void _startClean({bool keepScreen = false}) {
     if (!keepScreen) {
-      _terminal = Terminal(maxLines: 2000)..resize(_cols, _rows);
+      _terminal = _newTerminal()..resize(_cols, _rows);
     }
     _utf8.clear();
     _decoder = _newDecoder();
@@ -295,7 +299,8 @@ class _LiveTerminalState extends State<LiveTerminal>
   /// Keep the cursor in view: its row on a screen taller than the view (a fresh shell's
   /// prompt is at the top), its column on one wider.
   void _followCursor() {
-    if (_reading) return;
+    // A jump mid-swipe or mid-fling would end it; whether to follow is decided at its end.
+    if (_reading || _moving(_rowsScroll) || _moving(_scroll)) return;
     _followRow();
     if (!_scroll.hasClients || _scroll.position.maxScrollExtent <= 0) return;
     final x = _terminal.buffer.cursorX * _charWidth;
@@ -320,6 +325,9 @@ class _LiveTerminalState extends State<LiveTerminal>
       (y + line - p.viewportDimension).clamp(0, p.maxScrollExtent),
     );
   }
+
+  bool _moving(ScrollController c) =>
+      c.hasClients && c.position.isScrollingNotifier.value;
 
   /// Whether the cursor's cell is in view, across and down.
   bool _cursorShown() {
