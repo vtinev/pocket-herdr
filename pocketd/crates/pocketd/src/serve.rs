@@ -3339,7 +3339,8 @@ async fn known_argv(kind: &str) -> Result<Vec<String>, RpcError> {
             format!("{kind} is not installed on this machine"),
         ));
     }
-    Ok(crate::start::agent_argv(kind))
+    crate::start::agent_argv(kind)
+        .ok_or_else(|| RpcError::new(INVALID_PARAMS, format!("{kind}: not a command name")))
 }
 
 /// Something may or may not have landed (a key whose send errored, a send the log never
