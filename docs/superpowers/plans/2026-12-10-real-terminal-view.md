@@ -41,18 +41,18 @@
 - Create: `fixtures/hc/attach/NOTES.md`, plus captured frame dumps `fixtures/hc/attach/*.bin`
 - Create: `pocketd/crates/hc/examples/attach_probe.rs` (dev-only example, not shipped)
 
-- [ ] Start a labelled scratch terminal: `hc run --bg --label purpose=attach-probe zsh` in `~/ph-test/c`, and note its id.
-- [ ] The example connects framed (as `raw.rs::type_bytes` does), runs `terminal.get` for the size, then attaches with those `cols`/`rows` and `resumed: true`, sends nothing, and dumps every frame (channel, kind, length, bytes) for 10 s while you type in the terminal at the desk.
+- [x] Start a labelled scratch terminal: `hc run --bg --label purpose=attach-probe zsh` in `~/ph-test/c`, and note its id.
+- [x] The example connects framed (as `raw.rs::type_bytes` does), runs `terminal.get` for the size, then attaches with those `cols`/`rows` and `resumed: true`, sends nothing, and dumps every frame (channel, kind, length, bytes) for 10 s while you type in the terminal at the desk.
       Answer in `NOTES.md`:
       1. Does the attach send a full-screen redraw first? If not, which param asks for one?
       2. Which frame or notification reports a resize when the desk resizes?
       3. Does a silent viewer change the desk's size or active state (watch `hc get` before, during and after)?
       4. Does `resumed: false` behave differently?
       5. Are there any other frame kinds besides DATA (0) and CLOSE (2)?
-- [ ] Run once more on a scratch Claude terminal to capture its TUI bytes as a fixture (used by Task 3's tests).
-- [ ] Remove the scratch terminals by id (`hc kill <id>`, `hc rm <id>`).
-- [ ] If 3 is "yes" (viewing disturbs the desk) and no param avoids it: stop and report. This plan's approach depends on it.
-- [ ] Commit: `test(fixtures): capture hc viewing attach frames`.
+- [x] Run once more on a scratch Claude terminal to capture its TUI bytes as a fixture (used by Task 3's tests).
+- [x] Remove the scratch terminals by id (`hc kill <id>`, `hc rm <id>`).
+- [x] If 3 is "yes" (viewing disturbs the desk) and no param avoids it: stop and report. This plan's approach depends on it.
+- [x] Commit: `test(fixtures): capture hc viewing attach frames`.
 
 ### Task 2: pocketd streams the screen
 
@@ -73,17 +73,17 @@
   - `screen.closed {sub, reason}`.
 - One stream per terminal per link. A second subscribe for the same terminal returns the same `sub`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `view_never_writes`: the fake server asserts it receives no DATA frame on the attach channel.
   - `data_is_batched_in_order`: 1,000 one-byte frames arrive as ≤N notifications whose decoded bytes are in order. Use an injected clock, no sleeps.
   - `hash_follows_quiet`: after the last data and 150 ms of quiet (fake clock), one `screen.hash` arrives with the seq of the last data.
   - `flood_resets`: 3 MiB in 1 s (fake clock) gives `screen.reset`, then data resumes from a new attach.
   - `unsubscribe_closes_attach`: the fake server sees CLOSE.
   - `resize_is_forwarded`: the fake sends a resize (format from Task 1). Expect `screen.resize` with the same numbers.
-- [ ] **Step 2:** Run `cd pocketd && cargo test -p hc --test view && cargo test -p pocketd --test screen_stream`. Expect FAIL.
-- [ ] **Step 3:** Implement. The stream task is owned by the subscription and dropped (attach closed) on unsubscribe or link loss.
-- [ ] **Step 4:** Run `cargo test` and `cargo clippy`. Expect PASS, no warnings.
-- [ ] **Step 5:** Commit: `feat(pocketd): stream a terminal's screen while it is viewed`.
+- [x] **Step 2:** Run `cd pocketd && cargo test -p hc --test view && cargo test -p pocketd --test screen_stream`. Expect FAIL.
+- [x] **Step 3:** Implement. The stream task is owned by the subscription and dropped (attach closed) on unsubscribe or link loss.
+- [x] **Step 4:** Run `cargo test` and `cargo clippy`. Expect PASS, no warnings.
+- [x] **Step 5:** Commit: `feat(pocketd): stream a terminal's screen while it is viewed`.
 
 ### Task 3: The emulator view on the phone
 
@@ -108,17 +108,17 @@
   - Theme: 16 colours from the app's palette ANSI 16 (`docs/design.md` § colours). 256-colour and truecolor are drawn exactly as sent.
 - Bytes are written at most once per frame (coalesced in a `SchedulerBinding` post-frame callback).
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `promptFixtureRendersIconsAndColours`: feed Task 1's zsh capture. Expect the buffer cell at the prompt's icon to hold the private-use code point (U+E0B0 or as captured), and its foreground to be the captured colour, not the default.
   - `claudeFixtureRendersAtTerminalWidth`: the buffer is `cols` wide, and no line is wrapped at the phone's width.
   - `resizeChangesBufferNotRemote`: after a `ScreenResized(100, 30)`, the buffer is 100×30, and the fake client recorded no resize call.
   - `hashOnlyAfterItsBytes`: `ScreenHash(seq: 5)` arrives before bytes 4–5 are applied. Expect `onHash` only after they are.
   - `resetDropsHash`: a reset calls `onHash(null)`.
   - `pausedDimsAndSaysOffline`: shows the offline wording from Global Constraints.
-- [ ] **Step 2:** Run `flutter test test/live_terminal_test.dart`. Expect FAIL.
-- [ ] **Step 3:** Implement, adding the font file (download the latest Nerd Fonts `NerdFontsSymbolsOnly` release; verify the SHA-256 against the release's checksum file; note the version in the licence file).
-- [ ] **Step 4:** Run `FLUTTER=~/development/flutter/bin/flutter tool/check.sh`. Expect green.
-- [ ] **Step 5:** Commit: `feat(terminal): draw the real terminal with its colours and icons`.
+- [x] **Step 2:** Run `flutter test test/live_terminal_test.dart`. Expect FAIL.
+- [x] **Step 3:** Implement, adding the font file (download the latest Nerd Fonts `NerdFontsSymbolsOnly` release; verify the SHA-256 against the release's checksum file; note the version in the licence file).
+- [x] **Step 4:** Run `FLUTTER=~/development/flutter/bin/flutter tool/check.sh`. Expect green.
+- [x] **Step 5:** Commit: `feat(terminal): draw the real terminal with its colours and icons`.
 
 ### Task 4: TerminalPane uses the live view
 
@@ -133,17 +133,17 @@
 - `TerminalPane`'s `fresh` = a hash has arrived since the last reset, pause or resume. Today's guard rules are unchanged: Enter is off until fresh; `ScreenChanged` → "The screen changed — look again".
 - After a key press, there's no explicit refresh: the stream shows the result.
 
-- [ ] **Step 1:** Update the `agent_screen_test.dart` tests to drive a fake `Stream<ScreenUpdate>` instead of `read`, and add `enterWaitsForHash`. Expect FAIL.
-- [ ] **Step 2:** Implement. Remove the 2 s polling (`ScreenView.every`): the stream replaces it.
-- [ ] **Step 3:** Run `tool/check.sh`. Expect green, with nothing left that imports `screen_view.dart` or `screen_text.dart`.
-- [ ] **Step 4:** Commit: `refactor(terminal): one live terminal view for shells and agents`.
+- [x] **Step 1:** Update the `agent_screen_test.dart` tests to drive a fake `Stream<ScreenUpdate>` instead of `read`, and add `enterWaitsForHash`. Expect FAIL.
+- [x] **Step 2:** Implement. Remove the 2 s polling (`ScreenView.every`): the stream replaces it.
+- [x] **Step 3:** Run `tool/check.sh`. Expect green, with nothing left that imports `screen_view.dart` or `screen_text.dart`.
+- [x] **Step 4:** Commit: `refactor(terminal): one live terminal view for shells and agents`.
 
 ### Task 5: Verify on the real phone
 
-- [ ] Profile build, real phone. Open a zsh terminal with the owner's powerline prompt. Expect icons, colours, the cursor and the layout to match the desk. Screenshot the phone and the desk side by side into the results log.
-- [ ] `vim`, `less` and `htop`. Expect them correct; then exit and expect the shell's screen back.
-- [ ] Resize at the desk. Expect the phone to follow; `hc get` shows the desk's size never changed because of the phone.
-- [ ] `yes | head -c 50M`. Expect the phone to stay responsive, with a reset notice and then the latest screen. Record frame times from DevTools (profile build).
-- [ ] Lock the phone, then unlock. Expect the attach closed while locked (check `hc get` viewers or pocketd log), and a clean redraw on return.
-- [ ] Airplane mode. Expect it dimmed, "Offline — showing the last screen", keys off.
-- [ ] Record all results in the phone-test results log.
+- [ ] Profile build, real phone. Open a zsh terminal with the owner's powerline prompt. Expect icons, colours, the cursor and the layout to match the desk. Screenshot the phone and the desk side by side into the results log. *(Phone check, open: docs/TODO.md §1.)*
+- [x] `vim`, `less` and `htop`. Expect them correct; then exit and expect the shell's screen back.
+- [ ] Resize at the desk. Expect the phone to follow; `hc get` shows the desk's size never changed because of the phone. *(Phone check, open: docs/TODO.md §1.)*
+- [ ] `yes | head -c 50M`. Expect the phone to stay responsive, with a reset notice and then the latest screen. Record frame times from DevTools (profile build). *(Phone check, open: docs/TODO.md §1.)*
+- [ ] Lock the phone, then unlock. Expect the attach closed while locked (check `hc get` viewers or pocketd log), and a clean redraw on return. *(Phone check, open: docs/TODO.md §1.)*
+- [ ] Airplane mode. Expect it dimmed, "Offline — showing the last screen", keys off. *(Phone check, open: docs/TODO.md §1.)*
+- [ ] Record all results in the phone-test results log. *(Phone check, open: docs/TODO.md §1.)*

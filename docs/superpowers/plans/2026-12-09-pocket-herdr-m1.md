@@ -111,14 +111,14 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
 **Interfaces:**
 - Produces: `pocketd version` prints `pocketd <CARGO_PKG_VERSION>`. `tool/check.sh [--quick]` runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (skipped with `--quick`), `cargo test` in `pocketd/`, then `flutter analyze` and `flutter test` in `app/`; stops non-zero at the first failure; env `FLUTTER` overrides the flutter binary.
 
-- [ ] **Step 1:** Install Flutter stable to `~/development/flutter` (`git clone https://github.com/flutter/flutter.git -b stable ~/development/flutter`), put its `bin` on PATH, run `flutter doctor` until the Android toolchain line is ✓. Install `zig`, `cargo install cargo-zigbuild`, `rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl`.
-- [ ] **Step 2:** `mkdir ~/Projects/pocket-herdr`, `git init -b main`. Copy the spec to `docs/design.md` and this plan to `docs/superpowers/plans/`. Write `LICENSE` (Apache-2.0 text, copyright 2026 the owner's git user name), `AGENTS.md` (spec §1 "Who it is for" and principles, §5 engineering rules, the Commits rule above, commands via `tool/check.sh`), `CLAUDE.md` symlink, `README.md`, `.gitignore` (`target/`, Flutter defaults, `app/assets/pocketd/`, `*.jks`, `key.properties`).
-- [ ] **Step 3:** Failing test `cli.rs::version_prints_semver`: stdout of `pocketd version` matches `^pocketd 0\.1\.0\n$`. `cargo test` → FAIL.
-- [ ] **Step 4:** Create the workspace and crates `hc` (lib), `agents` (lib), `pocketd` (bin, clap subcommands `serve`, `version`). `cargo test` → PASS.
-- [ ] **Step 5:** `flutter create --org dev.pocketherdr --project-name pocket_herdr --platforms android app`; replace the counter with a `MaterialApp` showing `pocket-herdr`; `smoke_test.dart::app_starts` finds that text. In `AndroidManifest.xml` add `<meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false"/>` with an XML comment: Skia measured faster than Impeller on Mali GPUs; re-measure before removing.
-- [ ] **Step 6:** Write `tool/check.sh`; run it → PASS.
-- [ ] **Step 7:** `ci.yml` on `push` and `pull_request`: job `pocketd` (ubuntu-latest, `dtolnay/rust-toolchain@stable` with clippy+rustfmt, `Swatinem/rust-cache`, fmt/clippy/test in `pocketd/`) and job `app` (`subosito/flutter-action@v2` channel stable with cache; pub get, analyze, test). `dependabot.yml`: `cargo` (`/pocketd`), `pub` (`/app`), `github-actions` (`/`), weekly, grouped.
-- [ ] **Step 8:** Commit `chore: bootstrap repo with pocketd and app skeletons and ci`. Confirm with the owner, then `gh repo create pocket-herdr --public --source . --push`; protect `main` requiring checks `pocketd` and `app`; `gh run watch` → green.
+- [x] **Step 1:** Install Flutter stable to `~/development/flutter` (`git clone https://github.com/flutter/flutter.git -b stable ~/development/flutter`), put its `bin` on PATH, run `flutter doctor` until the Android toolchain line is ✓. Install `zig`, `cargo install cargo-zigbuild`, `rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl`.
+- [x] **Step 2:** `mkdir ~/Projects/pocket-herdr`, `git init -b main`. Copy the spec to `docs/design.md` and this plan to `docs/superpowers/plans/`. Write `LICENSE` (Apache-2.0 text, copyright 2026 the owner's git user name), `AGENTS.md` (spec §1 "Who it is for" and principles, §5 engineering rules, the Commits rule above, commands via `tool/check.sh`), `CLAUDE.md` symlink, `README.md`, `.gitignore` (`target/`, Flutter defaults, `app/assets/pocketd/`, `*.jks`, `key.properties`).
+- [x] **Step 3:** Failing test `cli.rs::version_prints_semver`: stdout of `pocketd version` matches `^pocketd 0\.1\.0\n$`. `cargo test` → FAIL.
+- [x] **Step 4:** Create the workspace and crates `hc` (lib), `agents` (lib), `pocketd` (bin, clap subcommands `serve`, `version`). `cargo test` → PASS.
+- [x] **Step 5:** `flutter create --org dev.pocketherdr --project-name pocket_herdr --platforms android app`; replace the counter with a `MaterialApp` showing `pocket-herdr`; `smoke_test.dart::app_starts` finds that text. In `AndroidManifest.xml` add `<meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false"/>` with an XML comment: Skia measured faster than Impeller on Mali GPUs; re-measure before removing.
+- [x] **Step 6:** Write `tool/check.sh`; run it → PASS.
+- [x] **Step 7:** `ci.yml` on `push` and `pull_request`: job `pocketd` (ubuntu-latest, `dtolnay/rust-toolchain@stable` with clippy+rustfmt, `Swatinem/rust-cache`, fmt/clippy/test in `pocketd/`) and job `app` (`subosito/flutter-action@v2` channel stable with cache; pub get, analyze, test). `dependabot.yml`: `cargo` (`/pocketd`), `pub` (`/app`), `github-actions` (`/`), weekly, grouped.
+- [x] **Step 8:** Commit `chore: bootstrap repo with pocketd and app skeletons and ci`. Confirm with the owner, then `gh repo create pocket-herdr --public --source . --push`; protect `main` requiring checks `pocketd` and `app`; `gh run watch` → green.
 
 ### Task 2: herdr-core client (`crates/hc`)
 
@@ -133,11 +133,11 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
   - `pub enum HcError { NotRunning(PathBuf), Api { code: i64, message: String }, Closed, Io(String), Protocol(String) }`, `fn fatal(&self) -> bool` (true for `Protocol`).
   - `types.rs`: `Terminal { address, argv, cwd, created_ms, name, title, labels, state, status: Option<Status>, status_ms, foreground: Option<Foreground>, exit_code }`, `Status { state, kind, msg, title, progress, app }`, `Foreground { pid, name, argv, cwd }`, `HcEvent` per the schema's event notification; unknown fields ignored.
 
-- [ ] **Step 1: Failing tests:** `uses_xdg_runtime_dir` (`/run/x`, `default` → `/run/x/herdr-core/default.sock`); `falls_back_to_run_user_uid` (none, 1000 → `/run/user/1000/herdr-core/default.sock`); `rejects_unsafe_session` (`"../x"`, `"a b"`, `""`); against a `tokio::net::UnixListener` fake: `call_roundtrips_result`, `call_maps_jsonrpc_error_to_api` (−32601), `closed_socket_fails_pending_calls_with_closed`, `subscribe_yields_snapshot_then_events_in_order`, `missing_socket_is_not_running`.
-- [ ] **Step 2:** `cargo test -p hc` → FAIL.
-- [ ] **Step 3:** Implement; take snapshot/event shapes from `hc schema`. Record one real `terminal.list` and real events (read-only methods only) into `fixtures/hc/`, replacing the home path with `/home/user`.
-- [ ] **Step 4:** `cargo test -p hc` → PASS; `POCKET_LIVE_HC=1 cargo test -p hc --test live` (`hello`, `terminal.list`) → PASS.
-- [ ] **Step 5:** Commit `feat(hc): add herdr-core socket client with events`.
+- [x] **Step 1: Failing tests:** `uses_xdg_runtime_dir` (`/run/x`, `default` → `/run/x/herdr-core/default.sock`); `falls_back_to_run_user_uid` (none, 1000 → `/run/user/1000/herdr-core/default.sock`); `rejects_unsafe_session` (`"../x"`, `"a b"`, `""`); against a `tokio::net::UnixListener` fake: `call_roundtrips_result`, `call_maps_jsonrpc_error_to_api` (−32601), `closed_socket_fails_pending_calls_with_closed`, `subscribe_yields_snapshot_then_events_in_order`, `missing_socket_is_not_running`.
+- [x] **Step 2:** `cargo test -p hc` → FAIL.
+- [x] **Step 3:** Implement; take snapshot/event shapes from `hc schema`. Record one real `terminal.list` and real events (read-only methods only) into `fixtures/hc/`, replacing the home path with `/home/user`.
+- [x] **Step 4:** `cargo test -p hc` → PASS; `POCKET_LIVE_HC=1 cargo test -p hc --test live` (`hello`, `terminal.list`) → PASS.
+- [x] **Step 5:** Commit `feat(hc): add herdr-core socket client with events`.
 
 ### Task 3: Agent model and wire types (`crates/agents`)
 
@@ -149,9 +149,9 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
 - Consumes: `hc::types::Terminal`.
 - Produces: `wire.rs` with every type in "The wire". `pub fn agent_from_terminal(t: &Terminal) -> Option<Agent>`: `None` when there is no `status.app` and the foreground argv[0] basename is not a known agent; `kind` from `status.app` (`claude-code`→claude, `codex`, `antigravity`→agy, `omp`, `opencode`, `pi`, `gemini`, else other), falling back to the foreground basename; phase `blocked`→needs_you, `working`, `idle`, `done`, `error`, no status → unknown; `phase_since_ms` = `status_ms` or `created_ms`; `title` = `name`, else `title`, else `status.title`, else cwd basename; `activity` = `status.msg`; `ask: None` (Task 8); `has_chat` true only for claude and codex.
 
-- [ ] **Step 1: Failing tests** (from `fixtures/hc/`): `blocked_claude_is_needs_you`, `no_status_is_unknown_not_idle`, `plain_shell_is_not_an_agent`, `kind_falls_back_to_foreground_argv`, `title_prefers_name_then_title_then_cwd_basename`, `only_claude_and_codex_have_chat`; `every_wire_fixture_roundtrips` (deserialise each `fixtures/wire/*.json`, re-serialise, equal JSON).
-- [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
-- [ ] **Step 5:** Commit `feat(agents): derive agents from herdr-core terminals`.
+- [x] **Step 1: Failing tests** (from `fixtures/hc/`): `blocked_claude_is_needs_you`, `no_status_is_unknown_not_idle`, `plain_shell_is_not_an_agent`, `kind_falls_back_to_foreground_argv`, `title_prefers_name_then_title_then_cwd_basename`, `only_claude_and_codex_have_chat`; `every_wire_fixture_roundtrips` (deserialise each `fixtures/wire/*.json`, re-serialise, equal JSON).
+- [x] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
+- [x] **Step 5:** Commit `feat(agents): derive agents from herdr-core terminals`.
 
 ### Task 4: Capture tool and real fixtures
 
@@ -161,10 +161,10 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
 **Interfaces:**
 - Produces: `tool/capture.sh <claude|codex> <case> "<prompt>"`: makes a scratch git repo in `mktemp -d`; starts the agent with `hc run --bg` labelled `pocket-scratch=1`, named `capture-<case>`, in that cwd; sends the prompt (`terminal.send`); polls `terminal.get` (at most 600 polls, 1 s apart) until `blocked` or `done`, saving `terminal.read` to `screens/NN.txt` on each status change; copies the agent's session log to `session.jsonl`; writes `meta.json {agent, cli_version, cwd, terminal_created_ms, captured_at}`; kills and removes only its own terminal address. Replaces the scratch path with `/work` and the home path with `/home/user` in every saved file. `--self-test` rejects an unknown agent and a case outside `^[a-z0-9-]+$`.
 
-- [ ] **Step 1:** Write the script; `tool/capture.sh --self-test` → exit 0.
-- [ ] **Step 2:** Capture each case (prompts: plain-turn "say hello"; bash-permission "run ls -la in a shell"; edit-and-todo "make a todo list, then create hello.txt"; subagent "use a subagent to list the files"; codex exec-approval in its default approval mode "run ls -la"; apply-patch "create hello.txt"). For permission cases capture the blocked screen, answer at the desk, capture again.
-- [ ] **Step 3:** Redact secrets (e.g. Codex `session_meta.creator_*`, any token, account id or email) to `REDACTED`; `grep -rEi 'sk-[a-z0-9]|token"|creator_(user|account)_id": "[^R]|@[a-z0-9-]+\.[a-z]' fixtures/` → no output.
-- [ ] **Step 4:** Commit `test: capture claude and codex fixtures from real agents`.
+- [x] **Step 1:** Write the script; `tool/capture.sh --self-test` → exit 0.
+- [x] **Step 2:** Capture each case (prompts: plain-turn "say hello"; bash-permission "run ls -la in a shell"; edit-and-todo "make a todo list, then create hello.txt"; subagent "use a subagent to list the files"; codex exec-approval in its default approval mode "run ls -la"; apply-patch "create hello.txt"). For permission cases capture the blocked screen, answer at the desk, capture again.
+- [x] **Step 3:** Redact secrets (e.g. Codex `session_meta.creator_*`, any token, account id or email) to `REDACTED`; `grep -rEi 'sk-[a-z0-9]|token"|creator_(user|account)_id": "[^R]|@[a-z0-9-]+\.[a-z]' fixtures/` → no output.
+- [x] **Step 4:** Commit `test: capture claude and codex fixtures from real agents`.
 
 ### Task 5: Claude Code locator and mapper
 
@@ -180,9 +180,9 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
   - `ClaudeLocator`: dir `<home>/.claude/projects/<slug>/`, slug = cwd with every char outside `[A-Za-z0-9]` replaced by `-`; among `*.jsonl` not in `taken`, the file whose first record `timestamp` is ≥ `created_ms − 2000` and nearest to it; else the most recently modified not taken.
   - `ClaudeMapper`: `user` records with text content → `message{role:user}` (skip `isMeta` and tool-result-only records except to complete tools); `assistant` blocks: `text` → `message{role:agent}` (id = message id + block index), `thinking` → `thinking`, `tool_use` → `tool{running}` with kind by name (`Read`→read; `Edit|MultiEdit|Write|NotebookEdit`→edit, `diff` from `old_string`/`new_string` or `content` as `-`/`+` lines; `Bash`→bash, title = command; `Grep|Glob`→search; `WebFetch|WebSearch`→web; `Task|Agent`→task, also emits `subagent{parent_tool_id}`; else other); `TodoWrite` → `plan`; `tool_result` → same tool id `ok|error`, `output_tail` = last 4096 bytes on a char boundary, `truncated`. Unknown records → nothing, never a panic.
 
-- [ ] **Step 1: Failing tests:** `slug_replaces_non_alphanumerics` (`/home/u/my.proj` → `-home-u-my-proj`); `two_terminals_same_cwd_get_distinct_logs` (two files, terminals created 5 min apart, second call passes the first result in `taken`); `partial_last_line_not_consumed`; `plain_turn_maps_user_then_agent_message`; `bash_permission_maps_running_bash_tool_with_command_title`; `edit_maps_diff_with_minus_and_plus_lines`; `todowrite_maps_plan_items_with_status`; `subagent_maps_task_tool_and_subagent_event`; `tool_output_tail_capped_at_4096` (synthetic 1 MB result → `len <= 4096`, `truncated`); `garbage_line_yields_nothing`.
-- [ ] **Step 2:** `cargo test -p agents claude` → FAIL. **Step 3:** implement. **Step 4:** PASS.
-- [ ] **Step 5:** Commit `feat(claude): map claude code session logs to chat events`.
+- [x] **Step 1: Failing tests:** `slug_replaces_non_alphanumerics` (`/home/u/my.proj` → `-home-u-my-proj`); `two_terminals_same_cwd_get_distinct_logs` (two files, terminals created 5 min apart, second call passes the first result in `taken`); `partial_last_line_not_consumed`; `plain_turn_maps_user_then_agent_message`; `bash_permission_maps_running_bash_tool_with_command_title`; `edit_maps_diff_with_minus_and_plus_lines`; `todowrite_maps_plan_items_with_status`; `subagent_maps_task_tool_and_subagent_event`; `tool_output_tail_capped_at_4096` (synthetic 1 MB result → `len <= 4096`, `truncated`); `garbage_line_yields_nothing`.
+- [x] **Step 2:** `cargo test -p agents claude` → FAIL. **Step 3:** implement. **Step 4:** PASS.
+- [x] **Step 5:** Commit `feat(claude): map claude code session logs to chat events`.
 
 ### Task 6: Codex locator and mapper, chat windows and resume
 
@@ -197,9 +197,9 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
   - `CodexMapper`: `response_item` payloads: `message` user/assistant `content[].text` → `message` (skip developer/system and the injected environment-context user message), `reasoning` summary → `thinking`, `function_call`/`custom_tool_call` → `tool{running}` (`shell`/`exec_command` → bash, title = joined command; `apply_patch` → edit, `diff` = patch; `update_plan` → `plan`; else other), `function_call_output` → same call id `ok|error` with the capped tail. `event_msg` → nothing in M1. Field names as found in the captured fixtures.
   - `chat::ChatSource { path, mapper }`: `fn window(&mut self, n: usize) -> (Vec<ChatEvent>, Cursor, bool)` (maps the file, keeps a compacted list where same `type`+`id` replaces, returns the last `n` and `has_older`); `fn poll(&mut self) -> (Vec<ChatEvent>, Cursor)` (new complete lines only); `fn older(&self, before: &Cursor, n: usize) -> (Vec<ChatEvent>, bool)`.
 
-- [ ] **Step 1: Failing tests:** `codex_matches_session_by_cwd_and_time`; `codex_plain_turn_skips_environment_context`; `codex_exec_maps_bash_tool_title`; `codex_apply_patch_maps_edit_diff`; `initial_window_is_last_300` (1,000-event synthetic log → 300, `has_older`); `resume_from_cursor_has_no_gap_or_duplicate` (window; append 5 lines ending in a partial; poll; append the rest; poll → concatenation equals a fresh full map); `older_returns_events_before_cursor`.
-- [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
-- [ ] **Step 5:** Commit `feat(codex): map codex rollout logs and add chat windows`.
+- [x] **Step 1: Failing tests:** `codex_matches_session_by_cwd_and_time`; `codex_plain_turn_skips_environment_context`; `codex_exec_maps_bash_tool_title`; `codex_apply_patch_maps_edit_diff`; `initial_window_is_last_300` (1,000-event synthetic log → 300, `has_older`); `resume_from_cursor_has_no_gap_or_duplicate` (window; append 5 lines ending in a partial; poll; append the rest; poll → concatenation equals a fresh full map); `older_returns_events_before_cursor`.
+- [x] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
+- [x] **Step 5:** Commit `feat(codex): map codex rollout logs and add chat windows`.
 
 ### Task 7: `pocketd serve`
 
@@ -211,9 +211,9 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
 - Consumes: `hc::Hc`, `agents::{agent_from_terminal, ClaudeLocator, CodexLocator, ChatSource}`.
 - Produces: every wire method except `ask.answer`. Socket from env `POCKET_HC_SOCKET` (tests) else `socket_path("default", ..)`. One hc subscription feeds the agent table; `agents.changed` carries only agents whose serialised form changed. `chat.subscribe` locates the log (cache terminal→path; pass taken paths), returns `window(300)` (or `poll` from the given cursor), then sends `chat.events` when the file grows: check on each hc event for that terminal and every 1 s, only while subscribed. Exits on stdin EOF.
 
-- [ ] **Step 1: Failing tests:** `hello_reports_versions`; `hello_rejects_other_app_version` (−32010); `hello_reports_hc_not_running` (−32030); `agents_subscribe_returns_snapshot_then_changes_only`; `chat_subscribe_streams_appended_lines` (append to the fake log, await the notification); `chat_subscribe_with_cursor_sends_only_newer`; `exits_on_stdin_eof`.
-- [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS. Locally with hc running: `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"agents.subscribe","params":{}}' | target/debug/pocketd serve` lists the real agents.
-- [ ] **Step 5:** Commit `feat(pocketd): serve agents and chat streams to the phone`.
+- [x] **Step 1: Failing tests:** `hello_reports_versions`; `hello_rejects_other_app_version` (−32010); `hello_reports_hc_not_running` (−32030); `agents_subscribe_returns_snapshot_then_changes_only`; `chat_subscribe_streams_appended_lines` (append to the fake log, await the notification); `chat_subscribe_with_cursor_sends_only_newer`; `exits_on_stdin_eof`.
+- [x] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS. Locally with hc running: `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"agents.subscribe","params":{}}' | target/debug/pocketd serve` lists the real agents.
+- [x] **Step 5:** Commit `feat(pocketd): serve agents and chat streams to the phone`.
 
 ### Task 8: Prompts, risk and safe answers
 
@@ -227,9 +227,9 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
   - `risk::classify(command: &str) -> Risk`: `high` for `rm` with `-r`/`-rf`/`-fr`, `git push` with `--force`/`-f`, `git reset --hard`, `git clean -f`, `sudo `, a pipe into `sh`/`bash`, `dd `, `mkfs`, `chmod -R`, `chown -R`, `> /dev/`, `DROP TABLE`, `kubectl delete`, `terraform destroy`; else `normal`.
   - `serve`: when an agent becomes `needs_you`, and on each status change while it stays blocked, `terminal.read` → `parse_prompt` → `agent.ask`. `ask.answer`: fresh `terminal.read` → `parse_prompt`; `None` → −32021; `ask.id != ask_id` → −32020; else `terminal.keys` with `keys_for[choice_id]`. Never retries.
 
-- [ ] **Step 1: Failing tests:** `claude_bash_permission_parses_command_and_choices`; `codex_exec_approval_parses_command_and_choices`; `same_prompt_same_id_across_redraws`; `answer_refuses_when_prompt_changed` (fake hc returns screen A, then screen B on the answer read → −32020 and the fake recorded no `terminal.keys`); `answer_with_no_prompt_is_no_prompt`; `answer_sends_option_keys` (fake recorded `terminal.keys {keys:["1"]}`); `rm_rf_is_high`, `force_push_is_high`, `ls_is_normal`, `rm_single_file_is_normal`.
-- [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
-- [ ] **Step 5:** Commit `feat(agents): parse prompts and answer them only when unchanged`.
+- [x] **Step 1: Failing tests:** `claude_bash_permission_parses_command_and_choices`; `codex_exec_approval_parses_command_and_choices`; `same_prompt_same_id_across_redraws`; `answer_refuses_when_prompt_changed` (fake hc returns screen A, then screen B on the answer read → −32020 and the fake recorded no `terminal.keys`); `answer_with_no_prompt_is_no_prompt`; `answer_sends_option_keys` (fake recorded `terminal.keys {keys:["1"]}`); `rm_rf_is_high`, `force_push_is_high`, `ls_is_normal`, `rm_single_file_is_normal`.
+- [x] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
+- [x] **Step 5:** Commit `feat(agents): parse prompts and answer them only when unchanged`.
 
 ### Task 9: SSH link, installer and pocketd client (app)
 
@@ -247,9 +247,9 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
   - `SshLink` (own `Isolate`): `Future<void> connect(MachineProfile p)`, `Stream<LinkState> states`, `Future<Map<String, Object?>> call(String method, Map<String, Object?> params)`, `Stream<RpcNotification> notifications`, `Future<void> close()`. Inside: dartssh2 connect with host-key trust on first use (mismatch → `hostKeyChanged`), install, exec `"$HOME/.pocket-herdr/bin/pocketd-<v>" serve`, line JSON-RPC, `hello`, keepalive 30 s.
   - `PocketdClient(SshLink)`: `Future<List<Agent>> subscribeAgents()`, `Stream<AgentsChanged> agentChanges`, `Future<ChatWindow> subscribeChat(String terminal, {Cursor? cursor})`, `Stream<ChatDelta> chatEvents(String sub)`, `Future<OlderPage> older(String terminal, Cursor before)`, `Future<void> unsubscribeChat(String sub)`, `send(terminal, text)`, `interrupt(terminal)`, `answer(terminal, askId, choiceId)`, `Future<String> readScreen(terminal)`; maps −32010/−32020/−32021/−32030 to `VersionMismatch`, `PromptChanged`, `NoPrompt`, `HcNotRunning`.
 
-- [ ] **Step 1: Failing tests:** `every_wire_fixture_roundtrips` (reads `../fixtures/wire/*.json`); `maps_uname_to_assets`; `up_to_date_when_sha_matches`; `replaces_other_version_pocketd`; `rejects_non_semver_version` (`'0.1.0; rm -rf ~'` throws); `upload_command_has_only_validated_version_inside_quotes`; with an in-memory line stream: `maps_prompt_changed_error`, `classifies_missing_hc`, `classifies_hc_not_running`, `routes_chat_notifications_by_sub`.
-- [ ] **Step 2:** `flutter test` → FAIL. **Step 3:** implement. **Step 4:** PASS; manually link to `localhost` over SSH and get `hello`.
-- [ ] **Step 5:** Commit `feat(ssh): link to machines and install pocketd from the apk`.
+- [x] **Step 1: Failing tests:** `every_wire_fixture_roundtrips` (reads `../fixtures/wire/*.json`); `maps_uname_to_assets`; `up_to_date_when_sha_matches`; `replaces_other_version_pocketd`; `rejects_non_semver_version` (`'0.1.0; rm -rf ~'` throws); `upload_command_has_only_validated_version_inside_quotes`; with an in-memory line stream: `maps_prompt_changed_error`, `classifies_missing_hc`, `classifies_hc_not_running`, `routes_chat_notifications_by_sub`.
+- [x] **Step 2:** `flutter test` → FAIL. **Step 3:** implement. **Step 4:** PASS; manually link to `localhost` over SSH and get `hello`.
+- [x] **Step 5:** Commit `feat(ssh): link to machines and install pocketd from the apk`.
 
 ### Task 10: Machines (store, keys, form, Test)
 
@@ -265,9 +265,9 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
   - `MachinesRepository`: one `PocketdClient` per saved machine, `Stream<Map<String, LinkState>> links`, `Stream<TestProgress> test(MachineProfile)` (steps connect → install → hello on a throwaway link; failure carries its `LinkFailure` and next step, e.g. `hcMissing` → "Install herdr-core on this machine, then test again.", `hostKeyChanged` → "This machine's key changed. Check it before trusting the new one.").
   - UI: Machines tab (list with link state; tap → form). Form: name, host, port (1-65535), user, auth (Generate key → public key shown with Copy; Import key; Password), jump host, hc session (validated like Task 2); Test shows each step and the failure line; Save keeps typed values on failure.
 
-- [ ] **Step 1: Failing tests:** `profile_roundtrips_through_secure_storage_only`; `generated_key_is_openssh_ed25519` (public starts `ssh-ed25519 `, private loads in dartssh2); `test_reports_each_failure_cause` (fake link failing at each stage → matching failure and next step text); `form_keeps_typed_values_after_failed_test`; `port_out_of_range_is_rejected`.
-- [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
-- [ ] **Step 5:** Commit `feat(machines): add, test and save machines`.
+- [x] **Step 1: Failing tests:** `profile_roundtrips_through_secure_storage_only`; `generated_key_is_openssh_ed25519` (public starts `ssh-ed25519 `, private loads in dartssh2); `test_reports_each_failure_cause` (fake link failing at each stage → matching failure and next step text); `form_keeps_typed_values_after_failed_test`; `port_out_of_range_is_rejected`.
+- [x] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
+- [x] **Step 5:** Commit `feat(machines): add, test and save machines`.
 
 ### Task 11: Home list
 
@@ -284,10 +284,10 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
   - UI per the approved mockup A: title "Agents", segmented control Needs you | Projects | Machines, section labels with counts; `AgentCard` (kind badge, title, `project · machine · time in phase`, activity line; dimmed with reason when stale/offline; tap → chat); `AskCard` inside needs-you cards (subject, command in mono, choices; `primary` of a `risk: high` ask is a `HoldButton`; all choices disabled while an answer is in flight); FAB "+" disabled with "Starting agents comes next"; bottom tabs Agents · Machines · Settings (Settings: version, licences).
   - `HoldButton`: fill starts on pointer-down, fires once at 600 ms, cancels on pointer-up or leave.
 
-- [ ] **Step 1: Failing tests:** `emits_cached_list_as_stale_then_live`; `offline_machine_keeps_agents_with_reason`; `stops_subscriptions_when_paused`; `needs_you_groups_and_orders`; `unknown_sorts_last_in_idle`; `projects_mode_groups_by_project_root_then_cwd`; `sort_mode_persists`; `answer_prompt_changed_shows_toast_and_clears_card`; `fires_only_after_600ms_hold` and `release_early_does_not_fire` (`fake_async`); `renders_needs_you_card_with_command`; `long_titles_ellipsize_without_overflow` (120-char titles, 3 machines, 40 agents, no overflow).
-- [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
-- [ ] **Step 5:** Render the home screen with that worst-case data to a PNG once locally (`matchesGoldenFile` with `--update-goldens`), look at it, fix what is wrong, then delete the golden (no pinned pixels in CI).
-- [ ] **Step 6:** Commit `feat(board): show every agent in one sortable home list`.
+- [x] **Step 1: Failing tests:** `emits_cached_list_as_stale_then_live`; `offline_machine_keeps_agents_with_reason`; `stops_subscriptions_when_paused`; `needs_you_groups_and_orders`; `unknown_sorts_last_in_idle`; `projects_mode_groups_by_project_root_then_cwd`; `sort_mode_persists`; `answer_prompt_changed_shows_toast_and_clears_card`; `fires_only_after_600ms_hold` and `release_early_does_not_fire` (`fake_async`); `renders_needs_you_card_with_command`; `long_titles_ellipsize_without_overflow` (120-char titles, 3 machines, 40 agents, no overflow).
+- [x] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
+- [x] **Step 5:** Render the home screen with that worst-case data to a PNG once locally (`matchesGoldenFile` with `--update-goldens`), look at it, fix what is wrong, then delete the golden (no pinned pixels in CI).
+- [x] **Step 6:** Commit `feat(board): show every agent in one sortable home list`.
 
 ### Task 12: Chat screen
 
@@ -303,10 +303,10 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
   - `ChatViewModel`: `send(text)` keeps the draft until success, restores it on failure with toast "Not sent: <reason>"; `stop()`; `answer(choiceId)` as in Task 11; `loadOlder()` at the top.
   - Screen: header (back, title, `kind · project · machine`, ⋮ → Terminal opens `ScreenView`); reversed `ListView.builder`; user bubbles; agent text via `markdown_widget`; thinking collapsed to "Thought"; tool rows on one line (icon, verb, title, `+a −r` for edits) expanding to `DiffView` or mono `output_tail` with "Showing the last 4 KB" when `truncated`; plan checklist; subagent rows "Subagent: <title>"; the current `Ask` pinned above the composer; composer pill with send (disabled while empty) and Stop while working; banner "Last seen <time> · reconnecting" while stale; `has_chat: false` → `ScreenView` (mono `screen.read`, refreshed every 2 s only while visible) with "No chat view for this agent yet".
 
-- [ ] **Step 1: Failing tests:** `replaces_event_with_same_type_and_id`; `reducer_ignores_events_at_or_before_cursor`; `prepend_keeps_order_without_duplicates`; `failed_send_restores_draft_and_toasts`; `reconnect_resubscribes_from_cursor`; `cached_state_shown_stale_first`; `renders_markdown_tool_rows_and_pinned_ask` (events from `fixtures/claude/bash-permission` mapped by pocketd and saved as a wire fixture); `truncated_output_says_so`; `no_chat_agent_shows_screen_view_note`; `long_unbroken_line_does_not_overflow`.
-- [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
-- [ ] **Step 5:** On the owner's phone (`flutter run --profile`), open a Claude chat while the agent streams for 60 s and note the worst frame time from DevTools in the commit body; if no phone was available, write "frame timing unverified on a phone".
-- [ ] **Step 6:** Commit `feat(chat): show claude and codex agents as native chats`.
+- [x] **Step 1: Failing tests:** `replaces_event_with_same_type_and_id`; `reducer_ignores_events_at_or_before_cursor`; `prepend_keeps_order_without_duplicates`; `failed_send_restores_draft_and_toasts`; `reconnect_resubscribes_from_cursor`; `cached_state_shown_stale_first`; `renders_markdown_tool_rows_and_pinned_ask` (events from `fixtures/claude/bash-permission` mapped by pocketd and saved as a wire fixture); `truncated_output_says_so`; `no_chat_agent_shows_screen_view_note`; `long_unbroken_line_does_not_overflow`.
+- [x] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS.
+- [ ] **Step 5:** On the owner's phone (`flutter run --profile`), open a Claude chat while the agent streams for 60 s and note the worst frame time from DevTools in the commit body; if no phone was available, write "frame timing unverified on a phone". *(Phone check, open: docs/TODO.md §1.)*
+- [x] **Step 6:** Commit `feat(chat): show claude and codex agents as native chats`.
 
 ### Task 13: Automatic releases
 
@@ -323,10 +323,10 @@ Each type has a file in `fixtures/wire/` that both test suites round-trip.
   - `release-please.yml` on push to `main`: `googleapis/release-please-action@v4` with secret `RELEASE_PLEASE_TOKEN` (so its tag triggers workflows).
   - `release.yml` on tag `v*`: job `draft` creates a draft release with the CHANGELOG section as notes; job `check` runs `tool/check.sh` and `tool/check-version.sh`; job `build` (needs both) runs `tool/build-pocketd.sh`, `flutter build apk --release`, renames to `pocket-herdr-<v>.apk`, writes `SHA256SUMS` over the APK and both pocketd binaries, uploads all to the draft; job `publish` (needs build) un-drafts it.
 
-- [ ] **Step 1:** Failing `app_info_test.dart::app_version_matches_pubspec`. → FAIL.
-- [ ] **Step 2:** Implement. `flutter test` → PASS; `tool/check-version.sh` → 0; set pubspec to `0.1.1`, re-run → non-zero; revert.
-- [ ] **Step 3:** Generate the keystore outside the repo (`keytool -genkeypair -v -keystore ~/pocket-herdr-release.jks -alias pocket-herdr -keyalg RSA -keysize 4096 -validity 10000`); tell the owner to back it up (losing it means no updates for installed apps). After the owner confirms, `gh secret set` the four `ANDROID_*` secrets and `RELEASE_PLEASE_TOKEN` (a fine-grained PAT the owner creates with contents + pull-requests write on this repo).
-- [ ] **Step 4:** Commit `ci: release automatically from conventional commits`; push; confirm release-please opens the `0.1.0` release PR. Merging it is the owner's call; after the merge, `gh run watch` the release and confirm the APK, both pocketd binaries and `SHA256SUMS` are attached.
+- [x] **Step 1:** Failing `app_info_test.dart::app_version_matches_pubspec`. → FAIL.
+- [x] **Step 2:** Implement. `flutter test` → PASS; `tool/check-version.sh` → 0; set pubspec to `0.1.1`, re-run → non-zero; revert.
+- [x] **Step 3:** Generate the keystore outside the repo (`keytool -genkeypair -v -keystore ~/pocket-herdr-release.jks -alias pocket-herdr -keyalg RSA -keysize 4096 -validity 10000`); tell the owner to back it up (losing it means no updates for installed apps). After the owner confirms, `gh secret set` the four `ANDROID_*` secrets and `RELEASE_PLEASE_TOKEN` (a fine-grained PAT the owner creates with contents + pull-requests write on this repo).
+- [x] **Step 4:** Commit `ci: release automatically from conventional commits`; push; confirm release-please opens the `0.1.0` release PR. Merging it is the owner's call; after the merge, `gh run watch` the release and confirm the APK, both pocketd binaries and `SHA256SUMS` are attached.
 
 ---
 

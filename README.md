@@ -89,7 +89,10 @@ What tmux cannot do yet:
 |---|---|
 | **Needs you first** | Permissions and questions from every agent on every machine, answerable from the list. A risky command needs a hold; "Allow all" shows exactly what it will allow. |
 | **Native chat** | Messages, tool calls, diffs and plans, rendered the same for Claude Code, Codex, OpenCode and Antigravity, with Claude Code's subagents as threads. Send messages, attach photos and files, switch the model, use slash commands. |
-| **Live terminal** | Open an agent's real terminal when the chat isn't enough, with a keyboard for Esc, Tab and arrows. |
+| **Live terminal** | Open an agent's real terminal when the chat isn't enough, with keys for Esc, Tab, Ctrl, Alt and an arrow pad. Type straight into a plain terminal. |
+| **Select and copy** | Long-press to select text in a chat, copy a whole reply, or freeze a terminal's screen to select and copy from it. |
+| **Session actions** | Hold a session to pin it, end it, or summarize what it did and what is still going on. A session that finished while you were away says Done. |
+| **AI, optional** | Summaries run on your machine with your own Claude, Codex or OpenCode, and use your tokens. Off until you pick a model in Settings; marked ✦ wherever it is used. |
 | **Projects** | Agents grouped by project with their git branch and logo. Start a new agent in any folder. |
 | **Home screen widgets** | An agents widget (what needs you first, tap a row for its chat) and mod widgets such as Plan Quotas' usage rings. They never poll: the app updates them, and ↻ refreshes. |
 | **Files and notes** | Browse any folder, view code and pictures, save files to the phone, and edit `.md` and `.txt` files without ever overwriting an agent's change. |
