@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pocketdevdesk/data/services/update_check.dart';
 import 'package:pocketdevdesk/data/services/update_installer.dart';
 
 // Its own file: widget tests replace HttpClient with one that always answers 400.
@@ -69,6 +71,64 @@ void main() {
           progress: (_) {},
         ),
         throwsA(isA<UpdateException>()),
+      );
+    });
+  });
+
+  group('a server that stops answering', () {
+    late HttpServer server;
+    final held = <HttpResponse>[];
+
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((req) async {
+        if (req.uri.path == '/SHA256SUMS') {
+          req.response.write('${'a' * 64}  pocketdevdesk-0.5.0.apk\n');
+          await req.response.close();
+          return;
+        }
+        // Headers and a first piece, then nothing more, ever.
+        req.response
+          ..bufferOutput = false
+          ..contentLength = 1000
+          ..add(utf8.encode('{"tag_name": "v1'));
+        await req.response.flush();
+        held.add(req.response);
+      });
+    });
+    tearDown(() async {
+      held.clear();
+      await server.close(force: true);
+    });
+
+    Uri at(String p) => Uri.parse('http://127.0.0.1:${server.port}/$p');
+
+    test('the_update_check_gives_up', () async {
+      final releases = GithubReleases(
+        api: 'http://127.0.0.1:${server.port}',
+        timeout: const Duration(milliseconds: 100),
+      );
+      await expectLater(releases.latest(), throwsA(isA<TimeoutException>()));
+    });
+
+    test('the_download_gives_up_with_a_reason', () async {
+      final dir = await Directory.systemTemp.createTemp('upd');
+      addTearDown(() => dir.delete(recursive: true));
+      await expectLater(
+        downloadVerified(
+          at('pocketdevdesk-0.5.0.apk'),
+          at('SHA256SUMS'),
+          dir: dir,
+          progress: (_) {},
+          idle: const Duration(milliseconds: 100),
+        ),
+        throwsA(
+          isA<UpdateException>().having(
+            (e) => e.message,
+            'message',
+            contains('stalled'),
+          ),
+        ),
       );
     });
   });

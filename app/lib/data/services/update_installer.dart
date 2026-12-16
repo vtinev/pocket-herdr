@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -91,6 +92,7 @@ Future<String> downloadVerified(
   Uri sums, {
   required Directory dir,
   required void Function(double) progress,
+  Duration idle = const Duration(seconds: 30),
 }) async {
   for (final u in [apk, sums]) {
     final local = u.host == '127.0.0.1' || u.host == 'localhost';
@@ -105,7 +107,7 @@ Future<String> downloadVerified(
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   try {
     Future<HttpClientResponse> get(Uri u) async {
-      final res = await (await client.getUrl(u)).close();
+      final res = await (await client.getUrl(u)).close().timeout(idle);
       if (res.statusCode != 200) {
         await res.drain<void>();
         throw UpdateException('GitHub answered ${res.statusCode}.');
@@ -115,7 +117,8 @@ Future<String> downloadVerified(
 
     final sumsText = await (await get(sums))
         .transform(const SystemEncoding().decoder)
-        .join();
+        .join()
+        .timeout(idle);
     final want = Installer.parseSums(sumsText)[name];
     if (want == null) {
       throw const UpdateException('The release has no checksum for its APK.');
@@ -133,7 +136,8 @@ Future<String> downloadVerified(
     var got = 0;
     var shown = -1;
     try {
-      await for (final chunk in res) {
+      // A stalled download gives up instead of waiting for good.
+      await for (final chunk in res.timeout(idle)) {
         sink.add(chunk);
         hash.add(chunk);
         got += chunk.length;
@@ -157,7 +161,12 @@ Future<String> downloadVerified(
     }
     final file = await part.rename('${dir.path}/$name');
     return file.path;
+  } on TimeoutException {
+    throw const UpdateException(
+      'The download stalled. Check the connection and try again.',
+    );
   } finally {
+    // Also on a timeout: the request in flight goes with it.
     client.close(force: true);
   }
 }
