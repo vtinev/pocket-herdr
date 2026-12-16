@@ -263,6 +263,35 @@ void main() {
     expect(saved.hostKey, 'ssh-ed25519:aa');
   });
 
+  test('a_key_tested_at_another_address_is_not_pinned', () async {
+    final vm = viewModel();
+    fillValid(vm);
+    await vm.runTest();
+    vm.host = 'other.local';
+    expect((await vm.save())!.hostKey, isNull);
+    vm.host = 'desk.local';
+    vm.jumpHost = 'me@bastion';
+    expect((await vm.save())!.hostKey, isNull, reason: 'another route');
+    vm.jumpHost = '';
+    expect((await vm.save())!.hostKey, 'ssh-ed25519:aa');
+  });
+
+  test('a_failed_test_forgets_the_key_of_the_test_before', () async {
+    LinkFailure? failure;
+    final vm = MachineFormViewModel(
+      repository: MachinesRepository(
+        store: MachineStore(MemorySecretStore()),
+        linkFactory: () => _Link(failure),
+      ),
+    );
+    fillValid(vm);
+    await vm.runTest();
+    expect((await vm.save())!.hostKey, 'ssh-ed25519:aa');
+    failure = LinkFailure.unreachable;
+    await vm.runTest();
+    expect((await vm.save())!.hostKey, isNull);
+  });
+
   test(
     'generating a key shows the public line and makes the form valid',
     () async {

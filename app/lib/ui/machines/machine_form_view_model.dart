@@ -74,7 +74,11 @@ class MachineFormViewModel extends ChangeNotifier {
   AuthMode mode = AuthMode.generate;
   MachineBackend _backend = MachineBackend.hc;
   String? publicKeyLine;
+
+  /// The machine's key the last Test saw, and the host, port and jump host it saw it
+  /// at: a key seen at one address is never pinned for another.
   String? _testHostKey;
+  (String, int, String?)? _testHostKeyAt;
 
   /// The saved machine's pins, changed only by [trustNewKey].
   String? _hostKeyPin;
@@ -233,12 +237,20 @@ class MachineFormViewModel extends ChangeNotifier {
       hcSession: _hcSession,
       backend: _backend,
       // A key trusted for another address is not trusted for this one.
-      hostKey: sameAddress ? _hostKeyPin : _testHostKey,
+      hostKey: sameAddress
+          ? _hostKeyPin
+          : (_testHostKeyAt == _address ? _testHostKey : null),
       // Pinned on the first connection; a new jump host is not trusted with the old key.
       jumpHostKey: e != null && e.jumpHost == _jumpHost.trim()
           ? _jumpKeyPin
           : null,
     );
+  }
+
+  /// Where the form points now: host, port and jump host.
+  (String, int, String?) get _address {
+    final jump = _jumpHost.trim();
+    return (_host.trim(), _port ?? 22, jump.isEmpty ? null : jump);
   }
 
   static final _rng = Random.secure();
@@ -274,6 +286,8 @@ class MachineFormViewModel extends ChangeNotifier {
     testSteps = const [];
     _keyChange = null;
     final tested = _tested = _profile();
+    _testHostKey = null;
+    _testHostKeyAt = (tested.host, tested.port, tested.jumpHost);
     notifyListeners();
     try {
       await for (final p in repository.test(tested)) {
