@@ -102,11 +102,44 @@ folder name, and a folder that already exists.
 | `version` | yes | `1.2.3`. A bundled mod is replaced only by a higher bundled version. |
 | `collect.argv` | yes | The program and its arguments, as a list. |
 | `collect.timeout_s` | no | Seconds before it is stopped. Default 20, at most 60. |
-| `places` | yes | `page` (its own page), `home_strip` (one line on the home screen) and/or `widget` (its own home-screen widget). |
+| `places` | yes | `page` (its own page), `home_strip` (one line on the home screen), `widget` (its own home-screen widget) and/or `tab` (a button in the bottom bar that opens its page). Each is something the mod offers; the person turns each one on or off in Settings › Mods. |
+| `options` | no | Settings the person changes on the phone (below). |
 | `icon` | no | One of the app's icon names (below). Shown on the home strip and in Settings; the puzzle when it is missing or unknown. |
 
 Icon names: gauge, chart, bars, disk, cpu, server, cloud, network, battery, bolt, thermometer, clock, calendar, money, git, bug, test, rocket, shield, key, bell, mail, chat, list, box, book, terminal, robot, star, heart. They are a fixed set so a mod never sends pictures to the
 phone; to add one, add it to `app/lib/ui/mods/mod_icon.dart` in a pull request.
+
+### Where it shows, and options
+
+Turning a mod on in Settings › Mods shows its rows under it:
+
+- **Line on the home screen** (when `places` has `home_strip`): on until the person
+  turns it off. Off, the mod no longer runs for the home screen.
+- **Button in the bottom bar** (when `places` has `tab`): off until the person turns it
+  on. One mod at a time has it; choosing another replaces it.
+- One row per option.
+
+Options are declared in mod.json and reach your program as environment variables:
+
+```json
+"options": [
+  {"key": "compact", "label": "Compact list", "type": "switch"},
+  {"key": "unit", "label": "Unit", "type": "choice", "choices": ["mb", "gb"]},
+  {"key": "root", "label": "Folder", "type": "text", "default": "~/Projects"}
+]
+```
+
+| Field | What it is |
+|---|---|
+| `key` | `a-z`, `0-9` and `_`, at most 32. Your program reads `POCKETDEVDESK_OPT_<KEY>` (upper case), e.g. `POCKETDEVDESK_OPT_UNIT`. |
+| `label` | What the phone shows. |
+| `type` | `switch` (`true` or `false`), `choice` (one of `choices`) or `text` (one line, at most 200 characters). |
+| `default` | Used until the person changes it. Empty: `false` for a switch, the first choice for a choice. |
+
+Every declared option is always set, to the person's value or its default. pocketd
+refuses a value the mod did not declare or does not accept, so your program can trust
+the shape; a text option is still the person's text, so treat it as data, never as a
+command. A mod.json with a bad option is listed with its error.
 
 About `argv`:
 

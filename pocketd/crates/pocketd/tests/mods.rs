@@ -184,6 +184,88 @@ fn a_button_arg_is_the_last_argument() {
 }
 
 #[test]
+fn options_reach_the_program_in_its_environment_and_only_declared_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut m = manifest("opts", json!(["./collect.sh"]), None);
+    m["options"] = json!([
+        {"key": "compact", "label": "Compact", "type": "switch"},
+        {"key": "unit", "label": "Unit", "type": "choice", "choices": ["mb", "gb"]},
+        {"key": "root", "label": "Folder", "type": "text", "default": "~/src"},
+    ]);
+    make_mod(
+        dir.path(),
+        "opts",
+        m,
+        r#"printf '{"c":"%s","u":"%s","r":"%s"}' "$POCKETDEVDESK_OPT_COMPACT" "$POCKETDEVDESK_OPT_UNIT" "$POCKETDEVDESK_OPT_ROOT""#,
+    );
+    let (_hc, mut phone) = phone(dir.path());
+    // Listed with the defaults filled in, so the phone shows what the program gets.
+    let listed = find(&phone.call("mods.list", json!({})), "opts");
+    assert_eq!(listed["options"][0]["default"], "false", "{listed}");
+    assert_eq!(listed["options"][1]["default"], "mb", "{listed}");
+    let r = phone.call("mods.run", json!({"name": "opts"}));
+    assert_eq!(
+        r["result"]["blocks"],
+        json!({"c": "false", "u": "mb", "r": "~/src"}),
+        "{r}"
+    );
+    // A value with shell characters is only ever a value.
+    let r = phone.call(
+        "mods.run",
+        json!({"name": "opts", "options": {"compact": "true", "unit": "gb", "root": "$(touch pwned)"}}),
+    );
+    assert_eq!(
+        r["result"]["blocks"],
+        json!({"c": "true", "u": "gb", "r": "$(touch pwned)"}),
+        "{r}"
+    );
+    assert!(!mods_dir(dir.path()).join("opts/pwned").exists());
+    for bad in [
+        json!({"path": "/tmp"}),
+        json!({"unit": "tb"}),
+        json!({"compact": "yes"}),
+        json!({"root": "a\nb"}),
+        json!({"root": 5}),
+    ] {
+        let r = phone.call("mods.run", json!({"name": "opts", "options": bad}));
+        assert_eq!(r["error"]["code"], -32602, "{bad}: {r}");
+    }
+}
+
+#[test]
+fn a_bad_option_declaration_is_listed_as_the_mods_error() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, opt) in [
+        (
+            "upper",
+            json!({"key": "Path", "label": "x", "type": "text"}),
+        ),
+        ("kind", json!({"key": "a", "label": "x", "type": "number"})),
+        (
+            "nochoice",
+            json!({"key": "a", "label": "x", "type": "choice"}),
+        ),
+        (
+            "baddefault",
+            json!({"key": "a", "label": "x", "type": "choice", "choices": ["b"], "default": "c"}),
+        ),
+    ] {
+        let mut m = manifest(name, json!(["./collect.sh"]), None);
+        m["options"] = json!([opt]);
+        make_mod(dir.path(), name, m, "echo '{}'");
+    }
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("mods.list", json!({}));
+    for name in ["upper", "kind", "nochoice", "baddefault"] {
+        let m = find(&r, name);
+        assert!(
+            m["error"].as_str().is_some_and(|e| e.contains("option")),
+            "{m}"
+        );
+    }
+}
+
+#[test]
 fn names_are_a_folder_name_only() {
     let dir = tempfile::tempdir().unwrap();
     let (_hc, mut phone) = phone(dir.path());
@@ -220,14 +302,12 @@ fn bundled_plan_quotas_is_written_once() {
         "# mine"
     );
 
-    // An older one is replaced.
+    // An older one the person edited is kept too (the unit test covers replacing an
+    // untouched one).
     m["version"] = json!("0.0.1");
     fs::write(&manifest_path, m.to_string()).unwrap();
     let r = phone.call("mods.list", json!({}));
-    let fresh = find(&r, "plan-quotas");
-    assert_eq!(fresh["title"], "Plan Quotas");
-    assert_eq!(fresh["version"], "1.4.0");
-    assert_eq!(fresh["icon"], "gauge", "its icon reaches the phone");
+    assert_eq!(find(&r, "plan-quotas")["version"], "0.0.1");
 }
 
 /// `pocketd <args>` with HOME at `home`.

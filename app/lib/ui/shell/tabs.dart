@@ -13,7 +13,11 @@ class Tabs extends StatefulWidget {
     required this.machines,
     required this.settings,
     this.settingsDot,
+    this.extra,
   });
+
+  /// One more button after Settings (a mod's): it opens a page, it is not a tab.
+  final ({IconData icon, String label, VoidCallback onTap})? extra;
 
   final Widget agents;
   final Widget projects;
@@ -44,7 +48,8 @@ class _TabsState extends State<Tabs> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (i) =>
+            i == 4 ? widget.extra?.onTap() : setState(() => _index = i),
         destinations: [
           NavigationDestination(
             icon: Icon(Icons.inbox_outlined),
@@ -72,6 +77,12 @@ class _TabsState extends State<Tabs> {
             ),
             label: 'Settings',
           ),
+          if (widget.extra case final e?)
+            NavigationDestination(
+              key: const Key('tab-extra'),
+              icon: Icon(e.icon),
+              label: e.label,
+            ),
         ],
       ),
     );

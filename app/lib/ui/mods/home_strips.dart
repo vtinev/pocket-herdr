@@ -35,6 +35,7 @@ class HomeStrips extends StatelessWidget {
                       machineId: s.machineId,
                       machineName: s.machineName,
                       mod: s.mod,
+                      options: controller.options(s.machineId, s.mod.name),
                     ),
                   ),
                 ),

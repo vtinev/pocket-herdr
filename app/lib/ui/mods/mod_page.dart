@@ -13,9 +13,13 @@ class ModPage extends StatefulWidget {
     required this.machineId,
     required this.machineName,
     required this.mod,
+    this.options = const {},
   });
 
   final ModsBackend mods;
+
+  /// The person's settings for it, passed to every run.
+  final Map<String, String> options;
   final String machineId;
   final String machineName;
   final ModInfo mod;
@@ -45,6 +49,7 @@ class _ModPageState extends State<ModPage> {
         widget.machineId,
         widget.mod.name,
         arg: arg,
+        options: widget.options,
       );
       if (mounted) setState(() => _out = out);
     } on ModException catch (e) {
