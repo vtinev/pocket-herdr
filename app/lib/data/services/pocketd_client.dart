@@ -172,6 +172,13 @@ class ScreenStart extends ScreenUpdate {
 }
 
 /// Raw terminal output up to [seq] (a running count of frames).
+/// The lines above the screen when the stream began, oldest first: a live attach
+/// redraws only the screen, so without them there is nothing to scroll up to.
+class ScreenHistory extends ScreenUpdate {
+  const ScreenHistory(this.lines);
+  final List<String> lines;
+}
+
 class ScreenBytes extends ScreenUpdate {
   const ScreenBytes(this.seq, this.bytes);
   final int seq;
@@ -627,6 +634,10 @@ class PocketdClient {
             .where((n) => n.method.startsWith('screen.'))
             .listen((n) => sub == null ? held.add(n) : route(n));
         try {
+          // Read first, so the history is in hand before any of the stream's bytes.
+          // shortcut: plain text, so the history has no colours; the screen keeps them.
+          final above = await readScreen(terminal)
+              .then<String?>((t) => t, onError: (_) => null);
           final r = await _call('screen.subscribe', {'terminal': terminal});
           sub = r['sub']! as String;
           if (cancelled) {
@@ -637,12 +648,12 @@ class PocketdClient {
             );
             return;
           }
-          out.add(
-            ScreenStart(
-              (r['cols']! as num).toInt(),
-              (r['rows']! as num).toInt(),
-            ),
-          );
+          final rows = (r['rows']! as num).toInt();
+          out.add(ScreenStart((r['cols']! as num).toInt(), rows));
+          final lines = above?.split('\n') ?? const <String>[];
+          if (lines.length > rows) {
+            out.add(ScreenHistory(lines.sublist(0, lines.length - rows)));
+          }
           held.forEach(route);
           held.clear();
         } on Object catch (e) {

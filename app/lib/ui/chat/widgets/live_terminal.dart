@@ -236,6 +236,10 @@ class _LiveTerminalState extends State<LiveTerminal>
           _tooFast = false;
           _startClean();
         });
+      case ScreenHistory(:final lines):
+        // Scrolled off the top into scrollback, then the screen is cleared for the
+        // redraw that follows.
+        _terminal.write('${lines.join('\r\n')}${'\r\n' * _rows}\x1b[H\x1b[2J');
       case ScreenResized(:final cols, :final rows):
         _cols = cols;
         _rows = rows;

@@ -230,8 +230,10 @@ void main() {
       final got = <ScreenUpdate>[];
       final sub = client.screen('t1').listen(got.add);
       await pumpEventQueue();
-      expect(link.calls.first.$1, 'screen.subscribe');
-      expect(link.calls.first.$2, {'terminal': 't1'});
+      final subscribe = link.calls.firstWhere(
+        (c) => c.$1 == 'screen.subscribe',
+      );
+      expect(subscribe.$2, {'terminal': 't1'});
       link.notify('screen.data', {'sub': 'other', 'seq': 1, 'b64': 'eA=='});
       link.notify('screen.data', {'sub': 'v1', 'seq': 2, 'b64': 'aGk='});
       link.notify('screen.resize', {'sub': 'v1', 'cols': 90, 'rows': 20});
@@ -262,6 +264,39 @@ void main() {
     },
   );
 
+  test('screen gives the lines above the screen before its bytes', () async {
+    final link = FakeLink();
+    link.handlers['screen.read'] = (_) => {
+      'text': 'old 1\nold 2\nrow 1\nrow 2',
+    };
+    link.handlers['screen.subscribe'] = (_) => {
+      'sub': 'v1',
+      'cols': 80,
+      'rows': 2,
+    };
+    link.handlers['screen.unsubscribe'] = (_) => {};
+    final got = <ScreenUpdate>[];
+    final sub = PocketdClient(link).screen('t1').listen(got.add);
+    await pumpEventQueue();
+    expect(got[0], isA<ScreenStart>());
+    expect((got[1] as ScreenHistory).lines, ['old 1', 'old 2']);
+    await sub.cancel();
+  });
+
+  test('a screen whose history cannot be read still streams', () async {
+    final link = FakeLink();
+    link.handlers['screen.subscribe'] = (_) => {
+      'sub': 'v1',
+      'cols': 80,
+      'rows': 2,
+    };
+    link.handlers['screen.unsubscribe'] = (_) => {};
+    final got = <ScreenUpdate>[];
+    final sub = PocketdClient(link).screen('t1').listen(got.add);
+    await pumpEventQueue();
+    expect(got.single, isA<ScreenStart>());
+    await sub.cancel();
+  });
   test('preview_ports_are_read_and_unusable_entries_skipped', () async {
     link.handlers['preview.ports'] = (_) => {
       'ports': [
