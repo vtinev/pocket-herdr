@@ -37,7 +37,7 @@ fn a_blocked_agent_carries_its_prompt() {
 }
 
 #[test]
-fn answer_sends_option_keys() {
+fn answer_on_the_cursor_row_presses_only_enter_after_a_reread() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, mut phone) = blocked_agent(dir.path(), &[BASH_PROMPT]);
     let ask = ask_of(&mut phone);
@@ -46,7 +46,58 @@ fn answer_sends_option_keys() {
         json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "1"}),
     );
     assert_eq!(r["result"], json!({}));
-    assert_eq!(hc.keys_sent(), [json!({"terminal": "t1", "keys": ["1"]})]);
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["enter"]})],
+        "never a digit that selects at once"
+    );
+}
+
+/// The Bash approval with the cursor on option `n` (1 to 4).
+fn bash_prompt_on(n: usize) -> String {
+    let text = fixture_screen(BASH_PROMPT).replacen("❯ 1. Yes", "  1. Yes", 1);
+    let row = format!("   {n}. ");
+    text.replacen(&row, &format!(" ❯ {n}. "), 1)
+}
+
+#[test]
+fn a_claude_approval_moves_the_cursor_then_waits_then_enters() {
+    let dir = tempfile::tempdir().unwrap();
+    let (on_1, on_4) = (fixture_screen(BASH_PROMPT), bash_prompt_on(4));
+    // hello, answer, then the first re-read still shows the old cursor, the second the new.
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_1, &on_1, &on_1, &on_4]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "4"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            json!({"terminal": "t1", "keys": ["down", "down", "down"]}),
+            json!({"terminal": "t1", "keys": ["enter"]}),
+        ]
+    );
+}
+
+#[test]
+fn a_claude_approval_never_presses_enter_if_the_cursor_is_elsewhere() {
+    let dir = tempfile::tempdir().unwrap();
+    // The arrow landed one row short: Enter would pick "always allow".
+    let (on_1, on_2) = (fixture_screen(BASH_PROMPT), bash_prompt_on(2));
+    let (hc, mut phone) = trust_agent(dir.path(), &[&on_1, &on_1, &on_2]);
+    let ask = ask_of(&mut phone);
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "4"}),
+    );
+    assert_eq!(r["error"]["code"], -32022, "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [json!({"terminal": "t1", "keys": ["down", "down", "down"]})],
+        "Enter must never be pressed"
+    );
 }
 
 #[test]
@@ -911,6 +962,32 @@ fn codex_agent(dir: &std::path::Path, screens: &[String]) -> (FakeHc, Phone) {
     let mut phone = Phone::start(dir, &hc.path);
     phone.hello();
     (hc, phone)
+}
+
+#[test]
+fn a_codex_approval_moves_the_cursor_then_enters_never_a_letter() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = |n: &str| {
+        fixture_screen(&format!(
+            "codex/prompts/exec-approval-shell/screens/{n}.txt"
+        ))
+    };
+    let (first, moved) = (f("01-first-option"), f("02-moved-down"));
+    let (hc, mut phone) = codex_agent(dir.path(), &[first.clone(), first, moved]);
+    let ask = ask_of(&mut phone);
+    assert_eq!(ask["kind"], "permission");
+    let r = phone.call(
+        "ask.answer",
+        json!({"terminal": "t1", "ask_id": ask["id"], "choice_id": "2"}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.keys_sent(),
+        [
+            json!({"terminal": "t1", "keys": ["down"]}),
+            json!({"terminal": "t1", "keys": ["enter"]}),
+        ]
+    );
 }
 
 #[test]

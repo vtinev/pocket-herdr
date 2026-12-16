@@ -30,8 +30,11 @@ approving something the person did not see. Read this before changing
 
 - Keys go one step at a time: each arrow or Space is confirmed by a re-read
   (`wait_for_cursor`, at most 5 reads 400 ms apart), and Enter is pressed only
-  with the cursor on the chosen row. Digit hotkeys that select at once are not
-  used.
+  with the cursor on the chosen row. This holds for approvals too (Claude's,
+  Codex's, agy's) and for trust screens. Hotkeys that select at once, Claude's
+  digits and Codex's letters (`y`, `p`, `a`), are not used. Esc is used only
+  where it means No wherever the cursor is (a trust screen's "No, exit",
+  Codex's `(esc)` row).
 - **Multi-select:** pocketd toggles only the rows that differ from the screen
   and presses Enter (on Submit, or on a ticked row for agy) only when a read
   shows exactly the requested set. A ticked row the phone did not offer refuses

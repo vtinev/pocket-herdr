@@ -152,6 +152,15 @@ impl ParsedChoice {
 pub(crate) struct Opt {
     pub number: u32,
     pub label: String,
+    /// The cursor is on this row.
+    pub on: bool,
+}
+
+/// The row the cursor is on, numbered from 1; `None` unless exactly one row has it.
+pub(crate) fn cursor_row(options: &[Opt]) -> Option<usize> {
+    let mut on = options.iter().filter(|o| o.on);
+    let row = on.next()?.number as usize;
+    on.next().is_none().then_some(row)
 }
 
 /// The keys that move a cursor from row `cursor` to row `number` and then press Enter.
@@ -205,7 +214,11 @@ pub(crate) fn find_options(lines: &[&str]) -> Option<(usize, usize, Vec<Opt>)> {
                         break;
                     }
                     cursor |= c;
-                    options.push(Opt { number: n, label });
+                    options.push(Opt {
+                        number: n,
+                        label,
+                        on: c,
+                    });
                     j += 1;
                 }
                 if cursor && options.len() >= 2 {
@@ -301,9 +314,21 @@ mod tests {
         );
         assert_eq!(p.ask.choices[0].label, "Yes");
         assert_eq!(p.ask.choices[3].label, "No");
-        assert_eq!(p.keys_for["1"], ["1"]);
-        assert_eq!(p.keys_for["4"], ["4"]);
+        // Arrows from the cursor then Enter, never a digit that selects at once.
+        assert_eq!(p.cursor_on.as_deref(), Some("1"));
+        assert_eq!(p.keys_for["1"], ["enter"]);
+        assert_eq!(p.keys_for["4"], ["down", "down", "down", "enter"]);
         assert_eq!(p.ask.id.len(), 16);
+        let moved = parse_prompt(
+            AgentKind::Claude,
+            &screen("claude/bash-permission/screens/05-blocked.txt")
+                .replace("❯ 1. Yes", "  1. Yes")
+                .replace("   4. No", " ❯ 4. No"),
+        )
+        .unwrap();
+        assert_eq!(moved.ask.id, p.ask.id);
+        assert_eq!(moved.cursor_on.as_deref(), Some("4"));
+        assert_eq!(moved.keys_for["1"], ["up", "up", "up", "enter"]);
     }
 
     #[test]
@@ -338,8 +363,8 @@ mod tests {
             .collect();
         assert_eq!(choices, [("1", true), ("2", false), ("3", false)]);
         assert_eq!(p.ask.choices[0].label, "Yes, proceed");
-        assert_eq!(p.keys_for["1"], ["y"]);
-        assert_eq!(p.keys_for["2"], ["p"]);
+        assert_eq!(p.keys_for["1"], ["enter"]);
+        assert_eq!(p.keys_for["2"], ["down", "enter"]);
         assert_eq!(p.keys_for["3"], ["esc"]);
     }
 
@@ -351,7 +376,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(p.ask.command.as_deref(), Some("/work/hello.txt"));
-        assert_eq!(p.keys_for["2"], ["a"]);
+        assert_eq!(p.keys_for["2"], ["down", "enter"]);
     }
 
     #[test]
@@ -966,14 +991,18 @@ mod tests {
         assert_eq!(exec.ask.kind, AskKind::Permission);
         assert_eq!(exec.ask.command.as_deref(), Some("touch marker.txt && ls"));
         assert_eq!(exec.ask.choices.len(), 3);
-        assert_eq!(exec.keys_for["1"], ["y"]);
-        assert_eq!(exec.keys_for["2"], ["p"]);
+        // The letters select at once (captured): arrows then Enter, Esc for No.
+        assert_eq!(exec.cursor_on.as_deref(), Some("1"));
+        assert_eq!(exec.keys_for["1"], ["enter"]);
+        assert_eq!(exec.keys_for["2"], ["down", "enter"]);
         assert_eq!(exec.keys_for["3"], ["esc"]);
         let moved = codex_prompt("exec-approval-shell/screens/02-moved-down");
         assert_eq!(moved.ask.id, exec.ask.id);
+        assert_eq!(moved.cursor_on.as_deref(), Some("2"));
+        assert_eq!(moved.keys_for["1"], ["up", "enter"]);
         let patch = codex_prompt("patch-approval/screens/01-first-option");
         assert_eq!(patch.ask.command.as_deref(), Some("/work/demo/notes.txt"));
-        assert_eq!(patch.keys_for["2"], ["a"]);
+        assert_eq!(patch.keys_for["2"], ["down", "enter"]);
         for name in [
             "exec-approval-shell/screens/03-after-yes",
             "exec-approval-shell/screens/04-after-digit-3",

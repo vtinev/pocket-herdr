@@ -1,7 +1,10 @@
 //! Claude Code's approval box: a rule, a header, the command or file between dashed rules,
 //! the question, then numbered options with a cursor on one of them.
 
-use super::{find_options, nearest_above, parse_option, MultiState, Parsed, ParsedChoice, CURSORS};
+use super::{
+    cursor_row, find_options, keys_to, nearest_above, parse_option, MultiState, Parsed,
+    ParsedChoice, CURSORS,
+};
 use crate::{AskKind, Risk};
 
 pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
@@ -311,6 +314,10 @@ fn parse_question(lines: &[&str]) -> Option<Parsed> {
 /// Claude's approval box: numbered options with a cursor, then its footer ("… Esc to cancel")
 /// as the last line of the screen, with nothing but blank lines between. A numbered list
 /// anywhere else (the person's own message, an approval quoted in tool output) is not one.
+///
+/// Answered with arrows then Enter, relative to the cursor the screen shows now, never a
+/// digit (a digit selects at once, wherever the cursor is); the caller checks the cursor
+/// before Enter (`cursor_on`).
 fn parse_approval(lines: &[&str]) -> Option<Parsed> {
     let footer = lines.iter().rposition(|l| !l.trim().is_empty())?;
     let foot = lines[footer].trim().to_lowercase();
@@ -327,6 +334,7 @@ fn parse_approval(lines: &[&str]) -> Option<Parsed> {
         .rposition(|l| is_rule(l, '─'))
         .unwrap_or(first.saturating_sub(10));
     let command = command_of(&lines[start..first]);
+    let cursor = cursor_row(&options)?;
     let choices = options
         .into_iter()
         .map(|o| {
@@ -337,7 +345,8 @@ fn parse_approval(lines: &[&str]) -> Option<Parsed> {
                 .unwrap_or(&o.label)
                 .trim()
                 .to_string();
-            ParsedChoice::new(o.number.to_string(), label, vec![o.number.to_string()])
+            let keys = keys_to(cursor, o.number as usize);
+            ParsedChoice::new(o.number.to_string(), label, keys)
         })
         .collect();
     let risk = command.as_deref().map(super::risk::classify_rows);
@@ -348,7 +357,7 @@ fn parse_approval(lines: &[&str]) -> Option<Parsed> {
         choices,
         box_lines: lines[start..=last].iter().map(|l| l.to_string()).collect(),
         risk,
-        cursor_on: None,
+        cursor_on: Some(cursor.to_string()),
         multi: None,
         tabs: vec![],
         tab: None,
