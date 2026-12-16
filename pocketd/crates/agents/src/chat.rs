@@ -1,4 +1,4 @@
-use crate::{read_lines, ChatEvent, Cursor, Mapper};
+use crate::{read_lines, tail_start, ChatEvent, Cursor, Mapper};
 use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
@@ -63,6 +63,16 @@ impl ChatSource {
             .map(|(e, _)| e)
             .collect();
         Ok(source)
+    }
+
+    /// Before the first read: read only the last `max_bytes` of the log, from the first
+    /// whole line in them. For a transcript or a summary, never for a chat the phone pages
+    /// back through (its earlier events would be missing).
+    pub fn skip_to_tail(&mut self, max_bytes: u64) -> io::Result<()> {
+        if !self.loaded {
+            self.offset = tail_start(&self.path, max_bytes)?;
+        }
+        Ok(())
     }
 
     /// The model the conversation runs on, when its log says.

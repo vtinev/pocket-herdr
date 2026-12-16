@@ -18,7 +18,7 @@ mod toolcall;
 mod wire;
 
 pub use agent::{agent_from_terminal, run_id, STARTED_LABEL};
-pub use log::{read_from, read_lines, LogLine};
+pub use log::{read_from, read_lines, tail_start, LogLine};
 pub use text::{parse_iso_ms, same_message, tail_bytes, unwrap_pasted, TOOL_OUTPUT_TAIL};
 pub use wire::*;
 
