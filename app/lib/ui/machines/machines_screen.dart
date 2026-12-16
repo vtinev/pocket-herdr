@@ -7,6 +7,24 @@ import 'machine_form.dart';
 import 'machine_form_view_model.dart';
 import '../shell/toast.dart';
 
+/// The form for a new machine, or for editing [machine].
+Future<void> openMachineForm(
+  BuildContext context,
+  MachinesRepository repository, {
+  Toasts? toasts,
+  MachineProfile? machine,
+}) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) => MachineForm(
+      viewModel: MachineFormViewModel(
+        repository: repository,
+        editing: machine,
+        toasts: toasts,
+      ),
+    ),
+  ),
+);
+
 /// The saved machines and how each link is doing. Tap one to edit, add with the button.
 class MachinesScreen extends StatelessWidget {
   const MachinesScreen({super.key, required this.repository, this.toasts});
@@ -14,19 +32,8 @@ class MachinesScreen extends StatelessWidget {
   final MachinesRepository repository;
   final Toasts? toasts;
 
-  Future<void> _open(BuildContext context, [MachineProfile? machine]) {
-    return Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MachineForm(
-          viewModel: MachineFormViewModel(
-            repository: repository,
-            editing: machine,
-            toasts: toasts,
-          ),
-        ),
-      ),
-    );
-  }
+  Future<void> _open(BuildContext context, [MachineProfile? machine]) =>
+      openMachineForm(context, repository, toasts: toasts, machine: machine);
 
   static String _stateText(LinkState? s) => switch (s) {
     LinkState.ready => 'Connected',

@@ -479,6 +479,14 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
     String? folder,
     ShareReceipt? share,
   }) async {
+    // On the first open there is nothing to start an agent on: add a machine instead.
+    if (services.machines.machines.isEmpty && share == null) {
+      return openMachineForm(
+        context,
+        services.machines,
+        toasts: services.toasts,
+      );
+    }
     final ready = [
       for (final m in services.machines.machines)
         if (services.machines.linkStates[m.id] == LinkState.ready)
@@ -599,6 +607,11 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
               ],
               onNewAgent: (p) =>
                   _newAgent(context, machineId: p.machineId, folder: p.path),
+              onAddMachine: () => openMachineForm(
+                context,
+                services.machines,
+                toasts: services.toasts,
+              ),
             ),
           ),
           machines: MachinesScreen(
