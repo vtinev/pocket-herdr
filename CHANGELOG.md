@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/vtinev/pocketdevdesk/compare/v0.15.0...v0.15.1) (2026-12-16)
+
+
+### Fixes
+
+* **app:** keep a terminal swipe under new output and rows in place on resize ([9e68896](https://github.com/vtinev/pocketdevdesk/commit/9e6889637647ee8de09a6d4bfa1ee19e3e6fc55b))
+
 ## [0.15.0](https://github.com/vtinev/pocketdevdesk/compare/v0.14.0...v0.15.0) (2026-12-16)
 
 
