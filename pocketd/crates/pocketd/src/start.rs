@@ -27,6 +27,21 @@ pub fn shell() -> String {
 /// is ever part of it. An interactive login shell may print a banner, so only exact
 /// known names count.
 pub async fn installed() -> Vec<&'static str> {
+    static FOUND: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    // The login shell is slow: asked once per pocketd session (an empty answer, which may
+    // be a timeout, is asked again).
+    let known = FOUND.lock().map(|f| f.clone()).unwrap_or_default();
+    if !known.is_empty() {
+        return known;
+    }
+    let found = installed_now().await;
+    if let Ok(mut f) = FOUND.lock() {
+        f.clone_from(&found);
+    }
+    found
+}
+
+async fn installed_now() -> Vec<&'static str> {
     let names: Vec<&str> = KNOWN.iter().map(|k| k.0).collect();
     let script = format!(
         "for c in {}; do command -v \"$c\" >/dev/null 2>&1 && echo \"pocket-found:$c\"; done",

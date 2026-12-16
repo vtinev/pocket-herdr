@@ -167,6 +167,11 @@ pub(crate) fn keys_to(cursor: usize, number: usize) -> Vec<String> {
 }
 
 /// The first "Yes" is the primary choice.
+/// A screen row with its runs of spaces made one.
+fn norm(line: &str) -> String {
+    line.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn is_first_yes(done: &[Choice], label: &str) -> bool {
     label.starts_with("Yes") && !done.iter().any(|c| c.primary)
 }
@@ -1139,5 +1144,21 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn a_command_wrapped_over_two_rows_is_rated_as_one_line() {
+        let c = screen("claude/bash-permission/screens/05-blocked.txt").replace(
+            "\n touch marker.txt && ls -la\n",
+            "\n echo a && rm\n -rf build\n",
+        );
+        let p = parse_prompt(AgentKind::Claude, &c).unwrap();
+        assert_eq!(p.ask.risk, Risk::High);
+        let a = agy("shell-command/screens/01-first-option").replace(
+            "\n   touch marker2.txt && ls\n",
+            "\n   echo a && rm\n   -rf build\n",
+        );
+        let p = parse_prompt(AgentKind::Agy, &a).unwrap();
+        assert_eq!(p.ask.risk, Risk::High);
     }
 }

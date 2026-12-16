@@ -321,17 +321,43 @@ async fn run_tmux(tmux: Tmux, pane: PaneId, sub: String, out: Out, mut size: (u1
                 shown = None;
                 continue;
             }
-            // The hash `screen.read` gives for this screen (read without escapes).
-            if let Ok(plain) = tmux.capture(pane.pane, 0, false).await {
-                out.notify(
-                    "screen.hash",
-                    json!({"sub": sub, "seq": seq, "hash": screen_hash(&plain)}),
-                );
-            }
+            // The hash `screen.read` gives for this screen: of the very text sent, minus
+            // its escapes (a second capture could already be another screen).
+            out.notify(
+                "screen.hash",
+                json!({"sub": sub, "seq": seq, "hash": screen_hash(&strip_escapes(&text))}),
+            );
             shown = Some(frame);
         }
         tokio::time::sleep(poll).await;
     }
+}
+
+/// `text` without its escape sequences: CSI (colours, attributes) and two-byte ones.
+fn strip_escapes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\x1b' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('[') => {
+                for f in chars.by_ref() {
+                    if ('\x40'..='\x7e').contains(&f) {
+                        break;
+                    }
+                }
+            }
+            // `ESC ( B` and the like: one more byte.
+            Some('(' | ')') => {
+                chars.next();
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// A full redraw of a pane for the phone's terminal: attributes off, home, clear, each line
@@ -389,6 +415,16 @@ mod tests {
             "\x1b[0m\x1b[H\x1b[2Ja\x1b[0m\r\n\x1b[31mb\x1b[0m\x1b[2;2H"
         );
         assert_eq!(redraw("", shape), "\x1b[0m\x1b[H\x1b[2J\x1b[2;2H");
+    }
+
+    #[test]
+    fn the_hash_of_an_escaped_capture_is_the_hash_of_the_plain_screen() {
+        let escaped = "\x1b[1;31mfoo\x1b[0m  \n\x1b[38;5;2mbar baz\x1b[0m\n\n";
+        assert_eq!(strip_escapes(escaped), "foo  \nbar baz\n\n");
+        assert_eq!(
+            screen_hash(&strip_escapes(escaped)),
+            screen_hash("foo\nbar baz\n")
+        );
     }
 
     #[test]
