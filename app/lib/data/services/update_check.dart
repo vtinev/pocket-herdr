@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
@@ -69,19 +70,32 @@ List<NoteSection> parseNotes(String body) {
 /// The repository's latest GitHub release: one anonymous request, nothing about the
 /// person sent.
 class GithubReleases implements ReleaseSource {
-  const GithubReleases();
+  const GithubReleases({this.api = _api, this.timeout = _timeout});
 
   static const _api =
       'https://api.github.com/repos/vtinev/pocketdevdesk/releases';
+  static const _timeout = Duration(seconds: 15);
+
+  /// Where the releases are asked for; a local server in tests.
+  final String api;
+
+  /// How long the answer, and then its body, may take before the check gives up.
+  final Duration timeout;
 
   @override
-  Future<Release> latest() => _get(Uri.parse('$_api/latest'));
+  Future<Release> latest() => _get(Uri.parse('$api/latest'));
 
   @override
   Future<Release> forVersion(String version) =>
-      _get(Uri.parse('$_api/tags/v${Uri.encodeComponent(version)}'));
+      _get(Uri.parse('$api/tags/v${Uri.encodeComponent(version)}'));
 
-  Future<Release> _get(Uri url) async {
+  // Network and decoding stay off the UI isolate.
+  Future<Release> _get(Uri url) {
+    final timeout = this.timeout;
+    return Isolate.run(() => _fetch(url, timeout));
+  }
+
+  static Future<Release> _fetch(Uri url, Duration timeout) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     try {
@@ -89,8 +103,8 @@ class GithubReleases implements ReleaseSource {
       req.headers
         ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json')
         ..set(HttpHeaders.userAgentHeader, 'pocketdevdesk');
-      final res = await req.close().timeout(const Duration(seconds: 15));
-      final body = await res.transform(utf8.decoder).join();
+      final res = await req.close().timeout(timeout);
+      final body = await res.transform(utf8.decoder).join().timeout(timeout);
       if (res.statusCode != 200) {
         throw HttpException('GitHub answered ${res.statusCode}');
       }
@@ -108,6 +122,7 @@ class GithubReleases implements ReleaseSource {
         notes: j['body'] as String? ?? '',
       );
     } finally {
+      // Also on a timeout: the request in flight goes with it.
       client.close(force: true);
     }
   }
