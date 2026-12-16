@@ -85,6 +85,9 @@ class ModsRepository implements ModsBackend, ModsInstaller {
         'bad_json' => ModErrorKind.badJson,
         _ => ModErrorKind.other,
       }, e.message);
+    } on TypeError {
+      // A mod printed a field of the wrong type: its page says so, nothing else breaks.
+      throw const ModException(ModErrorKind.badJson, 'Wrong type in output.');
     }
   }
 

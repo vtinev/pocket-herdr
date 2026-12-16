@@ -224,7 +224,8 @@ sealed class ModWidget {
         ),
         'stat' => StatWidget._read(of),
         'list' => ListWidget._read([
-          for (final x in of) ...?x['items'] as List?,
+          for (final x in of)
+            if (x['items'] case final List l) ...l,
         ]),
         _ => null,
       };
@@ -256,8 +257,8 @@ final class RingsWidget extends ModWidget {
         ModRing(
           label: i['label'] as String,
           value: (i['value'] as num).toDouble(),
-          max: (i['max'] as num?)?.toDouble() ?? 100,
-          logo: i['logo'] as String?,
+          max: (i['max'] is num ? (i['max'] as num).toDouble() : 100.0),
+          logo: i['logo'] is String ? i['logo'] as String : null,
           tone: _toneOrNull(i['tone']),
         ),
       );
@@ -361,7 +362,7 @@ final class MetersWidget extends ModWidget {
         ModRing(
           label: i['label'] as String,
           value: (i['value'] as num).toDouble(),
-          max: (i['max'] as num?)?.toDouble() ?? 100,
+          max: (i['max'] is num ? (i['max'] as num).toDouble() : 100.0),
           tone: _toneOrNull(i['tone']),
         ),
       );

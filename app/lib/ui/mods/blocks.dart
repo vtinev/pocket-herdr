@@ -57,8 +57,8 @@ class ModBlocks extends StatelessWidget {
       'stat' => _Stat(label: str('label'), value: '${b['value'] ?? ''}'),
       'meter' => _Meter(
         label: str('label'),
-        value: (b['value'] as num?)?.toDouble() ?? 0,
-        max: (b['max'] as num?)?.toDouble() ?? 100,
+        value: b['value'] is num ? (b['value'] as num).toDouble() : 0,
+        max: b['max'] is num ? (b['max'] as num).toDouble() : 100,
         resetsAt: b['resets_at'] is num
             ? DateTime.fromMillisecondsSinceEpoch(
                 ((b['resets_at']! as num) * 1000).round(),

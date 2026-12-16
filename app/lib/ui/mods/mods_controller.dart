@@ -117,7 +117,11 @@ class ModsController extends ChangeNotifier {
 
   /// When [strips] and [widgets] were last read.
   DateTime? stripsAt;
-  DateTime? _stripsAt;
+
+  /// When each machine's mods were last run, and what they gave then.
+  final Map<String, DateTime> _readAt = {};
+  final Map<String, ({List<HomeStrip> strips, List<HomeModWidget> widgets})>
+  _read = {};
 
   Future<void> load() async {
     final raw = await prefs.read(_key);
@@ -166,7 +170,7 @@ class ModsController extends ChangeNotifier {
           if (!(s.machineId == machineId && s.mod.name == name)) s,
       ];
     }
-    _stripsAt = null;
+    _readAt.clear();
     await _put(machineId, name, 'strip', on);
   }
 
@@ -184,7 +188,7 @@ class ModsController extends ChangeNotifier {
     String key,
     String value,
   ) {
-    _stripsAt = null;
+    _readAt.clear();
     return _put(machineId, name, 'options', {
       ...options(machineId, name),
       key: value,
@@ -242,7 +246,7 @@ class ModsController extends ChangeNotifier {
       ];
     }
     // The next home visit picks up a newly enabled mod.
-    _stripsAt = null;
+    _readAt.clear();
     notifyListeners();
     await prefs.write(
       _key,
@@ -252,61 +256,89 @@ class ModsController extends ChangeNotifier {
 
   Future<List<ModInfo>> list(String machineId) => backend.list(machineId);
 
-  /// Runs every enabled home-strip mod on every reachable machine, at most every
-  /// [stripEvery] unless [force]d. A failing mod just has no strip.
+  /// Runs every enabled home-strip mod on every reachable machine, each machine at most
+  /// every [stripEvery] unless [force]d. Mods run side by side: a slow one does not hold
+  /// the rest. A failing mod just has no strip.
   Future<void> refreshStrips({bool force = false}) async {
     final now = clock();
-    if (!force &&
-        _stripsAt != null &&
-        now.difference(_stripsAt!) < stripEvery) {
-      return;
+    final all = machines();
+    final due = [
+      for (final m in all)
+        if (_enabled[m.$1]?.isNotEmpty ?? false)
+          if (force ||
+              _readAt[m.$1] == null ||
+              now.difference(_readAt[m.$1]!) >= stripEvery)
+            m,
+    ];
+    if (!force && stripsRead && due.isEmpty) return;
+    for (final (id, _) in due) {
+      _readAt[id] = now;
     }
-    _stripsAt = now;
-    final out = <HomeStrip>[];
-    final drawn = <HomeModWidget>[];
-    for (final (id, name) in machines()) {
-      final on = _enabled[id];
-      if (on == null || on.isEmpty) continue;
-      try {
-        for (final m in await backend.list(id)) {
-          if (!on.contains(_entry(m.name, m.digest)) || m.error != null) {
-            continue;
-          }
-          final strip = m.onHome && showsStrip(id, m.name);
-          if (!strip && !m.hasWidget) continue;
-          try {
-            final o = await backend.run(
-              id,
-              m.name,
-              options: options(id, m.name),
-            );
-            if (o.strip case final s? when strip) {
-              out.add(
-                HomeStrip(machineId: id, machineName: name, mod: m, strip: s),
-              );
-            }
-            if (o.widget case final w? when m.hasWidget) {
-              drawn.add(
-                HomeModWidget(
-                  machineId: id,
-                  machineName: name,
-                  mod: m,
-                  widget: w,
-                ),
-              );
-            }
-          } on ModException {
-            // Its own page says what went wrong; the home stays quiet.
-          }
-        }
-      } on ModException {
-        continue;
-      }
+    final read = await Future.wait([
+      for (final (id, name) in due) _readMachine(id, name),
+    ]);
+    for (var i = 0; i < due.length; i++) {
+      _read[due[i].$1] = read[i];
     }
-    strips = out;
-    widgets = drawn;
+    final ids = {for (final (id, _) in all) id};
+    _read.removeWhere((id, _) => !ids.contains(id));
+    strips = [for (final (id, _) in all) ...?_read[id]?.strips];
+    widgets = [for (final (id, _) in all) ...?_read[id]?.widgets];
     stripsRead = true;
     stripsAt = clock();
     notifyListeners();
+  }
+
+  Future<({List<HomeStrip> strips, List<HomeModWidget> widgets})> _readMachine(
+    String id,
+    String name,
+  ) async {
+    final on = _enabled[id] ?? const <String>{};
+    final List<ModInfo> infos;
+    try {
+      infos = await backend.list(id);
+    } on ModException {
+      return (strips: const <HomeStrip>[], widgets: const <HomeModWidget>[]);
+    }
+    final runs = [
+      for (final m in infos)
+        if (on.contains(_entry(m.name, m.digest)) && m.error == null)
+          _runOne(id, name, m),
+    ];
+    final done = await Future.wait(runs);
+    return (
+      strips: [for (final r in done) ?r.strip],
+      widgets: [for (final r in done) ?r.widget],
+    );
+  }
+
+  Future<({HomeStrip? strip, HomeModWidget? widget})> _runOne(
+    String id,
+    String name,
+    ModInfo m,
+  ) async {
+    final strip = m.onHome && showsStrip(id, m.name);
+    if (!strip && !m.hasWidget) return (strip: null, widget: null);
+    try {
+      final o = await backend.run(id, m.name, options: options(id, m.name));
+      final shown = o.strip;
+      final drawn = o.widget;
+      return (
+        strip: strip && shown != null
+            ? HomeStrip(machineId: id, machineName: name, mod: m, strip: shown)
+            : null,
+        widget: m.hasWidget && drawn != null
+            ? HomeModWidget(
+                machineId: id,
+                machineName: name,
+                mod: m,
+                widget: drawn,
+              )
+            : null,
+      );
+    } on ModException {
+      // Its own page says what went wrong; the home stays quiet.
+      return (strip: null, widget: null);
+    }
   }
 }
