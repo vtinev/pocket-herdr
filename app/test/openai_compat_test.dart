@@ -30,6 +30,50 @@ void main() {
       OpenAiCompatClient.isInsecureRemote('http://example.com/v1'),
       isTrue,
     );
+    expect(OpenAiCompatClient.isInsecureRemote('http://100.1.2.3/v1'), isTrue);
+  });
+
+  test('failures read as plain messages, not Dart errors', () async {
+    final free = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = free.port;
+    await free.close();
+    final client = OpenAiCompatClient();
+    await expectLater(
+      client.test(baseUrl: 'http://127.0.0.1:$port/v1'),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          'Could not reach 127.0.0.1:$port. Is the server running?',
+        ),
+      ),
+    );
+    await expectLater(
+      client.test(baseUrl: 'ftp://x/v1'),
+      throwsA(isA<StateError>()),
+    );
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((req) async {
+      req.response.write('not json');
+      await req.response.close();
+    });
+    await expectLater(
+      client.complete(
+        baseUrl: 'http://127.0.0.1:${server.port}/v1',
+        model: 'm',
+        system: '',
+        user: 'q',
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          'Unexpected response from 127.0.0.1.',
+        ),
+      ),
+    );
   });
 
   test(

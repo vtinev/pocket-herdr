@@ -567,7 +567,7 @@ class _AiModelPickerSheetState extends State<_AiModelPickerSheet> {
       await local.downloadNano();
       await _loadStatus();
     } on Object catch (e) {
-      if (mounted) setState(() => _downloadError = '$e');
+      if (mounted) setState(() => _downloadError = _why(e));
     } finally {
       if (mounted) setState(() => _downloading = false);
     }
@@ -774,7 +774,7 @@ class _CustomEndpointSheetState extends State<_CustomEndpointSheet> {
         setState(() {
           _testing = false;
           _testOk = false;
-          _testMessage = '$e';
+          _testMessage = _why(e);
         });
       }
     }
@@ -889,3 +889,6 @@ class _CustomEndpointSheetState extends State<_CustomEndpointSheet> {
     );
   }
 }
+
+/// What went wrong, without Dart's "Bad state:" prefix.
+String _why(Object e) => e is StateError ? e.message : '$e';

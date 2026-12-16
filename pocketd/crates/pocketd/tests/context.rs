@@ -136,3 +136,34 @@ fn project_ask_pipes_context_and_query_on_stdin_without_shell_injection() {
     assert!(!repo.join("pwned").exists());
     assert!(r["result"]["sources"].as_array().unwrap().len() >= 2);
 }
+
+#[test]
+fn context_never_quotes_secret_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    fs::create_dir_all(repo.join(".secrets")).unwrap();
+    fs::create_dir_all(repo.join("src")).unwrap();
+    fs::write(repo.join(".env"), "STRIPE_KEY=sk_live_hidden\n").unwrap();
+    fs::write(repo.join(".secrets/notes.txt"), "stripe sk_live_hidden\n").unwrap();
+    fs::write(repo.join("id_ed25519"), "stripe sk_live_hidden\n").unwrap();
+    fs::write(repo.join("server.pem"), "stripe sk_live_hidden\n").unwrap();
+    fs::write(repo.join("api_tokens.json"), "stripe sk_live_hidden\n").unwrap();
+    fs::write(repo.join("src/pay.rs"), "fn stripe_key() {}\n").unwrap();
+    let hc = FakeHc::start(dir.path(), vec![]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+
+    let r = phone.call(
+        "project.context",
+        json!({"path": repo.to_str().unwrap(), "query": "where is the stripe key"}),
+    );
+    let res = &r["result"];
+    let paths: Vec<&str> = res["snippets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, ["src/pay.rs"]);
+    assert!(!res.to_string().contains("sk_live_hidden"), "{res}");
+}
