@@ -622,9 +622,22 @@ impl Session {
             self.spawn_project_ask(id, &req["params"]);
             return;
         }
+        // The log's tail is read on the blocking pool: off the request loop.
         if method == "agent.transcript" && !id.is_null() {
-            match self.agent_transcript(&req["params"]) {
-                Ok(v) => self.out.response(id, v),
+            match self.transcript_plan(&req["params"]) {
+                Ok((source, max_chars)) => {
+                    let (out, id) = (self.out.clone(), id.clone());
+                    tokio::spawn(async move {
+                        match tail_events(source).await {
+                            Ok(events) => {
+                                let (text, truncated) =
+                                    crate::summarize::log_text_capped(&events, max_chars);
+                                out.response(&id, json!({"text": text, "truncated": truncated}));
+                            }
+                            Err(e) => out.error(&id, &e),
+                        }
+                    });
+                }
                 Err(e) => self.out.error(id, &e),
             }
             return;
@@ -632,10 +645,17 @@ impl Session {
         // A summary is a model call on this machine: off the request loop too.
         if method == "agent.summarize" && !id.is_null() {
             match self.summarize_plan(&req["params"]) {
-                Ok((cli, model, log)) => {
+                Ok((cli, model, source)) => {
                     let (out, id) = (self.out.clone(), id.clone());
                     tokio::spawn(async move {
-                        match crate::summarize::run(&cli, &model, &log).await {
+                        let result = match tail_events(source).await {
+                            Ok(events) => {
+                                let log = crate::summarize::log_text(&events);
+                                crate::summarize::run(&cli, &model, &log).await
+                            }
+                            Err(e) => Err(e),
+                        };
+                        match result {
                             Ok(v) => out.response(&id, v),
                             Err(e) => out.error(&id, &e),
                         }
@@ -753,7 +773,8 @@ impl Session {
         });
     }
 
-    fn agent_transcript(&mut self, params: &Value) -> Result<Value, RpcError> {
+    /// The chat source and the character limit of an `agent.transcript`.
+    fn transcript_plan(&mut self, params: &Value) -> Result<(ChatSource, usize), RpcError> {
         self.ready()?;
         let terminal = param_str(params, "terminal")?;
         let max_chars = params
@@ -766,10 +787,8 @@ impl Session {
                 )
             })
             .unwrap_or(crate::summarize::TRANSCRIPT_DEFAULT_CHARS);
-        let mut source = self.open_source(terminal, None, None, false)?;
-        let page = source.window(200).map_err(unreadable)?;
-        let (text, truncated) = crate::summarize::log_text_capped(&page.events, max_chars);
-        Ok(json!({"text": text, "truncated": truncated}))
+        let source = self.open_source(terminal, None, None, false)?;
+        Ok((source, max_chars))
     }
 
     fn spawn_mod_run(&self, id: &Value, params: &Value) {
@@ -3205,7 +3224,7 @@ impl Session {
     }
 
     /// Checks an `agent.summarize` call and reads the chat log it will summarize.
-    fn summarize_plan(&mut self, params: &Value) -> Result<(String, String, String), RpcError> {
+    fn summarize_plan(&mut self, params: &Value) -> Result<(String, String, ChatSource), RpcError> {
         self.ready()?;
         let terminal = param_str(params, "terminal")?;
         let cli = param_str(params, "cli")?;
@@ -3215,13 +3234,8 @@ impl Session {
             Some(_) => return Err(RpcError::new(INVALID_PARAMS, "model: a string")),
         };
         crate::summarize::check(cli, model)?;
-        let mut source = self.open_source(terminal, None, None, false)?;
-        let page = source.window(200).map_err(unreadable)?;
-        Ok((
-            cli.to_string(),
-            model.to_string(),
-            crate::summarize::log_text(&page.events),
-        ))
+        let source = self.open_source(terminal, None, None, false)?;
+        Ok((cli.to_string(), model.to_string(), source))
     }
 
     fn chat_older(&mut self, params: &Value) -> Result<Value, RpcError> {
@@ -3282,8 +3296,22 @@ fn live_phase(a: &agents::Agent) -> bool {
     a.phase == Phase::Working || (a.phase == Phase::Unknown && a.backend.as_deref() == Some("tmux"))
 }
 
-/// What a failed tmux command means to the phone: a pane that is gone, or is not the one
-/// listed, is `NO_SUCH_TERMINAL`; anything else `TMUX_ERROR` with its kind.
+/// How much of the end of a log a transcript or a summary reads: they keep far less text
+/// than this, and an agent's log can grow to hundreds of megabytes.
+const TAIL_BYTES: u64 = 8 << 20;
+
+/// The last events of `source`'s log, from its last [`TAIL_BYTES`] only, read on the
+/// blocking pool.
+async fn tail_events(mut source: ChatSource) -> Result<Vec<agents::ChatEvent>, RpcError> {
+    tokio::task::spawn_blocking(move || {
+        source.skip_to_tail(TAIL_BYTES)?;
+        source.window(200).map(|page| page.events)
+    })
+    .await
+    .map_err(|e| RpcError::new(LOG_UNREADABLE, format!("cannot read the log: {e}")))?
+    .map_err(unreadable)
+}
+
 /// A filesystem call on the blocking pool, so a slow disk never stalls the request loop.
 async fn blocking(
     f: impl FnOnce() -> Result<Value, RpcError> + Send + 'static,
@@ -3327,6 +3355,8 @@ async fn opencode_rows(bin: &Path, cwd: &Path) -> Result<Vec<agents::models::Mod
     Ok(rows)
 }
 
+/// What a failed tmux command means to the phone: a pane that is gone, or is not the one
+/// listed, is `NO_SUCH_TERMINAL`; anything else `TMUX_ERROR` with its kind.
 fn tmux_error(e: TmuxError) -> RpcError {
     let (kind, message) = match e {
         TmuxError::NoPane => {
