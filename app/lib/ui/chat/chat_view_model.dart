@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../../data/services/drafts.dart';
+import '../../data/services/incoming_share.dart';
 import '../../data/wire/fs.dart' show FsErrorKind, FsException, formatSize;
 
 import '../../data/models/chat_state.dart';
@@ -546,6 +548,60 @@ class ChatViewModel extends ChangeNotifier {
     } finally {
       notifyListeners();
     }
+  }
+
+  /// Puts a share into the composer: its text into the draft, its files beside the agent
+  /// as attachments. Never sends. Returns false, and leaves everything as it was (the
+  /// share stays pending), when this chat can't take it or the person declines to add it
+  /// to a draft they already have. [confirmMerge] is asked only then.
+  Future<bool> acceptShare(
+    ShareReceipt r, {
+    required Future<bool> Function() confirmMerge,
+    required Future<void> Function(String id) acknowledge,
+  }) async {
+    if (_ended || !agent.can('send')) {
+      toasts.show("This chat can't take it: ${agentNotice ?? endedText}");
+      return false;
+    }
+    if (_draft.trim().isNotEmpty &&
+        r.text.trim().isNotEmpty &&
+        !await confirmMerge()) {
+      return false;
+    }
+    // Only ever draft text: never parsed, run or fetched.
+    if (r.text.trim().isNotEmpty) {
+      draft = _draft.trim().isEmpty
+          ? r.text
+          : '${_draft.trimRight()}\n\n${r.text}';
+    }
+    final notAdded = [...r.rejected];
+    final read = <(String, Uint8List)>[];
+    for (final item in r.items) {
+      try {
+        final bytes = await File(item.path).readAsBytes();
+        if (bytes.length > maxAttachBytes) {
+          notAdded.add(Rejected(name: item.name, reason: 'Over 8 MB'));
+        } else {
+          read.add((item.name, bytes));
+        }
+      } on Object {
+        notAdded.add(Rejected(name: item.name, reason: "Couldn't read it"));
+      }
+    }
+    // The chat holds the bytes now: the staged copies can go.
+    await acknowledge(r.id);
+    for (final (name, bytes) in read) {
+      await attach(bytes, name);
+    }
+    if (notAdded.length == 1) {
+      toasts.show('Not added: ${notAdded[0].name} (${notAdded[0].reason})');
+    } else if (notAdded.length > 1) {
+      toasts.show(
+        'Not added: ${notAdded.length} items (${notAdded[0].reason})',
+      );
+    }
+    notifyListeners();
+    return true;
   }
 
   final _previews = <String, Future<Uint8List>>{};
