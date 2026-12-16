@@ -190,6 +190,9 @@ class SshLink implements Link, PreviewTransport {
               name,
               TransferableTypedData.fromList([bytes]),
             ]),
+            // The worker waits for it: it must hear of a failure too.
+            onError: (Object e) =>
+                _toWorker?.send(['asset.failed', name, '$e']),
           );
         case 'result':
           _calls.remove(msg[1])?.complete(msg[2]! as Map<String, Object?>);
@@ -401,6 +404,9 @@ Future<void> _worker(List<Object?> init) async {
   final assets = <String, Completer<Uint8List>>{};
   LinkSession? session;
   SSHClient? client;
+
+  /// The jump host's connection, when the machine is reached through one.
+  SSHClient? jumpClient;
   final tunnels = <int, PreviewTunnel>{};
   void closeTunnels() {
     for (final t in tunnels.values.toList()) {
@@ -417,6 +423,12 @@ Future<void> _worker(List<Object?> init) async {
             .remove(msg[1])
             ?.complete(
               (msg[2]! as TransferableTypedData).materialize().asUint8List(),
+            );
+      case 'asset.failed':
+        assets
+            .remove(msg[1])
+            ?.completeError(
+              StateError("the app's ${msg[1]} could not be read: ${msg[2]}"),
             );
       case 'call':
         final id = msg[1]! as int;
@@ -499,6 +511,12 @@ Future<void> _worker(List<Object?> init) async {
           } on Object {
             // Closed with an error is closed.
           }
+          jumpClient?.close();
+          try {
+            await jumpClient?.done;
+          } on Object {
+            // Closed with an error is closed.
+          }
           Isolate.exit();
         }());
     }
@@ -551,8 +569,10 @@ Future<void> _worker(List<Object?> init) async {
     try {
       await c.authenticated;
     } on SSHAuthFailError catch (e) {
+      c.close();
       throw LinkError(LinkFailure.authFailed, e.message);
     } catch (e) {
+      c.close();
       final jump = keyMismatch == 'the jump host';
       throw keyMismatch != null
           ? LinkError.keyChanged(
@@ -591,12 +611,12 @@ Future<void> _worker(List<Object?> init) async {
       final jumpPort = hostAndPort.length > 1
           ? int.tryParse(hostAndPort[1]) ?? 22
           : 22;
-      final jumpClient = await open(
+      final viaJump = jumpClient = await open(
         await dial(hostAndPort[0], jumpPort),
         userAndHost[0],
         verifyKey: verifyJump,
       );
-      socket = await jumpClient.forwardLocal(profile.host, profile.port);
+      socket = await viaJump.forwardLocal(profile.host, profile.port);
     }
     client = await open(socket, profile.user, verifyKey: verify);
     final target = client;
@@ -604,18 +624,15 @@ Future<void> _worker(List<Object?> init) async {
       toMain.send(['closed']);
       target.close();
     });
-    client.done.then(
-      (_) {
-        stopKeepAlive();
-        closeTunnels();
-        toMain.send(['closed']);
-      },
-      onError: (Object _) {
-        stopKeepAlive();
-        closeTunnels();
-        toMain.send(['closed']);
-      },
-    );
+    void ended() {
+      stopKeepAlive();
+      closeTunnels();
+      // The machine's connection ran through the jump host's: that one goes too.
+      jumpClient?.close();
+      toMain.send(['closed']);
+    }
+
+    client.done.then((_) => ended(), onError: (Object _) => ended());
     session = await LinkSession.establish(
       host: DartSshHost(client),
       installer: installer,
@@ -648,8 +665,10 @@ Future<void> _worker(List<Object?> init) async {
   } on LinkError catch (e) {
     toMain.send(['failed', e.kind.name, e.detail, e.presentedKey, e.jump]);
     client?.close();
+    jumpClient?.close();
   } on Object catch (e) {
     toMain.send(['failed', LinkFailure.unreachable.name, '$e', null, false]);
     client?.close();
+    jumpClient?.close();
   }
 }
