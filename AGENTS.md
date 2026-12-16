@@ -75,4 +75,6 @@ tool/check.sh [--quick]   # fmt, clippy, cargo test, flutter analyze, flutter te
 Design: `docs/design.md`. Contributing: `CONTRIBUTING.md`. Mods: `docs/MODS.md`. Answering prompts and typing safely (read before
 touching `ask/` or the answer, keys and send paths): `docs/answering.md`.
 What is left: `docs/TODO.md`. Phone test before a release: `docs/phone-test.md`. Plans: `docs/superpowers/plans/`. Captured
-prompt screens and their keys: `fixtures/<agent>/prompts/NOTES.md`.
+prompt screens and their keys: `fixtures/<agent>/prompts/NOTES.md` (capture new ones
+with `tool/capture-screen.sh`, a private tmux server and scratch repo). AI features
+(summaries) run the user's own CLI on the machine: `app/lib/ui/ai/ai.dart`.

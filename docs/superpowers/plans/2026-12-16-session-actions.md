@@ -1,5 +1,7 @@
 # Session actions, finished state, live working line, stop button
 
+**Done, released in 0.14.0.** Since then the summary model became the general AI model (`app/lib/ui/ai/ai.dart`, Settings › AI).
+
 Seven changes from the owner's request of 2026-12-16. Decisions already made by the
 owner: summaries run **on the machine** with a CLI already installed there; **Delete ends
 the agent** (like End agent) behind a hold.

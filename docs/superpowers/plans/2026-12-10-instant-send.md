@@ -41,15 +41,15 @@
 
 Scratch only. Use a labelled terminal (`hc run --label purpose=send-capture ...`) under `~/ph-test/`, and remove it afterwards (`hc kill`, then `hc rm` on that terminal id only).
 
-- [ ] For Claude, capture `hc read --json --lines 200` at these moments: right after the paste, right after Enter, and at +150 ms, +500 ms, +1 s and +3 s. Do this for each of:
+- [x] For Claude, capture `hc read --json --lines 200` at these moments: right after the paste, right after Enter, and at +150 ms, +500 ms, +1 s and +3 s. Do this for each of:
       (a) a three-line message;
       (b) a 1,500-char one-line message;
       (c) a message ending in two image paths;
       (d) a message sent while Claude is working (queued);
       (e) a message sent into a Claude session with a long transcript (≥300 turns; resume an old scratch session).
       Also record when the user line appears in the `.jsonl`, relative to the Enter.
-- [ ] In `NOTES.md`, write down how long each took to leave the box and to reach the log, and whether today's `tail_row` check would have said "left" within its 750 ms window. This settles which case produced the owner's duplicates. If none does, stop and report before Task 3.
-- [ ] Commit: `test(fixtures): capture claude send screens and log timing`.
+- [x] In `NOTES.md`, write down how long each took to leave the box and to reach the log, and whether today's `tail_row` check would have said "left" within its 750 ms window. This settles which case produced the owner's duplicates. If none does, stop and report before Task 3.
+- [x] Commit: `test(fixtures): capture claude send screens and log timing`.
 
 ### Task 2: Wait for the message in the log
 
@@ -73,18 +73,18 @@ Scratch only. Use a labelled terminal (`hc run --label purpose=send-capture ...`
 - Deadline: 5 s for `seen` (settle from Task 1's numbers if they show longer), checked every 150 ms. A queued marker ends the wait early.
 - The second Enter is pressed only if, at 1 s, the log hasn't seen the message, the tail is still in the input box, and no queued marker shows.
 
-- [ ] **Step 1: Write the failing tests**, using Task 1's fixtures and a fake clock:
+- [x] **Step 1: Write the failing tests**, using Task 1's fixtures and a fake clock:
   - `slow_redraw_confirms_by_log`: the screen keeps the text in the box for 2 s, but the log gets the line at 1.2 s. Expect `sent: "seen"`, with one Enter.
   - `image_paths_confirm_by_log`: the box shows `[Image #1]`. Expect `seen`.
   - `busy_agent_is_queued`: the queued-marker screen fixture. Expect `queued`, with one Enter.
   - `retry_after_seen_types_nothing`: the log already has it. Expect `seen` and zero bytes typed.
   - `retry_with_text_in_box_presses_enter_only`: expect exactly `b"\r"` typed.
   - `same_text_twice_needs_two_entries`: the log has one "yes" after `from`, and the second send's `from` is after it. Expect the second send not confirmed by the first entry.
-- [ ] **Step 2:** Run `cd pocketd && cargo test -p pocketd --test send_confirm`. Expect FAIL.
-- [ ] **Step 3:** Implement. Typing goes through a `Typist` trait over `hc::type_bytes`, so tests can count bytes; the `Clock` trait is injected the same way.
-- [ ] **Step 4:** Run `cargo test -p pocketd` and `cargo clippy -p pocketd`. Expect all PASS, no warnings.
-- [ ] **Step 5:** Update `docs/answering.md` § Typing step 5 to describe the log confirm, retry and queued. Remove the matching "Not verified" lines once Task 5 passes.
-- [ ] **Step 6:** Commit: `fix(send): confirm a message from the agent's log, retry without pasting twice`.
+- [x] **Step 2:** Run `cd pocketd && cargo test -p pocketd --test send_confirm`. Expect FAIL.
+- [x] **Step 3:** Implement. Typing goes through a `Typist` trait over `hc::type_bytes`, so tests can count bytes; the `Clock` trait is injected the same way.
+- [x] **Step 4:** Run `cargo test -p pocketd` and `cargo clippy -p pocketd`. Expect all PASS, no warnings.
+- [x] **Step 5:** Update `docs/answering.md` § Typing step 5 to describe the log confirm, retry and queued. Remove the matching "Not verified" lines once Task 5 passes.
+- [x] **Step 6:** Commit: `fix(send): confirm a message from the agent's log, retry without pasting twice`.
 
 ### Task 3: Outbox and pending bubbles in the app
 
@@ -109,7 +109,7 @@ Scratch only. Use a labelled terminal (`hc run --label purpose=send-capture ...`
 - On a refusal (any error other than `Unconfirmed`, or offline before sending): state `refused` with the reason, and the text goes back into the draft if the draft is empty. On `Unconfirmed` or a dropped link: state `unsure`, and the draft is left alone.
 - `_sendWhenReady` (first message of a new agent) uses the same path.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `sendClearsBoxAndShowsBubbleBeforeAwait`: a fake backend whose `send` never completes. After `vm.send()` starts, without pumping, expect `vm.draft == ''`, `outbox.single.state == sending` and `outbox.single.text == 'hi'`.
   - `echoRemovesBubble`: emit a user `ChatMessage('hi')`. Expect the outbox to be empty.
   - `refusedPutsTextBack`: the backend throws `PromptShowing`. Expect `draft == 'hi'` and state `refused`.
@@ -117,10 +117,10 @@ Scratch only. Use a labelled terminal (`hc run --label purpose=send-capture ...`
   - `unsureNeverRefills`: the backend throws `Unconfirmed`. Expect `draft == ''` and state `unsure`.
   - `resendPassesRetryAndSince`: expect the fake to record `retry: true, since: 42`.
   - Widget test `pendingBubbleShowsSendingThenUnsureActions`: expect "Check screen" and "Send again" for `unsure`, "Edit" for `refused`, and the queued wording for `queued`.
-- [ ] **Step 2:** Run `flutter test test/chat_view_model_test.dart test/chat_screen_test.dart` (in `app/`, with the flutter at `~/development/flutter/bin/flutter`). Expect FAIL.
-- [ ] **Step 3:** Implement. The bubble looks like a user `message_view` at reduced opacity, with a small status line below (palette tokens only, nothing animated except the existing spinner while `sending`). "Check screen" opens the agent's terminal screen, the existing route.
-- [ ] **Step 4:** Run `FLUTTER=~/development/flutter/bin/flutter tool/check.sh`. Expect all green.
-- [ ] **Step 5:** Commit: `feat(chat): show a sent message at once and confirm it from the agent`.
+- [x] **Step 2:** Run `flutter test test/chat_view_model_test.dart test/chat_screen_test.dart` (in `app/`, with the flutter at `~/development/flutter/bin/flutter`). Expect FAIL.
+- [x] **Step 3:** Implement. The bubble looks like a user `message_view` at reduced opacity, with a small status line below (palette tokens only, nothing animated except the existing spinner while `sending`). "Check screen" opens the agent's terminal screen, the existing route.
+- [x] **Step 4:** Run `FLUTTER=~/development/flutter/bin/flutter tool/check.sh`. Expect all green.
+- [x] **Step 5:** Commit: `feat(chat): show a sent message at once and confirm it from the agent`.
 
 ### Task 4: The terminal composer clears at once too
 
@@ -128,14 +128,14 @@ Scratch only. Use a labelled terminal (`hc run --label purpose=send-capture ...`
 - Modify: `app/lib/ui/chat/widgets/terminal_pane.dart` `_send()` (149–171)
 - Test: `app/test/agent_screen_test.dart`
 
-- [ ] **Step 1: Write the failing test** `terminalSendClearsAtOnceAndRefillsOnRefusal`. Expect the box empty before the send completes. A refusal (`ScreenChanged`) puts the line back. `Unconfirmed` leaves the box empty and shows its toast.
-- [ ] **Step 2:** Run it. Expect FAIL.
-- [ ] **Step 3:** Implement. For a plain shell, an empty `screenHash` path is unchanged.
-- [ ] **Step 4:** Run `tool/check.sh --quick`. Expect green.
-- [ ] **Step 5:** Commit: `feat(terminal): clear the line on send, put it back if refused`.
+- [x] **Step 1: Write the failing test** `terminalSendClearsAtOnceAndRefillsOnRefusal`. Expect the box empty before the send completes. A refusal (`ScreenChanged`) puts the line back. `Unconfirmed` leaves the box empty and shows its toast.
+- [x] **Step 2:** Run it. Expect FAIL.
+- [x] **Step 3:** Implement. For a plain shell, an empty `screenHash` path is unchanged.
+- [x] **Step 4:** Run `tool/check.sh --quick`. Expect green.
+- [x] **Step 5:** Commit: `feat(terminal): clear the line on send, put it back if refused`.
 
 ### Task 5: Verify on the real phone
 
-- [ ] Profile build on the phone. For each of Task 1's cases (a)–(e), send from the phone. Expect the bubble on tap, the box cleared in the same frame, the bubble replaced by the agent's message, and no duplicate in the `.jsonl` (`grep -c` of the text equals 1).
-- [ ] Force "unsure": disable Wi-Fi right after the tap. Expect an unsure bubble; then "Send again" once back online. Expect exactly one copy in the log.
-- [ ] Record the results in the phone-test results log. Update the phone-test script's step A5 as stated in Global Constraints.
+- [ ] Profile build on the phone. For each of Task 1's cases (a)–(e), send from the phone. Expect the bubble on tap, the box cleared in the same frame, the bubble replaced by the agent's message, and no duplicate in the `.jsonl` (`grep -c` of the text equals 1). *(Phone check, open: docs/TODO.md §1.)*
+- [ ] Force "unsure": disable Wi-Fi right after the tap. Expect an unsure bubble; then "Send again" once back online. Expect exactly one copy in the log. *(Phone check, open: docs/TODO.md §1.)*
+- [ ] Record the results in the phone-test results log. Update the phone-test script's step A5 as stated in Global Constraints. *(Phone check, open: docs/TODO.md §1.)*

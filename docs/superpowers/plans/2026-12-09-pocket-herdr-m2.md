@@ -31,27 +31,27 @@
 
 **Files:** Create `pocketd/crates/agents/src/agy/{mod.rs,locate.rs,map.rs}`, `fixtures/agy/<scenario>/`; modify `agents/src/lib.rs`, `agents/src/agent.rs` (`has_chat` for Agy), `pocketd/src/serve.rs` (locator/mapper match).
 
-- [ ] Capture a scratch agy session (temp folder, harmless prompt that reads a file and runs one command) into `fixtures/agy/`.
-- [ ] Locator: newest `~/.gemini/antigravity-cli/history.jsonl` entry whose `workspace` equals the terminal cwd (trailing `/` ignored) and whose UUID `conversationId` has `brain/<id>/.system_generated/logs/transcript.jsonl`; read at most the last 256 KiB of history. Tests: found, not yet, two terminals one folder.
-- [ ] Mapper to the existing chat events (message, thinking, tool with kind/status/output tail, plan if present), tested against the fixture.
-- [ ] Commit `feat(agy): show antigravity agents as a native chat`.
+- [x] Capture a scratch agy session (temp folder, harmless prompt that reads a file and runs one command) into `fixtures/agy/`.
+- [x] Locator: newest `~/.gemini/antigravity-cli/history.jsonl` entry whose `workspace` equals the terminal cwd (trailing `/` ignored) and whose UUID `conversationId` has `brain/<id>/.system_generated/logs/transcript.jsonl`; read at most the last 256 KiB of history. Tests: found, not yet, two terminals one folder.
+- [x] Mapper to the existing chat events (message, thinking, tool with kind/status/output tail, plan if present), tested against the fixture.
+- [x] Commit `feat(agy): show antigravity agents as a native chat`.
 
 ### Task 2: Files and path links
 
 **Files:** pocketd `src/fs.rs` + tests; app `data/wire/fs_entry.dart`, `ui/files/{files_screen.dart,file_viewer.dart,files_view_model.dart}`, chat path links.
 
-- [ ] `fs.list {path}` → `{path, entries:[{name, kind: dir|file|link, size, hidden}], truncated}`; `fs.read {path}` → `{path, size, text?|base64?, binary, truncated}` (image types by extension come back as base64 for the photo viewer).
-- [ ] App: Files screen (breadcrumb, folders first, tap to open), viewer: text with line numbers in mono, Markdown rendered, images zoomable, binary/huge notes. Entry points: chat header menu "Files" at the agent's cwd; inline-code chips that look like paths (`/…`, `~/…`, or relative with a `/` or an extension, resolved against the agent's cwd) open the viewer.
-- [ ] Commit `feat(files): browse and read files on a machine`.
+- [x] `fs.list {path}` → `{path, entries:[{name, kind: dir|file|link, size, hidden}], truncated}`; `fs.read {path}` → `{path, size, text?|base64?, binary, truncated}` (image types by extension come back as base64 for the photo viewer).
+- [x] App: Files screen (breadcrumb, folders first, tap to open), viewer: text with line numbers in mono, Markdown rendered, images zoomable, binary/huge notes. Entry points: chat header menu "Files" at the agent's cwd; inline-code chips that look like paths (`/…`, `~/…`, or relative with a `/` or an extension, resolved against the agent's cwd) open the viewer.
+- [x] Commit `feat(files): browse and read files on a machine`.
 
 ### Task 3: Attach a photo
 
-- [ ] pocketd `agent.put {terminal, name, data}` → `{path}` via hc `terminal.put`; app composer attach button → `image_picker` (gallery/camera) → size check → put → path appended to the draft. Commit `feat(chat): attach a photo to a message`.
+- [x] pocketd `agent.put {terminal, name, data}` → `{path}` via hc `terminal.put`; app composer attach button → `image_picker` (gallery/camera) → size check → put → path appended to the draft. Commit `feat(chat): attach a photo to a message`.
 
 ### Task 4: New agent
 
-- [ ] pocketd `agents.kinds` → known agent commands on `PATH` plus hc templates; `agent.start {kind|template, cwd, message?}` → `{terminal}`. App: home **+** opens New agent: machine → folder (recent project roots, or browse folders with `fs.list`) → kind → optional first message; on success opens its chat. Commit `feat(home): start a new agent in a folder`.
+- [x] pocketd `agents.kinds` → known agent commands on `PATH` plus hc templates; `agent.start {kind|template, cwd, message?}` → `{terminal}`. App: home **+** opens New agent: machine → folder (recent project roots, or browse folders with `fs.list`) → kind → optional first message; on success opens its chat. Commit `feat(home): start a new agent in a folder`.
 
 ### Task 5: Projects tab
 
-- [ ] App only: projects = distinct project roots of live agents plus folders opened in Files or New agent (kept in the local cache), grouped per machine with agent counts; a project page lists its agents and has Files and New agent here. Commit `feat(projects): see projects and start agents in them`.
+- [x] App only: projects = distinct project roots of live agents plus folders opened in Files or New agent (kept in the local cache), grouped per machine with agent counts; a project page lists its agents and has Files and New agent here. Commit `feat(projects): see projects and start agents in them`.
