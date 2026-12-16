@@ -29,7 +29,15 @@ import 'widgets/tool_group.dart';
 /// One agent's native chat, or its terminal screen when there is no chat view for it.
 /// The conversation sits in a sheet with a rounded top, under a slim header.
 class ChatScreen extends StatelessWidget {
-  const ChatScreen({super.key, required this.viewModel, this.preview});
+  const ChatScreen({
+    super.key,
+    required this.viewModel,
+    this.preview,
+    this.onNewHere,
+  });
+
+  /// Starts a new agent on this machine, in this project; the menu offers it when given.
+  final void Function(String machineId, String folder)? onNewHere;
 
   final ChatViewModel viewModel;
 
@@ -165,7 +173,8 @@ class ChatScreen extends StatelessWidget {
                           key: const Key('chat-menu'),
                           tooltip: 'More',
                           icon: Icons.more_vert,
-                          onPressed: () => _showMenu(context, vm, preview),
+                          onPressed: () =>
+                              _showMenu(context, vm, preview, onNewHere),
                         ),
                       ],
                     ),
@@ -245,6 +254,7 @@ Future<void> _showMenu(
   BuildContext context,
   ChatViewModel vm,
   ChatPreview? preview,
+  void Function(String machineId, String folder)? onNewHere,
 ) => showModalBottomSheet<void>(
   context: context,
   backgroundColor: Tk.sheet,
@@ -255,6 +265,24 @@ Future<void> _showMenu(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (onNewHere != null)
+            ListTile(
+              key: const Key('menu-new-here'),
+              enabled: !vm.item.stale,
+              leading: const Icon(Icons.add_comment_outlined),
+              title: const Text('New session here'),
+              subtitle: vm.item.stale
+                  ? const Text('Its machine is offline')
+                  : Text(vm.agent.projectName),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                final a = vm.agent;
+                onNewHere(
+                  vm.machineId,
+                  (a.projectRoot ?? a.cwd).replaceAll(RegExp(r'/+$'), ''),
+                );
+              },
+            ),
           if (vm.files case final files?)
             ListTile(
               leading: const Icon(Icons.folder_outlined),
@@ -446,14 +474,72 @@ class _Shell extends StatelessWidget {
       keysOff: vm.agent.whyNot('keys'),
       guarded: false,
       hint: 'Type a command',
+      typeText: (text) => vm.backend.typeText(
+        vm.machineId,
+        vm.terminal,
+        text,
+        runId: vm.agent.runId,
+      ),
     );
   }
 }
 
-class _Chat extends StatelessWidget {
+class _Chat extends StatefulWidget {
   const _Chat({required this.viewModel});
 
   final ChatViewModel viewModel;
+
+  @override
+  State<_Chat> createState() => _ChatState();
+}
+
+class _ChatState extends State<_Chat> {
+  ChatViewModel get viewModel => widget.viewModel;
+  final _scroll = ScrollController();
+  final _newestKey = GlobalKey();
+
+  /// The newest reply when this chat was last built; a different one is new.
+  String? _newest;
+  bool _built = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// A new reply that arrived while the person was at the bottom and is taller than the
+  /// view: show its first line, so it reads from the top. Never on the first open.
+  void _showNewReply(List<List<ChatEvent>> items) {
+    final first = items.firstOrNull;
+    final reply = first != null && first.length == 1
+        ? switch (first.single) {
+            final ChatMessage m when m.role == Role.agent => m.id,
+            _ => null,
+          }
+        : null;
+    final fresh = _built && reply != null && reply != _newest;
+    _newest = reply ?? _newest;
+    _built = true;
+    if (!fresh) return;
+    final atBottom = !_scroll.hasClients || _scroll.offset < 48;
+    if (!atBottom) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _newestKey.currentContext;
+      if (!mounted || ctx == null || !_scroll.hasClients) return;
+      final tall = (ctx.size?.height ?? 0) > _scroll.position.viewportDimension;
+      if (!tall) return;
+      // The list is reversed: its trailing edge is the top of the screen.
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 1,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
 
   void _openThread(BuildContext context, ChatSubagent sub) =>
       Navigator.of(context).push(
@@ -472,6 +558,7 @@ class _Chat extends StatelessWidget {
   Widget build(BuildContext context) {
     final vm = viewModel;
     final items = foldWork(vm.state.events).reversed.toList();
+    _showNewReply(items);
     // Newest at the bottom: messages on their way come first in this reversed list.
     final pending = vm.outbox.reversed.toList();
     final ask = vm.pinnedAsk;
@@ -528,6 +615,7 @@ class _Chat extends StatelessWidget {
                     return false;
                   },
                   child: ListView.builder(
+                    controller: _scroll,
                     reverse: true,
                     padding: const EdgeInsets.fromLTRB(
                       Tk.s16,
@@ -566,6 +654,7 @@ class _Chat extends StatelessWidget {
                         );
                       }
                       return Padding(
+                        key: i == 0 ? _newestKey : null,
                         padding: const EdgeInsets.symmetric(vertical: Tk.s4),
                         child: chatItem(
                           items[i],
@@ -765,13 +854,7 @@ class _WorkingLine extends StatelessWidget {
         children: [
           Row(
             children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Tk.accent,
-                  shape: BoxShape.circle,
-                ),
-                child: SizedBox.square(dimension: 7),
-              ),
+              const _Pulse(),
               const SizedBox(width: Tk.s8),
               Expanded(
                 child: Text(
@@ -822,6 +905,53 @@ class _WorkingLine extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The working dot, breathing: one small layer repaints, nothing else. Still when the
+/// phone asks for no animations; gone with the line when the work ends.
+class _Pulse extends StatefulWidget {
+  const _Pulse();
+
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+    lowerBound: 0.35,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c
+        ..stop()
+        ..value = 1;
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: FadeTransition(
+      key: const Key('working-pulse'),
+      opacity: _c,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: Tk.accent, shape: BoxShape.circle),
+        child: const SizedBox.square(dimension: 7),
+      ),
+    ),
+  );
 }
 
 /// The agent's own terminal screen, where the person can see what a message did.

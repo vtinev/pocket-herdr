@@ -288,4 +288,31 @@ class FakeBackend implements ChatBackend {
     this.keys.add(keys);
     keyHashes.add(screenHash);
   }
+
+  final typed = <String>[];
+
+  @override
+  Future<void> typeText(
+    String machineId,
+    String terminal,
+    String text, {
+    String? runId,
+  }) async => typed.add(text);
+
+  /// Each summarize call as `cli/model`.
+  final summaries = <String>[];
+  String summaryText = '**Done**\n- a thing';
+  Object? summaryError;
+
+  @override
+  Future<String> summarize(
+    String machineId,
+    String terminal, {
+    required String cli,
+    required String model,
+  }) async {
+    summaries.add('$cli/$model');
+    if (summaryError != null) throw summaryError!;
+    return summaryText;
+  }
 }

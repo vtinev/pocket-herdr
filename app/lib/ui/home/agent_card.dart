@@ -34,7 +34,17 @@ class AgentCard extends StatelessWidget {
     this.onOpenScreen,
     this.info,
     this.refusal,
+    this.finished = false,
+    this.pinned = false,
+    this.onHold,
   });
+
+  /// Finished a turn the person has not looked at yet.
+  final bool finished;
+  final bool pinned;
+
+  /// A long press: the session's actions.
+  final VoidCallback? onHold;
 
   final MachineAgent item;
   final DateTime now;
@@ -58,11 +68,12 @@ class AgentCard extends StatelessWidget {
   /// Nothing written by a working agent for this long shows as quiet.
   static const _quietAfter = Duration(minutes: 10);
 
-  /// Only states worth a glance get a dot; done and idle stay quiet.
-  static Color? _phaseDot(Phase p) => switch (p) {
+  /// Only states worth a glance get a dot; idle and a seen finish stay quiet.
+  Color? _phaseDot(Phase p) => switch (p) {
     Phase.needsYou => Tk.attention,
     Phase.working => Tk.accent,
     Phase.error => Tk.danger,
+    _ when finished => Tk.ok,
     _ => null,
   };
 
@@ -90,6 +101,7 @@ class AgentCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpen,
+        onLongPress: onHold,
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: Tk.s16,
@@ -113,6 +125,20 @@ class AgentCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (pinned) ...[
+                    const SizedBox(width: Tk.s8),
+                    Icon(
+                      Icons.push_pin_outlined,
+                      key: const Key('pinned'),
+                      size: 14,
+                      color: Tk.muted,
+                      semanticLabel: 'Pinned',
+                    ),
+                  ],
+                  if (finished && a.phase != Phase.needsYou) ...[
+                    const SizedBox(width: Tk.s8),
+                    Text('Done', style: TextStyle(color: Tk.ok, fontSize: 12)),
+                  ],
                   if (_phaseDot(a.phase) case final dot?) ...[
                     const SizedBox(width: Tk.s8),
                     DecoratedBox(

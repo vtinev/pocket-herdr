@@ -63,19 +63,22 @@ void main() {
         ),
       ),
       onMachine('b', agent('done-old', phase: Phase.done, since: 200)),
+      onMachine('b', agent('idle-old', phase: Phase.idle, since: 150)),
     ]);
+    // herdr-core's done is a turn nobody looked at: Finished, not folded into Idle.
     expect(model.sections.map((s) => (s.title, s.count)), [
       ('Needs you', 2),
       ('Working', 1),
+      ('Finished', 1),
       ('Idle', 2),
     ]);
     expect(titles(model.sections[0]), [
       'ask-old',
       'ask-new',
     ], reason: 'oldest waiting first');
-    expect(titles(model.sections[2]), [
+    expect(titles(model.sections[3]), [
       'idle-new',
-      'done-old',
+      'idle-old',
     ], reason: 'newest first');
   });
 
@@ -89,10 +92,9 @@ void main() {
     final model = await vm([
       onMachine('a', agent('unk', phase: Phase.unknown, since: 9000)),
       onMachine('a', agent('err', phase: Phase.error, since: 10)),
-      onMachine('a', agent('done', phase: Phase.done, since: 20)),
       onMachine('a', agent('idle', phase: Phase.idle, since: 30)),
     ]);
-    expect(titles(model.sections.single), ['idle', 'done', 'err', 'unk']);
+    expect(titles(model.sections.single), ['idle', 'err', 'unk']);
   });
 
   test('projects_mode_groups_by_project_root_then_cwd', () async {

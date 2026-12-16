@@ -57,6 +57,22 @@ abstract interface class ChatBackend {
     String? runId,
   });
 
+  /// Text typed straight into a plain shell: no Enter.
+  Future<void> typeText(
+    String machineId,
+    String terminal,
+    String text, {
+    String? runId,
+  });
+
+  /// A short markdown summary of the session, written by [cli] with [model] on its machine.
+  Future<String> summarize(
+    String machineId,
+    String terminal, {
+    required String cli,
+    required String model,
+  });
+
   /// The screen and its hash, to send keys or a line back against.
   Future<Screen> readShown(String machineId, String terminal);
 
@@ -198,6 +214,22 @@ class ChatRepository implements ChatBackend {
   }) =>
       _client(machineId)
           .keys(terminal, keys, screenHash: screenHash, runId: runId);
+
+  @override
+  Future<void> typeText(
+    String machineId,
+    String terminal,
+    String text, {
+    String? runId,
+  }) => _client(machineId).type(terminal, text, runId: runId);
+
+  @override
+  Future<String> summarize(
+    String machineId,
+    String terminal, {
+    required String cli,
+    required String model,
+  }) => _client(machineId).summarize(terminal, cli: cli, model: model);
 }
 
 /// One open chat: cached copy first, then live, stale again if the link drops, resumed
