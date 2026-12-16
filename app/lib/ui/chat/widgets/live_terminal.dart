@@ -47,12 +47,24 @@ class LiveTerminal extends StatefulWidget {
   State<LiveTerminal> createState() => _LiveTerminalState();
 }
 
-/// Switches to and from the alternate screen. Dropped: in it xterm turns a swipe into
-/// arrow keys for the program, and this view sends none, so nothing would scroll. hc
-/// redraws the whole screen anyway, so it looks the same in the normal one.
-// shortcut: a switch split across two frames, or joined with other modes in one
-// sequence, still gets through; handle it if a terminal is seen stuck unscrollable.
-final _altScreen = RegExp(r'\x1b\[\?(?:1049|1047|47)[hl]');
+/// Private modes set or reset in one sequence, such as `ESC[?1049h` or `ESC[?1049;25l`.
+final _privateModes = RegExp(r'\x1b\[\?([\d;]*)([hl])');
+
+/// The alternate screen's modes. Dropped: in it xterm turns a swipe into arrow keys for
+/// the program, and this view sends none, so nothing would scroll. hc redraws the whole
+/// screen anyway, so it looks the same in the normal one.
+const _altModes = {'1049', '1047', '47'};
+
+/// A private mode sequence cut off at the end of what came so far: held for the next
+/// write, so a switch split across two frames is still seen whole.
+final _cutOff = RegExp(r'\x1b(?:\[(?:\?[\d;]*)?)?$');
+
+/// [text] without any switch to or from the alternate screen; other modes stay.
+String dropAltScreen(String text) => text.replaceAllMapped(_privateModes, (m) {
+  final kept = m[1]!.split(';').where((p) => !_altModes.contains(p)).toList();
+  if (kept.length == m[1]!.split(';').length) return m[0]!;
+  return kept.isEmpty ? '' : '\x1b[?${kept.join(';')}${m[2]}';
+});
 
 class _LiveTerminalState extends State<LiveTerminal>
     with WidgetsBindingObserver {
@@ -73,6 +85,16 @@ class _LiveTerminalState extends State<LiveTerminal>
   ScreenHash? _hash;
   var _scheduled = false;
   double? _charRatio;
+
+  /// The start of an escape sequence the next write completes.
+  var _held = '';
+
+  /// The person scrolled away from the cursor to read: redraws leave the view alone
+  /// until they scroll back to it.
+  var _reading = false;
+
+  /// A drag moved the view since the last scroll ended.
+  var _dragged = false;
 
   @override
   void initState() {
@@ -109,6 +131,8 @@ class _LiveTerminalState extends State<LiveTerminal>
     }
     _utf8.clear();
     _decoder = _newDecoder();
+    _held = '';
+    _reading = false;
     _wrote = 0;
     _queuedSeq = 0;
     _pending = [];
@@ -184,8 +208,12 @@ class _LiveTerminalState extends State<LiveTerminal>
         _decoder.add(c);
       }
       if (_utf8.isNotEmpty) {
-        _terminal.write(_utf8.toString().replaceAll(_altScreen, ''));
+        var text = _held + _utf8.toString();
         _utf8.clear();
+        final cut = _cutOff.firstMatch(text);
+        _held = cut?[0] ?? '';
+        if (cut != null) text = text.substring(0, cut.start);
+        _terminal.write(dropAltScreen(text));
       }
       _wrote = _queuedSeq;
       _flushHash();
@@ -207,6 +235,7 @@ class _LiveTerminalState extends State<LiveTerminal>
   /// Keep the cursor in view: its row on a screen taller than the view (a fresh shell's
   /// prompt is at the top), its column on one wider.
   void _followCursor() {
+    if (_reading) return;
     _followRow();
     if (!_scroll.hasClients || _scroll.position.maxScrollExtent <= 0) return;
     final x = _terminal.buffer.cursorX * _charWidth;
@@ -230,6 +259,39 @@ class _LiveTerminalState extends State<LiveTerminal>
     _rowsScroll.jumpTo(
       (y + line - p.viewportDimension).clamp(0, p.maxScrollExtent),
     );
+  }
+
+  /// Whether the cursor's cell is in view, across and down.
+  bool _cursorShown() {
+    final b = _terminal.buffer;
+    if (_rowsScroll.hasClients && b.height > 0) {
+      final p = _rowsScroll.position;
+      final line = (p.maxScrollExtent + p.viewportDimension) / b.height;
+      final y = b.absoluteCursorY * line;
+      // Within a line: a fling stops between rows.
+      if (y + line < p.pixels || y > p.pixels + p.viewportDimension) {
+        return false;
+      }
+    }
+    if (_scroll.hasClients) {
+      final p = _scroll.position;
+      final x = b.cursorX * _charWidth;
+      if (x + _charWidth < p.pixels || x > p.pixels + p.viewportDimension) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// A swipe away from the cursor stops the following; one back to it starts it again.
+  bool _onScroll(ScrollNotification n) {
+    if (n is ScrollUpdateNotification && n.dragDetails != null) {
+      _dragged = true;
+    } else if (n is ScrollEndNotification && _dragged) {
+      _dragged = false;
+      _reading = !_cursorShown();
+    }
+    return false;
   }
 
   /// Width of one cell per point of font size, measured once.
@@ -334,15 +396,19 @@ class _LiveTerminalState extends State<LiveTerminal>
                   ),
                 );
                 final width = _charWidth * _cols;
-                if (width <= box.maxWidth) return view;
-                return SingleChildScrollView(
-                  controller: _scroll,
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                    width: width,
-                    height: box.maxHeight,
-                    child: view,
-                  ),
+                return NotificationListener<ScrollNotification>(
+                  onNotification: _onScroll,
+                  child: width <= box.maxWidth
+                      ? view
+                      : SingleChildScrollView(
+                          controller: _scroll,
+                          scrollDirection: Axis.horizontal,
+                          child: SizedBox(
+                            width: width,
+                            height: box.maxHeight,
+                            child: view,
+                          ),
+                        ),
                 );
               },
             ),
