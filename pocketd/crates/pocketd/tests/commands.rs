@@ -92,7 +92,15 @@ fn keys_are_refused_while_a_prompt_waits_for_its_card() {
 fn only_navigation_keys_are_pressed() {
     let dir = tempfile::tempdir().unwrap();
     let (hc, mut phone) = phone_with(dir.path(), "done");
-    for keys in [json!(["y"]), json!(["ctrl+d"]), json!([]), json!("enter")] {
+    for keys in [
+        json!(["y"]),
+        json!(["ctrl+1"]),
+        json!(["ctrl+D"]),
+        json!(["alt+é"]),
+        json!(["alt+"]),
+        json!([]),
+        json!("enter"),
+    ] {
         let r: Value = phone.call("agent.keys", json!({"terminal": "t1", "keys": keys}));
         assert!(r["error"].is_object(), "{keys}: {r}");
     }
@@ -645,4 +653,57 @@ fn a_stalled_attach_does_not_freeze_pocketd() {
     assert!(r["error"].is_object(), "{r}");
     let r = phone.call("fs.list", json!({"path": "~"}));
     assert!(r["result"].is_object(), "{r}");
+}
+
+#[test]
+fn the_key_bar_sends_ctrl_alt_backspace_and_shift_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone) = phone_with(dir.path(), "done");
+    let r = phone.call(
+        "agent.keys",
+        json!({"terminal": "t1", "keys": ["ctrl+c", "alt+b", "backspace", "shift+tab"]}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.raw_sent_when(|r| !r.is_empty()),
+        [("t1".to_string(), b"\x03\x1bb\x7f\x1b[Z".to_vec())]
+    );
+}
+
+#[test]
+fn typing_straight_in_goes_only_to_a_plain_shell() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(
+        dir.path(),
+        vec![shell_terminal(), claude_terminal("t1", "/w/p", "done")],
+    );
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    let r = phone.call("agent.type", json!({"terminal": "s1", "text": "ls -l"}));
+    assert_eq!(r["result"], json!({}), "{r}");
+    assert_eq!(
+        hc.raw_sent_when(|r| !r.is_empty()),
+        [("s1".to_string(), b"ls -l".to_vec())]
+    );
+    // An agent's screen may hold a prompt a letter would answer; keys are keys.
+    for (t, text) in [("t1", "y"), ("s1", "a\r"), ("s1", "\u{1b}[A"), ("s1", "")] {
+        let r = phone.call("agent.type", json!({"terminal": t, "text": text}));
+        assert_eq!(r["error"]["code"], -32602, "{t} {text:?}: {r}");
+    }
+    assert_eq!(hc.raw_sent().len(), 1);
+}
+
+#[test]
+fn typing_straight_in_is_refused_when_an_agent_now_runs_in_the_shell() {
+    let dir = tempfile::tempdir().unwrap();
+    let hc = FakeHc::start(dir.path(), vec![shell_terminal()]);
+    let mut phone = Phone::start(dir.path(), &hc.path);
+    phone.hello();
+    // The cache still says shell; the live terminal runs claude.
+    let mut now = shell_terminal();
+    now["foreground"] = json!({"pid": 2, "name": "claude", "argv": ["claude"], "cwd": "/w/p"});
+    hc.replace_terminals_quietly(vec![now]);
+    let r = phone.call("agent.type", json!({"terminal": "s1", "text": "y"}));
+    assert!(r["error"].is_object(), "{r}");
+    assert!(hc.raw_sent().is_empty());
 }

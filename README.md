@@ -68,13 +68,13 @@ Each machine serves its agents from herdr-core, from tmux, or from both. Test lo
 | Agents from | What the phone gets |
 |---|---|
 | **herdr-core** | Everything on this page. |
-| **tmux** | Every pane of your tmux server as an agent: the list, the chat, the live screen, sending messages and keys, answering prompts, Stop, End (with a hold), and New agent. |
+| **tmux** | Every pane of your tmux server as an agent: the list, the chat, the live screen, sending messages and keys, attaching photos and files, switching the model, answering prompts, Stop, End (with a hold), and New agent. |
 | **Both** | herdr-core's agents and tmux's panes in one list. An agent herdr-core runs inside a tmux pane is listed once, as herdr-core's. New agents start in herdr-core. |
 
 What tmux cannot do yet:
 
 - Only tmux's default server is read (the one plain `tmux` starts); servers on their own socket (`tmux -L` or `-S`) are not.
-- Model control is unavailable for an agent in a pane: the model row says why. Photos and files cannot be attached.
+- Attached photos and files land in `~/.local/state/pocketdevdesk/files/<pane>/` on the machine.
 - An agent's state is read from its screen: a prompt shows as needing you, an agent at work as working (so Stop is offered), a shell as idle, anything else as unknown rather than guessed.
 - Each pane is labelled with where it lives, such as `tmux work:1.0` (session, window, pane), so two agents in the same folder are told apart.
 - The live screen is redrawn from tmux about four times a second.

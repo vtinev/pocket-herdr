@@ -576,7 +576,7 @@ fn terminals(agents: &Value) -> Vec<String> {
         .collect()
 }
 
-/// What an agent in a tmux pane can do in this release (`tmux::GRANTS`).
+/// What an agent in a tmux pane can do (`tmux::GRANTS`): everything an agent can.
 const GRANTED: &[&str] = &[
     "screen",
     "history",
@@ -585,32 +585,8 @@ const GRANTED: &[&str] = &[
     "answer",
     "interrupt",
     "end",
+    "model",
 ];
-
-/// Why it cannot do the rest (`launch` belongs to the machine: no reason).
-fn tmux_reasons() -> Value {
-    let mut reasons = serde_json::Map::new();
-    for c in [
-        "screen",
-        "history",
-        "keys",
-        "send",
-        "answer",
-        "interrupt",
-        "end",
-        "model",
-    ] {
-        if !GRANTED.contains(&c) {
-            let why = if c == "model" {
-                "Model control isn't available for tmux yet"
-            } else {
-                "Not available for tmux yet"
-            };
-            reasons.insert(c.to_string(), json!(why));
-        }
-    }
-    Value::Object(reasons)
-}
 
 #[test]
 fn tmux_panes_are_listed_with_what_they_can_do() {
@@ -629,7 +605,10 @@ fn tmux_panes_are_listed_with_what_they_can_do() {
     assert_eq!(claude["cwd"], "/w/a");
     assert_eq!(claude["backend"], "tmux");
     assert_eq!(claude["capabilities"], json!(GRANTED));
-    assert_eq!(claude["unavailable_reasons"], tmux_reasons());
+    assert!(
+        claude["unavailable_reasons"].is_null(),
+        "nothing refused: {r}"
+    );
     let shell = &agents[1];
     assert_eq!(shell["kind"], "shell");
     assert_eq!(shell["title"], "b");
@@ -675,8 +654,12 @@ fn a_change_in_tmux_reaches_the_watching_phone() {
         "%1 101 0 9 100\n",
         "%1 0.0 work:fix the build\n",
     );
-    let n = phone.notification("agents.changed");
-    assert_eq!(n["params"]["removed"], json!(["tmux-2"]), "{n}");
+    // A busy machine may first send pane 2's settled phase; the removal follows.
+    let removed = (0..5)
+        .map(|_| phone.notification("agents.changed"))
+        .find(|n| n["params"]["removed"] != json!([]))
+        .expect("pane 2's removal");
+    assert_eq!(removed["params"]["removed"], json!(["tmux-2"]), "{removed}");
 }
 
 #[test]
@@ -1389,10 +1372,15 @@ fn real_what_the_phone_types_into_a_pane_arrives_exactly() {
         json!({"terminal": "tmux-0", "text": "stale", "run_id": "t1"}),
     );
     assert_eq!(r["error"]["code"], -32044, "{r}");
-    // Model control stays unavailable.
+    // A shell has no model picker: refused, nothing typed (checked below).
     let r = phone.call("agent.models", json!({"terminal": "tmux-0"}));
-    assert_eq!(r["error"]["code"], -32045, "{r}");
-    assert_eq!(r["error"]["data"], json!({"capability": "model"}));
+    assert!(
+        r["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("can't be switched"),
+        "{r}"
+    );
     let r = phone.call("agent.send", json!({"terminal": "tmux-0", "text": "last"}));
     assert_eq!(r["result"]["sent"], "trusted", "{r}");
     want.extend(pasted("last"));
@@ -1917,22 +1905,74 @@ fn real_start_opens_a_window_in_session_pocket_and_leaves_the_desktop_alone() {
     );
     assert!(!home.join("pwned").exists() && !Path::new(&cwd).join("pwned").exists());
 
-    // Templates are herdr-core's; an agent not installed is refused; files cannot be put.
+    // Templates are herdr-core's; an agent not installed is refused.
     let r = phone.call("agent.start", json!({"template": "reviewer", "cwd": cwd}));
     assert_eq!(r["error"]["code"], -32602, "{r}");
     let r = phone.call("agent.start", json!({"kind": "codex", "cwd": cwd}));
     assert_eq!(r["error"]["code"], -32602, "{r}");
-    let r = phone.call(
-        "agent.put",
-        json!({"terminal": "tmux-2", "name": "a.png", "data": "AA=="}),
-    );
-    assert_eq!(r["error"]["code"], -32045, "{r}");
-    assert_eq!(
-        r["error"]["message"],
-        "Attaching files isn't available for tmux yet"
-    );
+    // A file lands in pocketd's own folder for the pane, never over an earlier one.
+    let files = home.join(".local/state/pocketdevdesk/files/tmux-2");
+    for (want, data) in [("a.png", "AA=="), ("a-2.png", "AQ==")] {
+        let r = phone.call(
+            "agent.put",
+            json!({"terminal": "tmux-2", "name": "a.png", "data": data}),
+        );
+        let path = files.join(want);
+        assert_eq!(r["result"]["path"], json!(path), "{r}");
+        assert_eq!(fs::read(&path).unwrap().len(), 1);
+    }
+    for (name, data) in [("../a.png", "AA=="), ("b.png", "not base64")] {
+        let r = phone.call(
+            "agent.put",
+            json!({"terminal": "tmux-2", "name": name, "data": data}),
+        );
+        assert_eq!(r["error"]["code"], -32602, "{name}: {r}");
+    }
     let panes = private.run(&["list-panes", "-a", "-F", "#{pane_id}"]);
     assert_eq!(panes, "%0\n%1\n%2\n%3\n");
+}
+
+#[test]
+fn real_a_folder_named_like_a_tmux_format_is_just_a_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let home = dir.path();
+    // `#(...)` in tmux's `-c` would run: here it would drop `pwned` in the server's HOME.
+    let cwd = folder(home, "x#(cd;touch pwned)");
+    let out = Command::new(private.wrapper())
+        .args(["new-session", "-d", "-s", "desk", "--", "sleep", "100031"])
+        .env("HOME", home)
+        .env("SHELL", "/bin/sh")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let mut phone = serve_launcher(home, &private, "tmux");
+    phone.hello();
+    let r = phone.call("agent.start", json!({"kind": "shell", "cwd": cwd}));
+    let t = r["result"]["terminal"].as_str().unwrap().to_string();
+    let pane = format!("%{}", t.trim_start_matches("tmux-"));
+    until(|| {
+        private
+            .run(&["display-message", "-p", "-t", &pane, "#{pane_current_path}"])
+            .trim()
+            == cwd
+    });
+    assert!(!home.join("pwned").exists());
+}
+
+#[test]
+fn a_file_for_an_unlisted_tmux_address_is_refused_and_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut phone = serve_with(dir.path(), &dir.path().join("none.sock"), "tmux");
+    phone.hello();
+    let r = phone.call(
+        "agent.put",
+        json!({"terminal": "tmux-/../../.ssh", "name": "a.png", "data": "AA=="}),
+    );
+    assert_eq!(r["error"]["code"], -32040, "{r}");
+    assert!(!dir.path().join(".local").exists());
 }
 
 #[test]

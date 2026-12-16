@@ -304,9 +304,9 @@ desk, `tmux new -s desk` in a visible terminal: one pane runs `claude` in ~/ph-t
 pane (`Ctrl-b %`) a plain shell. Keep that terminal on screen throughout.
 
 1. **Found and chosen:** Machines → Add the tmux-only machine → Test. Expect "Found tmux …" and
-   tmux proposed under "Agents from"; Save. Both panes are on the list; the Claude chat's model
-   row is dimmed with "Model control isn't available for tmux yet"; attaching a photo says
-   "Attaching files isn't available for tmux yet" and keeps the typed text.
+   tmux proposed under "Agents from"; Save. Both panes are on the list. In the Claude chat,
+   type `/` (its skills are listed), switch the model from its row, and attach a photo: its
+   path goes with the next message and Claude can read it.
 2. **The desktop keeps its window:** open the Claude pane's chat, then its live screen; send a
    message, press Esc and arrows from the screen keyboard. At the desk the panes keep their
    size, the same pane stays current, and the message arrives once.

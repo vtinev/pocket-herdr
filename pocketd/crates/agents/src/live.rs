@@ -29,12 +29,16 @@ pub fn live_text(kind: AgentKind, screen: &str) -> Option<String> {
 /// offers to interrupt. Claude 2.1.348 draws no status line while it streams a long
 /// answer; only its footer ("… · esc to interrupt") says it is busy.
 pub fn shows_working(kind: AgentKind, screen: &str) -> bool {
-    live_text(kind, screen).is_some()
-        || (kind == AgentKind::Claude
-            && screen
-                .lines()
-                .rfind(|l| !l.trim().is_empty())
-                .is_some_and(|l| l.trim_end().ends_with("esc to interrupt")))
+    let footer = screen.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("");
+    match kind {
+        // agy keeps its last reply above the input when done: only its footer says it is
+        // busy ("esc to cancel"; "? for shortcuts" when idle, seen in agy 1.5.32).
+        AgentKind::Agy => footer.starts_with("esc to cancel"),
+        AgentKind::Claude => {
+            live_text(kind, screen).is_some() || footer.trim_end().ends_with("esc to interrupt")
+        }
+        _ => live_text(kind, screen).is_some(),
+    }
 }
 
 /// Antigravity: what follows the submitted prompt, above the input box (a separator, the
@@ -210,7 +214,7 @@ fn codex(screen: &str) -> Option<String> {
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let status = lines
         .iter()
-        .rposition(|l| l.starts_with("• ") && l.contains("esc to interrupt"))?;
+        .rposition(|l| l.starts_with("• Working (") && l.contains("esc to interrupt"))?;
     let head = lines[status].replace(" • esc to interrupt", "");
     let head = head.split(" · /ps to view").next().unwrap_or(&head);
     let mut out = vec![tidy(head)];
@@ -288,6 +292,20 @@ mod tests {
         let b = live_text(AgentKind::Agy, &screen(&["⣯  Generating..."]));
         assert_eq!(a.as_deref(), Some("Generating…"));
         assert_eq!(a, b, "a spinner frame is not a change");
+    }
+
+    #[test]
+    fn agy_is_working_only_while_its_footer_offers_to_cancel() {
+        let read = |n: &str| {
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+            std::fs::read_to_string(root.join("../../../fixtures/agy/live").join(n)).unwrap()
+        };
+        assert!(!shows_working(AgentKind::Agy, &read("01-idle-fresh.txt")));
+        assert!(shows_working(
+            AgentKind::Agy,
+            &read("02-working-generating.txt")
+        ));
+        assert!(!shows_working(AgentKind::Agy, &read("03-done.txt")));
     }
 
     #[test]
@@ -467,6 +485,11 @@ mod tests {
             }
             assert!(text.lines().count() <= LIVE_LINES);
         }
+    }
+
+    #[test]
+    fn a_codex_reply_mentioning_esc_is_not_working() {
+        assert_eq!(codex("• Done. Press esc to interrupt a run.\n\n› \n"), None);
     }
 
     #[test]
