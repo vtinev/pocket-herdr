@@ -62,7 +62,13 @@ fn the_log_reaches_the_cli_on_stdin_from_an_empty_folder() {
     let text = r["result"]["text"]
         .as_str()
         .unwrap_or_else(|| panic!("{r}"));
-    assert!(text.contains("argv:-p --model haiku\n"), "{text}");
+    // Tools off: the log is untrusted text.
+    assert!(
+        text.contains(
+            "argv:-p --tools  --strict-mcp-config --permission-mode dontAsk --model haiku\n"
+        ),
+        "{text}"
+    );
     let cwd = text
         .lines()
         .find_map(|l| l.strip_prefix("cwd:"))
@@ -87,7 +93,10 @@ fn no_model_means_no_model_flag() {
     let (_hc, mut phone) = phone(dir.path(), "hi");
     let r = summarize(&mut phone, "claude", "");
     let text = r["result"]["text"].as_str().unwrap();
-    assert!(text.starts_with("argv:-p\n"), "{text}");
+    assert!(
+        text.starts_with("argv:-p --tools  --strict-mcp-config --permission-mode dontAsk\n"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -137,4 +146,20 @@ fn transcript_returns_formatted_messages() {
     assert!(text.contains("User: check the tests"), "{text}");
     assert!(text.contains("Agent: Fixed the parser."), "{text}");
     assert_eq!(r["result"]["truncated"], false);
+}
+
+#[test]
+fn a_cli_that_writes_a_lot_to_stderr_is_not_cut_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone) = phone(dir.path(), "hi");
+    // Far past the 4 KiB kept of stderr: a pipe closed at the cap would kill `head` (EPIPE).
+    let p = dir.path().join("bin/opencode");
+    fs::write(
+        &p,
+        "#!/bin/sh\ncat >/dev/null\nhead -c 1000000 /dev/zero >&2 || exit 9\necho \"perm:$OPENCODE_PERMISSION\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    let r = summarize(&mut phone, "opencode", "");
+    assert_eq!(r["result"]["text"], r#"perm:{"*":"deny"}"#, "{r}");
 }
