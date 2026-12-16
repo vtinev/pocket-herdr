@@ -13,6 +13,20 @@ class Toasts extends ChangeNotifier {
   }
 }
 
+/// The toast for widgets deep in a screen that have no other way to it (a chat
+/// message's Copy). The same one toast, handed down.
+class ToastScope extends InheritedWidget {
+  const ToastScope({super.key, required this.toasts, required super.child});
+
+  final Toasts toasts;
+
+  static Toasts? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ToastScope>()?.toasts;
+
+  @override
+  bool updateShouldNotify(ToastScope old) => old.toasts != toasts;
+}
+
 /// Shows [toasts] messages as a snack bar over [child].
 class ToastHost extends StatefulWidget {
   const ToastHost({super.key, required this.toasts, required this.child});

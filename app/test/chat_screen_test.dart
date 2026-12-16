@@ -785,7 +785,8 @@ void main() {
     expect(find.text('−1'), findsOneWidget);
     await tester.tap(find.text('a.dart'));
     await tester.pump();
-    expect(find.text('+one'), findsOneWidget);
+    // One selectable block, so a copied stretch keeps its line breaks.
+    expect(find.textContaining('+one\n+two'), findsOneWidget);
   });
 
   testWidgets('a_cut_diff_says_it_shows_the_start', (tester) async {
