@@ -47,6 +47,13 @@ class _FakeLocalAi implements LocalAi {
   Future<void> cancelDownload(int id) async {}
 
   @override
+  Future<void> installEngine() async {}
+  @override
+  Future<void> removeEngine() async {}
+  @override
+  Future<void> warm(String modelPath) async {}
+
+  @override
   Future<void> unload() async {}
 }
 

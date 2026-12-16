@@ -19,6 +19,20 @@ class _FakePhone implements LocalAi {
   final steps = <ModelDownload?>[];
   final cancelled = <int>[];
   PhoneModel? started;
+  bool engine = false;
+  int engineInstalls = 0;
+
+  @override
+  Future<void> installEngine() async {
+    engineInstalls++;
+    engine = true;
+  }
+
+  @override
+  Future<void> removeEngine() async => engine = false;
+
+  @override
+  Future<void> warm(String modelPath) async {}
 
   @override
   Future<String?> modelsDir() async => dir;
@@ -42,8 +56,11 @@ class _FakePhone implements LocalAi {
   Future<void> cancelDownload(int id) async => cancelled.add(id);
 
   @override
-  Future<LocalAiStatus> status() async =>
-      const LocalAiStatus(nano: NanoStatus.unavailable, liteRtSupported: true);
+  Future<LocalAiStatus> status() async => LocalAiStatus(
+    nano: NanoStatus.unavailable,
+    liteRtSupported: true,
+    engineReady: engine,
+  );
 
   @override
   Future<void> downloadNano() async {}
@@ -111,6 +128,12 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(phone.started, qwen);
+    expect(
+      phone.engineInstalls,
+      1,
+      reason: 'the first model brings the engine',
+    );
+    expect(find.text('On this phone · runs every open model'), findsOneWidget);
     expect(ai.download?.file, qwen.file);
     expect(find.text('50%'), findsOneWidget);
 
@@ -143,5 +166,16 @@ void main() {
     expect(phone.cancelled, [7]);
     expect(ai.download, isNull);
     expect(ai.liteRtModelPath, isNull);
+  });
+
+  test('only the listed models run on the GPU', () {
+    final dir = '/data/models';
+    for (final m in PhoneModel.all) {
+      expect(PhoneModel.gpuTested('$dir/${m.file}'), isTrue, reason: m.file);
+    }
+    // The int8 Qwen file of 0.17.0 answered garbage on the GPU; imports are unknown.
+    expect(PhoneModel.gpuTested('$dir/Qwen3-0.6B.litertlm'), isFalse);
+    expect(PhoneModel.gpuTested('$dir/mine.task'), isFalse);
+    expect(PhoneModel.gpuTested(null), isFalse);
   });
 }
