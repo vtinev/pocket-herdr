@@ -648,6 +648,7 @@ class ChatViewModel extends ChangeNotifier {
     AgentKind.claude,
     AgentKind.codex,
     AgentKind.opencode,
+    AgentKind.agy,
   }.contains(agent.kind);
 
   /// `/model` typed on its own opens the model sheet instead of reaching the agent,

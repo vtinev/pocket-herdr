@@ -140,12 +140,26 @@ void main() {
   });
 
   testWidgets('an_agent_without_a_known_picker_has_no_switch', (tester) async {
-    final (vm, _, _) = await _open(tester, kind: AgentKind.agy);
+    final (vm, _, _) = await _open(tester, kind: AgentKind.gemini);
     expect(vm.canSwitchModel, isFalse);
     expect(find.byIcon(Icons.expand_more), findsNothing);
     await tester.tap(find.byKey(const Key('model-switch')));
     await tester.pumpAndSettle();
     expect(find.text('Sonnet 5.5'), findsNothing);
+  });
+
+  testWidgets('agy_switches_and_says_it_becomes_the_default', (tester) async {
+    final (vm, backend, _) = await _open(tester, kind: AgentKind.agy);
+    expect(vm.canSwitchModel, isTrue);
+    await tester.tap(find.byKey(const Key('model-switch')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text("Also becomes agy's default for new sessions."),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('model-Sonnet 5.5')));
+    await tester.pumpAndSettle();
+    expect(backend.modelsSet, ['Sonnet 5.5']);
   });
 
   testWidgets('the_chat_menu_has_the_model_too', (tester) async {
