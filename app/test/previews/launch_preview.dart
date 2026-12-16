@@ -9,7 +9,6 @@ import 'package:pocketdevdesk/data/models/chat_state.dart';
 import 'package:pocketdevdesk/data/wire/chat_event.dart';
 import 'package:pocketdevdesk/ui/chat/chat_screen.dart';
 import 'package:pocketdevdesk/ui/chat/chat_view_model.dart';
-import 'package:pocketdevdesk/ui/files/file_viewer.dart';
 import 'package:pocketdevdesk/ui/home/home_screen.dart';
 import 'package:pocketdevdesk/ui/mods/home_strips.dart';
 import 'package:pocketdevdesk/ui/mods/mod_page.dart';
@@ -17,11 +16,10 @@ import 'package:pocketdevdesk/ui/shell/toast.dart';
 import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
 import '../support/chat_fakes.dart';
-import '../support/files_fakes.dart';
 import '../support/home_fakes.dart';
 import '../support/mods_fakes.dart';
 import 'screens_preview.dart'
-    show agents, DemoInfo, home, modsWithStrip, note, now, quotas, setUpPhone;
+    show agents, DemoInfo, home, modsWithStrip, now, quotas, setUpPhone;
 import 'widget_replica.dart';
 
 const out = '../../../docs/images/launch/screens';
@@ -180,22 +178,5 @@ void main() {
       ),
     );
     await shot(tester, 'mod');
-  });
-
-  testWidgets('editor', (tester) async {
-    await setUpPhone(tester);
-    const path = '/home/dev/work/shop-web/RELEASE.md';
-    final files = FakeFiles()..files[path] = textFile(path, note);
-    await tester.pumpWidget(
-      app(
-        FileViewer(
-          files: files,
-          machineId: 'workstation',
-          machineName: 'Workstation',
-          path: path,
-        ),
-      ),
-    );
-    await shot(tester, 'editor');
   });
 }

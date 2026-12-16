@@ -12,7 +12,7 @@ you can. PocketDevDesk never runs one by itself: every mod arrives switched off,
 after you switch it on for that machine. Read a mod's files (at least `mod.json` and the
 program it names) before you switch it on, as you would any script from the internet.
 
-![A mod page with meters next to the Python script that draws it](images/pocketdevdesk-mods.png)
+![Plan Quotas and sample JSON from a disk usage script](images/launch/5-notes-mods.png)
 
 ## Your first mod in five minutes
 

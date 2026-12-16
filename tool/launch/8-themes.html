@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+.copy { width:2240px; top:190px }
+h1 { display:flex; align-items:center; gap:40px }
+h1 .pill { font-size:30px; letter-spacing:0; font-weight:500; height:68px }
+.lede { max-width:2000px; margin-top:24px }
+.label { position:absolute; width:304px; text-align:center; font-size:30px; color:var(--soft) }
+</style>
+<div class="copy">
+  <h1>Seven themes. One loud thing. <span class="pill"><i data-icon="type"></i>Chat and terminal text sizes, separately</span></h1>
+  <p class="lede">In every theme only what needs you stands out.</p>
+</div>
+<script src="kit.js"></script>
+<script>
+const t = [['dark','Dark'],['oled','OLED'],['light','Light'],['terminal','Terminal'],['nord','Nord'],['gruvbox','Gruvbox'],['catppuccin','Catppuccin']];
+t.forEach(([id, name], i) => {
+  const x = 150 + i * 323;
+  phone(`home-${id}`, x, 540, 304, { dir: 'readme', dark: id === 'light', scale: .5 });
+  document.body.insertAdjacentHTML('beforeend', `<div class="label" style="left:${x}px;top:1200px">${name}</div>`);
+});
+</script>

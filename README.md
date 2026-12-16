@@ -5,46 +5,72 @@
 # PocketDevDesk
 
 **Supervise the coding agents on your machines from your phone.**<br>
-One list of every agent, a native chat for each, and safe answers to their questions in seconds.
+See who needs you, review the command and reply from Android.
 
 [![CI](https://github.com/vtinev/pocketdevdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/vtinev/pocketdevdesk/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/vtinev/pocketdevdesk?include_prereleases)](https://github.com/vtinev/pocketdevdesk/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 ![Android](https://img.shields.io/badge/Android-7%2B-2b3137?logo=android&logoColor=white)
 
-[Get started](#get-started) · [Features](#what-you-can-do) · [Mods](#mods) · [Contributing](#contributing)
+[Get started](#get-started) · [Features](#what-you-can-do) · [Experimental AI](#experimental-ai) · [Mods](#mods) · [Contributing](#contributing)
 
 </div>
 
-![PocketDevDesk: a chat with a coding agent and the agent list with two answers waiting](docs/images/pocketdevdesk-hero.png)
+![PocketDevDesk: the Android agent list with a question and a command awaiting approval](docs/images/launch/1-needs-you.png)
 
-PocketDevDesk is an Android app for people who let coding agents work on their own machines while they are somewhere else. It works with [herdr-core](https://herdr.dev), which runs the agents in terminals. The app connects over SSH, installs a small companion (`pocketd`) next to herdr-core, and shows you what every agent is doing.
+PocketDevDesk is a free, open-source Android app for coding agents running in [herdr-core](https://herdr.dev), tmux or both. Connect to your Linux or WSL machines over SSH. No PocketDevDesk account, relay or telemetry.
 
-- **Answers come to you.** An agent waiting for a permission or a question sits at the top of the list, with the exact command it wants to run. Tap to answer, or hold for anything risky.
-- **Every agent, one chat.** Claude Code, Codex, OpenCode and Antigravity show up as the same clean chat, with diffs, tool calls and a live terminal when you need it. Gemini, omp and pi are in the list and open in their live terminal.
-- **Your machines, nothing in between.** The phone talks to your machines over SSH. No account, no cloud relay, no telemetry; the only other request is a daily update check to GitHub.
-- **Early release (0.x).** Agents change their screens often; a new agent version can need a fix before the app reads it right.
+- **Review a request.** Questions and permissions rise to the top. Read the command before approving it. Risky actions require a hold.
+- **Check the work.** Read diffs and tool calls in native chats for Codex, Claude Code, OpenCode and Antigravity. Gemini, omp and pi open in a live terminal. Preview a running dev server in your phone’s browser over SSH.
+- **Steer the next step.** Send a screenshot or file, switch models, stop an agent or start another in a project folder.
+- **Add a mod.** Track plan usage, disk space or Git activity on your home screen with [mods](#mods).
+
+These are **core features** in the early 0.x releases. Agent screen changes can affect prompt detection. **[Session summaries and project Q&A](#experimental-ai) are experimental** and off by default. You can use all the controls above without enabling them.
 
 ## A quick tour
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/pocketdevdesk-themes.png" alt="The agent list in seven themes: Dark, OLED, Light, Terminal, Nord, Gruvbox and Catppuccin"></td>
-    <td width="50%"><img src="docs/images/pocketdevdesk-mods.png" alt="A Plan Quotas mod page with usage meters, the Python script that draws it, and the Settings screen"></td>
+    <td width="50%"><img src="docs/images/launch/2-chat.png" alt="Session chat beside the Dart patch for a login crash"></td>
+    <td width="50%"><img src="docs/images/launch/5-notes-mods.png" alt="Plan Quotas beside sample JSON from a disk usage script"></td>
   </tr>
   <tr>
-    <td><strong>Seven themes, one loud colour.</strong> Dark, true-black OLED, Light and Terminal, plus Nord, Gruvbox and Catppuccin. In every theme only what needs you stands out. Chat and terminal text sizes are yours to set.</td>
-    <td><strong>Mods.</strong> Add your own pages and home screen lines with any script that prints JSON: plan quotas, disk space, CI status, whatever you watch.</td>
+    <td><strong>Native chat.</strong> Expand a tool call to see a diff or test output. Attach a log or screenshot to your reply.</td>
+    <td><strong>Mods.</strong> Pick Plan Quotas, Disk, Git work or System load from the gallery. Turn a script that prints JSON into a page, home screen strip or widget.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/pocketdevdesk-widgets.png" alt="An Android home screen with a rings widget for plan usage and an agents widget, beside the Plan Quotas page"></td>
-    <td width="50%"><img src="docs/images/pocketdevdesk-notes.png" alt="A Markdown note on a machine shown formatted, and the same note being edited with a Save button"></td>
+    <td width="50%"><img src="docs/images/launch/3-widgets.png" alt="Android widgets for plan usage and agents waiting for an answer"></td>
+    <td width="50%"><img src="docs/images/launch/7-notes.png" alt="A Markdown note on a machine shown formatted, and the same note being edited with a Save button"></td>
   </tr>
   <tr>
     <td><strong>Home screen widgets.</strong> Every agent with what needs you first, and your plan usage as rings. Resize them, scroll them, refresh with a tap; mods can draw their own.</td>
     <td><strong>Edit notes on your machines.</strong> Markdown and text files open formatted. Edit and save from the phone; if an agent changed the file meanwhile, the app asks first.</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/launch/4-private.png" alt="Android connects directly over SSH to Linux or WSL running herdr-core or tmux"></td>
+    <td width="50%"><img src="docs/images/launch/8-themes.png" alt="The agent list in seven themes: Dark, OLED, Light, Terminal, Nord, Gruvbox and Catppuccin"></td>
+  </tr>
+  <tr>
+    <td><strong>Direct SSH.</strong> Check a dev server in your phone’s browser through the same connection you use for your agents.</td>
+    <td><strong>Seven themes.</strong> Dark, true-black OLED, Light and Terminal, plus Nord, Gruvbox and Catppuccin. In every theme only what needs you stands out. Chat and terminal text sizes are yours to set.</td>
+  </tr>
 </table>
+
+## Experimental AI
+
+![Experimental session summaries and project questions with a choice of phone, machine or custom endpoint](docs/images/launch/6-ai.png)
+
+Choose a model in **Settings → AI (Experimental)** to enable both features. Hold a session and choose **Summarize** to catch up on its transcript. In **Projects**, ask a read-only question such as “How is this project structured?” and check the sources alongside the answer.
+
+| Where it runs | What to expect |
+|---|---|
+| On a supported phone | Use Gemini Nano where available, or download an open model such as Gemma or Qwen on compatible arm64 devices. Inference runs locally. Downloads need a network connection and storage. |
+| On your machine | Use your Claude, Codex or OpenCode CLI. Its provider settings and token charges apply. |
+| At a custom endpoint | The phone sends the request and context to the OpenAI-compatible endpoint you configure. Use a provider you trust with your code. |
+
+**After v0.17.1, in the source tree.** The first open model downloads its engine on demand. Supported models can use the GPU, with CPU fallback. These changes are part of experimental AI.
+
+Context can include session text or a project snapshot with file names, Git history, documentation and code snippets. Check generated answers against the originals. The app also contacts GitHub for updates.
 
 ## How it works
 
@@ -59,7 +85,7 @@ flowchart LR
     D -.->|"runs"| M["your mods"]
 ```
 
-The app never runs anything on a machine except `pocketd`, which it installs into `~/.pocketdevdesk/bin` after checking its SHA-256. `pocketd` reads the agents' own logs to build the chat and talks to herdr-core, or tmux, for everything else.
+The app installs its companion `pocketd` into `~/.pocketdevdesk/bin` after checking its SHA-256. `pocketd` reads the agents' own logs to build the chat and uses herdr-core or tmux to interact with sessions.
 
 ## Backends
 
@@ -67,7 +93,7 @@ Each machine serves its agents from herdr-core, from tmux, or from both. Test lo
 
 | Agents from | What the phone gets |
 |---|---|
-| **herdr-core** | Everything on this page. |
+| **herdr-core** | Sessions managed by herdr-core, including native chat for supported agents and live terminal access. |
 | **tmux** | Every pane of your tmux server as an agent: the list, the chat, the live screen, sending messages and keys, attaching photos and files, switching the model, answering prompts, Stop, End (with a hold), and New agent. |
 | **Both** | herdr-core's agents and tmux's panes in one list. An agent herdr-core runs inside a tmux pane is listed once, as herdr-core's. New agents start in herdr-core. |
 
@@ -91,8 +117,7 @@ What tmux cannot do yet:
 | **Native chat** | Messages, tool calls, diffs and plans, rendered the same for Claude Code, Codex, OpenCode and Antigravity, with Claude Code's subagents as threads. Send messages, attach photos and files, switch the model, use slash commands. |
 | **Live terminal** | Open an agent's real terminal when the chat isn't enough, with keys for Esc, Tab, Ctrl, Alt and an arrow pad. Type straight into a plain terminal. |
 | **Select and copy** | Long-press to select text in a chat, copy a whole reply, or freeze a terminal's screen to select and copy from it. |
-| **Session actions** | Hold a session to pin it, end it, or summarize what it did and what is still going on. A session that finished while you were away says Done. |
-| **AI, optional** | Summaries run on your machine with your own Claude, Codex or OpenCode, and use your tokens. Off until you pick a model in Settings; marked ✦ wherever it is used. |
+| **Session actions** | Hold a session to pin it or end it. [Experimental AI](#experimental-ai) adds Summarize. A session that finished while you were away says Done. |
 | **Projects** | Agents grouped by project with their git branch and logo. Start a new agent in any folder. |
 | **Home screen widgets** | An agents widget (what needs you first, tap a row for its chat) and mod widgets such as Plan Quotas' usage rings. They never poll: the app updates them, and ↻ refreshes. |
 | **Files and notes** | Browse any folder, view code and pictures, save files to the phone, and edit `.md` and `.txt` files without ever overwriting an agent's change. |
@@ -157,8 +182,7 @@ If the dev server answers with a "blocked host" or "invalid host header" page, i
 tool/check.sh            # format, clippy, cargo test, flutter analyze, flutter test
 tool/check.sh --quick    # the fast subset
 tool/dev-apk.sh          # a signed release APK with freshly built pocketd binaries
-tool/previews.sh         # the README images, rendered from the real widgets
-tool/launch.sh           # the launch gallery in docs/images/launch
+tool/launch.sh           # every README and launch image, rendered from the real widgets
 ```
 
 You need Flutter (stable), Rust with the `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` targets, and the Android SDK.

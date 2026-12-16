@@ -1,32 +1,40 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="kit.js"></script></head><body>
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css">
 <style>
-.machine { position: absolute; left: 1700px; width: 690px; height: 250px; border: 2.5px solid var(--ink);
-  border-radius: 28px; padding: 34px 40px; background: var(--card); }
-.machine b { font-size: 38px; font-weight: 620; letter-spacing: -.6px; }
-.machine code { display: block; margin-top: 14px; font: 500 25px Mono, monospace; color: var(--soft); }
-.machine span { display: block; margin-top: 22px; font: 500 24px Mono, monospace; color: var(--muted); }
-.phone { position: absolute; left: 1010px; top: 520px; width: 230px; height: 480px; border: 2.5px solid var(--ink);
-  border-radius: 40px; display: grid; place-items: center; background: var(--card); }
-.ssh { position: absolute; z-index: 3; font: 600 26px Mono, monospace; background: var(--paper); padding: 4px 14px; }
+.copy { width:2240px }
+.flow { position:absolute; left:150px; top:540px; width:2240px; display:flex; align-items:center }
+.lede { max-width:1500px }
+.node { flex:none; width:600px; height:230px; padding:44px; display:flex; gap:30px; align-items:flex-start }
+.node b { display:block; font-size:44px; letter-spacing:-.02em }
+.node p { font-size:32px; color:var(--soft); margin-top:8px; line-height:1.35 }
+.link { flex:1; min-width:150px; position:relative; height:2px; background:var(--line); margin:0 -2px }
+.link span { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:flex; align-items:center; gap:12px;
+  background:var(--ground); padding:0 22px; font:500 30px Mono,monospace; color:var(--soft); white-space:nowrap }
+.link i { width:34px; height:34px }
+.host { flex:none; position:relative; display:flex; align-items:center; padding:48px 40px; border:2px dashed rgba(255,255,255,.16); border-radius:56px }
+.host em { position:absolute; left:40px; top:-24px; background:var(--ground); padding:0 16px; font:500 30px Inter,sans-serif; font-style:normal; color:var(--muted) }
+.facts { position:absolute; left:150px; top:1060px; width:2240px; display:flex; gap:20px; flex-wrap:wrap }
+.preview { position:absolute; left:150px; bottom:130px; display:flex; align-items:center; gap:24px; font-size:36px; color:var(--soft) }
+.preview i { width:44px; height:44px }
 </style>
 <div class="copy">
-  <h1>Your machines, your keys. Nothing in between.</h1>
-  <p class="lede">The app speaks SSH straight to herdr-core on your own computers. A small companion runs beside it.</p>
+  <h1>Straight from your phone to your machine.</h1>
+  <p class="lede">Connect over SSH. The app installs a small companion on your Linux or WSL host, and nothing sits in between.</p>
 </div>
-<div class="facts"><b>No account.</b> No relay server.<br><b>No telemetry.</b> Apache 2.0.</div>
-<div class="phone"><div style="text-align:center"><script>document.write(crook(96))</script>
-  <div style="font:500 22px Mono,monospace;color:var(--muted);margin-top:18px">your phone</div></div></div>
-<div class="machine" style="top:290px"><b>Workstation</b><code>herdr-core + pocketd</code><span>Claude Code · Codex</span></div>
-<div class="machine" style="top:635px"><b>Home server</b><code>herdr-core + pocketd</code><span>OpenCode · Codex</span></div>
-<div class="machine" style="top:980px"><b>Laptop</b><code>herdr-core + pocketd</code><span>Antigravity · Claude Code</span></div>
-<div class="ssh" style="left:1350px;top:738px">SSH</div>
-<script>
-page(4, 5);
-const svg = document.querySelector('svg.lines');
-for (const y of [415, 760, 1105]) {
-  const p = document.createElementNS(NS, 'path');
-  p.setAttribute('d', `M1243,760H1500V${y}H1697`);
-  p.setAttribute('fill', 'none'); p.setAttribute('stroke', INK); p.setAttribute('stroke-width', '2.5');
-  svg.append(p);
-}
-</script></body></html>
+<div class="flow">
+  <div class="card node"><span class="tile"><i data-icon="phone"></i></span><div><b>PocketDevDesk</b><p>On your Android phone</p></div></div>
+  <div class="link"><span><i data-icon="lock"></i>SSH</span></div>
+  <div class="host"><em>Your Linux or WSL machine</em>
+  <div class="card node"><span class="tile"><i data-icon="terminal"></i></span><div><b>pocketd</b><p>Installed by the app. Reads the session logs.</p></div></div>
+  <div class="link"><span>socket</span></div>
+  <div class="card node"><span class="tile"><i data-icon="server"></i></span><div><b>herdr-core or tmux</b><p>Runs your agents, as before</p></div></div>
+  </div>
+</div>
+<div class="facts">
+  <span class="pill"><i data-icon="noUser"></i>No account</span>
+  <span class="pill"><i data-icon="cloud"></i>No relay server</span>
+  <span class="pill"><i data-icon="eyeOff"></i>No telemetry</span>
+  <span class="pill"><i data-icon="key"></i>A new key, your key or a password</span>
+  <span class="pill"><i data-icon="code"></i>Free and open source</span>
+</div>
+<div class="preview"><i data-icon="globe"></i>Web preview forwards one dev server port through the same SSH connection to your phone’s browser.</div>
+<script src="kit.js"></script>
