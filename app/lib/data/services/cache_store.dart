@@ -68,20 +68,37 @@ class FilePrefStore implements PrefStore {
 
   final File _file;
 
+  Map<String, Object?>? _mem;
+  Future<void> _chain = Future<void>.value();
+
   Future<Map<String, Object?>> _all() async {
+    final have = _mem;
+    if (have != null) return have;
     try {
-      return jsonDecode(await _file.readAsString()) as Map<String, Object?>;
+      return _mem =
+          jsonDecode(await _file.readAsString()) as Map<String, Object?>;
     } on Object {
-      return {};
+      return _mem = {};
     }
   }
 
   @override
-  Future<String?> read(String key) async => (await _all())[key] as String?;
+  Future<String?> read(String key) async {
+    await _chain.catchError((Object _) {});
+    return (await _all())[key] as String?;
+  }
 
+  // One write at a time: the map is kept in memory and each write waits for the last.
   @override
-  Future<void> write(String key, String value) async =>
-      _writeAtomic(_file, jsonEncode({...await _all(), key: value}));
+  Future<void> write(String key, String value) {
+    final next = _chain.catchError((Object _) {}).then((_) async {
+      final all = await _all();
+      all[key] = value;
+      await _writeAtomic(_file, jsonEncode(all));
+    });
+    _chain = next;
+    return next;
+  }
 }
 
 /// One file per chat, named from a hash of the key, so no machine or terminal name ever

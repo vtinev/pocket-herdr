@@ -86,7 +86,44 @@ Future<(SshLink, ReceivePort)> _previewLink() async {
   return (link, report);
 }
 
+/// A worker that never gets ready.
+Future<void> _silentWorker(List<Object?> init) async {
+  final toMain = init[0]! as SendPort;
+  final inbox = ReceivePort();
+  toMain.send(['port', inbox.sendPort]);
+  inbox.listen((_) {});
+}
+
 void main() {
+  test(
+    'closing_while_connecting_fails_the_connect_instead_of_hanging',
+    () async {
+      final link = SshLink(
+        version: '0.1.1',
+        sumsText: '',
+        loadAsset: (_) async => Uint8List(0),
+        worker: _silentWorker,
+      );
+      final connecting = link.connect(
+        const MachineProfile(
+          id: 'm1',
+          name: 'm',
+          host: 'h',
+          user: 'u',
+          auth: PasswordAuth('p'),
+        ),
+      );
+      final outcome = expectLater(
+        connecting,
+        throwsA(
+          isA<LinkError>().having((e) => e.kind, 'kind', LinkFailure.closed),
+        ),
+      );
+      await link.close();
+      await outcome;
+    },
+  );
+
   test('closing_lets_the_worker_shut_its_connection_down', () async {
     final report = ReceivePort();
     final link = SshLink(

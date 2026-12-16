@@ -106,6 +106,8 @@ class SshLink implements Link, PreviewTransport {
   final _previewOpens = <int, Completer<PreviewLease>>{};
   final _previews = <int, StreamController<void>>{};
   Isolate? _isolate;
+  Completer<void>? _ready;
+  int _epoch = 0; // bumped by every close, so a connect can tell it was closed
   ReceivePort? _inbox;
   SendPort? _toWorker;
   String? _hostKey;
@@ -133,13 +135,19 @@ class SshLink implements Link, PreviewTransport {
 
   @override
   Future<void> connect(MachineProfile profile) async {
-    await close();
+    final closing = close();
+    final epoch = _epoch;
+    await closing;
+    if (_epoch != epoch) {
+      throw const LinkError(LinkFailure.closed, 'the connection closed');
+    }
     _found = null;
     _hello = null;
     _states.add(LinkState.connecting);
     final inbox = ReceivePort();
     _inbox = inbox;
     final ready = Completer<void>();
+    _ready = ready;
     inbox.listen((Object? m) {
       final msg = m! as List<Object?>;
       switch (msg[0]) {
@@ -235,13 +243,19 @@ class SshLink implements Link, PreviewTransport {
           _previews.remove(msg[1])?.close();
       }
     });
-    _isolate = await Isolate.spawn(worker, <Object?>[
+    final spawned = await Isolate.spawn(worker, <Object?>[
       inbox.sendPort,
       jsonEncode(profile.toJson()),
       version,
       sumsText,
       workerExtra,
     ]);
+    if (_epoch != epoch) {
+      // Closed while spawning: nothing else knows this isolate, so it dies here.
+      spawned.kill(priority: Isolate.immediate);
+    } else {
+      _isolate = spawned;
+    }
     return ready.future;
   }
 
@@ -310,6 +324,14 @@ class SshLink implements Link, PreviewTransport {
 
   @override
   Future<void> close() async {
+    _epoch++;
+    final ready = _ready;
+    _ready = null;
+    if (ready != null && !ready.isCompleted) {
+      ready.completeError(
+        const LinkError(LinkFailure.closed, 'the connection closed'),
+      );
+    }
     final to = _toWorker;
     final isolate = _isolate;
     _toWorker = null;
@@ -335,6 +357,30 @@ class SshLink implements Link, PreviewTransport {
     _inbox?.close();
     _inbox = null;
     _failPending();
+  }
+}
+
+/// The key pairs in a PEM, or an [LinkFailure.authFailed] that says what is wrong with it:
+/// a wrong passphrase is the person's to fix, not something to retry.
+@visibleForTesting
+List<SSHKeyPair> parseIdentities(String pem, String? passphrase) {
+  try {
+    return SSHKeyPair.fromPem(pem, passphrase);
+  } on SSHKeyDecryptError {
+    throw const LinkError(
+      LinkFailure.authFailed,
+      'the key passphrase is wrong',
+    );
+  } on SSHKeyDecodeError catch (e) {
+    throw LinkError(
+      LinkFailure.authFailed,
+      'the key cannot be read: ${e.message}',
+    );
+  } on UnsupportedError catch (e) {
+    throw LinkError(
+      LinkFailure.authFailed,
+      'the key cannot be read: ${e.message}',
+    );
   }
 }
 
@@ -484,12 +530,19 @@ Future<void> _worker(List<Object?> init) async {
     required SSHHostkeyVerifyHandler verifyKey,
   }) async {
     final auth = profile.auth;
+    final List<SSHKeyPair>? identities;
+    try {
+      identities = auth is KeyAuth
+          ? parseIdentities(auth.privateKeyPem, auth.passphrase)
+          : null;
+    } on LinkError {
+      await socket.close();
+      rethrow;
+    }
     final c = SSHClient(
       socket,
       username: user,
-      identities: auth is KeyAuth
-          ? SSHKeyPair.fromPem(auth.privateKeyPem, auth.passphrase)
-          : null,
+      identities: identities,
       onPasswordRequest: auth is PasswordAuth ? () => auth.password : null,
       onVerifyHostKey: verifyKey,
       // Our own keepalive below: dartssh2's ping waits for its reply forever.
