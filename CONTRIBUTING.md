@@ -9,7 +9,8 @@ are all welcome.
   and Machines), the agent and its version, what you did and what you saw. A screenshot
   helps; blur hostnames and paths you'd rather keep private.
 - **An agent changed its screen.** Agents update often. Capture the new prompt with
-  `tool/capture.sh` (see [fixtures/](fixtures)) and open an issue or a pull request with
+  `tool/capture.sh`, or a prompt screen driven by hand with `tool/capture-screen.sh`
+  (see [fixtures/](fixtures)), and open an issue or a pull request with
   it. Fixtures come from real agents, never written by hand.
 - **Write a mod.** See [docs/MODS.md](docs/MODS.md). Small, dependency-free mods that
   many people would use can be bundled under `pocketd/mods/`.

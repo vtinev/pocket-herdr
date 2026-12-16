@@ -1,5 +1,5 @@
-//! Antigravity (agy): the trust screen, a shell command's permission and its built-in
-//! question tool. Each ends with a footer of keys, then a line `esc to cancel` that shares a row
+//! Antigravity (agy): the trust screen, a shell command's or a file write's permission and its
+//! built-in question tool. Each ends with a footer of keys, then a line `esc to cancel` that shares a row
 //! with the status bar; the footer at the bottom of the screen is what tells a live prompt from
 //! the same text printed in tool output. Every answer is cursor moves then Enter: a digit would
 //! select at once, with nothing to confirm.
@@ -9,11 +9,9 @@ use crate::{AskKind, Risk};
 
 const TRUST_NAV: &str = "↑/↓ Navigate · enter Confirm";
 const SHELL_NAV: &str = "↑/↓ Navigate · tab Amend · ctrl+g edit/expand command";
-const SINGLE_NAV: &str = "↑/↓ Navigate · enter Select · esc Skip";
-const MULTI_NAV: &str = "↑/↓ Navigate · space Toggle · enter Submit · esc Skip";
-// With the cursor on the last row (Write-in) Enter opens a text field, and the footer says so.
-const SINGLE_NAV_WRITE_IN: &str = "↑/↓ Navigate · enter Write-in · esc Skip";
-const MULTI_NAV_WRITE_IN: &str = "↑/↓ Navigate · space Toggle · enter Write-in · esc Skip";
+// A file write: the cursor off the first row adds "tab Amend".
+const WRITE_NAV: &str = "↑/↓ Navigate · f full diff";
+const WRITE_NAV_AMEND: &str = "↑/↓ Navigate · tab Amend · f full diff";
 const AT_DESK: &str = "Answer it at the desk";
 
 pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
@@ -31,10 +29,36 @@ pub(super) fn parse(lines: &[&str]) -> Option<Parsed> {
     match nav.as_str() {
         TRUST_NAV if !esc_row => trust(lines, footer),
         SHELL_NAV if esc_row => shell(lines, footer),
-        SINGLE_NAV | SINGLE_NAV_WRITE_IN if esc_row => question(lines, footer, false),
-        MULTI_NAV | MULTI_NAV_WRITE_IN if esc_row => question(lines, footer, true),
+        WRITE_NAV | WRITE_NAV_AMEND if esc_row => file_write(lines, footer),
+        _ if esc_row => question(lines, footer, question_footer(&nav)?),
         _ => None,
     }
+}
+
+/// The question tool's footer, a closed set of key hints: `↑/↓ Navigate`, then `space Toggle`
+/// (multi-select), `← Back` / `→ Next` (several questions in one call), one `enter ...`, then
+/// `esc Skip`. Whether it is a multi-select.
+fn question_footer(nav: &str) -> Option<bool> {
+    let parts: Vec<&str> = nav.split(" · ").collect();
+    let [first, middle @ .., last] = parts.as_slice() else {
+        return None;
+    };
+    const MIDDLE: [&str; 7] = [
+        "space Toggle",
+        "← Back",
+        "→ Next",
+        "enter Select",
+        "enter Submit",
+        "enter Submit All",
+        // With the cursor on the last row (Write-in) Enter opens a text field.
+        "enter Write-in",
+    ];
+    let enters = middle.iter().filter(|p| p.starts_with("enter ")).count();
+    (*first == "↑/↓ Navigate"
+        && *last == "esc Skip"
+        && enters == 1
+        && middle.iter().all(|p| MIDDLE.contains(p)))
+    .then(|| middle.contains(&"space Toggle"))
 }
 
 /// The numbered rows right above `footer` (blank lines allowed between): from `first` to
@@ -130,6 +154,62 @@ fn shell(lines: &[&str], footer: usize) -> Option<Parsed> {
     })
 }
 
+/// A file write in the default mode (captured: a new file): a title (`Create file`) over a rule,
+/// the path with its line counts, the diff, "Allow creation of this file?" and numbered rows.
+/// The path is the command, as for Claude's and Codex's edits; a diff too tall for the read
+/// window pushes the title off it and gets no card.
+fn file_write(lines: &[&str], footer: usize) -> Option<Parsed> {
+    let rows = rows_above(lines, footer)?;
+    let ask_line = rows.first.checked_sub(1)?;
+    let ask = lines[ask_line].trim();
+    if !(ask.starts_with("Allow ") && ask.ends_with(" this file?"))
+        || lines[ask_line].starts_with(' ')
+    {
+        return None;
+    }
+    let rule = lines[..ask_line]
+        .iter()
+        .rposition(|l| l.starts_with("────"))?;
+    let title = rule.checked_sub(1)?;
+    // The title and the path are flush left; the same words in tool output are indented.
+    if lines[title].trim().is_empty() || lines[title].starts_with(' ') {
+        return None;
+    }
+    let path_row = (rule + 1..ask_line).find(|&i| !lines[i].trim().is_empty())?;
+    let path = lines[path_row].split("  ").next()?.trim();
+    if !path.starts_with('/') || lines[path_row].starts_with(' ') {
+        return None;
+    }
+    let choices = rows
+        .items
+        .iter()
+        .map(|(n, label)| {
+            ParsedChoice::new(
+                n.to_string(),
+                label.clone(),
+                keys_to(rows.cursor, *n as usize),
+            )
+        })
+        .collect();
+    Some(Parsed {
+        kind: AskKind::Permission,
+        subject: ask.to_string(),
+        command: Some(path.to_string()),
+        choices,
+        box_lines: lines[title..=rows.last]
+            .iter()
+            .map(|l| l.to_string())
+            .collect(),
+        risk: None,
+        cursor_on: Some(rows.cursor.to_string()),
+        multi: None,
+        tabs: vec![],
+        tab: None,
+        opener: None,
+        follows: false,
+    })
+}
+
 /// The folder-trust screen of a fresh session: two unnumbered rows, the cursor `>` on one.
 fn trust(lines: &[&str], footer: usize) -> Option<Parsed> {
     let mut second = footer.checked_sub(1)?;
@@ -187,8 +267,15 @@ fn question(lines: &[&str], footer: usize, multi: bool) -> Option<Parsed> {
         .rposition(|l| l.trim_start().starts_with("Question "))?;
     let title = lines[head].trim();
     let (counter, text) = title["Question ".len()..].split_once(": ")?;
-    // Several questions in one call were never captured: shown, answered at the desk.
-    let at_desk = counter != "1/1";
+    let (k, n) = counter.split_once('/')?;
+    let (k, n): (u32, u32) = (k.parse().ok()?, n.parse().ok()?);
+    if k == 0 || k > n {
+        return None;
+    }
+    // Several questions in one call come one at a time: Enter on a row answers this one and
+    // shows the next (the last one's Enter submits them all). A multi-select among them was
+    // never captured: shown, answered at the desk.
+    let at_desk = multi && n > 1;
     if lines[head + 1..rows.first]
         .iter()
         .any(|l| !l.trim().is_empty())
@@ -198,13 +285,15 @@ fn question(lines: &[&str], footer: usize, multi: bool) -> Option<Parsed> {
     let mut boxes = Vec::new();
     let mut labels = Vec::new();
     for (_, label) in &rows.items {
+        // Back on an answered question, its answer is marked `✓`.
+        let label = label.strip_prefix("✓ ").unwrap_or(label);
         let (state, label) = match label
             .strip_prefix("[ ] ")
             .map(|l| (Some(false), l))
             .or_else(|| label.strip_prefix("[x] ").map(|l| (Some(true), l)))
         {
             Some(x) => x,
-            None => (None, label.as_str()),
+            None => (None, label),
         };
         boxes.push(state);
         labels.push(label.trim().to_string());
@@ -245,7 +334,7 @@ fn question(lines: &[&str], footer: usize, multi: bool) -> Option<Parsed> {
     // The ticks and the cursor change as the person answers; the question does not.
     let box_lines = lines[head..=rows.last]
         .iter()
-        .map(|l| l.replace("[x]", "[ ]"))
+        .map(|l| l.replace("[x]", "[ ]").replace("✓ ", ""))
         .collect();
     Some(Parsed {
         kind: AskKind::Question,
@@ -259,6 +348,6 @@ fn question(lines: &[&str], footer: usize, multi: bool) -> Option<Parsed> {
         tabs: vec![],
         tab: None,
         opener: None,
-        follows: false,
+        follows: k < n && !at_desk,
     })
 }

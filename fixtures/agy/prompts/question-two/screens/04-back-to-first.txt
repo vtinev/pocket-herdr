@@ -1,0 +1,39 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.32
+     ▀▀▀▀▀▀       demo user (plan)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (Medium)
+   ▄▀▀    ▀▀▄     /work/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Create a file hello.txt containing the line hi. Nothing else.
+
+● Edited 1 file (hello.txt) (ctrl+o to expand)
+
+  Created hello.txt containing hi.
+
+────────────────────────────────────────────────────────────
+> Append the line bye to hello.txt. Nothing else.
+
+● Edited 1 file (hello.txt) (ctrl+o to expand)
+
+Create file
+  ⎿  User declined the tool call
+
+────────────────────────────────────────────────────────────
+> Call your question tool once, with two questions in that one call: colour (red, green) and fruit (apple, pear). Do nothing else.
+
+? colour
+? fruit
+
+Question
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/2: colour
+
+> 1. ✓ red
+  2. green
+  3. Write-in...
+
+  ↑/↓ Navigate · → Next · enter Select · esc Skip
+esc to cancel                                                                                                                                                                     Gemini 4 Neon · medium

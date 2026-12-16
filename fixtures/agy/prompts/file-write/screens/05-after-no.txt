@@ -1,0 +1,27 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.32
+     ▀▀▀▀▀▀       demo user (plan)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (Medium)
+   ▄▀▀    ▀▀▄     /work/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Create a file hello.txt containing the line hi. Nothing else.
+
+● Edited 1 file (hello.txt) (ctrl+o to expand)
+
+  Created hello.txt containing hi.
+
+────────────────────────────────────────────────────────────
+> Append the line bye to hello.txt. Nothing else.
+
+● Edited 1 file (hello.txt) (ctrl+o to expand)
+
+Create file
+  ⎿  User declined the tool call
+
+  ⎿  Interrupted · What should Antigravity CLI do instead?
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                                                                                                                   Gemini 4 Neon · medium

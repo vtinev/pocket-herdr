@@ -1,0 +1,24 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.32
+     ▀▀▀▀▀▀       demo user (plan)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (Medium)
+   ▄▀▀    ▀▀▄     /work/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Create a file hello.txt containing the line hi. Nothing else.
+
+● Edited 1 file (hello.txt) (ctrl+o to expand)
+
+Create file
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/work/demo/hello.txt  +1
+  1  +  hi
+
+Allow creation of this file?
+  1. Yes, allow creation
+> 2. No, deny creation
+
+  ↑/↓ Navigate · tab Amend · f full diff
+esc to cancel                                                                                                                                                                     Gemini 4 Neon · medium

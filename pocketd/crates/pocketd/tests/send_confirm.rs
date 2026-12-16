@@ -360,6 +360,29 @@ fn a_collapsed_paste_still_gets_its_enter() {
     assert_eq!(enters(&hc), 1);
 }
 
+/// Captured from Claude Code 2.1.348 (`collapsed-paste.txt`): a 12-line bracketed paste shows
+/// in the box only as `[Pasted text #1 +12 lines]`. The marker is the proof it landed.
+#[test]
+fn a_captured_collapsed_paste_gets_its_enter() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hc, mut phone, log) = agent(dir.path());
+    let collapsed = screen("collapsed-paste.txt");
+    let marker = "[Pasted text #1 +12 lines]";
+    assert!(collapsed.contains(marker));
+    let empty = collapsed.replace(marker, "");
+    let text: String = (1..=12)
+        .map(|i| format!("line {i} of a pasted block for the capture\n"))
+        .collect();
+    hc.set_screens(&[&empty]);
+    hc.screens_on_paste(&[&collapsed]);
+    hc.screens_on_enter(&[&screen("after-enter.txt")]);
+    hc.append_on_enter(&log, &user_line("u1", &text));
+    let r = phone.call("agent.send", json!({"terminal": "t1", "text": text}));
+    assert_eq!(r["result"]["sent"], "seen", "{r}");
+    assert_eq!(enters(&hc), 1);
+    assert_eq!(pastes(&hc), 1);
+}
+
 /// Seen on the owner's phone: OpenCode 1.19.6 shows a paste of 3+ lines or over 150
 /// characters as `[Pasted ~N lines]` (its source: `[Pasted ~${lines} lines]`), so the
 /// text itself never shows in its input. The marker is the proof, as for Claude.
