@@ -614,6 +614,21 @@ impl Session {
             self.spawn_project_info(id, &req["params"]);
             return;
         }
+        if method == "project.context" && !id.is_null() {
+            self.spawn_project_context(id, &req["params"]);
+            return;
+        }
+        if method == "project.ask" && !id.is_null() {
+            self.spawn_project_ask(id, &req["params"]);
+            return;
+        }
+        if method == "agent.transcript" && !id.is_null() {
+            match self.agent_transcript(&req["params"]) {
+                Ok(v) => self.out.response(id, v),
+                Err(e) => self.out.error(id, &e),
+            }
+            return;
+        }
         // A summary is a model call on this machine: off the request loop too.
         if method == "agent.summarize" && !id.is_null() {
             match self.summarize_plan(&req["params"]) {
@@ -670,6 +685,91 @@ impl Session {
                 Err(e) => out.error(&id, &e),
             }
         });
+    }
+
+    fn spawn_project_context(&self, id: &Value, params: &Value) {
+        let parsed = (|| {
+            if !self.ready {
+                return Err(hello_first());
+            }
+            let path = param_str(params, "path")?.to_string();
+            let query = param_str(params, "query")?.to_string();
+            let max_bytes = params
+                .get("max_bytes")
+                .and_then(Value::as_u64)
+                .map(|n| n as usize)
+                .unwrap_or(crate::context::DEFAULT_MAX_BYTES);
+            Ok((path, query, max_bytes))
+        })();
+        let (out, id, home) = (self.out.clone(), id.clone(), self.home.clone());
+        tokio::spawn(async move {
+            let result = match parsed {
+                Ok((path, query, max_bytes)) => {
+                    crate::context::gather(&path, &home, &query, max_bytes)
+                        .await
+                        .map(|c| c.to_json())
+                }
+                Err(e) => Err(e),
+            };
+            match result {
+                Ok(v) => out.response(&id, v),
+                Err(e) => out.error(&id, &e),
+            }
+        });
+    }
+
+    fn spawn_project_ask(&self, id: &Value, params: &Value) {
+        let parsed = (|| {
+            if !self.ready {
+                return Err(hello_first());
+            }
+            let path = param_str(params, "path")?.to_string();
+            let query = param_str(params, "query")?.to_string();
+            let cli = param_str(params, "cli")?.to_string();
+            let model = match params.get("model") {
+                None | Some(Value::Null) => String::new(),
+                Some(Value::String(s)) => s.clone(),
+                Some(_) => return Err(RpcError::new(INVALID_PARAMS, "model: a string")),
+            };
+            crate::summarize::check(&cli, &model)?;
+            crate::context::check_query(&query)?;
+            Ok((path, query, cli, model))
+        })();
+        let (out, id, home) = (self.out.clone(), id.clone(), self.home.clone());
+        tokio::spawn(async move {
+            let result = match parsed {
+                Ok((path, query, cli, model)) => {
+                    match crate::context::gather(&path, &home, &query, 24_000).await {
+                        Ok(ctx) => crate::summarize::run_ask(&cli, &model, &ctx, &query).await,
+                        Err(e) => Err(e),
+                    }
+                }
+                Err(e) => Err(e),
+            };
+            match result {
+                Ok(v) => out.response(&id, v),
+                Err(e) => out.error(&id, &e),
+            }
+        });
+    }
+
+    fn agent_transcript(&mut self, params: &Value) -> Result<Value, RpcError> {
+        self.ready()?;
+        let terminal = param_str(params, "terminal")?;
+        let max_chars = params
+            .get("max_chars")
+            .and_then(Value::as_u64)
+            .map(|n| {
+                (n as usize).clamp(
+                    crate::summarize::TRANSCRIPT_MIN_CHARS,
+                    crate::summarize::TRANSCRIPT_MAX_CHARS,
+                )
+            })
+            .unwrap_or(crate::summarize::TRANSCRIPT_DEFAULT_CHARS);
+        let mut source = self.open_source(terminal, None, None, false)?;
+        let page = source.window(200).map_err(unreadable)?;
+        let (text, truncated) = crate::summarize::log_text_capped(&page.events, max_chars);
+        Ok(json!({"text": text, "truncated": truncated}))
     }
 
     fn spawn_mod_run(&self, id: &Value, params: &Value) {

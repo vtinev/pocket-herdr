@@ -583,6 +583,30 @@ void main() {
         everyElement(startsWith('/files/widgets/b')),
       );
     });
+
+    test('widget_polish_done_dot_pins_summary_and_ask_link', () {
+      final a = onMachine(
+        'm1',
+        agent('t1', phase: Phase.needsYou, title: 'Needs'),
+      );
+      final b = onMachine(
+        'm1',
+        agent('t2', phase: Phase.done, title: 'Finished'),
+      );
+      final data = agentsData(
+        [a, b],
+        live: true,
+        now: _now,
+        pins: {'m1/t2'},
+        summaries: {'m1/t2': 'Fixed login bug'},
+        hasAi: true,
+      );
+      expect(data['askLink'], 'pocketdevdesk://ask');
+      final rows = (data['rows']! as List).cast<Map<String, Object?>>();
+      expect(rows.first['title'], 'Finished');
+      expect(rows.first['dot'], Tk.ok.toARGB32());
+      expect(rows.first['detail'], 'Fixed login bug');
+    });
   });
 }
 

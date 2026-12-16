@@ -4,6 +4,7 @@ import '../wire/project_info.dart';
 import '../wire/launch.dart';
 import '../wire/fs.dart';
 import '../wire/preview.dart';
+import '../wire/project_context.dart';
 import '../models/slash_command.dart';
 
 import 'dart:async';
@@ -379,6 +380,50 @@ class PocketdClient {
           }))['text']
           as String? ??
       '';
+
+  /// Formatted `User:` / `Agent:` transcript for on-phone or custom-endpoint summary.
+  Future<String> transcript(String terminal, {int maxChars = 12000}) async =>
+      (await _call('agent.transcript', {
+            'terminal': terminal,
+            'max_chars': maxChars,
+          }))['text']
+          as String? ??
+      '';
+
+  /// Bounded read-only snapshot of a project folder for on-phone / custom-endpoint Q&A.
+  Future<ProjectContext> projectContext(
+    String path,
+    String query, {
+    int maxBytes = 16000,
+  }) async => ProjectContext.fromJson(
+    await _call('project.context', {
+      'path': path,
+      'query': query,
+      'max_bytes': maxBytes,
+    }),
+  );
+
+  /// Answers a question about a project using a CLI on the machine.
+  Future<ProjectAnswer> projectAsk(
+    String path,
+    String query, {
+    required String cli,
+    required String model,
+  }) async {
+    final r = await _call('project.ask', {
+      'path': path,
+      'query': query,
+      'cli': cli,
+      'model': model,
+    });
+    return ProjectAnswer(
+      text: (r['text'] as String?) ?? '',
+      sources: [
+        for (final s in (r['sources'] as List?) ?? const [])
+          if (s is String) s,
+      ],
+    );
+  }
 
   Future<void> end(String terminal, {String? runId}) =>
       _call('agent.end', {'terminal': terminal, 'run_id': ?runId});

@@ -1,4 +1,5 @@
 mod backend;
+mod context;
 mod fs;
 mod gallery;
 mod layout;

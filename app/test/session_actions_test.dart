@@ -352,9 +352,14 @@ void main() {
     );
     await tester.tap(row);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('ai-claude/sonnet')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ai-claude/sonnet')));
     await tester.pumpAndSettle();
     expect(ai.model?.id, 'claude/sonnet');
-    expect(find.text('Claude Sonnet · uses your own tokens'), findsOneWidget);
+    expect(
+      find.text('Claude Sonnet · Uses your Claude Sonnet tokens'),
+      findsOneWidget,
+    );
   });
 }

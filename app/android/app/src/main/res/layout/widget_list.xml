@@ -54,6 +54,18 @@
                 android:textSize="13sp" />
 
             <ImageView
+                android:id="@+id/widget_ask"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_marginStart="2dp"
+                android:padding="7dp"
+                android:src="@android:drawable/ic_menu_search"
+                android:tint="#FF9A948C"
+                android:background="@drawable/widget_refresh_bg"
+                android:visibility="gone"
+                android:contentDescription="Ask about a project" />
+
+            <ImageView
                 android:id="@+id/widget_refresh"
                 android:layout_width="36dp"
                 android:layout_height="36dp"

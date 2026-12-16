@@ -12,9 +12,12 @@ import 'data/repositories/files_repository.dart';
 import 'data/repositories/launch_repository.dart';
 import 'data/repositories/mods_repository.dart';
 import 'data/repositories/preview_repository.dart';
+import 'data/services/ai_service.dart';
 import 'data/services/home_widgets.dart';
 import 'data/services/incoming_share.dart';
 import 'data/services/link.dart';
+import 'data/services/local_ai.dart';
+import 'data/services/machine_store.dart';
 import 'data/services/notifier.dart';
 import 'data/services/update_check.dart';
 import 'data/wire/mods.dart';
@@ -43,6 +46,7 @@ import 'ui/notify/notify_policy.dart';
 import 'ui/widgets/widget_controller.dart';
 import 'ui/widgets/widget_feed.dart';
 import 'ui/files/files_screen.dart';
+import 'ui/projects/project_ask_sheet.dart';
 import 'ui/new_agent/new_agent_screen.dart';
 import 'ui/projects/projects_screen.dart';
 import 'data/repositories/project_info_repository.dart';
@@ -156,8 +160,23 @@ class AppServices {
   late final ProjectsViewModel projects;
   late final ThemeController theme = ThemeController(prefs: prefs);
 
-  /// The model the AI features use (summaries); none until chosen.
-  late final AiSettings ai = AiSettings(prefs: prefs);
+  /// The model the AI features use (summaries, project Q&A); none until chosen.
+  late final AiSettings ai = AiSettings(
+    prefs: prefs,
+    secrets: const FlutterSecretStore(),
+  );
+  late final LocalAi localAi = const MethodChannelLocalAi();
+  late final AiService aiService = AiService(
+    remote: PocketdAiRemote((machineId) {
+      final c = machines.clientFor(machineId);
+      if (c == null || machines.linkStates[machineId] != LinkState.ready) {
+        throw StateError('This machine is not reachable.');
+      }
+      return c;
+    }),
+    localAi: localAi,
+    settings: ai,
+  );
 
   /// What was typed to each agent and not sent, across app runs.
   late final Drafts drafts = Drafts(prefs);
@@ -241,6 +260,10 @@ class AppServices {
         mods: mods,
         theme: theme,
         info: projectInfo,
+        pins: () => home.pins,
+        summaries: () => aiService.cachedSummaries,
+        hasAi: () => ai.model != null,
+        extraListenables: [home, ai, aiService],
       )..start();
     }
     machines.changes.listen((_) => _connectChanged());
@@ -402,6 +425,50 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
 
   /// A tapped notification opens that agent's chat, once hc has reported it.
   Future<void> _openLink(String link) async {
+    if (link == 'pocketdevdesk://ask') {
+      final ctx = services.navigatorKey.currentContext;
+      final liveProjects = [
+        for (final p in services.projects.projects)
+          if (!p.stale) p,
+      ];
+      if (ctx == null || liveProjects.isEmpty) {
+        services.toasts.show('No live project to ask about right now.');
+        return;
+      }
+      var picked = liveProjects.first;
+      if (liveProjects.length > 1) {
+        final choice = await showModalBottomSheet<Project>(
+          context: ctx,
+          showDragHandle: true,
+          builder: (sheet) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final p in liveProjects)
+                  ListTile(
+                    leading: const Icon(Icons.folder_outlined),
+                    title: Text(p.name),
+                    subtitle: Text(p.machineName),
+                    onTap: () => Navigator.of(sheet).pop(p),
+                  ),
+              ],
+            ),
+          ),
+        );
+        if (choice == null || !ctx.mounted) return;
+        picked = choice;
+      }
+      unawaited(
+        showProjectAskSheet(
+          ctx,
+          project: picked,
+          ai: services.ai,
+          aiService: services.aiService,
+          toasts: services.toasts,
+        ),
+      );
+      return;
+    }
     if (parseModLink(link) case final mod?) return _openMod(mod);
     final target = parseAgentLink(link);
     if (target == null) return;
@@ -661,6 +728,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
                   backend: services.chats,
                   ai: services.ai,
                   toasts: services.toasts,
+                  aiService: services.aiService,
                 ),
                 onOpenScreen: (item) => _openScreen(context, item),
                 onNew: () => _newAgent(context),
@@ -695,6 +763,8 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
                   services.machines,
                   toasts: services.toasts,
                 ),
+                ai: services.ai,
+                aiService: services.aiService,
               ),
             ),
             machines: MachinesScreen(
@@ -707,6 +777,8 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
               updates: services.updates,
               notify: services.notify,
               ai: services.ai,
+              localAi: services.localAi,
+              openAi: services.aiService.openAi,
             ),
             settingsDot: services.updateDot,
           ),

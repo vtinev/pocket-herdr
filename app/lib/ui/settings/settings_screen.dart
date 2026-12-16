@@ -1,6 +1,9 @@
+import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_info.dart';
+import '../../data/services/local_ai.dart';
+import '../../data/services/openai_compat.dart';
 import '../../data/services/update_check.dart';
 import '../mods/mods_controller.dart';
 import '../notify/notify_controller.dart';
@@ -26,11 +29,15 @@ class SettingsScreen extends StatelessWidget {
     this.updates,
     this.notify,
     this.ai,
+    this.localAi,
+    this.openAi,
     this.open = openLink,
   });
 
   /// The model the AI features use; the group is left out without it.
   final AiSettings? ai;
+  final LocalAi? localAi;
+  final OpenAiCompatClient? openAi;
 
   final ThemeController theme;
   final ModsController mods;
@@ -149,19 +156,74 @@ class SettingsScreen extends StatelessWidget {
             ListenableBuilder(
               listenable: ai,
               builder: (context, _) => _Group(
-                title: 'AI',
+                title: 'AI (Experimental)',
                 children: [
                   ListTile(
                     key: const Key('ai-model'),
                     leading: const AiBadge(size: 22),
-                    title: const Text('AI model'),
+                    title: const Row(
+                      children: [
+                        Text('AI model'),
+                        SizedBox(width: Tk.s8),
+                        AiExperimentalPill(),
+                      ],
+                    ),
                     subtitle: Text(switch (ai.model) {
-                      null => 'Off. AI features stay off until you choose one.',
-                      final m => '${m.label} · uses your own tokens',
+                      null => 'Off. Experimental AI features stay off until you choose one.',
+                      final m =>
+                        '${m.label} · ${aiCost(m, custom: ai.customEndpoint)}',
                     }, style: TextStyle(color: Tk.muted, fontSize: 12)),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _chooseAiModel(context, ai),
+                    onTap: () => _chooseAiModel(context, ai, localAi: localAi),
                   ),
+                  if (ai.model == AiModel.phoneLiteRt)
+                    ListTile(
+                      key: const Key('ai-litert-model'),
+                      leading: const Icon(Icons.memory_outlined),
+                      title: Text(
+                        ai.liteRtModelPath == null
+                            ? 'Import local model (.litertlm / .task)'
+                            : 'Local model file',
+                      ),
+                      subtitle: Text(
+                        ai.liteRtModelPath == null
+                            ? 'Pick a Gemma LiteRT model file from device storage'
+                            : ai.liteRtModelPath!.split('/').last,
+                        style: TextStyle(color: Tk.muted, fontSize: 12),
+                      ),
+                      trailing: ai.liteRtModelPath == null
+                          ? const Icon(Icons.upload_file_outlined)
+                          : IconButton(
+                              tooltip: 'Remove model',
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () async {
+                                final old = ai.liteRtModelPath;
+                                await localAi?.unload();
+                                await ai.setLiteRtModelPath(null);
+                                await deleteLocalModelFile(old);
+                              },
+                            ),
+                      onTap: () =>
+                          _importLiteRtModel(context, ai, localAi: localAi),
+                    ),
+                  if (ai.model == AiModel.customEndpoint)
+                    ListTile(
+                      key: const Key('ai-custom-endpoint'),
+                      leading: const Icon(Icons.hub_outlined),
+                      title: const Text('Endpoint settings'),
+                      subtitle: Text(
+                        ai.customEndpoint?.isValid == true
+                            ? '${ai.customEndpoint!.host} · ${ai.customEndpoint!.model}'
+                            : 'Set Base URL, model name, and optional API token',
+                        style: TextStyle(color: Tk.muted, fontSize: 12),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _editCustomEndpoint(
+                        context,
+                        ai,
+                        openAi ?? OpenAiCompatClient(),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -484,58 +546,424 @@ class _SizeChoice<T> extends StatelessWidget {
   );
 }
 
-/// The AI models to choose from, with Off; the chosen one ticked.
-Future<void> _chooseAiModel(BuildContext context, AiSettings ai) =>
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Tk.sheet,
-      showDragHandle: true,
-      // Scrolls rather than overflows: a short screen or large text.
-      isScrollControlled: true,
-      builder: (sheet) => SafeArea(
+Future<void> _importLiteRtModel(
+  BuildContext context,
+  AiSettings ai, {
+  LocalAi? localAi,
+}) async {
+  try {
+    final picked = await FlutterFileDialog.pickFile(
+      params: const OpenFileDialogParams(
+        dialogType: OpenFileDialogType.document,
+      ),
+    );
+    if (picked == null) return;
+    final old = ai.liteRtModelPath;
+    final copied = await copyLocalModelFile(picked);
+    await localAi?.unload();
+    await ai.setLiteRtModelPath(copied);
+    if (old != null && old != copied) {
+      await deleteLocalModelFile(old);
+    }
+  } on Object catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text("Couldn't import model: $e")));
+    }
+  }
+}
+
+/// The AI models to choose from, grouped by On this phone, Custom endpoint, and Machine CLIs.
+Future<void> _chooseAiModel(
+  BuildContext context,
+  AiSettings ai, {
+  LocalAi? localAi,
+}) => showModalBottomSheet<void>(
+  context: context,
+  backgroundColor: Tk.sheet,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (sheet) => _AiModelPickerSheet(ai: ai, localAi: localAi),
+);
+
+class _AiModelPickerSheet extends StatefulWidget {
+  const _AiModelPickerSheet({required this.ai, this.localAi});
+
+  final AiSettings ai;
+  final LocalAi? localAi;
+
+  @override
+  State<_AiModelPickerSheet> createState() => _AiModelPickerSheetState();
+}
+
+class _AiModelPickerSheetState extends State<_AiModelPickerSheet> {
+  LocalAiStatus? _status;
+  bool _downloading = false;
+  String? _downloadError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStatus();
+  }
+
+  Future<void> _loadStatus() async {
+    final local = widget.localAi;
+    if (local == null) return;
+    final s = await local.status();
+    if (mounted) setState(() => _status = s);
+  }
+
+  Future<void> _downloadNano() async {
+    final local = widget.localAi;
+    if (local == null || _downloading) return;
+    setState(() {
+      _downloading = true;
+      _downloadError = null;
+    });
+    try {
+      await local.downloadNano();
+      await _loadStatus();
+    } on Object catch (e) {
+      if (mounted) setState(() => _downloadError = '$e');
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Widget _section(String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(Tk.s16, Tk.s12, Tk.s16, Tk.s4),
+    child: Text(
+      title,
+      style: TextStyle(
+        color: Tk.muted,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final ai = widget.ai;
+    final nano = _status?.nano;
+    final nanoSubtitle = switch (nano) {
+      NanoStatus.available => 'Ready on this phone · no tokens',
+      NanoStatus.downloadable => 'Needs one-time AICore download · no tokens',
+      NanoStatus.unavailable => 'Not supported on this phone',
+      null => 'Runs on this phone · no tokens',
+    };
+    return SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Tk.s16, 0, Tk.s16, Tk.s8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AiBadge(),
+                  const SizedBox(width: Tk.s8),
+                  Expanded(
+                    child: Text(
+                      'Experimental AI features (Summarize and Ask about a project) '
+                      'run on this phone, your own OpenAI-compatible endpoint, or a '
+                      'CLI on your machine.',
+                      style: TextStyle(color: Tk.muted, fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(width: Tk.s8),
+                  const AiExperimentalPill(),
+                ],
+              ),
+            ),
+            ListTile(
+              key: const Key('ai-off'),
+              title: const Text('Off'),
+              trailing: ai.model == null
+                  ? Icon(Icons.check, color: Tk.accent)
+                  : null,
+              onTap: () {
+                Navigator.of(context).pop();
+                ai.select(null);
+              },
+            ),
+            _section('On this phone'),
+            ListTile(
+              key: Key('ai-${AiModel.phoneNano.id}'),
+              enabled: nano != NanoStatus.unavailable,
+              title: Text(AiModel.phoneNano.label),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    nanoSubtitle,
+                    style: TextStyle(color: Tk.muted, fontSize: 12),
+                  ),
+                  if (_downloadError case final err?)
+                    Text(err, style: TextStyle(color: Tk.danger, fontSize: 12)),
+                ],
+              ),
+              trailing: nano == NanoStatus.downloadable
+                  ? TextButton(
+                      onPressed: _downloading ? null : _downloadNano,
+                      child: Text(_downloading ? 'Downloading…' : 'Download'),
+                    )
+                  : (ai.model?.id == AiModel.phoneNano.id
+                        ? Icon(Icons.check, color: Tk.accent)
+                        : null),
+              onTap: nano == NanoStatus.unavailable
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      ai.select(AiModel.phoneNano);
+                    },
+            ),
+            ListTile(
+              key: Key('ai-${AiModel.phoneLiteRt.id}'),
+              enabled: _status?.liteRtSupported ?? true,
+              title: Text(AiModel.phoneLiteRt.label),
+              subtitle: Text(
+                (_status?.liteRtSupported ?? true)
+                    ? 'Import a .litertlm or .task model file · no tokens'
+                    : 'Requires a 64-bit (arm64) phone',
+                style: TextStyle(color: Tk.muted, fontSize: 12),
+              ),
+              trailing: ai.model?.id == AiModel.phoneLiteRt.id
+                  ? Icon(Icons.check, color: Tk.accent)
+                  : null,
+              onTap: (_status?.liteRtSupported ?? true)
+                  ? () {
+                      Navigator.of(context).pop();
+                      ai.select(AiModel.phoneLiteRt);
+                    }
+                  : null,
+            ),
+            _section('Custom endpoint (OpenAI-compatible)'),
+            ListTile(
+              key: Key('ai-${AiModel.customEndpoint.id}'),
+              title: Text(AiModel.customEndpoint.label),
+              subtitle: Text(
+                ai.customEndpoint?.isValid == true
+                    ? '${ai.customEndpoint!.host} · ${ai.customEndpoint!.model}'
+                    : 'Local (Ollama, LM Studio, Termux) or external API URL + token',
+                style: TextStyle(color: Tk.muted, fontSize: 12),
+              ),
+              trailing: ai.model?.id == AiModel.customEndpoint.id
+                  ? Icon(Icons.check, color: Tk.accent)
+                  : null,
+              onTap: () {
+                Navigator.of(context).pop();
+                ai.select(AiModel.customEndpoint);
+              },
+            ),
+            _section('On your machine'),
+            for (final m in AiModel.machineAll)
+              ListTile(
+                key: Key('ai-${m.id}'),
+                title: Text(m.label),
+                subtitle: m.model.isNotEmpty
+                    ? null
+                    : Text(
+                        'Its default model',
+                        style: TextStyle(color: Tk.muted, fontSize: 12),
+                      ),
+                trailing: ai.model?.id == m.id
+                    ? Icon(Icons.check, color: Tk.accent)
+                    : null,
+                onTap: () {
+                  Navigator.of(context).pop();
+                  ai.select(m);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _editCustomEndpoint(
+  BuildContext context,
+  AiSettings ai,
+  OpenAiCompatClient client,
+) => showModalBottomSheet<void>(
+  context: context,
+  backgroundColor: Tk.sheet,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (_) => _CustomEndpointSheet(ai: ai, client: client),
+);
+
+class _CustomEndpointSheet extends StatefulWidget {
+  const _CustomEndpointSheet({required this.ai, required this.client});
+
+  final AiSettings ai;
+  final OpenAiCompatClient client;
+
+  @override
+  State<_CustomEndpointSheet> createState() => _CustomEndpointSheetState();
+}
+
+class _CustomEndpointSheetState extends State<_CustomEndpointSheet> {
+  late final TextEditingController _url;
+  late final TextEditingController _model;
+  late final TextEditingController _token;
+  bool _testing = false;
+  String? _testMessage;
+  bool _testOk = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final cur = widget.ai.customEndpoint;
+    _url = TextEditingController(text: cur?.baseUrl ?? '');
+    _model = TextEditingController(text: cur?.model ?? '');
+    _token = TextEditingController(text: cur?.token ?? '');
+  }
+
+  @override
+  void dispose() {
+    _url.dispose();
+    _model.dispose();
+    _token.dispose();
+    super.dispose();
+  }
+
+  Future<void> _test() async {
+    setState(() {
+      _testing = true;
+      _testMessage = null;
+      _testOk = false;
+    });
+    try {
+      await widget.client.test(baseUrl: _url.text, token: _token.text);
+      if (mounted) {
+        setState(() {
+          _testing = false;
+          _testOk = true;
+          _testMessage = 'Connected';
+        });
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() {
+          _testing = false;
+          _testOk = false;
+          _testMessage = '$e';
+        });
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    final cfg = CustomEndpointConfig(
+      baseUrl: _url.text.trim(),
+      model: _model.text.trim(),
+      token: _token.text.trim(),
+    );
+    await widget.ai.setCustomEndpoint(cfg.isValid ? cfg : null);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final insecure = OpenAiCompatClient.isInsecureRemote(_url.text);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(Tk.s16, 0, Tk.s16, Tk.s16 + bottomInset),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Tk.s16, 0, Tk.s16, Tk.s8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const AiBadge(),
-                    const SizedBox(width: Tk.s8),
-                    Expanded(
-                      child: Text(
-                        'AI features, such as Summarize on a held session, run this '
-                        "model with its CLI on the session's machine. Each use "
-                        'spends tokens from your own account there.',
-                        style: TextStyle(color: Tk.muted, fontSize: 13),
-                      ),
-                    ),
-                  ],
+              const Row(
+                children: [
+                  AiBadge(),
+                  SizedBox(width: Tk.s8),
+                  Text(
+                    'Custom endpoint',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                  ),
+                  SizedBox(width: Tk.s8),
+                  AiExperimentalPill(),
+                ],
+              ),
+              const SizedBox(height: Tk.s12),
+              TextField(
+                key: const Key('custom-ai-url'),
+                controller: _url,
+                keyboardType: TextInputType.url,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Base URL',
+                  hintText:
+                      'http://127.0.0.1:11434/v1 or https://api.openai.com/v1',
+                  border: OutlineInputBorder(),
                 ),
               ),
-              for (final m in <AiModel?>[null, ...AiModel.all])
-                ListTile(
-                  key: Key('ai-${m?.id ?? 'off'}'),
-                  title: Text(m?.label ?? 'Off'),
-                  subtitle: m == null || m.model.isNotEmpty
-                      ? null
-                      : Text(
-                          'Its default model',
-                          style: TextStyle(color: Tk.muted, fontSize: 12),
-                        ),
-                  trailing: ai.model?.id == m?.id
-                      ? Icon(Icons.check, color: Tk.accent)
-                      : null,
-                  onTap: () {
-                    Navigator.of(sheet).pop();
-                    ai.select(m);
-                  },
+              if (insecure)
+                Padding(
+                  padding: const EdgeInsets.only(top: Tk.s4),
+                  child: Text(
+                    'Warning: plain HTTP sends prompts and tokens unencrypted over the network.',
+                    style: TextStyle(color: Tk.attention, fontSize: 12),
+                  ),
                 ),
+              const SizedBox(height: Tk.s12),
+              TextField(
+                key: const Key('custom-ai-model'),
+                controller: _model,
+                decoration: const InputDecoration(
+                  labelText: 'Model',
+                  hintText: 'e.g. qwen2.5-coder:7b or gpt-4o-mini',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: Tk.s12),
+              TextField(
+                key: const Key('custom-ai-token'),
+                controller: _token,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'API token (optional for local servers)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (_testMessage case final msg?)
+                Padding(
+                  padding: const EdgeInsets.only(top: Tk.s8),
+                  child: Text(
+                    msg,
+                    style: TextStyle(
+                      color: _testOk ? Tk.ok : Tk.danger,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: Tk.s12),
+              Row(
+                children: [
+                  OutlinedButton(
+                    key: const Key('custom-ai-test'),
+                    onPressed: _testing ? null : _test,
+                    child: Text(_testing ? 'Testing…' : 'Test'),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    key: const Key('custom-ai-save'),
+                    onPressed: _save,
+                    child: const Text('Save'),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
       ),
     );
+  }
+}

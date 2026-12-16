@@ -45,6 +45,10 @@ class HomeWidgetsController {
     required this.mods,
     required this.theme,
     this.info,
+    this.pins,
+    this.summaries,
+    this.hasAi,
+    this.extraListenables = const [],
     this.clock = DateTime.now,
     this.paintIcon = _paintIcon,
     this.paintPill = paintRing,
@@ -62,6 +66,10 @@ class HomeWidgetsController {
 
   /// Project logos; initials without it.
   final ProjectInfoBackend? info;
+  final Set<String> Function()? pins;
+  final Map<String, String> Function()? summaries;
+  final bool Function()? hasAi;
+  final List<Listenable> extraListenables;
   final DateTime Function() clock;
   final Future<Uint8List> Function(ProjectLook, AgentKind) paintIcon;
   final Future<Uint8List> Function(ModRing, {String unit}) paintPill;
@@ -100,6 +108,9 @@ class HomeWidgetsController {
       ..add(links.listen((_) => _pushAgents()));
     mods.addListener(_pushMods);
     theme.addListener(_all);
+    for (final l in extraListenables) {
+      l.addListener(_pushAgents);
+    }
   }
 
   /// Writes both widgets again even when nothing changed, so their time is now.
@@ -165,7 +176,12 @@ class HomeWidgetsController {
     if (agents == null) return;
     final isLive = live();
     final used = <String>{};
-    final shown = widgetAgents(agents, live: isLive).take(widgetRows).toList();
+    final pinSet = pins?.call() ?? const <String>{};
+    final shown = widgetAgents(
+      agents,
+      live: isLive,
+      pins: pinSet,
+    ).take(widgetRows).toList();
     final icons = <MachineAgent, String?>{};
     for (final m in shown) {
       final look = _look(m);
@@ -177,7 +193,15 @@ class HomeWidgetsController {
     _agentsWritten = true;
     _write(
       'needs_you',
-      agentsData(agents, live: isLive, now: clock(), icon: (m) => icons[m]),
+      agentsData(
+        agents,
+        live: isLive,
+        now: clock(),
+        icon: (m) => icons[m],
+        pins: pinSet,
+        summaries: summaries?.call() ?? const {},
+        hasAi: hasAi?.call() ?? false,
+      ),
     );
     _prune();
   }
@@ -303,5 +327,8 @@ class HomeWidgetsController {
     }
     mods.removeListener(_pushMods);
     theme.removeListener(_all);
+    for (final l in extraListenables) {
+      l.removeListener(_pushAgents);
+    }
   }
 }

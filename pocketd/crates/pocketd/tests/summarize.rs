@@ -125,3 +125,16 @@ fn a_failing_cli_says_why_and_a_missing_one_says_so() {
         "{r}"
     );
 }
+
+#[test]
+fn transcript_returns_formatted_messages() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_hc, mut phone) = phone(dir.path(), "check the tests");
+    let r = phone.call("agent.transcript", json!({"terminal": "t1"}));
+    let text = r["result"]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{r}"));
+    assert!(text.contains("User: check the tests"), "{text}");
+    assert!(text.contains("Agent: Fixed the parser."), "{text}");
+    assert_eq!(r["result"]["truncated"], false);
+}

@@ -5,7 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/repositories/agents_repository.dart';
 import '../../data/repositories/files_repository.dart';
 import '../../data/repositories/project_info_repository.dart';
+import '../../data/services/ai_service.dart';
+import '../ai/ai.dart';
 import '../files/files_screen.dart';
+import 'project_ask_sheet.dart';
 import 'project_logo.dart';
 import '../shell/toast.dart';
 import '../../data/wire/agent.dart';
@@ -28,6 +31,8 @@ class ProjectsScreen extends StatelessWidget {
     this.toasts,
     this.info,
     this.onAddMachine,
+    this.ai,
+    this.aiService,
   });
 
   final ProjectsViewModel viewModel;
@@ -45,6 +50,8 @@ class ProjectsScreen extends StatelessWidget {
 
   /// With no machine saved, Open folder adds one instead.
   final VoidCallback? onAddMachine;
+  final AiSettings? ai;
+  final AiService? aiService;
 
   Future<void> _openFolder(BuildContext context) async {
     final files = this.files;
@@ -170,6 +177,9 @@ class ProjectsScreen extends StatelessWidget {
                                 onOpenAgent: onOpenAgent,
                                 onFiles: onFiles,
                                 onNewAgent: onNewAgent,
+                                ai: ai,
+                                aiService: aiService,
+                                toasts: toasts,
                               ),
                             ),
                           ),
@@ -286,6 +296,9 @@ class ProjectPage extends StatelessWidget {
     required this.onOpenAgent,
     required this.onFiles,
     required this.onNewAgent,
+    this.ai,
+    this.aiService,
+    this.toasts,
   });
 
   final ProjectsViewModel viewModel;
@@ -295,6 +308,9 @@ class ProjectPage extends StatelessWidget {
   final void Function(MachineAgent) onOpenAgent;
   final void Function(Project) onFiles;
   final void Function(Project) onNewAgent;
+  final AiSettings? ai;
+  final AiService? aiService;
+  final Toasts? toasts;
 
   @override
   Widget build(BuildContext context) {
@@ -390,6 +406,50 @@ class ProjectPage extends StatelessWidget {
               ],
             ),
           ),
+          if (ai case final aiSettings?)
+            if (aiService case final svc?)
+              ListenableBuilder(
+                listenable: aiSettings,
+                builder: (context, _) {
+                  final model = aiSettings.model;
+                  final canAsk = model != null && !p.stale;
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Tk.s16,
+                      0,
+                      Tk.s16,
+                      Tk.s12,
+                    ),
+                    child: OutlinedButton.icon(
+                      key: const Key('project-ask-button'),
+                      onPressed: canAsk
+                          ? () => showProjectAskSheet(
+                              context,
+                              project: p,
+                              ai: aiSettings,
+                              aiService: svc,
+                              toasts: toasts ?? Toasts(),
+                            )
+                          : null,
+                      icon: const AiBadge(size: 16),
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            !canAsk
+                                ? (model == null
+                                      ? 'Ask (choose AI model in Settings)'
+                                      : 'Ask (machine offline)')
+                                : 'Ask about project',
+                          ),
+                          const SizedBox(width: Tk.s8),
+                          const AiExperimentalPill(),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
           if (p.agents.isEmpty)
             Padding(
               padding: EdgeInsets.all(Tk.s16),

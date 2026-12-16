@@ -120,6 +120,8 @@ class HomeViewModel extends ChangeNotifier {
   // them would need to know every machine answered.
   final Set<String> _pins = {};
 
+  Set<String> get pins => Set.unmodifiable(_pins);
+
   bool isPinned(MachineAgent a) => _pins.contains(_key(a));
 
   Future<void> togglePin(MachineAgent a) async {

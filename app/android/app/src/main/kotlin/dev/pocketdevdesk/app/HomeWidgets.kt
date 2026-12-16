@@ -165,6 +165,11 @@ class NeedsYouWidget : AppWidgetProvider() {
         val asOf = data.optString("asOf")
         views.setTextViewText(R.id.widget_as_of, if (old && !asOf.startsWith("as of")) "as of $asOf" else asOf)
         views.setTextColor(R.id.widget_as_of, data.optInt("muted"))
+        val askLink = data.text("askLink")
+        views.setViewVisibility(R.id.widget_ask, if (askLink == null) View.GONE else View.VISIBLE)
+        if (askLink != null) {
+            views.setOnClickPendingIntent(R.id.widget_ask, HomeWidgetStore.open(context, 3000 + id, askLink))
+        }
         return views
     }
 }
@@ -327,6 +332,15 @@ class ModWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.mod_as_of, if (old) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.mod_as_of, data.optString("asOf"))
             views.setTextColor(R.id.mod_as_of, data.optInt("muted"))
+            views.setOnClickPendingIntent(
+                R.id.mod_as_of,
+                PendingIntent.getActivity(
+                    context, 4000 + id,
+                    Intent(context, WidgetRefreshActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
             return views
         }
 
@@ -348,6 +362,15 @@ class ModWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.mod_as_of, if (old) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.mod_as_of, data.optString("asOf"))
             views.setTextColor(R.id.mod_as_of, data.optInt("muted"))
+            views.setOnClickPendingIntent(
+                R.id.mod_as_of,
+                PendingIntent.getActivity(
+                    context, 4000 + id,
+                    Intent(context, WidgetRefreshActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
             return views
         }
 

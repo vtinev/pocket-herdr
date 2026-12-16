@@ -33,6 +33,7 @@ String _ago(Duration d) => d.inMinutes < 1
 Color? _dot(Phase p) => switch (p) {
   Phase.needsYou => Tk.attention,
   Phase.working => Tk.accent,
+  Phase.done => Tk.ok,
   Phase.error => Tk.danger,
   _ => null,
 };
@@ -44,17 +45,21 @@ int _rank(Phase p) => switch (p) {
   _ => 3,
 };
 
-/// The agents the widget shows, in its order: the ones that need the person first
-/// (longest waiting first), then working ones, then the rest (latest first).
+/// The agents the widget shows, in its order: pinned first, then the ones that need
+/// the person (longest waiting first), then working ones, then the rest (latest first).
 List<MachineAgent> widgetAgents(
   List<MachineAgent> agents, {
   required bool live,
+  Set<String> pins = const {},
 }) {
   final list = [
     for (final a in agents)
       if (a.agent.kind != AgentKind.shell && (!live || !a.stale)) a,
   ];
   list.sort((a, b) {
+    final pa = pins.contains('${a.machineId}/${a.agent.terminal}');
+    final pb = pins.contains('${b.machineId}/${b.agent.terminal}');
+    if (pa != pb) return pa ? -1 : 1;
     final r = _rank(a.agent.phase).compareTo(_rank(b.agent.phase));
     if (r != 0) return r;
     final t = a.agent.phaseSinceMs.compareTo(b.agent.phaseSinceMs);
@@ -71,8 +76,11 @@ Map<String, Object?> agentsData(
   required bool live,
   required DateTime now,
   String? Function(MachineAgent)? icon,
+  Set<String> pins = const {},
+  Map<String, String> summaries = const {},
+  bool hasAi = false,
 }) {
-  final list = widgetAgents(agents, live: live);
+  final list = widgetAgents(agents, live: live, pins: pins);
   final offline = live
       ? ({
           for (final a in agents)
@@ -86,12 +94,14 @@ Map<String, Object?> agentsData(
 
   Map<String, Object?> row(MachineAgent m) {
     final a = m.agent;
+    final key = '${m.machineId}/${a.terminal}';
     final where = [a.projectName, if (machines > 1) m.machineName].join(' · ');
+    final summary = summaries[key];
     final detail = switch (a.phase) {
       Phase.needsYou => a.ask?.subject ?? 'Needs you',
       Phase.working => a.activity ?? 'Working',
       Phase.error => 'Stopped with an error',
-      _ => where,
+      _ => summary ?? where,
     };
     final since = now.difference(
       DateTime.fromMillisecondsSinceEpoch(a.phaseSinceMs),
@@ -129,6 +139,7 @@ Map<String, Object?> agentsData(
     'asOf': live ? _clock(now) : 'as of ${_clock(now)}',
     // Android drops the ages and says "as of" itself once this is old.
     'writtenAt': now.millisecondsSinceEpoch,
+    'askLink': hasAi ? 'pocketdevdesk://ask' : null,
     'rows': [
       for (final m in list.take(widgetRows - (offline.isEmpty ? 0 : 1))) row(m),
       if (offline.isNotEmpty)

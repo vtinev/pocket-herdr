@@ -13,6 +13,7 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private var widgets: MethodChannel? = null
     private var share: MethodChannel? = null
+    private var localAi: LocalAiBridge? = null
 
     /** A widget's link, when a widget tap opened the app: taken once. */
     private var launchLink: String? = null
@@ -53,6 +54,11 @@ class MainActivity : FlutterActivity() {
             }
         }
         IncomingShare.take(this, intent) { share?.invokeMethod("changed", null) }
+        localAi = LocalAiBridge(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketdevdesk/local_ai")
+            .setMethodCallHandler { call, result ->
+                localAi?.handle(call, result) ?: result.error("closed", "App is closing", null)
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketdevdesk/update")
             .setMethodCallHandler { call, result ->
                 if (call.method != "install") {
@@ -93,7 +99,14 @@ class MainActivity : FlutterActivity() {
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
+    override fun onStop() {
+        localAi?.unloadLiteRt()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        localAi?.close()
+        localAi = null
         if (running === widgets) running = null
         // Swiped away or backed out of: nothing watches until the next open.
         if (isFinishing) HomeWidgetStore.notWatching(this)
@@ -104,6 +117,11 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         widgetLink(intent)?.let { widgets?.invokeMethod("link", it) }
         IncomingShare.take(this, intent) { share?.invokeMethod("changed", null) }
+        localAi = LocalAiBridge(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketdevdesk/local_ai")
+            .setMethodCallHandler { call, result ->
+                localAi?.handle(call, result) ?: result.error("closed", "App is closing", null)
+            }
     }
 
     companion object {
