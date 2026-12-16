@@ -56,6 +56,7 @@ void main() {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     server.listen((req) async {
+      expect(req.contentLength, greaterThan(0), reason: 'a length, not chunks');
       req.response.write('not json');
       await req.response.close();
     });

@@ -427,12 +427,28 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
   /// A tapped notification opens that agent's chat, once hc has reported it.
   Future<void> _openLink(String link) async {
     if (link == 'pocketdevdesk://ask') {
-      final ctx = services.navigatorKey.currentContext;
-      final liveProjects = [
+      List<Project> live() => [
         for (final p in services.projects.projects)
           if (!p.stale) p,
       ];
-      if (ctx == null || liveProjects.isEmpty) {
+      var liveProjects = live();
+      if (liveProjects.isEmpty) {
+        // From a cold start the machines are still connecting: wait, as an agent link does.
+        final found = Completer<void>();
+        void check() {
+          if (live().isNotEmpty && !found.isCompleted) found.complete();
+        }
+
+        services.projects.addListener(check);
+        await found.future.timeout(
+          const Duration(seconds: 15),
+          onTimeout: () {},
+        );
+        services.projects.removeListener(check);
+        liveProjects = live();
+      }
+      final ctx = services.navigatorKey.currentContext;
+      if (ctx == null || !ctx.mounted || liveProjects.isEmpty) {
         services.toasts.show('No live project to ask about right now.');
         return;
       }

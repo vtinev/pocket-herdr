@@ -58,7 +58,7 @@ class OpenAiCompatClient {
       if (t != null && t.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $t');
       }
-      req.write(
+      final payload = utf8.encode(
         jsonEncode({
           'model': model.trim(),
           'messages': [
@@ -67,6 +67,9 @@ class OpenAiCompatClient {
           ],
         }),
       );
+      // A length, not chunks: small local servers do not all read chunked bodies.
+      req.contentLength = payload.length;
+      req.add(payload);
       final resp = await req.close().timeout(timeout);
       final body = await _readCapped(resp);
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
@@ -134,9 +137,14 @@ class OpenAiCompatClient {
     return utf8.decode(bytes, allowMalformed: true);
   }
 
-  static String _unreachable(Uri uri, IOException e) => e is HandshakeException
-      ? 'Secure connection to ${uri.host} failed.'
-      : 'Could not reach ${uri.host}${uri.hasPort ? ':${uri.port}' : ''}. Is the server running?';
+  static String _unreachable(Uri uri, IOException e) {
+    final where = '${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
+    return switch (e) {
+      HandshakeException() => 'Secure connection to $where failed.',
+      SocketException() => 'Could not reach $where. Is the server running?',
+      _ => '$where closed the connection before answering.',
+    };
+  }
 
   String _errorMessage(int status, String body) {
     try {
