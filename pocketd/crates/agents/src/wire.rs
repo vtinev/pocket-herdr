@@ -1,4 +1,4 @@
-//! The phone <-> pocketd wire types (docs/superpowers/plans: "The wire"). Dart mirrors
+//! The phone <-> pocketd wire types (docs/wire.md). Dart mirrors
 //! them field for field; `fixtures/wire/*.json` is the shared contract.
 
 use serde::{Deserialize, Serialize};

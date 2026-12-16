@@ -1,8 +1,8 @@
 # What is left
 
-State on 2026-12-16, after 0.14.0. Remove a line when it is done; add the reason
+State on 2026-12-17, after 0.18.0. Remove a line when it is done; add the reason
 when something is dropped. Phone runs and their results: `docs/phone-test.md`.
-What comes next: release 5 in `docs/superpowers/plans/2026-12-14-supervision-roadmap.md`.
+What comes next: release 5 in `docs/plans/roadmap.md`.
 
 ## 1. Try on the phone
 
@@ -23,6 +23,10 @@ Not run yet (`docs/phone-test.md`):
   bottom-bar button, the Settings cards.
 - Since 0.14.0: selecting and copying text in chats and terminals; the newly
   captured prompts.
+- 0.15–0.18 AI: summaries and project questions with each machine CLI; on-phone
+  models in the released app (engine download, Gemma 4 and Qwen3 on the GPU were
+  measured only in a test build on a Galaxy S24 Ultra); the CPU fallback on a phone
+  whose GPU start fails; a custom endpoint over Tailscale.
 - Older plans' device checks, still open: two Claude agents in one folder
   (chat follows the session), sending while the radio drops (unsure bubble and
   Send again), a powerline prompt, desk resize and a 50 MB flood in the screen
