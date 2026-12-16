@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.2](https://github.com/vtinev/pocketdevdesk/compare/v0.15.1...v0.15.2) (2026-12-16)
+
+
+### Fixes
+
+* **app:** load the lines above a terminal's screen so it scrolls up ([7808d21](https://github.com/vtinev/pocketdevdesk/commit/7808d21f13641a4724989e17f16ccdfd94b80a06))
+* switch agy's model from the phone through its own picker ([bb02f23](https://github.com/vtinev/pocketdevdesk/commit/bb02f2387d077228f1e863b821a6327ca2e65fdd))
+
 ## [0.15.1](https://github.com/vtinev/pocketdevdesk/compare/v0.15.0...v0.15.1) (2026-12-16)
 
 
