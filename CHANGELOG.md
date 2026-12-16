@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/vtinev/pocketdevdesk/compare/v0.17.1...v0.18.0) (2026-12-16)
+
+
+### Features
+
+* **app:** download the model engine on demand and run models on the gpu ([ae326e9](https://github.com/vtinev/pocketdevdesk/commit/ae326e9ca73aba4eb500160313e550a9198c7834))
+
 ## [0.17.1](https://github.com/vtinev/pocketdevdesk/compare/v0.17.0...v0.17.1) (2026-12-16)
 
 
