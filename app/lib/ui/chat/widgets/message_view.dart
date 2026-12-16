@@ -1,8 +1,10 @@
-import 'dart:typed_data';
+import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/wire/chat_event.dart';
+import '../../shell/toast.dart';
 import '../../theme/tokens.dart';
 import 'attachments_view.dart';
 import 'markdown_style.dart';
@@ -34,8 +36,45 @@ class MessageView extends StatelessWidget {
     if (message.role == Role.user) {
       return UserBubble(text: message.text);
     }
-    return ChatMarkdown(message.text);
+    return AgentText(text: message.text);
   }
+}
+
+/// The agent's markdown, selectable: a long-press picks a word, the handles take
+/// more, and the menu copies the selection or the whole message as written. Links and
+/// path chips still open on a tap. One selection area per message, so a selection
+/// never runs across the chat's lazily built list.
+class AgentText extends StatelessWidget {
+  const AgentText({super.key, required this.text, this.onLink = openLink});
+
+  final String text;
+  final void Function(String url) onLink;
+
+  @override
+  Widget build(BuildContext context) => SelectionArea(
+    // The menu builds in the overlay; the toast is found from the message.
+    contextMenuBuilder: (_, state) => AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: state.contextMenuAnchors,
+      buttonItems: [
+        ...state.contextMenuButtonItems,
+        ContextMenuButtonItem(
+          label: 'Copy message',
+          onPressed: () {
+            state.hideToolbar();
+            state.clearSelection();
+            copyMessage(context, text);
+          },
+        ),
+      ],
+    ),
+    child: ChatMarkdown(text, onLink: onLink),
+  );
+}
+
+/// Puts [text] on the clipboard as written (the raw markdown) and says so.
+void copyMessage(BuildContext context, String text) {
+  unawaited(Clipboard.setData(ClipboardData(text: text)));
+  ToastScope.maybeOf(context)?.show('Copied');
 }
 
 /// The person's message: the files they attached, then their words in a bubble.

@@ -334,6 +334,7 @@ class _TerminalPaneState extends State<TerminalPane>
                 ? null
                 : 'Closed on the machine — showing the last screen',
             onHash: _onHash,
+            toasts: widget.toasts,
             onClosed: (reason) {
               if (mounted) setState(() => _closed = reason);
             },

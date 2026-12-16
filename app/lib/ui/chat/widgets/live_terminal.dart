@@ -3,11 +3,12 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:xterm/xterm.dart';
 
 import '../../../data/services/pocketd_client.dart';
+import '../../shell/toast.dart';
 import '../../theme/tokens.dart';
 
 const _mono = 'JetBrains Mono';
@@ -40,6 +41,31 @@ double terminalFontSize({
   return math.max(pixels, least) / dpr / ratio;
 }
 
+/// The terminal's text as plain lines: what the emulator holds, so no escapes, colours
+/// or cursor moves. The whole buffer (scrollback and screen), or [screenOnly] the rows
+/// on screen. A line the terminal wrapped joins the one before; trailing blanks go.
+String terminalText(Terminal terminal, {bool screenOnly = false}) {
+  final b = terminal.buffer;
+  final lines = <StringBuffer>[];
+  final first = screenOnly ? b.scrollBack : 0;
+  for (var y = first; y < b.height; y++) {
+    final line = b.lines[y];
+    final row = line.isWrapped && y > first ? lines.last : StringBuffer();
+    if (!identical(row, lines.lastOrNull)) lines.add(row);
+    for (var x = 0; x < line.length; x++) {
+      final c = line.getCodePoint(x);
+      // An empty cell reads as a space; a wide character covers the cell after it.
+      row.writeCharCode(c < 0x20 || c == 0x7f ? 0x20 : c);
+      if (line.getWidth(x) == 2) x++;
+    }
+  }
+  return lines
+      .map((l) => l.toString().trimRight())
+      .join('\n')
+      .trimRight()
+      .replaceFirst(RegExp(r'^\n+'), '');
+}
+
 /// A terminal's screen drawn by a real emulator at the terminal's own size, fed by
 /// [updates]. Read-only: input stays in the key row and the composer, and the emulator
 /// never tells the remote its size.
@@ -51,9 +77,13 @@ class LiveTerminal extends StatefulWidget {
     this.note,
     required this.onHash,
     this.onClosed,
+    this.toasts,
   });
 
   final Stream<ScreenUpdate> updates;
+
+  /// Given, the screen offers to select and copy its text, and says "Copied" here.
+  final Toasts? toasts;
 
   /// Not streaming (offline, stale, reconnecting): dimmed, and says so.
   final bool paused;
@@ -121,6 +151,10 @@ class _LiveTerminalState extends State<LiveTerminal>
 
   /// A drag moved the view since the last scroll ended.
   var _dragged = false;
+
+  /// The text while selecting: a snapshot, so new output never moves the selection.
+  String? _frozen;
+  var _fontSize = 12.0;
 
   @override
   void initState() {
@@ -376,8 +410,103 @@ class _LiveTerminalState extends State<LiveTerminal>
     );
   }
 
+  void _copy(String text) {
+    unawaited(Clipboard.setData(ClipboardData(text: text)));
+    widget.toasts?.show('Copied');
+  }
+
+  /// A corner button: select text from a frozen copy, or copy the screen at once.
+  Widget _copyMenu() => Align(
+    alignment: Alignment.topRight,
+    child: Padding(
+      padding: const EdgeInsets.all(Tk.s4),
+      child: Material(
+        color: Tk.raised.withValues(alpha: 0.85),
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: PopupMenuButton<String>(
+          key: const Key('terminal-copy'),
+          tooltip: 'Select or copy text',
+          icon: Icon(Icons.content_copy_outlined, size: 16, color: Tk.muted),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(36),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+          onSelected: (v) {
+            if (v == 'select') {
+              setState(() => _frozen = terminalText(_terminal));
+            } else {
+              _copy(terminalText(_terminal, screenOnly: true));
+            }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'select', child: Text('Select text')),
+            PopupMenuItem(value: 'screen', child: Text('Copy screen')),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  /// The frozen text, selectable: long-press and drag, the system's copy handles.
+  Widget _selecting(String text) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(left: Tk.s12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Frozen copy — the screen goes on behind it',
+                style: TextStyle(color: Tk.muted, fontSize: 12),
+              ),
+            ),
+            TextButton(
+              key: const Key('terminal-copy-all'),
+              onPressed: () => _copy(text),
+              child: const Text('Copy all'),
+            ),
+            TextButton(
+              key: const Key('terminal-select-done'),
+              onPressed: () => setState(() => _frozen = null),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      ),
+      Expanded(
+        child: ColoredBox(
+          color: Color.alphaBlend(Tk.codeBg, Tk.surface),
+          // Reversed: it opens at the bottom, where the newest lines are.
+          child: SingleChildScrollView(
+            reverse: true,
+            padding: const EdgeInsets.all(Tk.s8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SelectableText(
+                text,
+                key: const Key('terminal-text'),
+                style: TextStyle(
+                  fontFamily: _mono,
+                  fontFamilyFallback: terminalFallbackFonts,
+                  fontSize: math.max(_fontSize, 11),
+                  height: 1.3,
+                  color: Tk.text,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
+    final frozen = _frozen;
     return Column(
       children: [
         if (widget.paused)
@@ -397,55 +526,69 @@ class _LiveTerminalState extends State<LiveTerminal>
             ),
           ),
         Expanded(
-          child: Opacity(
-            opacity: widget.paused ? 0.5 : 1,
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final size = terminalFontSize(
-                  width: box.maxWidth,
-                  cols: _cols,
-                  ratio: _ratio,
-                  dpr: MediaQuery.devicePixelRatioOf(context),
-                  chosen: Tk.terminalFont,
-                );
-                _charWidth = size * _ratio;
-                final view = TerminalView(
-                  _terminal,
-                  key: ObjectKey(_terminal),
-                  scrollController: _rowsScroll,
-                  readOnly: true,
-                  autoResize: false,
-                  hardwareKeyboardOnly: true,
-                  theme: _theme,
-                  // The size is fitted here: the phone's text size would widen every
-                  // cell past the fit and cut the right side off.
-                  textScaler: TextScaler.noScaling,
-                  textStyle: TerminalStyle(
-                    fontSize: size,
-                    fontFamily: _mono,
-                    fontFamilyFallback: terminalFallbackFonts,
-                  ),
-                );
-                final width = _charWidth * _cols;
-                return NotificationListener<ScrollNotification>(
-                  onNotification: _onScroll,
-                  child: width <= box.maxWidth
-                      ? view
-                      : SingleChildScrollView(
-                          controller: _scroll,
-                          scrollDirection: Axis.horizontal,
-                          child: SizedBox(
-                            width: width,
-                            height: box.maxHeight,
-                            child: view,
-                          ),
-                        ),
-                );
-              },
-            ),
+          child: Stack(
+            children: [
+              // Kept while selecting: the stream, the hash and the scroll go on.
+              Positioned.fill(
+                child: Offstage(offstage: frozen != null, child: _screen()),
+              ),
+              if (frozen != null)
+                Positioned.fill(child: _selecting(frozen))
+              else if (widget.toasts != null)
+                _copyMenu(),
+            ],
           ),
         ),
       ],
     );
   }
+
+  Widget _screen() => Opacity(
+    opacity: widget.paused ? 0.5 : 1,
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final size = terminalFontSize(
+          width: box.maxWidth,
+          cols: _cols,
+          ratio: _ratio,
+          dpr: MediaQuery.devicePixelRatioOf(context),
+          chosen: Tk.terminalFont,
+        );
+        _charWidth = size * _ratio;
+        _fontSize = size;
+        final view = TerminalView(
+          _terminal,
+          key: ObjectKey(_terminal),
+          scrollController: _rowsScroll,
+          readOnly: true,
+          autoResize: false,
+          hardwareKeyboardOnly: true,
+          theme: _theme,
+          // The size is fitted here: the phone's text size would widen every
+          // cell past the fit and cut the right side off.
+          textScaler: TextScaler.noScaling,
+          textStyle: TerminalStyle(
+            fontSize: size,
+            fontFamily: _mono,
+            fontFamilyFallback: terminalFallbackFonts,
+          ),
+        );
+        final width = _charWidth * _cols;
+        return NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: width <= box.maxWidth
+              ? view
+              : SingleChildScrollView(
+                  controller: _scroll,
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: width,
+                    height: box.maxHeight,
+                    child: view,
+                  ),
+                ),
+        );
+      },
+    ),
+  );
 }

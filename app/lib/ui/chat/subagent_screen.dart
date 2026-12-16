@@ -6,6 +6,7 @@ import '../../data/models/chat_state.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/wire/chat_event.dart';
 import '../../data/services/link.dart' show RpcException;
+import '../shell/toast.dart';
 import '../theme/tokens.dart';
 import 'chat_view_model.dart';
 import 'widgets/chat_item.dart';
@@ -124,61 +125,65 @@ class _SubagentScreenState extends State<SubagentScreen>
   @override
   Widget build(BuildContext context) {
     final items = foldWork(_state.events).reversed.toList();
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.subagent.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-      body: Column(
-        children: [
-          if (_error != null)
-            _Banner(
-              _error is RpcException && (_error! as RpcException).code == -32042
-                  ? _reason(_error!)
-                  : "Couldn't open this thread: ${_reason(_error!)}",
-              color: Tk.danger,
-              action: TextButton(
-                onPressed: () {
-                  unawaited(_sub?.cancel());
-                  setState(() => _error = null);
-                  _open();
-                },
-                child: const Text('Try again'),
-              ),
-            )
-          else if (_state.stale)
-            ListenableBuilder(
-              listenable: widget.parent,
-              builder: (_, _) => SavedCopyBanner(
-                offlineReason: widget.parent.item.offlineReason,
-              ),
-            ),
-          Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (n) {
-                if (n.metrics.extentAfter < 300) unawaited(_loadOlder());
-                return false;
-              },
-              child: ListView.builder(
-                reverse: true,
-                padding: const EdgeInsets.fromLTRB(
-                  Tk.s16,
-                  Tk.s8,
-                  Tk.s16,
-                  Tk.s16,
-                ),
-                itemCount: items.length,
-                itemBuilder: (context, i) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Tk.s4),
-                  child: chatItem(items[i], onSubagent: _openThread),
-                ),
-              ),
-            ),
+    return ToastScope(
+      toasts: widget.parent.toasts,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            widget.subagent.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-        ],
+        ),
+        body: Column(
+          children: [
+            if (_error != null)
+              _Banner(
+                _error is RpcException &&
+                        (_error! as RpcException).code == -32042
+                    ? _reason(_error!)
+                    : "Couldn't open this thread: ${_reason(_error!)}",
+                color: Tk.danger,
+                action: TextButton(
+                  onPressed: () {
+                    unawaited(_sub?.cancel());
+                    setState(() => _error = null);
+                    _open();
+                  },
+                  child: const Text('Try again'),
+                ),
+              )
+            else if (_state.stale)
+              ListenableBuilder(
+                listenable: widget.parent,
+                builder: (_, _) => SavedCopyBanner(
+                  offlineReason: widget.parent.item.offlineReason,
+                ),
+              ),
+            Expanded(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (n) {
+                  if (n.metrics.extentAfter < 300) unawaited(_loadOlder());
+                  return false;
+                },
+                child: ListView.builder(
+                  reverse: true,
+                  padding: const EdgeInsets.fromLTRB(
+                    Tk.s16,
+                    Tk.s8,
+                    Tk.s16,
+                    Tk.s16,
+                  ),
+                  itemCount: items.length,
+                  itemBuilder: (context, i) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: Tk.s4),
+                    child: chatItem(items[i], onSubagent: _openThread),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

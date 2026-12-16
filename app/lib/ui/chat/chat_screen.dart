@@ -5,6 +5,7 @@ import '../../data/wire/chat_event.dart';
 import '../home/ask_card.dart';
 import '../shell/hold_button.dart';
 import '../shell/provider_logo.dart';
+import '../shell/toast.dart';
 import '../theme/tokens.dart';
 import 'agent_screen_page.dart';
 import 'chat_view_model.dart';
@@ -67,172 +68,176 @@ class ChatScreen extends StatelessWidget {
             : '$model · $where';
         final muted = TextStyle(fontSize: 12, color: Tk.muted);
         final files = vm.files;
-        return Scaffold(
-          backgroundColor: Tk.background,
-          body: PathLinks(
-            bytes: files == null
-                ? null
-                : (p) => vm.fileBytes(resolvePath(p, a.cwd)),
-            open: (p) {
-              if (files == null) return;
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => FileViewer(
-                    files: files,
-                    machineId: vm.machineId,
-                    machineName: vm.item.machineName,
-                    path: resolvePath(p, a.cwd),
-                  ),
-                ),
-              );
-            },
-            child: SafeArea(
-              bottom: false,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      Tk.s8,
-                      Tk.s4,
-                      Tk.s8,
-                      Tk.s8,
+        return ToastScope(
+          toasts: vm.toasts,
+          child: Scaffold(
+            backgroundColor: Tk.background,
+            body: PathLinks(
+              bytes: files == null
+                  ? null
+                  : (p) => vm.fileBytes(resolvePath(p, a.cwd)),
+              open: (p) {
+                if (files == null) return;
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => FileViewer(
+                      files: files,
+                      machineId: vm.machineId,
+                      machineName: vm.item.machineName,
+                      path: resolvePath(p, a.cwd),
                     ),
-                    child: Row(
-                      children: [
-                        _RoundButton(
-                          tooltip: 'Back',
-                          icon: Icons.arrow_back,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                        ),
-                        const SizedBox(width: Tk.s8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                a.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
+                  ),
+                );
+              },
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Tk.s8,
+                        Tk.s4,
+                        Tk.s8,
+                        Tk.s8,
+                      ),
+                      child: Row(
+                        children: [
+                          _RoundButton(
+                            tooltip: 'Back',
+                            icon: Icons.arrow_back,
+                            onPressed: () => Navigator.of(context).maybePop(),
+                          ),
+                          const SizedBox(width: Tk.s8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  a.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              // The logo rides with the model, so the title gets the
-                              // whole width. A tap on it switches the model.
-                              InkWell(
-                                key: const Key('model-switch'),
-                                onTap: switchable
-                                    ? () => showModelSheet(context, vm)
-                                    : null,
-                                child: Row(
-                                  children: [
-                                    ProviderLogo(a.kind, size: 12),
-                                    const SizedBox(width: Tk.s4),
-                                    if (switchable && model != null) ...[
-                                      Flexible(
-                                        flex: 0,
+                                // The logo rides with the model, so the title gets the
+                                // whole width. A tap on it switches the model.
+                                InkWell(
+                                  key: const Key('model-switch'),
+                                  onTap: switchable
+                                      ? () => showModelSheet(context, vm)
+                                      : null,
+                                  child: Row(
+                                    children: [
+                                      ProviderLogo(a.kind, size: 12),
+                                      const SizedBox(width: Tk.s4),
+                                      if (switchable && model != null) ...[
+                                        Flexible(
+                                          flex: 0,
+                                          child: Text(
+                                            model,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: muted,
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.expand_more,
+                                          size: 14,
+                                          color: Tk.muted,
+                                        ),
+                                      ],
+                                      Expanded(
                                         child: Text(
-                                          model,
+                                          subtitle,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: muted,
                                         ),
                                       ),
-                                      Icon(
-                                        Icons.expand_more,
-                                        size: 14,
-                                        color: Tk.muted,
-                                      ),
                                     ],
-                                    Expanded(
-                                      child: Text(
-                                        subtitle,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: muted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (a.hasChat)
-                          _RoundButton(
-                            key: const Key('open-screen'),
-                            tooltip: a.whyNot('screen') ?? 'Terminal',
-                            icon: Icons.terminal,
-                            onPressed: a.can('screen')
-                                ? () => openAgentScreen(context, vm)
-                                : null,
-                          ),
-                        _RoundButton(
-                          key: const Key('chat-menu'),
-                          tooltip: 'More',
-                          icon: Icons.more_vert,
-                          onPressed: () =>
-                              _showMenu(context, vm, preview, onNewHere),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (preview case final p?) PreviewBar(preview: p),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(Tk.radiusSheet),
-                      ),
-                      child: ColoredBox(
-                        color: Tk.sheet,
-                        child: a.kind == AgentKind.shell
-                            ? _Shell(viewModel: vm)
-                            : a.hasChat
-                            ? MediaQuery(
-                                // The chat text size from Settings, on top of the
-                                // phone's own.
-                                data: MediaQuery.of(context).copyWith(
-                                  textScaler: TextScaler.linear(
-                                    MediaQuery.textScalerOf(context).scale(1) *
-                                        Tk.chatScale,
                                   ),
                                 ),
-                                child: _Chat(viewModel: vm),
-                              )
-                            : TerminalPane(
-                                updates: () => vm.backend.screen(
-                                  vm.machineId,
-                                  vm.terminal,
-                                ),
-                                send: (text, hash) => vm.backend.send(
-                                  vm.machineId,
-                                  vm.terminal,
-                                  text,
-                                  screenHash: hash,
-                                  runId: vm.agent.runId,
-                                ),
-                                press: (key, hash) => vm.backend.pressKeys(
-                                  vm.machineId,
-                                  vm.terminal,
-                                  [key],
-                                  screenHash: hash,
-                                  runId: vm.agent.runId,
-                                ),
-                                stop: vm.stop,
-                                canStop: vm.canStop,
-                                toasts: vm.toasts,
-                                stale: vm.item.stale,
-                                offlineReason: vm.item.offlineReason,
-                                sendOff: a.whyNot('send'),
-                                keysOff: a.whyNot('keys'),
-                                note: 'No chat view for this agent yet',
-                              ),
+                              ],
+                            ),
+                          ),
+                          if (a.hasChat)
+                            _RoundButton(
+                              key: const Key('open-screen'),
+                              tooltip: a.whyNot('screen') ?? 'Terminal',
+                              icon: Icons.terminal,
+                              onPressed: a.can('screen')
+                                  ? () => openAgentScreen(context, vm)
+                                  : null,
+                            ),
+                          _RoundButton(
+                            key: const Key('chat-menu'),
+                            tooltip: 'More',
+                            icon: Icons.more_vert,
+                            onPressed: () =>
+                                _showMenu(context, vm, preview, onNewHere),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    if (preview case final p?) PreviewBar(preview: p),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(Tk.radiusSheet),
+                        ),
+                        child: ColoredBox(
+                          color: Tk.sheet,
+                          child: a.kind == AgentKind.shell
+                              ? _Shell(viewModel: vm)
+                              : a.hasChat
+                              ? MediaQuery(
+                                  // The chat text size from Settings, on top of the
+                                  // phone's own.
+                                  data: MediaQuery.of(context).copyWith(
+                                    textScaler: TextScaler.linear(
+                                      MediaQuery.textScalerOf(context)
+                                              .scale(1) *
+                                          Tk.chatScale,
+                                    ),
+                                  ),
+                                  child: _Chat(viewModel: vm),
+                                )
+                              : TerminalPane(
+                                  updates: () => vm.backend.screen(
+                                    vm.machineId,
+                                    vm.terminal,
+                                  ),
+                                  send: (text, hash) => vm.backend.send(
+                                    vm.machineId,
+                                    vm.terminal,
+                                    text,
+                                    screenHash: hash,
+                                    runId: vm.agent.runId,
+                                  ),
+                                  press: (key, hash) => vm.backend.pressKeys(
+                                    vm.machineId,
+                                    vm.terminal,
+                                    [key],
+                                    screenHash: hash,
+                                    runId: vm.agent.runId,
+                                  ),
+                                  stop: vm.stop,
+                                  canStop: vm.canStop,
+                                  toasts: vm.toasts,
+                                  stale: vm.item.stale,
+                                  offlineReason: vm.item.offlineReason,
+                                  sendOff: a.whyNot('send'),
+                                  keysOff: a.whyNot('keys'),
+                                  note: 'No chat view for this agent yet',
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
