@@ -142,7 +142,7 @@ void main() {
     expect(prefs.values['chat.drafts'], '{"m1\\nt1":{"t":"hi","r":"p1-1"}}');
   });
 
-  test('waiting_drafts_come_back_newest_first', () async {
+  test('waiting_drafts_keep_their_order_and_leave_one_by_one', () async {
     final drafts = Drafts(MemoryPrefs());
     drafts.setCurrent(k, 'first', run1);
     drafts.park(k);
@@ -153,11 +153,11 @@ void main() {
       [for (final d in drafts.entry(k).waiting) d.text],
       ['first', 'second'],
     );
-    expect(drafts.restoreNewest(k)!.text, 'second');
+    final second = drafts.entry(k).waiting.last;
+    drafts.removeWaiting(k, second);
     expect([for (final d in drafts.entry(k).waiting) d.text], ['first']);
-    drafts.discardNewest(k);
-    expect(drafts.entry(k).waiting, isEmpty);
-    expect(drafts.restoreNewest(k), isNull);
+    drafts.removeWaiting(k, second);
+    expect([for (final d in drafts.entry(k).waiting) d.text], ['first']);
   });
 
   test('park_with_no_current_draft_changes_nothing', () async {
@@ -187,7 +187,7 @@ void main() {
         },
       }),
     );
-    drafts.discardNewest(k);
+    drafts.removeWaiting(k, drafts.entry(k).waiting.single);
     drafts.save();
     await drafts.saved;
     expect(prefs.values['chat.drafts'], '{}');
