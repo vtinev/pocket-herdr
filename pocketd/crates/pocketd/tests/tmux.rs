@@ -1554,7 +1554,8 @@ fn real_a_prompt_in_a_pane_is_answered_once_with_its_keys() {
         json!({"terminal": "tmux-0", "ask_id": ask["id"], "choice_id": "1", "run_id": agent["run_id"]}),
     );
     assert_eq!(r["result"], json!({}), "{r}");
-    typed(&file, b"1");
+    // The cursor is on 1: Enter after a re-read, never the digit.
+    typed(&file, b"\r");
     // Once only: the same prompt is not answered twice, though the screen still shows it.
     let r = phone.call(
         "ask.answer",
@@ -1567,7 +1568,60 @@ fn real_a_prompt_in_a_pane_is_answered_once_with_its_keys() {
     );
     let r = phone.call("agent.send", json!({"terminal": "tmux-0", "text": "x"}));
     assert_eq!(r["error"]["code"], -32024, "{r}");
-    assert_eq!(fs::read(&file).unwrap(), b"1");
+    assert_eq!(fs::read(&file).unwrap(), b"\r");
+}
+
+#[test]
+fn real_keys_go_only_to_the_screen_the_person_saw() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(private) = PrivateTmux::start(dir.path()) else {
+        return;
+    };
+    let cwd = folder(dir.path(), "w");
+    let file = dir.path().join("typed");
+    // No prompt the phone can read, and tmux has no status: the phase is unknown.
+    let claude = fake_agent_recording(
+        "claude",
+        "claude/bash-permission/screens/04-working.txt",
+        &file,
+    );
+    let mut args = vec![
+        "new-session",
+        "-d",
+        "-s",
+        "a",
+        "-x",
+        "200",
+        "-y",
+        "120",
+        "-c",
+        &cwd,
+        "--",
+    ];
+    args.extend(claude.iter().map(String::as_str));
+    private.run(&args);
+    private.wait_for("%0", "claude");
+    private.run(&["send-keys", "-t", "%0", "Enter"]);
+    until(|| file.exists());
+    let mut phone = serve_real(dir.path(), &private, "tmux", "600000");
+    phone.hello();
+    let r = phone.call("screen.read", json!({"terminal": "tmux-0"}));
+    let hash = r["result"]["screen_hash"].clone();
+    assert!(hash.is_string(), "{r}");
+
+    // Keys meant for another screen: refused, nothing typed.
+    let r = phone.call(
+        "agent.keys",
+        json!({"terminal": "tmux-0", "keys": ["down"], "screen_hash": "0000000000000000"}),
+    );
+    assert_eq!(r["error"]["code"], -32023, "{r}");
+    // The screen the person saw: typed.
+    let r = phone.call(
+        "agent.keys",
+        json!({"terminal": "tmux-0", "keys": ["esc"], "screen_hash": hash}),
+    );
+    assert_eq!(r["result"], json!({}), "{r}");
+    typed(&file, b"\x1b");
 }
 
 /// The pane `pane` is still there.
