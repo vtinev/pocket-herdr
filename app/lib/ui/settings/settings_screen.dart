@@ -113,9 +113,21 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   SwitchListTile(
                     key: const Key('notify-finished'),
-                    title: const Text('Also when one finishes'),
+                    title: const Text("Notify me when an agent's turn ends"),
                     value: n.finished,
                     onChanged: n.enabled ? n.setFinished : null,
+                  ),
+                  SwitchListTile(
+                    key: const Key('notify-failures'),
+                    title: const Text(
+                      'Notify me when an agent reports an error',
+                    ),
+                    subtitle: Text(
+                      'It says only that it happened; open the chat for what.',
+                      style: TextStyle(color: Tk.muted, fontSize: 12),
+                    ),
+                    value: n.failures,
+                    onChanged: n.enabled ? n.setFailures : null,
                   ),
                 ],
               ),

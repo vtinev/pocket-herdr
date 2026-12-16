@@ -29,10 +29,12 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
 
   static const _enabledKey = 'notify.enabled';
   static const _finishedKey = 'notify.finished';
+  static const _failuresKey = 'notify.failures';
   static const _batteryKey = 'notify.battery_asked';
 
   bool enabled = false;
   bool finished = false;
+  bool failures = false;
 
   /// Why it is off after being turned on: the permission was refused.
   String? refused;
@@ -62,9 +64,13 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> load() async {
     enabled = await prefs.read(_enabledKey) == '1';
     finished = await prefs.read(_finishedKey) == '1';
-    _policy = NotifyPolicy(finished: finished);
+    failures = await prefs.read(_failuresKey) == '1';
+    _policy = _newPolicy();
     notifyListeners();
   }
+
+  NotifyPolicy _newPolicy() =>
+      NotifyPolicy(finished: finished, failures: failures);
 
   void start() {
     _sub = source.agents.listen((list) {
@@ -83,7 +89,7 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     enabled = on;
-    _policy = NotifyPolicy(finished: finished);
+    _policy = _newPolicy();
     notifyListeners();
     await prefs.write(_enabledKey, on ? '1' : '0');
     if (on && await prefs.read(_batteryKey) != '1') {
@@ -103,9 +109,16 @@ class NotifyController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> setFinished(bool on) async {
     finished = on;
-    _policy = NotifyPolicy(finished: on);
+    _policy = _newPolicy();
     notifyListeners();
     await prefs.write(_finishedKey, on ? '1' : '0');
+  }
+
+  Future<void> setFailures(bool on) async {
+    failures = on;
+    _policy = _newPolicy();
+    notifyListeners();
+    await prefs.write(_failuresKey, on ? '1' : '0');
   }
 
   @override
