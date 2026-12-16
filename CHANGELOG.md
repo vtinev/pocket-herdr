@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/vtinev/pocketdevdesk/compare/v0.13.0...v0.13.1) (2026-12-16)
+
+
+### Fixes
+
+* **app:** add a machine from the plus when there is none ([8a5460c](https://github.com/vtinev/pocketdevdesk/commit/8a5460c5eab342088d245d211da20e1e271f0867))
+
 ## [0.13.0](https://github.com/vtinev/pocketdevdesk/compare/v0.12.0...v0.13.0) (2026-12-16)
 
 
