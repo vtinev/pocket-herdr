@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/vtinev/pocketdevdesk/compare/v0.17.0...v0.17.1) (2026-12-16)
+
+
+### Fixes
+
+* **android:** leave x86 model libraries out of the apk ([57889f0](https://github.com/vtinev/pocketdevdesk/commit/57889f0cb8f198e9692d7e84e4e58b21e353c400))
+
 ## [0.17.0](https://github.com/vtinev/pocketdevdesk/compare/v0.16.2...v0.17.0) (2026-12-16)
 
 
