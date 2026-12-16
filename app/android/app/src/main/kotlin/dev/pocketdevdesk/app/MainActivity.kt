@@ -54,7 +54,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         IncomingShare.take(this, intent) { share?.invokeMethod("changed", null) }
-        localAi = LocalAiBridge(applicationContext)
+        localAi = LocalAiBridge()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.pocketdevdesk/local_ai")
             .setMethodCallHandler { call, result ->
                 localAi?.handle(call, result) ?: result.error("closed", "App is closing", null)
@@ -97,11 +97,6 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         if (running === widgets) running = null
         super.cleanUpFlutterEngine(flutterEngine)
-    }
-
-    override fun onStop() {
-        localAi?.unloadLiteRt()
-        super.onStop()
     }
 
     override fun onDestroy() {

@@ -36,7 +36,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.pocketdevdesk.app"
-        minSdk = maxOf(flutter.minSdkVersion, 26)
+        minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = releaseVersionCode
         versionName = flutter.versionName.substringBefore('+')
@@ -92,6 +92,5 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
 }
