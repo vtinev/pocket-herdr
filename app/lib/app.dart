@@ -232,6 +232,8 @@ class AppServices {
     await home.load();
     await mods.load();
     await ai.load();
+    // A model that finished downloading while the app was closed or the sheet shut.
+    unawaited(settleModelDownload(ai, localAi));
     unawaited(
       removeOldImportedModels().then((old) {
         final p = ai.liteRtModelPath;
@@ -278,6 +280,10 @@ class AppServices {
     _connectChanged();
     WidgetsBinding.instance.addObserver(machines);
     WidgetsBinding.instance.addObserver(chatViewModels);
+    // A model download finishes while the app rests: take it when the person returns.
+    AppLifecycleListener(
+      onResume: () => unawaited(settleModelDownload(ai, localAi)),
+    );
     await agents.start();
   }
 

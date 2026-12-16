@@ -568,6 +568,7 @@ class _PhoneModelsSheetState extends State<_PhoneModelsSheet> {
   List<String> _files = const [];
   bool? _engine;
   bool _gettingEngine = false;
+  bool _starting = false;
   ModelDownload? _progress;
   String? _error;
   Timer? _poll;
@@ -623,28 +624,18 @@ class _PhoneModelsSheetState extends State<_PhoneModelsSheet> {
   }
 
   Future<void> _tick(({int id, String file}) d) async {
-    final p = await widget.localAi.downloadStatus(d.id);
+    final r = await settleModelDownload(_ai, widget.localAi);
     if (!mounted) return;
-    if (p == null || p.status == 'failed') {
-      _poll?.cancel();
-      await widget.localAi.cancelDownload(d.id);
-      await _ai.setDownload(null);
-      setState(() {
-        _progress = null;
-        _error = p?.note ?? 'The download was cancelled.';
-      });
-      return _refresh();
+    if (r.running case final p?) {
+      setState(() => _progress = p);
+      return;
     }
-    if (p.status == 'done') {
-      _poll?.cancel();
-      await _ai.setDownload(null);
-      if (_ai.liteRtModelPath == null && _dir != null) {
-        await _ai.setLiteRtModelPath('$_dir/${d.file}');
-      }
-      setState(() => _progress = null);
-      return _refresh();
-    }
-    setState(() => _progress = p);
+    _poll?.cancel();
+    setState(() {
+      _progress = null;
+      if (r.error != null) _error = r.error;
+    });
+    return _refresh();
   }
 
   /// Gets the engine if it is missing; false when that failed (the error is shown).
@@ -675,14 +666,23 @@ class _PhoneModelsSheetState extends State<_PhoneModelsSheet> {
   }
 
   Future<void> _download(PhoneModel m) async {
-    setState(() => _error = null);
+    if (_starting) return;
+    // Set before any await: a second tap in the same frame finds it.
+    setState(() {
+      _starting = true;
+      _error = null;
+    });
     unawaited(_ensureEngine());
     try {
       final id = await widget.localAi.download(m);
       await _ai.setDownload((id: id, file: m.file));
       _watch();
     } on Object catch (e) {
-      setState(() => _error = "Couldn't start the download: ${_why(e)}");
+      if (mounted) {
+        setState(() => _error = "Couldn't start the download: ${_why(e)}");
+      }
+    } finally {
+      if (mounted) setState(() => _starting = false);
     }
   }
 
@@ -833,7 +833,8 @@ class _PhoneModelsSheetState extends State<_PhoneModelsSheet> {
                           child: const Text('Cancel'),
                         )
                       : TextButton(
-                          onPressed: pending == null && _dir != null
+                          onPressed:
+                              pending == null && _dir != null && !_starting
                               ? () => _download(m)
                               : null,
                           child: const Text('Download'),

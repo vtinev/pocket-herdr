@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../ui/ai/ai.dart';
+
 /// Availability of Gemini Nano via Android AICore.
 enum NanoStatus { available, downloadable, unavailable }
 
@@ -256,6 +258,9 @@ Future<String> importModelFile(String sourcePath, String dir) async {
     throw StateError('The chosen file could not be read.');
   }
   final name = src.uri.pathSegments.lastOrNull ?? 'local.litertlm';
+  if (await File('$dir/$name').exists()) {
+    throw StateError('A model with this name is already on the phone.');
+  }
   final dest = await src.copy('$dir/$name');
   final cache = (await getTemporaryDirectory()).resolveSymbolicLinksSync();
   if (src.resolveSymbolicLinksSync().startsWith('$cache/')) {
@@ -289,4 +294,40 @@ Future<String?> removeOldImportedModels() async {
   } on Object {
     return null;
   }
+}
+
+/// Picks up the model download under way, wherever it was left: finished, it becomes the
+/// chosen model when none is chosen; failed or gone, it is cleared. Safe to call anywhere,
+/// any number of times. [running] is the status of one still going; [error] says why one
+/// failed.
+Future<({ModelDownload? running, String? error})> settleModelDownload(
+  AiSettings ai,
+  LocalAi localAi,
+) async {
+  final d = ai.download;
+  if (d == null) return (running: null, error: null);
+  final ModelDownload? p;
+  try {
+    p = await localAi.downloadStatus(d.id);
+  } on Object {
+    // Not answered (no bridge, or the phone is busy): the download stays recorded.
+    return (running: null, error: null);
+  }
+  if (ai.download != d) {
+    return (running: null, error: null); // settled meanwhile
+  }
+  if (p == null || p.status == 'failed') {
+    await localAi.cancelDownload(d.id);
+    await ai.setDownload(null);
+    return (running: null, error: p?.note ?? 'The download was cancelled.');
+  }
+  if (p.status == 'done') {
+    await ai.setDownload(null);
+    final dir = await localAi.modelsDir();
+    if (ai.liteRtModelPath == null && dir != null) {
+      await ai.setLiteRtModelPath('$dir/${d.file}');
+    }
+    return (running: null, error: null);
+  }
+  return (running: p, error: null);
 }
