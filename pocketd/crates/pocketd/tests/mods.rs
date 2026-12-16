@@ -98,6 +98,20 @@ fn runs_by_argv_in_its_folder() {
 }
 
 #[test]
+fn python_is_told_not_to_write_bytecode_into_the_mod_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    make_mod(
+        dir.path(),
+        "env",
+        manifest("env", json!(["./collect.sh"]), None),
+        r#"printf '{"blocks":[{"type":"text","text":"%s"}]}' "$PYTHONDONTWRITEBYTECODE""#,
+    );
+    let (_hc, mut phone) = phone(dir.path());
+    let r = phone.call("mods.run", json!({"name": "env"}));
+    assert_eq!(r["result"]["blocks"]["blocks"][0]["text"], "1", "{r}");
+}
+
+#[test]
 fn a_hanging_mod_times_out() {
     let dir = tempfile::tempdir().unwrap();
     make_mod(
