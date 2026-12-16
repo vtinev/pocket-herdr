@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../ui/ai/ai.dart';
@@ -110,6 +112,14 @@ class AiService extends ChangeNotifier {
 
   Map<String, String> get cachedSummaries => Map.unmodifiable(_summaries);
 
+  /// Starts loading an open model while the machine gathers the prompt.
+  void _warm(AiModel model) {
+    final path = settings.liteRtModelPath;
+    if (model.id == AiModel.phoneLiteRt.id && path != null) {
+      unawaited(localAi.warm(path));
+    }
+  }
+
   Future<String> summarize({
     required String machineId,
     required String terminal,
@@ -117,6 +127,7 @@ class AiService extends ChangeNotifier {
   }) async {
     final String text;
     if (model.onPhone) {
+      _warm(model);
       final log = await remote.transcript(machineId, terminal);
       if (log.trim().isEmpty) {
         throw StateError('This session has no chat messages to summarize yet.');
@@ -168,6 +179,7 @@ class AiService extends ChangeNotifier {
       throw StateError('Type a question first.');
     }
     if (model.onPhone) {
+      _warm(model);
       onStage?.call('Gathering project context…');
       final ctx = await remote.projectContext(machineId, path, q);
       onStage?.call('${model.label} is thinking…');

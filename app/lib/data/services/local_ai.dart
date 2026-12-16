@@ -7,7 +7,11 @@ import 'package:path_provider/path_provider.dart';
 enum NanoStatus { available, downloadable, unavailable }
 
 class LocalAiStatus {
-  const LocalAiStatus({required this.nano, required this.liteRtSupported});
+  const LocalAiStatus({
+    required this.nano,
+    required this.liteRtSupported,
+    this.engineReady = false,
+  });
 
   static const unsupported = LocalAiStatus(
     nano: NanoStatus.unavailable,
@@ -16,6 +20,9 @@ class LocalAiStatus {
 
   final NanoStatus nano;
   final bool liteRtSupported;
+
+  /// The open-model engine's native code is downloaded (it is not in the APK).
+  final bool engineReady;
 }
 
 /// An open model the app offers to download, pinned to one revision.
@@ -36,6 +43,11 @@ class PhoneModel {
   final int bytes;
   final String note;
 
+  /// Only listed files run on the GPU: some others answer garbage there with no error to
+  /// fall back on (Qwen3-0.6B.litertlm did), so imported files stay on the CPU.
+  static bool gpuTested(String? path) =>
+      path != null && all.any((m) => path.endsWith('/${m.file}'));
+
   String get url => 'https://huggingface.co/$repo/resolve/$revision/$file';
 
   static const all = [
@@ -49,10 +61,10 @@ class PhoneModel {
     ),
     PhoneModel(
       'Qwen3 0.6B',
-      'Qwen3-0.6B.litertlm',
+      'Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm',
       'litert-community/Qwen3-0.6B',
       '8d42ab5f1db14cad987fac57aeb17d070f9e180d',
-      613722264,
+      343490560,
       'Small and quick · simpler answers',
     ),
   ];
@@ -93,6 +105,13 @@ abstract class LocalAi {
   Future<int> download(PhoneModel model);
   Future<ModelDownload?> downloadStatus(int id);
   Future<void> cancelDownload(int id);
+
+  /// Downloads the open-model engine (about 23 MB), checked against pinned hashes.
+  Future<void> installEngine();
+  Future<void> removeEngine();
+
+  /// Starts loading [modelPath] so the answer that follows does not wait for it.
+  Future<void> warm(String modelPath);
   Future<String> prompt({
     required String backend,
     required String system,
@@ -123,6 +142,7 @@ class MethodChannelLocalAi implements LocalAi {
       return LocalAiStatus(
         nano: nano,
         liteRtSupported: raw?['litertSupported'] == true,
+        engineReady: raw?['engineReady'] == true,
       );
     } on PlatformException {
       return LocalAiStatus.unsupported;
@@ -159,6 +179,7 @@ class MethodChannelLocalAi implements LocalAi {
         'system': system,
         'user': user,
         'modelPath': ?modelPath,
+        'gpu': PhoneModel.gpuTested(modelPath),
       });
       return text ?? '';
     } on PlatformException catch (e) {
@@ -192,6 +213,24 @@ class MethodChannelLocalAi implements LocalAi {
       total: (m['total']! as num).toInt(),
       reason: (m['reason']! as num).toInt(),
     );
+  }
+
+  @override
+  Future<void> installEngine() => _channel.invokeMethod<void>('installEngine');
+
+  @override
+  Future<void> removeEngine() => _channel.invokeMethod<void>('removeEngine');
+
+  @override
+  Future<void> warm(String modelPath) async {
+    try {
+      await _channel.invokeMethod<void>('warm', {
+        'modelPath': modelPath,
+        'gpu': PhoneModel.gpuTested(modelPath),
+      });
+    } on Object {
+      // Only a head start; the prompt itself reports any failure.
+    }
   }
 
   @override

@@ -566,6 +566,8 @@ class _PhoneModelsSheet extends StatefulWidget {
 class _PhoneModelsSheetState extends State<_PhoneModelsSheet> {
   String? _dir;
   List<String> _files = const [];
+  bool? _engine;
+  bool _gettingEngine = false;
   ModelDownload? _progress;
   String? _error;
   Timer? _poll;
@@ -586,6 +588,7 @@ class _PhoneModelsSheetState extends State<_PhoneModelsSheet> {
 
   Future<void> _refresh() async {
     final dir = await widget.localAi.modelsDir();
+    final engine = (await widget.localAi.status()).engineReady;
     final pending = _ai.download?.file;
     final files = dir == null
         ? const <String>[]
@@ -603,6 +606,7 @@ class _PhoneModelsSheetState extends State<_PhoneModelsSheet> {
     }
     if (!mounted) return;
     setState(() {
+      _engine = engine;
       _dir = dir;
       _files = files..sort();
     });
@@ -643,8 +647,36 @@ class _PhoneModelsSheetState extends State<_PhoneModelsSheet> {
     setState(() => _progress = p);
   }
 
+  /// Gets the engine if it is missing; false when that failed (the error is shown).
+  Future<bool> _ensureEngine() async {
+    if (_engine ?? false) return true;
+    setState(() {
+      _gettingEngine = true;
+      _error = null;
+    });
+    try {
+      await widget.localAi.installEngine();
+      if (mounted) setState(() => _engine = true);
+      return true;
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _error = "Couldn't get the engine: ${_why(e)}");
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _gettingEngine = false);
+    }
+  }
+
+  Future<void> _removeEngine() async {
+    await widget.localAi.unload();
+    await widget.localAi.removeEngine();
+    if (mounted) setState(() => _engine = false);
+  }
+
   Future<void> _download(PhoneModel m) async {
     setState(() => _error = null);
+    unawaited(_ensureEngine());
     try {
       final id = await widget.localAi.download(m);
       await _ai.setDownload((id: id, file: m.file));
@@ -693,6 +725,7 @@ class _PhoneModelsSheetState extends State<_PhoneModelsSheet> {
         ),
       );
       if (picked == null) return;
+      unawaited(_ensureEngine());
       await _use(await importModelFile(picked, dir));
       await _refresh();
     } on Object catch (e) {
@@ -732,6 +765,31 @@ class _PhoneModelsSheetState extends State<_PhoneModelsSheet> {
                 'anywhere. Downloads use Wi-Fi only.',
                 style: TextStyle(color: Tk.muted, fontSize: 13),
               ),
+            ),
+            ListTile(
+              key: const Key('phone-model-engine'),
+              leading: const Icon(Icons.memory_outlined),
+              title: const Text('Model engine'),
+              subtitle: Text(switch ((_engine, _gettingEngine)) {
+                (_, true) => 'Getting it (about 23 MB)…',
+                (true, _) => 'On this phone · runs every open model',
+                _ => 'About 23 MB, once · comes with the first model',
+              }, style: TextStyle(color: Tk.muted, fontSize: 12)),
+              trailing: _gettingEngine
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : (_engine ?? false)
+                  ? IconButton(
+                      tooltip: 'Delete the engine',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: _removeEngine,
+                    )
+                  : TextButton(
+                      onPressed: _engine == null ? null : _ensureEngine,
+                      child: const Text('Get'),
+                    ),
             ),
             if (_dir == null)
               Padding(

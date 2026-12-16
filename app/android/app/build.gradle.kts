@@ -16,11 +16,18 @@ val signingEnv = listOf("ANDROID_KEYSTORE_B64", "ANDROID_KEYSTORE_PASSWORD", "AN
 val canSignRelease = signingEnv.values.all { !it.isNullOrBlank() }
 
 android {
-    // LiteRT-LM runs open models on 64-bit ARM only, on the CPU: drop its 32-bit, GPU and
-    // x86 libraries, which nothing loads (about 30 MB). The app itself is ARM only.
+    // LiteRT-LM's native code is downloaded on demand (LocalAi.kt, ENGINE), so the APK
+    // carries none of it; the app itself is ARM only.
     packaging {
         jniLibs {
-            excludes += listOf("lib/armeabi-v7a/libLiteRt*.so", "lib/armeabi-v7a/liblitert_jni.so", "lib/*/libLiteRtClGlAccelerator.so", "lib/x86_64/**", "lib/x86/**")
+            excludes += listOf(
+                "lib/*/libLiteRt.so",
+                "lib/*/liblitert_jni.so",
+                "lib/*/liblitertlm_jni.so",
+                "lib/*/libLiteRtClGlAccelerator.so",
+                "lib/x86_64/**",
+                "lib/x86/**",
+            )
         }
     }
 
@@ -101,6 +108,7 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
+    // Its native libraries come from LocalAi.kt ENGINE: bump both together.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
 }
