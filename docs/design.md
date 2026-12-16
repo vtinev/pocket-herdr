@@ -246,6 +246,12 @@ remembered.
   not use `terminal.send` for agents: it can wait up to 60 s before its Enter.
   pocketd pastes, checks the screen fresh, presses Enter and confirms the text
   left the box (`docs/answering.md`).
+- Sharing from other apps: Android's share sheet offers the app for text, images and
+  any file. The phone copies a share into private staging (8 MB a file, 10 files,
+  25 MB in all; anything over is named with its reason) and the app asks where it goes:
+  a running agent's chat or a new agent. It lands in the composer (text in the draft,
+  asking first if a draft exists; files uploaded beside the agent like attach) and is
+  never sent by itself. One share at a time, never over an approval or a dialog.
 - ⋮ menu: Terminal (live screen with a text line and a key row: Esc, Tab,
   arrows, Enter; every key is checked against a fresh screen), Files (at the
   agent's cwd), End agent (hold); names come from herdr-app, so there is no Rename.
@@ -369,6 +375,11 @@ device.
   the person.
 - Tap opens that agent's chat at the ask (`pocketdevdesk://agent/<machine>/<terminal>`).
 - No answering from the notification in v1 (the command must be seen).
+- Two more switches, both off by default: "reports an error" (herdr-core's `error`
+  phase: `<title> reported an error`, never the raw error on the lock screen, withdrawn
+  when the agent leaves `error`) and "turn ends" (working, then done or idle). No agent
+  gives a verified task outcome yet, so nothing says "failed". Outcomes seen across a
+  stale link are not announced: an agent that is or was just stale starts a new baseline.
 - The app asks once to be exempt from battery optimisation, saying why. A dead
   link in the background is noticed within minutes and shown.
 - Unverified on the owner's phone: battery cost and Doze network behaviour.

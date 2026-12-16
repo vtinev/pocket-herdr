@@ -107,6 +107,10 @@ Mods:
 - A mod widget built from the page's blocks: needs a painter for blocks in
   widget_painter.dart.
 
+Alerts:
+- A confirmed "Task failed" alert: no agent's log gives a verified failure event
+  yet; capture one (Codex turn_aborted, OpenCode model error) and map it in pocketd.
+
 ## 6. Release
 
 - 0.3.0 is released (2026-12-10). Branch `fix/after-0.3.0` carries the small
