@@ -127,6 +127,8 @@ class AiService extends ChangeNotifier {
   }) async {
     final String text;
     if (model.onPhone) {
+      // A model that finished downloading unseen is the one to use.
+      await settleModelDownload(settings, localAi);
       _warm(model);
       final log = await remote.transcript(machineId, terminal);
       if (log.trim().isEmpty) {
@@ -179,6 +181,8 @@ class AiService extends ChangeNotifier {
       throw StateError('Type a question first.');
     }
     if (model.onPhone) {
+      // A model that finished downloading unseen is the one to use.
+      await settleModelDownload(settings, localAi);
       _warm(model);
       onStage?.call('Gathering project context…');
       final ctx = await remote.projectContext(machineId, path, q);

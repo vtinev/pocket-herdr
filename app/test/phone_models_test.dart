@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pocketdevdesk/data/services/ai_service.dart';
 import 'package:pocketdevdesk/data/services/local_ai.dart';
 import 'package:pocketdevdesk/ui/ai/ai.dart';
 import 'package:pocketdevdesk/ui/mods/mods_controller.dart';
@@ -19,6 +21,8 @@ class _FakePhone implements LocalAi {
   final steps = <ModelDownload?>[];
   final cancelled = <int>[];
   PhoneModel? started;
+  int downloads = 0;
+  Completer<void>? gate;
   bool engine = false;
   int engineInstalls = 0;
 
@@ -40,6 +44,8 @@ class _FakePhone implements LocalAi {
   @override
   Future<int> download(PhoneModel model) async {
     started = model;
+    downloads++;
+    await gate?.future;
     return 7;
   }
 
@@ -178,4 +184,84 @@ void main() {
     expect(PhoneModel.gpuTested('$dir/mine.task'), isFalse);
     expect(PhoneModel.gpuTested(null), isFalse);
   });
+
+  test('a download that finished while nobody looked is picked up', () async {
+    final phone = _FakePhone(dir.path)..started = PhoneModel.all.first;
+    final ai = AiSettings(prefs: MemoryPrefs());
+    await ai.setDownload((id: 7, file: PhoneModel.all.first.file));
+    phone.steps.add(const ModelDownload(status: 'done', bytes: 1, total: 1));
+    final r = await settleModelDownload(ai, phone);
+    expect(r.error, isNull);
+    expect(ai.download, isNull);
+    expect(ai.liteRtModelPath, '${dir.path}/${PhoneModel.all.first.file}');
+
+    // Nothing recorded: nothing is asked of the phone.
+    expect((await settleModelDownload(ai, phone)).running, isNull);
+  });
+
+  test('a failed unseen download is cleared and says why', () async {
+    final phone = _FakePhone(dir.path);
+    final ai = AiSettings(prefs: MemoryPrefs());
+    await ai.setDownload((id: 7, file: 'x.litertlm'));
+    phone.steps.add(
+      const ModelDownload(status: 'failed', bytes: 0, total: 0, reason: 1006),
+    );
+    final r = await settleModelDownload(ai, phone);
+    expect(r.error, 'Not enough free space on the phone');
+    expect(phone.cancelled, [7]);
+    expect(ai.download, isNull);
+  });
+
+  test('an on-phone prompt first takes a finished download', () async {
+    final phone = _FakePhone(dir.path)..started = PhoneModel.all.first;
+    final ai = AiSettings(prefs: MemoryPrefs());
+    await ai.setDownload((id: 7, file: PhoneModel.all.first.file));
+    phone.steps.add(const ModelDownload(status: 'done', bytes: 1, total: 1));
+    final service = AiService(
+      remote: _NoRemote(),
+      localAi: phone,
+      settings: ai,
+    );
+    await service
+        .summarize(machineId: 'm', terminal: 't', model: AiModel.phoneLiteRt)
+        .catchError((_) => '');
+    expect(ai.liteRtModelPath, '${dir.path}/${PhoneModel.all.first.file}');
+  });
+
+  test('importing never overwrites a model of the same name', () async {
+    final src = File(
+      '${Directory.systemTemp.createTempSync('src').path}/m.task',
+    )..writeAsStringSync('new');
+    addTearDown(() => src.parent.deleteSync(recursive: true));
+    File('${dir.path}/m.task').writeAsStringSync('old');
+    await expectLater(
+      importModelFile(src.path, dir.path),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          'A model with this name is already on the phone.',
+        ),
+      ),
+    );
+    expect(File('${dir.path}/m.task').readAsStringSync(), 'old');
+  });
+
+  testWidgets('a second tap on Download does not start a second download', (
+    tester,
+  ) async {
+    final phone = _FakePhone(dir.path)..gate = Completer();
+    await open(tester, phone);
+    final button = find.text('Download').first;
+    await tester.tap(button);
+    await tester.tap(button, warnIfMissed: false);
+    phone.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(phone.downloads, 1);
+  });
+}
+
+class _NoRemote implements AiRemoteBackend {
+  @override
+  dynamic noSuchMethod(Invocation i) => throw StateError('no remote');
 }
