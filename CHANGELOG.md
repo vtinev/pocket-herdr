@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.19.0](https://github.com/vtinev/pocketdevdesk/compare/v0.18.1...v0.19.0) (2026-12-17)
+
+
+### Features
+
+* **chat:** ask about the project from the chat menu ([a5bb0a1](https://github.com/vtinev/pocketdevdesk/commit/a5bb0a10d9d36452b4336908c0d43f06bd24bc45))
+* **update:** let people opt into pre-releases from settings ([20144b4](https://github.com/vtinev/pocketdevdesk/commit/20144b4a526e76af480438a928a943956e431f5c))
+
+
+### Fixes
+
+* **chat:** show another agent's report as a notice, not as my message ([1ece307](https://github.com/vtinev/pocketdevdesk/commit/1ece307acc419aae9a873410892b553a845da102))
+* **share:** fill in machines and agents as they connect ([074ef3f](https://github.com/vtinev/pocketdevdesk/commit/074ef3f785768aa3107f156b135256a55dda2653))
+
 ## [0.18.1](https://github.com/vtinev/pocketdevdesk/compare/v0.18.0...v0.18.1) (2026-12-16)
 
 
