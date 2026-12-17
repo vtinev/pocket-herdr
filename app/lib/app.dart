@@ -391,18 +391,17 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
       await shares.acknowledge(r.id);
       return;
     }
-    final agents = await services.agents.agents.first;
     final nav = services.navigatorKey.currentState;
     if (nav == null || !mounted) return;
-    final canStart = services.machines.machines.any(
-      (m) => services.machines.linkStates[m.id] == LinkState.ready,
-    );
+    // Made once: a builder that rebuilds must not subscribe again.
+    final agents = services.agents.agents;
     final picked = await nav.push<Object>(
       MaterialPageRoute(
-        builder: (context) => ShareScreen(
+        builder: (context) => LiveShareScreen(
           receipt: r,
           agents: agents,
-          canStartAgent: canStart,
+          links: services.machines.links,
+          linksNow: services.machines.linkStates,
           onAgent: (a) => Navigator.of(context).pop(a),
           onNewAgent: () => Navigator.of(context).pop(_ShareTo.newAgent),
           onDiscard: () => Navigator.of(context).pop(_ShareTo.discard),
@@ -921,6 +920,24 @@ class _ChatRouteState extends State<_ChatRoute> {
     viewModel: _vm,
     preview: widget.services.chatPreview,
     onNewHere: widget.onNewHere,
+    onAskProject: (machineId, folder) {
+      final p = widget.services.projects.projects
+          .where((p) => p.machineId == machineId && p.path == folder)
+          .firstOrNull;
+      if (p == null) {
+        widget.services.toasts.show("This project isn't listed yet.");
+        return;
+      }
+      unawaited(
+        showProjectAskSheet(
+          context,
+          project: p,
+          ai: widget.services.ai,
+          aiService: widget.services.aiService,
+          toasts: widget.services.toasts,
+        ),
+      );
+    },
   );
 }
 

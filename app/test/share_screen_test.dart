@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
 import 'package:pocketdevdesk/data/services/incoming_share.dart';
+import 'package:pocketdevdesk/data/services/link.dart';
 import 'package:pocketdevdesk/data/wire/agent.dart';
 import 'package:pocketdevdesk/ui/share/share_screen.dart';
 import 'package:pocketdevdesk/ui/theme/tokens.dart';
@@ -96,5 +99,44 @@ void main() {
     expect(discarded, isTrue);
     await tester.tap(find.byKey(const Key('share-new-agent')));
     expect(started, isTrue);
+  });
+
+  testWidgets('a_share_that_opens_the_app_fills_in_as_machines_connect', (
+    tester,
+  ) async {
+    final links = StreamController<Map<String, LinkState>>.broadcast();
+    final agents = StreamController<List<MachineAgent>>();
+    addTearDown(links.close);
+    addTearDown(agents.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: LiveShareScreen(
+          receipt: _receipt,
+          agents: agents.stream,
+          links: links.stream,
+          linksNow: const {'m1': LinkState.connecting},
+          onAgent: (_) {},
+          onNewAgent: () {},
+          onDiscard: () {},
+        ),
+      ),
+    );
+    agents.add(const []);
+    await tester.pump();
+    expect(find.text('No machine is reachable right now.'), findsOneWidget);
+    links.add(const {'m1': LinkState.ready});
+    agents.add([
+      MachineAgent(
+        machineId: 'm1',
+        machineName: 'desk',
+        agent: agent('t1', phase: Phase.working),
+        stale: false,
+      ),
+    ]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('No machine is reachable right now.'), findsNothing);
+    expect(find.text('desk'), findsOneWidget);
   });
 }
