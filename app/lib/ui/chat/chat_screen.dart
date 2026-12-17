@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/wire/agent.dart';
 import '../../data/wire/chat_event.dart';
+import '../ai/ai.dart';
 import '../home/ask_card.dart';
 import '../shell/hold_button.dart';
 import '../shell/provider_logo.dart';
@@ -35,10 +36,14 @@ class ChatScreen extends StatelessWidget {
     required this.viewModel,
     this.preview,
     this.onNewHere,
+    this.onAskProject,
   });
 
   /// Starts a new agent on this machine, in this project; the menu offers it when given.
   final void Function(String machineId, String folder)? onNewHere;
+
+  /// Asks the AI about this agent's project; the menu offers it when given.
+  final void Function(String machineId, String folder)? onAskProject;
 
   final ChatViewModel viewModel;
 
@@ -176,8 +181,13 @@ class ChatScreen extends StatelessWidget {
                             key: const Key('chat-menu'),
                             tooltip: 'More',
                             icon: Icons.more_vert,
-                            onPressed: () =>
-                                _showMenu(context, vm, preview, onNewHere),
+                            onPressed: () => _showMenu(
+                              context,
+                              vm,
+                              preview,
+                              onNewHere,
+                              onAskProject,
+                            ),
                           ),
                         ],
                       ),
@@ -260,6 +270,7 @@ Future<void> _showMenu(
   ChatViewModel vm,
   ChatPreview? preview,
   void Function(String machineId, String folder)? onNewHere,
+  void Function(String machineId, String folder)? onAskProject,
 ) => showModalBottomSheet<void>(
   context: context,
   backgroundColor: Tk.sheet,
@@ -283,6 +294,24 @@ Future<void> _showMenu(
                 Navigator.of(sheet).pop();
                 final a = vm.agent;
                 onNewHere(
+                  vm.machineId,
+                  (a.projectRoot ?? a.cwd).replaceAll(RegExp(r'/+$'), ''),
+                );
+              },
+            ),
+          if (onAskProject != null)
+            ListTile(
+              key: const Key('menu-ask-project'),
+              enabled: !vm.item.stale,
+              leading: const AiBadge(size: 20),
+              title: const Text('Ask about this project'),
+              subtitle: vm.item.stale
+                  ? const Text('Its machine is offline')
+                  : Text(vm.agent.projectName),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                final a = vm.agent;
+                onAskProject(
                   vm.machineId,
                   (a.projectRoot ?? a.cwd).replaceAll(RegExp(r'/+$'), ''),
                 );
