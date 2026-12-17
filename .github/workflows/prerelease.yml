@@ -1,8 +1,8 @@
 name: prerelease
 # Each update of release-please's pull request is built exactly like a release and
 # published as the GitHub pre-release `v<next version>-pre.<run>`, signed with the release key,
-# for testing before that pull request is merged. The app's update check reads only
-# /releases/latest, which never returns a pre-release, so nobody is offered it.
+# for testing before that pull request is merged. The app offers it as an update only to
+# people who turn on Settings › Pre-releases (and to pre-release builds, which start there).
 # Each run gets its own tag, because the "release tags" ruleset forbids deleting or moving
 # v* tags; older pre-release pages of the same version are deleted, their tags kept.
 # release.yml deletes the version's pre-release pages when the real release is published.
@@ -46,8 +46,13 @@ jobs:
           v="${TAG#v}"; v="${v%-pre.*}"
           awk -v v="$v" '$0 ~ "^## \\[?"v"\\]?" {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Changes since the last release." > notes.md
-          { echo "Pre-release for testing before $v ships: the app does not offer it as an update. Install the APK by hand; the release, when it comes, installs over it."; echo; cat notes.md; } > body.md
-          gh release create "$TAG" --draft --prerelease --target "$SHA" --title "$TAG" --notes-file body.md
+          {
+            echo '> [!WARNING]'
+            echo "> **Pre-release: a test build of $v before it ships.** It can have bugs. The app offers it only with Settings › Pre-releases on; the release, when it comes, installs over it."
+            echo
+            cat notes.md
+          } > body.md
+          gh release create "$TAG" --draft --prerelease --target "$SHA" --title "🧪 Pre-release $v (build ${TAG##*.})" --notes-file body.md
   build:
     needs: draft
     uses: ./.github/workflows/build.yml

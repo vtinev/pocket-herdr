@@ -65,7 +65,12 @@ jobs:
       - run: tool/build-pocketd.sh
       - name: Build the universal ARM APK
         working-directory: app
-        run: flutter build apk --release --target-platform android-arm,android-arm64
+        env:
+          TAG: ${{ inputs.tag }}
+        # A pre-release knows it is one (v1.2.3-pre.4 → PRERELEASE=pre.4), for its update channel.
+        run: |
+          pre=(); [[ "$TAG" == *-pre* ]] && pre=(--dart-define="PRERELEASE=${TAG#*-}")
+          flutter build apk --release --target-platform android-arm,android-arm64 "${pre[@]}"
       - name: Collect assets and checksums
         env:
           TAG: ${{ inputs.tag }}
