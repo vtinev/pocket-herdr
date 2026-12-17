@@ -255,6 +255,7 @@ void main() {
   Future<(ChatViewModel, FakeBackend)> chat(
     WidgetTester tester, {
     void Function(String, String)? onNewHere,
+    void Function(String, String)? onAskProject,
     Phase phase = Phase.idle,
   }) async {
     tester.view.physicalSize = const Size(411, 891);
@@ -274,7 +275,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: PocketTheme.current(),
-        home: ChatScreen(viewModel: vm, onNewHere: onNewHere),
+        home: ChatScreen(
+          viewModel: vm,
+          onNewHere: onNewHere,
+          onAskProject: onAskProject,
+        ),
       ),
     );
     await tester.pump();
@@ -289,6 +294,16 @@ void main() {
     await tester.tap(find.byKey(const Key('chat-menu')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('menu-new-here')));
+    await tester.pumpAndSettle();
+    expect(asked, ('m1', '/w/app'));
+  });
+
+  testWidgets('the_menu_asks_about_the_same_project', (tester) async {
+    (String, String)? asked;
+    await chat(tester, onAskProject: (m, f) => asked = (m, f));
+    await tester.tap(find.byKey(const Key('chat-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu-ask-project')));
     await tester.pumpAndSettle();
     expect(asked, ('m1', '/w/app'));
   });
