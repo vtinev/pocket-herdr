@@ -232,6 +232,33 @@ void main() {
     expect(find.text('Context compacted'), findsOneWidget);
   });
 
+  testWidgets('a_subagent_report_is_formatted_and_not_the_persons_bubble', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      a: agent('t1'),
+      state: const ChatState().apply([
+        ChatNotice(
+          id: 'r1',
+          text: 'Subagent report',
+          detail: '**Status: done.**\n\n${'More detail. ' * 60}',
+          markdown: true,
+        ),
+      ], cur(1)),
+    );
+    expect(find.text('Subagent report'), findsOneWidget);
+    // Rendered as markdown: the bold markers are gone.
+    expect(find.textContaining('**Status'), findsNothing);
+    expect(
+      find.textContaining('Status: done.', findRichText: true),
+      findsWidgets,
+    );
+    await tester.tap(find.text('Show all'));
+    await tester.pump();
+    expect(find.text('Show less'), findsOneWidget);
+  });
+
   testWidgets('a_command_output_shows_under_its_name', (tester) async {
     await open(
       tester,
