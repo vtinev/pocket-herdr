@@ -111,6 +111,7 @@ sealed class ChatEvent {
           id: json['id']! as String,
           text: json['text']! as String,
           detail: json['detail'] as String?,
+          markdown: json['markdown'] as bool? ?? false,
         ),
         final other => throw FormatException('unknown chat event type: $other'),
       };
@@ -247,12 +248,20 @@ class ChatSubagent extends ChatEvent {
 /// Something that happened to the conversation, not said in it: a compaction, a
 /// command's output ([detail]).
 class ChatNotice extends ChatEvent {
-  const ChatNotice({required this.id, required this.text, this.detail});
+  const ChatNotice({
+    required this.id,
+    required this.text,
+    this.detail,
+    this.markdown = false,
+  });
 
   @override
   final String id;
   final String text;
   final String? detail;
+
+  /// [detail] is prose to render (another agent's report), not raw output.
+  final bool markdown;
 
   @override
   String get type => 'notice';
@@ -263,5 +272,6 @@ class ChatNotice extends ChatEvent {
     'id': id,
     'text': text,
     if (detail != null) 'detail': detail,
+    if (markdown) 'markdown': true,
   };
 }

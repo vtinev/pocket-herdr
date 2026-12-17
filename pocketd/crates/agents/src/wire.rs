@@ -226,12 +226,15 @@ pub enum ChatEvent {
         model: Option<String>,
     },
     /// Something that happened to the conversation, not said in it: a compaction, a
-    /// command's output. `detail` is the output, when there is one.
+    /// command's output, another agent's report. `detail` is the output or the report,
+    /// when there is one; `markdown` when it is prose to render, not raw output.
     Notice {
         id: String,
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         detail: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        markdown: bool,
     },
 }
 

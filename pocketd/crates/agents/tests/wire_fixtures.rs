@@ -29,6 +29,7 @@ fn every_wire_fixture_roundtrips() {
         "chat-tool.json",
         "chat-plan.json",
         "chat-subagent.json",
+        "chat-notice.json",
     ] {
         roundtrip::<ChatEvent>(f);
     }

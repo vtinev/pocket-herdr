@@ -45,6 +45,7 @@ impl OpencodeMapper {
             id: format!("error-{id}"),
             text,
             detail,
+            markdown: false,
         }]
     }
 
@@ -82,6 +83,7 @@ impl OpencodeMapper {
                 id: id.to_string(),
                 text: "Conversation compacted".into(),
                 detail: None,
+                markdown: false,
             }],
             _ => Vec::new(),
         }

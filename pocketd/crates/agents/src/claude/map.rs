@@ -36,6 +36,7 @@ impl ClaudeMapper {
                 id: id.to_string(),
                 text: "Context compacted".to_string(),
                 detail: None,
+                markdown: false,
             }];
         }
         match &v["message"]["content"] {
@@ -49,6 +50,7 @@ impl ClaudeMapper {
                         id: id.to_string(),
                         text: self.command.clone().unwrap_or_else(|| "Output".to_string()),
                         detail: Some(out.to_string()),
+                        markdown: false,
                     }];
                 }
                 if let Some(name) = tag(text, "command-name") {
@@ -211,13 +213,26 @@ impl Mapper for ClaudeMapper {
                 self.assistant(&v)
             }
             // A message sent while Claude works, taken inside the running turn: the log has
-            // no user line for it, only this record.
-            Some("attachment") if v["attachment"]["type"] == "queued_command" => user_message(
-                v["uuid"].as_str().unwrap_or_default(),
-                v["attachment"]["prompt"].as_str().unwrap_or_default(),
-            )
-            .into_iter()
-            .collect(),
+            // no user line for it, only this record. Another agent's message comes the same
+            // way: a subagent's report, or another session's message.
+            Some("attachment") if v["attachment"]["type"] == "queued_command" => {
+                let id = v["uuid"].as_str().unwrap_or_default();
+                let a = &v["attachment"];
+                if a["origin"]["kind"] == "peer" {
+                    return peer_message(id, &a["origin"]).into_iter().collect();
+                }
+                let text = match &a["prompt"] {
+                    Value::String(s) => s.clone(),
+                    // Text with pictures: the text blocks.
+                    Value::Array(blocks) => blocks
+                        .iter()
+                        .filter_map(|b| b["text"].as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    _ => String::new(),
+                };
+                user_message(id, &text).into_iter().collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -241,6 +256,34 @@ fn user_message(id: &str, raw: &str) -> Option<ChatEvent> {
         id: id.to_string(),
         role: Role::User,
         text: text.to_string(),
+    })
+}
+
+/// A subagent's report or another session's message: a notice under who sent it, its
+/// text as markdown. Never the person's own message.
+fn peer_message(id: &str, origin: &Value) -> Option<ChatEvent> {
+    let handback = origin["handback"] == true;
+    let report = origin[if handback {
+        "handbackReportText"
+    } else {
+        "body"
+    }]
+    .as_str()?
+    .trim();
+    if report.is_empty() {
+        return None;
+    }
+    let name = origin["name"].as_str().filter(|n| !n.is_empty());
+    let text = match (handback, name) {
+        (true, _) => "Subagent report".to_string(),
+        (false, Some(n)) => format!("Message from {n}"),
+        (false, None) => "Message from another agent".to_string(),
+    };
+    Some(ChatEvent::Notice {
+        id: id.to_string(),
+        text,
+        detail: Some(report.to_string()),
+        markdown: true,
     })
 }
 
@@ -417,6 +460,49 @@ mod tests {
                 text: "Then say done".to_string(),
             }]
         );
+    }
+
+    fn peer_fixture(name: &str) -> Vec<ChatEvent> {
+        let line = std::fs::read_to_string(format!(
+            "{}/../../../fixtures/claude/peer/{name}.jsonl",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        ClaudeMapper::new().map_line(line.trim())
+    }
+
+    #[test]
+    fn a_subagent_report_is_a_notice_not_the_persons_message() {
+        let [ChatEvent::Notice {
+            text,
+            detail: Some(detail),
+            markdown: true,
+            ..
+        }] = &peer_fixture("handback")[..]
+        else {
+            panic!("{:?}", peer_fixture("handback"));
+        };
+        assert_eq!(text, "Subagent report");
+        assert!(detail.starts_with("Status: DONE."), "{detail}");
+        assert!(
+            !detail.contains("agent-message"),
+            "the frame is not the report"
+        );
+    }
+
+    #[test]
+    fn another_sessions_message_names_its_sender() {
+        let [ChatEvent::Notice {
+            text,
+            detail: Some(detail),
+            markdown: true,
+            ..
+        }] = &peer_fixture("cross-session")[..]
+        else {
+            panic!("{:?}", peer_fixture("cross-session"));
+        };
+        assert_eq!(text, "Message from Preview cards visual redesign");
+        assert!(detail.starts_with("Preview redesign finished"), "{detail}");
     }
 
     #[test]
@@ -767,7 +853,8 @@ mod tests {
             vec![ChatEvent::Notice {
                 id: "c1".into(),
                 text: "Context compacted".into(),
-                detail: None
+                detail: None,
+                markdown: false,
             }]
         );
     }
@@ -805,7 +892,8 @@ mod tests {
             vec![ChatEvent::Notice {
                 id: "o1".into(),
                 text: "/mcp".into(),
-                detail: Some("Couldn't reconnect to pane: ENOENT".into())
+                detail: Some("Couldn't reconnect to pane: ENOENT".into()),
+                markdown: false,
             }]
         );
         // An empty output says nothing.

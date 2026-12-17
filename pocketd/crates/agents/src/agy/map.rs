@@ -136,11 +136,13 @@ impl Mapper for AgyMapper {
                 id: format!("s{step}"),
                 text: "Conversation compacted".into(),
                 detail: None,
+                markdown: false,
             }],
             Some("ERROR_MESSAGE") => vec![ChatEvent::Notice {
                 id: format!("s{step}"),
                 text: "The model returned an error".into(),
                 detail: v["error"].as_str().map(String::from),
+                markdown: false,
             }],
             _ => Vec::new(),
         }
