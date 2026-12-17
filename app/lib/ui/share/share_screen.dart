@@ -2,9 +2,53 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/agents_repository.dart';
 import '../../data/services/incoming_share.dart';
+import '../../data/services/link.dart';
 import '../../data/wire/agent.dart';
 import '../../data/wire/fs.dart' show formatSize;
 import '../theme/tokens.dart';
+
+/// [ShareScreen] kept current: a share that opens the app arrives before its
+/// machines connect, so agents and New agent appear as the links come up.
+class LiveShareScreen extends StatelessWidget {
+  const LiveShareScreen({
+    super.key,
+    required this.receipt,
+    required this.agents,
+    required this.links,
+    required this.linksNow,
+    required this.onAgent,
+    required this.onNewAgent,
+    required this.onDiscard,
+  });
+
+  final ShareReceipt receipt;
+
+  /// The current list first, then every change.
+  final Stream<List<MachineAgent>> agents;
+  final Stream<Map<String, LinkState>> links;
+  final Map<String, LinkState> linksNow;
+  final void Function(MachineAgent) onAgent;
+  final VoidCallback onNewAgent;
+  final VoidCallback onDiscard;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Map<String, LinkState>>(
+    stream: links,
+    initialData: linksNow,
+    builder: (context, l) => StreamBuilder<List<MachineAgent>>(
+      stream: agents,
+      initialData: const [],
+      builder: (context, a) => ShareScreen(
+        receipt: receipt,
+        agents: a.data ?? const [],
+        canStartAgent: l.data?.containsValue(LinkState.ready) ?? false,
+        onAgent: onAgent,
+        onNewAgent: onNewAgent,
+        onDiscard: onDiscard,
+      ),
+    ),
+  );
+}
 
 /// Where a share goes: a running agent's chat, or a new agent. Nothing is sent from here.
 class ShareScreen extends StatelessWidget {
