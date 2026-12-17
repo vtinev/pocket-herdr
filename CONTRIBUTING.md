@@ -87,8 +87,9 @@ easier to land after a short issue that agrees on the approach first.
 
 release-please keeps a release pull request open on `main`. Each time it changes, CI
 builds that commit exactly like a release and publishes it as the GitHub pre-release
-`v<version>-pre.<run>`: the signed APK, the `pocketd` binaries and `SHA256SUMS`. Install that APK
-by hand to test; the app never offers a pre-release as an update. Merging the pull request
+`v<version>-pre.<run>` (titled "🧪 Pre-release <version> (build <run>)"): the signed APK, the
+`pocketd` binaries and `SHA256SUMS`. The app offers it as an update to people who turn on
+Settings › Pre-releases; a pre-release build starts with that on. Merging the pull request
 tags the version, CI builds and publishes the release, deletes its pre-release, and the app
 offers the update to everyone on the next daily check.
 

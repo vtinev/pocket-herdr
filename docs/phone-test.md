@@ -7,7 +7,8 @@ folder outside home, e.g. `mkdir -p /tmp/0phtrust/{yes1,no1}` (the leading `0`
 sorts it first in a big `/tmp`). Note pass/fail and what you saw for each step.
 
 Test the build that will ship: the APK of the GitHub pre-release `v<version>-pre.<run>`, which
-CI builds from the open release pull request (see CONTRIBUTING, Releases). It is
+CI builds from the open release pull request (see CONTRIBUTING, Releases): with
+Settings › Pre-releases on, the app offers it as an update. It is
 signed with the release key, so it installs over the real app and the release later
 installs over it.
 

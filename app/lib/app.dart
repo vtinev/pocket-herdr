@@ -213,7 +213,7 @@ class AppServices {
   final ReleaseSource? releases;
   late final UpdateChecker? updates = releases == null
       ? null
-      : UpdateChecker(source: releases!, prefs: prefs, current: appVersion);
+      : UpdateChecker(source: releases!, prefs: prefs, current: appRelease);
 
   /// On while a newer release is out.
   final updateDot = ValueNotifier(false);

@@ -8,7 +8,7 @@
 See who needs you, review the command and reply from Android.
 
 [![CI](https://github.com/vtinev/pocketdevdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/vtinev/pocketdevdesk/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/vtinev/pocketdevdesk?include_prereleases)](https://github.com/vtinev/pocketdevdesk/releases)
+[![Release](https://img.shields.io/github/v/release/vtinev/pocketdevdesk?label=release)](https://github.com/vtinev/pocketdevdesk/releases/latest) [![Pre-release](https://img.shields.io/github/v/release/vtinev/pocketdevdesk?include_prereleases&label=pre-release&color=orange)](https://github.com/vtinev/pocketdevdesk/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 ![Android](https://img.shields.io/badge/Android-7%2B-2b3137?logo=android&logoColor=white)
 
@@ -125,7 +125,7 @@ What tmux cannot do yet:
 | **Notifications** | A notification when an agent needs you, with the app in the background. Tap it to land on the answer. Alerts when an agent reports an error or its turn ends are there too, off by default. |
 | **Share into a chat** | Share text, photos or files from any app into an agent's chat, or start a new agent with them. They wait in the composer: nothing is sent until you tap Send. |
 | **Honest state** | Offline says offline, stale says stale, and a cached screen never answers anything. |
-| **Updates** | The app updates itself from GitHub releases, checks each download's checksum, and shows what's new. |
+| **Updates** | The app updates itself from GitHub releases, checks each download's checksum, and shows what's new. Turn on Pre-releases in Settings to get test builds of the next version first. |
 
 ## Get started
 

@@ -72,6 +72,32 @@ class UpdateTile extends StatelessWidget {
   );
 }
 
+/// The pre-release channel: test builds of the next version, offered as updates.
+class PreReleaseSwitch extends StatelessWidget {
+  const PreReleaseSwitch({super.key, required this.checker});
+
+  final UpdateChecker checker;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: checker,
+    builder: (context, _) => SwitchListTile(
+      key: const Key('update-pre'),
+      secondary: const Icon(Icons.science_outlined),
+      title: const Text('Pre-releases'),
+      subtitle: Text(
+        'Get test builds of the next version before it ships. '
+        'They can have bugs.',
+        style: TextStyle(color: Tk.muted, fontSize: 12),
+      ),
+      value: checker.pre ?? false,
+      onChanged: checker.pre == null || checker.checking
+          ? null
+          : checker.setPre,
+    ),
+  );
+}
+
 /// What a newer release adds, and Update now: download, check, install.
 class UpdateSheet extends StatefulWidget {
   const UpdateSheet({
