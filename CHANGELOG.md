@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/vtinev/pocketdevdesk/compare/v0.18.1...v0.19.0) (2026-12-17)
+
+
+### Features
+
+* **update:** let people opt into pre-releases from settings ([20144b4](https://github.com/vtinev/pocketdevdesk/commit/20144b4a526e76af480438a928a943956e431f5c))
+
 ## [0.18.1](https://github.com/vtinev/pocketdevdesk/compare/v0.18.0...v0.18.1) (2026-12-16)
 
 
