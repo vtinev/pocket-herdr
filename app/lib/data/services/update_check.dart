@@ -25,7 +25,8 @@ class Release {
 }
 
 abstract interface class ReleaseSource {
-  Future<Release> latest();
+  /// The newest release; with [pre], pre-releases count too.
+  Future<Release> latest({bool pre = false});
 
   /// The release of one version, for its notes after an update.
   Future<Release> forVersion(String version);
@@ -67,8 +68,8 @@ List<NoteSection> parseNotes(String body) {
   ];
 }
 
-/// The repository's latest GitHub release: one anonymous request, nothing about the
-/// person sent.
+/// The repository's latest GitHub release, or with pre-releases its newest one: one
+/// anonymous request, nothing about the person sent.
 class GithubReleases implements ReleaseSource {
   const GithubReleases({this.api = _api, this.timeout = _timeout});
 
@@ -82,8 +83,10 @@ class GithubReleases implements ReleaseSource {
   /// How long the answer, and then its body, may take before the check gives up.
   final Duration timeout;
 
+  // /releases/latest never returns a pre-release, so the pre channel reads the list.
   @override
-  Future<Release> latest() => _get(Uri.parse('$api/latest'));
+  Future<Release> latest({bool pre = false}) =>
+      _get(Uri.parse(pre ? '$api?per_page=30' : '$api/latest'));
 
   @override
   Future<Release> forVersion(String version) =>
@@ -92,10 +95,37 @@ class GithubReleases implements ReleaseSource {
   // Network and decoding stay off the UI isolate.
   Future<Release> _get(Uri url) {
     final timeout = this.timeout;
-    return Isolate.run(() => _fetch(url, timeout));
+    return Isolate.run(() async => newest(await _fetch(url, timeout)));
   }
 
-  static Future<Release> _fetch(Uri url, Duration timeout) async {
+  /// One release, or of a list the highest version that has an APK.
+  @visibleForTesting
+  static Release newest(Object? json) {
+    if (json is Map<String, Object?>) return _release(json);
+    final all = [
+      for (final j in json as List)
+        if (j is Map<String, Object?> && j['draft'] != true) _release(j),
+    ].where((r) => r.apkUrl != null);
+    if (all.isEmpty) throw const HttpException('No release to install');
+    return all.reduce((a, b) => newer(b.version, a.version) ? b : a);
+  }
+
+  static Release _release(Map<String, Object?> j) {
+    String? asset(bool Function(String) match) => [
+      for (final a in j['assets'] as List? ?? const [])
+        if (a is Map && match('${a['name']}'))
+          a['browser_download_url'] as String,
+    ].firstOrNull;
+    return Release(
+      version: '${j['tag_name']}'.replaceFirst(RegExp('^v'), ''),
+      apkUrl: asset((n) => n.endsWith('.apk')),
+      sumsUrl: asset((n) => n == 'SHA256SUMS'),
+      pageUrl: j['html_url'] as String,
+      notes: j['body'] as String? ?? '',
+    );
+  }
+
+  static Future<Object?> _fetch(Uri url, Duration timeout) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     try {
@@ -108,19 +138,7 @@ class GithubReleases implements ReleaseSource {
       if (res.statusCode != 200) {
         throw HttpException('GitHub answered ${res.statusCode}');
       }
-      final j = jsonDecode(body) as Map<String, Object?>;
-      String? asset(bool Function(String) match) => [
-        for (final a in j['assets'] as List? ?? const [])
-          if (a is Map && match('${a['name']}'))
-            a['browser_download_url'] as String,
-      ].firstOrNull;
-      return Release(
-        version: '${j['tag_name']}'.replaceFirst(RegExp('^v'), ''),
-        apkUrl: asset((n) => n.endsWith('.apk')),
-        sumsUrl: asset((n) => n == 'SHA256SUMS'),
-        pageUrl: j['html_url'] as String,
-        notes: j['body'] as String? ?? '',
-      );
+      return jsonDecode(body);
     } finally {
       // Also on a timeout: the request in flight goes with it.
       client.close(force: true);
@@ -144,8 +162,22 @@ class UpdateChecker extends ChangeNotifier {
 
   static const every = Duration(days: 1);
   static const _key = 'update.checked_at';
+  static const _preKey = 'update.prereleases';
 
   Release? available;
+
+  /// Pre-releases are offered too. Off unless the person turns it on, or this app
+  /// is itself a pre-release; read from prefs by the first [check].
+  bool? pre;
+
+  /// Switch the channel and look again at once.
+  Future<void> setPre(bool on) async {
+    pre = on;
+    available = null;
+    notifyListeners();
+    await prefs.write(_preKey, '$on');
+    await check(force: true);
+  }
 
   /// Why the last check failed; null after a good one.
   String? failed;
@@ -154,6 +186,10 @@ class UpdateChecker extends ChangeNotifier {
 
   Future<void> check({bool force = false}) async {
     if (checking) return;
+    pre ??= switch (await prefs.read(_preKey)) {
+      final v? => v == 'true',
+      null => current.contains('-'),
+    };
     final now = clock();
     checkedAt ??= DateTime.tryParse(await prefs.read(_key) ?? '');
     if (!force && checkedAt != null && now.difference(checkedAt!) < every) {
@@ -162,7 +198,7 @@ class UpdateChecker extends ChangeNotifier {
     checking = true;
     notifyListeners();
     try {
-      final r = await source.latest();
+      final r = await source.latest(pre: pre!);
       available = newer(r.version, current) ? r : null;
       failed = null;
     } on Object catch (e) {
@@ -197,15 +233,25 @@ class UpdateChecker extends ChangeNotifier {
   }
 }
 
-/// `a` is a higher `x.y.z` than `b`, compared as numbers.
+/// `a` is a higher version than `b`: `x.y.z` compared as numbers, then a release
+/// above its pre-releases (`x.y.z-pre.N`), which go by N.
 bool newer(String a, String b) {
-  List<int> parts(String v) => [
-    for (final p in v.split('-').first.split('.')) int.tryParse(p) ?? 0,
-  ];
+  List<int> parts(String v) {
+    final [core, ...pre] = v.split('-');
+    final n = [for (final p in core.split('.')) int.tryParse(p) ?? 0];
+    while (n.length < 3) {
+      n.add(0);
+    }
+    // A release sorts after every pre-release of its version.
+    final build = pre.isEmpty
+        ? null
+        : int.tryParse(pre.join('-').split('.').last);
+    return [...n.take(3), pre.isEmpty ? 1 << 30 : build ?? 0];
+  }
+
   final x = parts(a), y = parts(b);
-  for (var i = 0; i < 3; i++) {
-    final d = (i < x.length ? x[i] : 0) - (i < y.length ? y[i] : 0);
-    if (d != 0) return d > 0;
+  for (var i = 0; i < 4; i++) {
+    if (x[i] != y[i]) return x[i] > y[i];
   }
   return false;
 }

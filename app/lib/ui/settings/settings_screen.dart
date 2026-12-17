@@ -279,11 +279,14 @@ class SettingsScreen extends StatelessWidget {
           _Group(
             title: 'About',
             children: [
-              if (updates case final u?) UpdateTile(checker: u),
+              if (updates case final u?) ...[
+                UpdateTile(checker: u),
+                PreReleaseSwitch(checker: u),
+              ],
               const ListTile(
                 leading: Icon(Icons.info_outline),
                 title: Text('Version'),
-                trailing: Text(appVersion),
+                trailing: Text(appRelease),
               ),
               ListTile(
                 leading: const Icon(Icons.description_outlined),
@@ -292,7 +295,7 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => showLicensePage(
                   context: context,
                   applicationName: 'PocketDevDesk',
-                  applicationVersion: appVersion,
+                  applicationVersion: appRelease,
                 ),
               ),
             ],

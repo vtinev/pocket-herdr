@@ -11,13 +11,15 @@ import 'support/home_fakes.dart';
 class FakeReleases implements ReleaseSource {
   Release? latestRelease;
   Object? error;
+  Release? preRelease;
   int calls = 0;
 
   final asked = <String>[];
 
   @override
-  Future<Release> latest() async {
+  Future<Release> latest({bool pre = false}) async {
     calls++;
+    if (pre && preRelease != null) return preRelease!;
     if (error != null) throw error!;
     return latestRelease!;
   }
@@ -110,6 +112,75 @@ void main() {
     releases.latestRelease = rel('v0.0.9');
     await c.check(force: true);
     expect(c.available, isNull);
+  });
+
+  test('versions_order_pre_releases_below_their_release', () {
+    expect(newer('0.18.2-pre.6', '0.18.2-pre.5'), isTrue);
+    expect(newer('0.18.2-pre.10', '0.18.2-pre.9'), isTrue, reason: 'numbers');
+    expect(newer('0.18.2', '0.18.2-pre.6'), isTrue);
+    expect(newer('0.18.2-pre.1', '0.18.1'), isTrue);
+    expect(newer('0.18.2-pre.6', '0.18.2'), isFalse);
+    expect(newer('0.18.2-pre.6', '0.18.2-pre.6'), isFalse);
+    expect(
+      newer('0.18.2-pre', '0.18.2-pre.1'),
+      isFalse,
+      reason: 'old unnumbered tag',
+    );
+  });
+
+  test('pre_releases_are_offered_only_on_their_channel', () async {
+    final prefs = MemoryPrefs();
+    c = UpdateChecker(source: releases, prefs: prefs, current: '0.1.1');
+    releases
+      ..latestRelease = rel('v0.1.1')
+      ..preRelease = rel('v0.1.2-pre.3');
+    await c.check(force: true);
+    expect(c.pre, isFalse, reason: 'off by default');
+    expect(c.available, isNull);
+    await c.setPre(true);
+    expect(c.available?.version, '0.1.2-pre.3');
+    expect(await prefs.read('update.prereleases'), 'true');
+    await c.setPre(false);
+    expect(c.available, isNull);
+  });
+
+  test('a_pre_release_build_starts_on_the_pre_channel', () async {
+    c = UpdateChecker(
+      source: releases,
+      prefs: MemoryPrefs(),
+      current: '0.1.2-pre.3',
+    );
+    releases
+      ..latestRelease = rel('v0.1.1')
+      ..preRelease = rel('v0.1.2-pre.4');
+    await c.check(force: true);
+    expect(c.pre, isTrue);
+    expect(c.available?.version, '0.1.2-pre.4');
+  });
+
+  test('the_newest_release_with_an_apk_wins_from_the_list', () {
+    Map<String, Object?> j(String tag, {bool apk = true, bool draft = false}) =>
+        {
+          'tag_name': tag,
+          'draft': draft,
+          'html_url': 'https://example.invalid/$tag',
+          'assets': [
+            if (apk)
+              {'name': 'p.apk', 'browser_download_url': 'https://x/$tag.apk'},
+          ],
+        };
+    final r = GithubReleases.newest([
+      j('v0.1.3-pre.2', apk: false),
+      j('v0.1.3-pre.9', draft: true),
+      j('v0.1.2-pre.1'),
+      j('v0.1.3-pre.1'),
+      j('v0.1.2'),
+    ]);
+    expect(r.version, '0.1.3-pre.1');
+    expect(
+      () => GithubReleases.newest([j('v1.0.0', apk: false)]),
+      throwsA(isA<Exception>()),
+    );
   });
 
   test('checks_at_most_daily', () async {
