@@ -191,6 +191,39 @@ pane (`Ctrl-b %`) a plain shell. Keep that terminal on screen throughout.
    the sheet closes.
 10. Widget taps still open the right chat; the shared source files are untouched.
 
+## M. Ovchar (release 5)
+
+1. Add a machine with "Agents from" Ovchar: the row shows the cottage icon and the
+   Experimental pill; Test's "Found" line says whether a logout ends its sessions.
+   The Machines card shows the icon, the full address, "Ovchar" and the pill.
+2. New agent: Start is off with "Ovchar isn't running…" and Start Ovchar starts it.
+   Each agent chip has its logo, also when selected. The line above Start says
+   what runs, where and as whom.
+3. Start Claude in `~/ph-test/ov`: send a message and get the reply; Terminal shows
+   the live screen; ⇧Tab from the key bar changes Claude's mode (cycle it back).
+4. Ask for an AskUserQuestion pick: the card shows, a tap answers it.
+5. `sleep 60` in bash: Working, Stop interrupts it. End agent: a tap does nothing,
+   the hold ends it.
+6. A Terminal: typed commands run (`echo ovchar-$((6*7))` prints `ovchar-42`).
+7. Crash the supervisor (`kill -KILL` its pid): the list says Ovchar isn't
+   running on that machine, New agent offers Start Ovchar, and after it the
+   crashed session is listed as lost with its reason.
+8. Cleanup: end the sessions, stop the supervisor by its pid, `rm -r
+   ~/.local/state/pocketdevdesk ~/ph-test/ov`.
+
+### Results, 2026-12-19 (test build 0.19.90 `.rtest`, Ovchar only)
+
+| Step | Result |
+| --- | --- |
+| 1. Form, Test, Machines card | Pass after a fix: the link state squeezed the address to `kali_linux@1…`; it now sits beside the name |
+| 2. Start Ovchar, logos, summary | Pass; the summary showed literal backticks, removed |
+| 3. Chat, live screen, keys | Pass: "pong", Claude's 80x24 screen, ⇧Tab cycled all four modes |
+| 4. Question card | Pass: Blue answered from the card, Claude replied "You picked blue." |
+| 5. Stop, End | Pass: interrupted `sleep 60`; a tap did nothing, the hold ended Claude |
+| 6. Terminal | Pass: `ovchar-42`; the shell ended with the supervisor, nothing orphaned |
+| 7. After a crash | Fixed, not rechecked to the end: the list said "No agents yet. Add a machine" and New agent offered no Start Ovchar. pocketd now sends `down` with agents updates; after the fix the list names the machine. Start Ovchar and the lost session were not seen on the phone: the run stopped there |
+| herdr-core, tmux, Both | Not run on this build |
+
 Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`. In
 tmux, `tmux kill-session -t desk` and, if you keep nothing of your own there,
 `tmux kill-session -t pocket`. Remove the test mods from Add mods (or
