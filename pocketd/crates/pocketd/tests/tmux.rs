@@ -77,7 +77,14 @@ fn backends(bin: &Path, home: &Path, socket: &Path, env: &[(&str, &str)]) -> Val
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(text.lines().count(), 1, "{text:?}");
     assert!(text.ends_with('\n'), "{text:?}");
-    serde_json::from_str(&text).unwrap()
+    let mut found: Value = serde_json::from_str(&text).unwrap();
+    // Whether a logout ends Ovchar's sessions is this host's own (`ovchar::logout`, unit
+    // tested): checked for its shape here, then left out of the comparison.
+    let ovchar = found["ovchar"].as_object_mut().unwrap();
+    let logout = ovchar.remove("logout").unwrap();
+    assert!(["keeps", "ends", "unknown"].contains(&logout.as_str().unwrap()));
+    ovchar.remove("logout_reason");
+    found
 }
 
 fn none() -> Value {

@@ -94,6 +94,14 @@ pub async fn detect(session: &str) -> Value {
         },
         Err(_) => json!({"running": false}),
     };
+    // Whether a logout ends Ovchar's sessions here: read, never changed.
+    let user = std::env::var("USER").unwrap_or_default();
+    let (logout, why) = crate::ovchar::logout(Path::new("/"), &user);
+    let mut ovchar = ovchar;
+    ovchar["logout"] = json!(logout);
+    if let Some(why) = why {
+        ovchar["logout_reason"] = json!(why);
+    }
     json!({
         "hc": {"installed": hc_installed(), "running": hc_running},
         "tmux": {"installed": installed, "server": server, "version": version},

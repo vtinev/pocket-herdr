@@ -12,7 +12,7 @@ Build on release 2 backend contracts. R = pocketd/crates/pocketd/src, D = app/li
 - [x] Create pocketd/crates/pocketd/tests/standalone.rs with private runtime directory and labelled child processes. Start a supervisor, launch one scratch PTY, disconnect the client, reconnect from a second client and assert session identity and output remain. Await readiness and child events. Keep process handles, clean up only owned children. Simulate unavailable runtime dir, duplicate startup, malformed frames and supervisor crash.
 - [x] Add a supervisor subcommand in R/main.rs and R/supervisor.rs. Keep SSH serve short-lived. Use a user-private runtime directory, ownership checks, a single-instance lock and a local Unix socket with same-UID peer verification. Version the protocol. Cap frames and queues. Reject wrong versions without disturbing live sessions. No TCP listener.
 - [x] Add R/backend/standalone.rs implementing list, read, launch and write via local RPC. Scope IDs to supervisor generation and child token. Ignore external sessions. Keep initial capability set empty until each operation passes tests. Use an explicit startup action and report missing supervisor without impairing other backends.
-- [ ] Verify on Linux and WSL after the last SSH connection closes. If logout reaps the process, offer an explicit user-service setup where supported and document limitations elsewhere. Do not silently change login settings or promise reboot recovery.
+- [x] Verify on Linux and WSL after the last SSH connection closes. If logout reaps the process, offer an explicit user-service setup where supported and document limitations elsewhere. Do not silently change login settings or promise reboot recovery.
 
 ### Step 1 results, 2026-12-16
 
@@ -91,6 +91,41 @@ Built as `docs/plans/standalone-backend.md` planned, with these differences:
 
 Tests: `pocketd/crates/pocketd/tests/ovchar_serve.rs` (3) and unit tests in
 `R/ovchar.rs` and `R/backend.rs`.
+
+### Box 4 results, 2026-12-18
+
+Real sshd on WSL2 (Debian, systemd 257, `Linger=yes`, `KillUserProcesses` at its shipped
+`no`), OpenSSH from Windows with the owner's existing key, the debug build of main:
+
+- Login 1: `serve --backend ovchar` with hello, `supervisor.start`, `agent.start` shell;
+  logout. Login 2: `agent.send` a loop writing the time to a file every second; logout.
+  Login 3, seconds later: `ov-g1-1` still listed (working), the file still ticking, the
+  supervisor in its own session with no terminal. Then `agent.end` stopped it (the loop
+  stopped) and the supervisor was stopped by the pid it reported, checked in `/proc`.
+- Found and fixed: the runtime directory defaulted to `$XDG_RUNTIME_DIR`, which logind
+  removes at the last logout of a user who does not linger. The supervisor would live on
+  unreachable and the next start would be a second one, the first one's sessions out of
+  reach for good. It is now `$XDG_STATE_HOME/pocketdevdesk`, else
+  `~/.local/state/pocketdevdesk`.
+- `pocketd backends` now says, read-only, whether a logout ends Ovchar's sessions:
+  `ovchar.logout` is `keeps`, `ends` (logind's `KillUserProcesses=yes`, which kills the
+  login session's processes whether or not the user lingers) or `unknown`, with
+  `logout_reason`. Nothing changes login settings.
+- Seen, left as it is: `serve` exits at the end of its input without writing replies still
+  in flight. The phone never closes its input mid-request; it is true of every backend.
+
+Not done, by design: no user service. On a host where a logout ends the sessions, only
+the owner (or an admin) can change it: `KillUserProcesses=no`, or their user in
+`KillExcludeUsers`, in logind's configuration. A user service would not help there without
+lingering, and with it would only add a start at boot, which is not promised. Step 3 shows
+`logout_reason` when it is `ends` or `unknown`, and README says the rest:
+
+- What ends Ovchar's sessions: `KillUserProcesses=yes` at logout; `wsl --shutdown`, WSL
+  shutting its VM down, or Windows restarting; a reboot (nothing restarts them); the
+  supervisor being killed (its sessions then show as lost, never adopted).
+- What does not: closing the app, losing the radio, an SSH logout or a dropped connection.
+- Not tested: a host with `KillUserProcesses=yes` (changing it here would change the
+  owner's login settings).
 
 ## 2. PTY implementation
 

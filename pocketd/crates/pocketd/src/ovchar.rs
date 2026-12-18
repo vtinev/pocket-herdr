@@ -153,6 +153,74 @@ pub fn mark(agent: &mut Agent) {
         .collect();
 }
 
+/// Whether a logout ends Ovchar's sessions on this host, read from `root` (`/`), changing
+/// nothing: `("keeps", None)`, `("ends", why)` or `("unknown", why)`.
+///
+/// logind with `KillUserProcesses=yes` kills everything in the login session at its end,
+/// and the supervisor `supervisor.start` detaches is still in that session (lingering does
+/// not save it). Not set, the commented default in the shipped `logind.conf` is this
+/// build's. Without systemd nothing kills it: it has no terminal and ignores SIGHUP.
+// shortcut: `KillOnlyUsers` and `KillExcludeUsers` are not read; a host using them is
+// reported by `KillUserProcesses` alone.
+pub fn logout(root: &std::path::Path, user: &str) -> (&'static str, Option<String>) {
+    if !root.join("run/systemd/system").is_dir() {
+        return ("keeps", None);
+    }
+    let mut files = vec![root.join("etc/systemd/logind.conf")];
+    for dir in [
+        "usr/lib/systemd/logind.conf.d",
+        "etc/systemd/logind.conf.d",
+        "run/systemd/logind.conf.d",
+    ] {
+        let mut drop_ins: Vec<_> = std::fs::read_dir(root.join(dir))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "conf"))
+            .collect();
+        drop_ins.sort();
+        files.extend(drop_ins);
+    }
+    let mut set = None;
+    let mut shipped = None;
+    for f in &files {
+        let Ok(text) = std::fs::read_to_string(f) else {
+            continue;
+        };
+        for line in text.lines() {
+            let line = line.trim();
+            let (commented, line) = match line.strip_prefix('#') {
+                Some(rest) => (true, rest.trim()),
+                None => (false, line),
+            };
+            let Some(v) = line.strip_prefix("KillUserProcesses=") else {
+                continue;
+            };
+            let yes = matches!(v.trim(), "yes" | "true" | "on" | "1");
+            if commented {
+                shipped.get_or_insert(yes);
+            } else {
+                set = Some(yes);
+            }
+        }
+    }
+    match set.or(shipped) {
+        Some(false) => ("keeps", None),
+        Some(true) => (
+            "ends",
+            Some(format!(
+                "logind ends {user}'s processes at logout (KillUserProcesses=yes): Ovchar's \
+                 sessions end with the last SSH connection"
+            )),
+        ),
+        None => (
+            "unknown",
+            Some("logind's KillUserProcesses is not set anywhere it can be read".into()),
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,5 +273,49 @@ mod tests {
         assert_eq!(ts[0].cwd, "/tmp");
         assert_eq!(ts[0].argv, ["/bin/sh"]);
         assert!(ts[0].foreground.is_none());
+    }
+
+    fn host(files: &[(&str, &str)], systemd: bool) -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        if systemd {
+            std::fs::create_dir_all(root.path().join("run/systemd/system")).unwrap();
+        }
+        for (path, text) in files {
+            let p = root.path().join(path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        root
+    }
+
+    #[test]
+    fn a_logout_keeps_sessions_unless_logind_kills_them() {
+        let conf = "etc/systemd/logind.conf";
+        // (files on the host, systemd running, what a logout does)
+        type Case<'a> = (&'a [(&'a str, &'a str)], bool, &'a str);
+        let cases: &[Case] = &[
+            (&[], false, "keeps"),
+            (&[(conf, "[Login]\n#KillUserProcesses=no\n")], true, "keeps"),
+            (&[(conf, "[Login]\n#KillUserProcesses=yes\n")], true, "ends"),
+            (&[(conf, "[Login]\nKillUserProcesses=yes\n")], true, "ends"),
+            (
+                &[
+                    (conf, "[Login]\nKillUserProcesses=yes\n"),
+                    (
+                        "etc/systemd/logind.conf.d/10-keep.conf",
+                        "[Login]\nKillUserProcesses=no\n",
+                    ),
+                ],
+                true,
+                "keeps",
+            ),
+            (&[(conf, "[Login]\n")], true, "unknown"),
+        ];
+        for (files, systemd, want) in cases {
+            let root = host(files, *systemd);
+            let (got, why) = logout(root.path(), "me");
+            assert_eq!(got, *want, "{files:?}");
+            assert_eq!(why.is_some(), *want != "keeps", "{files:?}");
+        }
     }
 }
