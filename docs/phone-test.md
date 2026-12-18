@@ -247,6 +247,18 @@ scrolls, so nothing is lost.
 | L8 New agent with this | Passed: Terminal off with "A terminal has no chat for what you shared"; "Shared: text - it waits in the new chat". Finding: Back from New agent skips "Share to…" (the share comes back on the next open, so nothing is lost); Discard drops it for good |
 | Settings cards | Present: Notifications, Appearance |
 
+Recheck of the six findings, same day, on a test build (0.19.90, its own app id `.rtest`
+and helper, so the installed app and helper were untouched; both removed afterwards):
+
+| Finding | Result |
+| --- | --- |
+| Stop shows as my own bubble | Fixed: a quiet "Stopped" line, and the interrupted `sleep 90` is marked failed |
+| Wrong summary (machine CLI, Claude Haiku) | Fixed: "Nothing finished. The `sleep 90` command was stopped before it completed." |
+| Folder list out of date | Fixed: pull to refresh shows a new file; back from a file drops one deleted meanwhile |
+| Start under the keyboard | Fixed: Start sits right above it |
+| `less` prompt under the key bar | Fixed: after the keyboard closes, the prompt row shows above the key bar without a swipe |
+| Back from New agent with this | Fixed: Back returns to "Share to…" |
+
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
 1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
    Expect a trust card in the list and the chat; Yes needs a hold (a tap does nothing).
