@@ -225,6 +225,28 @@ Found and fixed:
 Noted: on the list a long question shows twice (the summary line and the card); the list
 scrolls, so nothing is lost.
 
+## Phone run, 2026-12-18 (Galaxy S24 Ultra, released 0.19.0, over adb via WireGuard)
+
+| Step | Result |
+| --- | --- |
+| WSL: app reaches WSL through `tool/wsl-ssh.ps1`'s forward (127.0.0.1 relay) | Passed (live chat streamed); restart after `wsl --shutdown` not run: it would end the session driving the test |
+| G2 live status line | Passed |
+| G3 logos and git branch on the list | Passed |
+| E plain terminal: `echo hi` once; less with Esc, arrows, `q` typed straight; End tap does nothing, hold ends it | Passed. Finding: on opening `less` the bottom row (its prompt) sat under the key bar until the view was swiped |
+| I1 .md formatted, edit, preview, Save, file on machine | Passed |
+| I2 changed on the machine: Keep editing, Save, Overwrite | Passed |
+| I3 Discard your edit?, .txt edits, .rs read-only | Passed. Finding: the folder list kept the old list (no new files, old size) after editing and after a pull; no stale mark; reopening the folder refreshed it |
+| Battery over a long background watch (§2) | Not run: skipped on the owner's call |
+| A2 single choice (Claude, from the New agent first message) | Passed: 3 options, no write-in; Green → "Answered Colour: Green" |
+| A5 send while working | Passed: box cleared, "Queued — the agent is busy", shown once when taken |
+| 0.14.0 stop button | Passed: the running Bash call was interrupted. Finding: Claude's "[Request interrupted by user for tool use]" shows as my own bubble, not a notice |
+| 0.14.0 New session here | Passed: opens New agent with the folder chosen |
+| 0.14.0 hold a session: Pin, Summarize (on-phone model), End and remove | Pin, End (tap nothing, hold ends, no process left) passed. Summarize ran, but the summary was wrong: it called the stopped `sleep 60` "still going" and a promise "Done". Machine CLIs not run |
+| New agent screen | Finding: with the keyboard up, Start is hidden under it |
+| L (share text via an intent, app in the background) | "Share to…" shows the text, the chats and New agent with this. Not put into a real chat, to leave the owner's drafts alone |
+| L8 New agent with this | Passed: Terminal off with "A terminal has no chat for what you shared"; "Shared: text — it waits in the new chat". Finding: Back from New agent skips "Share to…" (the share comes back on the next open, so nothing is lost); Discard drops it for good |
+| Settings cards | Present: Notifications, Appearance |
+
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
 1. **Folder trust:** New agent → Browse → tap the title to go up → /tmp/0phtrust/yes1 → Claude.
    Expect a trust card in the list and the chat; Yes needs a hold (a tap does nothing).

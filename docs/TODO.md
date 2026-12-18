@@ -16,11 +16,10 @@ Not run yet (`docs/phone-test.md`):
 - tmux: a prompt card (needs an agent not in auto mode), Wi-Fi off and on.
 - Web preview: hot reload over WebSocket, a dev server that refuses the
   `127.0.0.1` host, through a jump host, the ten-minute idle close.
-- Release 4 (section L): error alerts and sharing into a chat.
-- 0.14.0: hold a session (pin, summarize with each CLI, end), the Finished
-  section, a new answer showing its top, "New session here", the stop button,
-  terminal keys (Ctrl/Alt, the arrow pad, direct typing), mod options and the
-  bottom-bar button, the Settings cards.
+- Release 4 (section L): error alerts, and sharing into an existing chat, photos
+  and several files (text into "New agent with this" passed 2026-12-18).
+- 0.14.0: summarize with each machine CLI, the Finished section, a new answer
+  showing its top, Ctrl and Alt keys, mod options and the bottom-bar button.
 - Since 0.14.0: selecting and copying text in chats and terminals; the newly
   captured prompts.
 - 0.15–0.18 AI: summaries and project questions with each machine CLI; on-phone
@@ -36,12 +35,25 @@ Not run yet (`docs/phone-test.md`):
   Send again), a powerline prompt, desk resize and a 50 MB flood in the screen
   view.
 
+### Found on the phone, 2026-12-18 (released 0.19.0)
+
+- Claude's "[Request interrupted by user for tool use]" shows as the person's own
+  bubble, not a notice.
+- The on-phone summary called a stopped command "still going" and a promise "Done".
+- Files: a folder list keeps its old entries after editing a file or a pull, with
+  no stale mark; reopening the folder refreshes it.
+- New agent: with the keyboard up, Start is hidden under it.
+- Terminal: on opening `less`, its prompt row sat under the key bar until a swipe.
+- Share: Back from "New agent with this" skips "Share to…" (the share returns on
+  the next open, so nothing is lost).
+
 ## 2. Measure (design §7.7, §7.8)
 
 The release 1 gate (2026-12-15) measured memory, scroll frames, background bytes
 and Doze delivery. Still to measure on the phone:
 
-- Battery over a long background watch.
+- Battery over a long background watch: not run, skipped on the owner's call
+  (2026-12-18).
 - Frame timings of the chat while an agent streams, and of the screen view.
 - Radio cost of the 2 s screen poll and the 1 s live poll.
 
