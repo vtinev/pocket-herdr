@@ -1,7 +1,7 @@
 # What is left
 
 State on 2026-12-17, after 0.18.0. Remove a line when it is done; add the reason
-when something is dropped. Phone runs and their results: `docs/phone-test.md`.
+when something is dropped. The phone test: `docs/phone-test.md`; past results are in its git history.
 What comes next: release 5 in `docs/plans/roadmap.md`.
 
 ## 1. Try on the phone
