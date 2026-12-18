@@ -31,6 +31,16 @@ impl ClaudeMapper {
             return Vec::new();
         }
         let id = v["uuid"].as_str().unwrap_or_default();
+        // Claude writes "[Request interrupted by user…]" as a user record of its own
+        // when the person stops a turn: a notice, never their message.
+        if v["interruptedMessageId"].is_string() {
+            return vec![ChatEvent::Notice {
+                id: id.to_string(),
+                text: "Stopped".to_string(),
+                detail: None,
+                markdown: false,
+            }];
+        }
         if v["isCompactSummary"].as_bool() == Some(true) {
             return vec![ChatEvent::Notice {
                 id: id.to_string(),
@@ -503,6 +513,28 @@ mod tests {
         };
         assert_eq!(text, "Message from Preview cards visual redesign");
         assert!(detail.starts_with("Preview redesign finished"), "{detail}");
+    }
+
+    #[test]
+    fn a_stop_is_a_notice_not_the_persons_message() {
+        for name in ["tool-use", "turn"] {
+            let line = std::fs::read_to_string(format!(
+                "{}/../../../fixtures/claude/interrupt/{name}.jsonl",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap();
+            let ev = ClaudeMapper::new().map_line(line.trim());
+            let [ChatEvent::Notice {
+                text,
+                detail: None,
+                markdown: false,
+                ..
+            }] = &ev[..]
+            else {
+                panic!("{name}: {ev:?}");
+            };
+            assert_eq!(text, "Stopped", "{name}");
+        }
     }
 
     #[test]
