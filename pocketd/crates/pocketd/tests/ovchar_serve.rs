@@ -209,11 +209,22 @@ fn down_until_started_then_a_shell_runs_types_and_ends() {
     // The screen as a terminal draws it: the line typed, then, after Enter, what it printed.
     let keys = p.call("agent.keys", json!({"terminal": t, "keys": ["enter"]}));
     assert_eq!(keys["result"], json!({}), "{keys}");
-    let text = until("the command's output on the screen", || {
+    let deadline = Instant::now() + WAIT;
+    let text = loop {
         let r = p.call("screen.read", json!({"terminal": t}));
-        let text = r["result"]["text"].as_str()?.to_string();
-        text.lines().any(|l| l == "pdd-typed").then_some(text)
-    });
+        if let Some(text) = r["result"]["text"].as_str() {
+            if text.lines().any(|l| l == "pdd-typed") {
+                break text.to_string();
+            }
+        }
+        // Say what the screen and the session held, to tell a slow shell from a wrong one.
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for the command's output on the screen: {r}\noutput: {:?}",
+            output(dir.path(), &id)
+        );
+        std::thread::sleep(POLL);
+    };
     assert!(text.contains("echo pdd-typed"), "{text}");
 
     let screen = p.call("screen.subscribe", json!({"terminal": t}));
