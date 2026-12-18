@@ -35,18 +35,6 @@ Not run yet (`docs/phone-test.md`):
   Send again), a powerline prompt, desk resize and a 50 MB flood in the screen
   view.
 
-### Found on the phone, 2026-12-18 (released 0.19.0)
-
-- Claude's "[Request interrupted by user for tool use]" shows as the person's own
-  bubble, not a notice.
-- The on-phone summary called a stopped command "still going" and a promise "Done".
-- Files: a folder list keeps its old entries after editing a file or a pull, with
-  no stale mark; reopening the folder refreshes it.
-- New agent: with the keyboard up, Start is hidden under it.
-- Terminal: on opening `less`, its prompt row sat under the key bar until a swipe.
-- Share: Back from "New agent with this" skips "Share to…" (the share returns on
-  the next open, so nothing is lost).
-
 ## 2. Measure (design §7.7, §7.8)
 
 The release 1 gate (2026-12-15) measured memory, scroll frames, background bytes
