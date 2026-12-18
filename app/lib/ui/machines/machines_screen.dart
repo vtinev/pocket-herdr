@@ -132,10 +132,27 @@ class _MachineCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      machine.name,
-                      style: TextStyle(color: Tk.text, fontSize: 16),
-                      overflow: TextOverflow.ellipsis,
+                    // The state beside the name, so the address below has the width.
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            machine.name,
+                            style: TextStyle(color: Tk.text, fontSize: 16),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            state,
+                            style: soft,
+                            textAlign: TextAlign.end,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -156,8 +173,6 @@ class _MachineCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(state, style: soft),
             ],
           ),
         ),

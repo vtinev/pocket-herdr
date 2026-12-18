@@ -113,7 +113,7 @@ What tmux cannot do yet:
 Ovchar (Bulgarian for "shepherd") is a small supervisor inside `pocketd`. It is new, so the app marks it experimental.
 
 - **Startup.** Nothing starts it but you: on a machine set to Ovchar, New agent offers **Start Ovchar** while it is not running. It runs as you, detached from the SSH login, and keeps its socket, state and log in `~/.local/state/pocketdevdesk/` (or `$XDG_STATE_HOME/pocketdevdesk/`), private to you.
-- **Before Start** New agent shows what it runs, where and as whom, such as ``Runs `claude` in ~/app on Desk as you``. A retried Start after a lost connection returns the session the first one started, never a second one.
+- **Before Start** New agent shows what it runs, where and as whom, such as "Runs claude in /home/you/app on Desk as you". A retried Start after a lost connection returns the session the first one started, never a second one.
 - **Limits.** At most 32 sessions (the oldest finished one is forgotten first) and 16 connections at once. Each terminal is 80 by 24, keeps the last 64 KiB of output and 1,000 rows of history, in memory only: nothing it prints is written to disk.
 - **SSH logout.** Sessions keep running after you log out, unless logind is set to kill your processes then (`KillUserProcesses=yes`). Test says which, under the machine's "Found" line.
 - **Host restart.** Sessions end with the machine. After a restart, or if the supervisor stops, its sessions stay listed as lost, with the reason, and nothing reaches them: a new supervisor never takes over the old processes.
