@@ -66,7 +66,7 @@ and Doze delivery. Still to measure on the phone:
 
 ## 4. Prompts not captured
 
-Shown with "Answer it at the desk" or "Needs you — open it to answer" until
+Shown with "Answer it at the desk" or "Needs you - open it to answer" until
 captured from the real agent (`tool/capture-screen.sh`). Each agent's
 `fixtures/<agent>/prompts/NOTES.md` says what was tried.
 

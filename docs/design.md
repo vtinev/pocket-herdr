@@ -221,7 +221,7 @@ remembered.
   rules mark risky, and any "always…" choice, needs a hold; bulk answers get a
   confirm sheet with live data and take only normal-risk permission asks,
   never questions. A needs-you agent whose prompt the phone cannot read says
-  "Needs you — open it to answer" and opens its screen.
+  "Needs you - open it to answer" and opens its screen.
 - Plain terminals (a shell, not an agent) sit in a quiet "Terminals · N"
   section at the bottom, collapsed by default. They never need the person,
   never notify, never count as watched, and stay off the Projects tab. Tapping

@@ -738,7 +738,7 @@ class _ChatState extends State<_Chat> {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Needs you — open the screen to answer',
+                    'Needs you - open the screen to answer',
                     style: TextStyle(color: Tk.attention, fontSize: 13),
                   ),
                 ),

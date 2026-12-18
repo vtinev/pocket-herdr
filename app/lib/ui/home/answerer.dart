@@ -105,7 +105,7 @@ class Answerer extends ChangeNotifier {
       return AnswerOutcome.changed;
     } on LinkError {
       // The answer may have landed before the link dropped: never "try again".
-      const why = "Couldn't tell if it was answered — look again";
+      const why = "Couldn't tell if it was answered - look again";
       _refuse(a, why);
       if (!quiet) toasts.show(why);
       return AnswerOutcome.failed;

@@ -25,7 +25,7 @@ class PendingMessage extends StatelessWidget {
     final m = message;
     final (status, color) = switch (m.state) {
       OutgoingState.sending => ('Sending…', Tk.muted),
-      OutgoingState.queued => ('Queued — the agent is busy', Tk.muted),
+      OutgoingState.queued => ('Queued - the agent is busy', Tk.muted),
       OutgoingState.refused => (
         'Not sent: ${m.reason ?? 'refused'}',
         Tk.danger,

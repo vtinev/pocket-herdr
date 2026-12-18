@@ -222,7 +222,7 @@ class AgentCard extends StatelessWidget {
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            'Needs you — open it to answer',
+                            'Needs you - open it to answer',
                             style: TextStyle(color: Tk.muted, fontSize: 13),
                           ),
                         ),

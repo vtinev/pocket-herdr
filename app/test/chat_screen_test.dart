@@ -165,7 +165,7 @@ void main() {
     vm.draft = 'second';
     await vm.send();
     await tester.pump();
-    expect(find.text('Queued — the agent is busy'), findsOneWidget);
+    expect(find.text('Queued - the agent is busy'), findsOneWidget);
   });
 
   testWidgets('a_path_in_the_chat_opens_the_file', (tester) async {
@@ -392,7 +392,7 @@ void main() {
     ]);
     await tester.pump();
     await tester.pump();
-    expect(find.text('Offline — showing the last screen'), findsOneWidget);
+    expect(find.text('Offline - showing the last screen'), findsOneWidget);
     expect(keysOn(tester), isFalse, reason: 'a dead screen answers nothing');
     expect(
       backend.screenCancels,
@@ -408,7 +408,7 @@ void main() {
       2,
       reason: 'subscribed again for a fresh redraw',
     );
-    expect(find.text('Offline — showing the last screen'), findsNothing);
+    expect(find.text('Offline - showing the last screen'), findsNothing);
     expect(keysOn(tester), isTrue, reason: 'a hash arrived on the new stream');
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
@@ -471,8 +471,8 @@ void main() {
       a: agent('t1', phase: Phase.needsYou),
       state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
     );
-    expect(find.text('Needs you — open the screen to answer'), findsOneWidget);
-    await tester.tap(find.text('Needs you — open the screen to answer'));
+    expect(find.text('Needs you - open the screen to answer'), findsOneWidget);
+    await tester.tap(find.text('Needs you - open the screen to answer'));
     await tester.pumpAndSettle();
     expect(find.text('Terminal'), findsOneWidget);
   });
@@ -483,14 +483,14 @@ void main() {
       a: agent('t1', phase: Phase.needsYou, ask: ask()),
       state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
     );
-    expect(find.text('Needs you — open the screen to answer'), findsNothing);
+    expect(find.text('Needs you - open the screen to answer'), findsNothing);
     await open(
       tester,
       a: agent('t1', phase: Phase.needsYou),
       stale: true,
       state: const ChatState().apply([agentMsg('a', 'hi')], cur(1)),
     );
-    expect(find.text('Needs you — open the screen to answer'), findsNothing);
+    expect(find.text('Needs you - open the screen to answer'), findsNothing);
   });
 
   testWidgets('a_working_agent_says_what_it_is_doing', (tester) async {

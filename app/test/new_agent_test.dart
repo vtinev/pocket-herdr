@@ -209,7 +209,7 @@ void main() {
       );
       expect(
         tester.widget<Text>(find.byKey(const Key('new-agent-share'))).data,
-        'Shared: 1 file and text — it waits in the new chat',
+        'Shared: 1 file and text - it waits in the new chat',
       );
     });
 

@@ -664,7 +664,7 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   static const unsureKeys =
-      "Couldn't tell if the keys landed — look at the screen";
+      "Couldn't tell if the keys landed - look at the screen";
 
   /// Presses navigation keys for a command's panel.
   Future<void> press(List<String> keys) async {

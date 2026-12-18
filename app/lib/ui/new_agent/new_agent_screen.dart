@@ -32,7 +32,7 @@ class NewAgentScreen extends StatefulWidget {
     final files = n == 0 ? null : (n == 1 ? '1 file' : '$n files');
     final text = r.text.trim().isEmpty ? null : 'text';
     final what = [?files, ?text].join(' and ');
-    return 'Shared: $what — it waits in the new chat';
+    return 'Shared: $what - it waits in the new chat';
   }
 
   @override

@@ -116,7 +116,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(backend.keys, isEmpty);
-    expect(toasts.message, 'The screen changed — look again');
+    expect(toasts.message, 'The screen changed - look again');
     expect(tappable(tester, 'key-enter'), isFalse, reason: 'no hash yet');
     expect(backend.screenSubs, 1, reason: 'the stream keeps it current');
     backend
@@ -259,7 +259,7 @@ void main() {
     expect(composerOn(tester), isFalse);
     expect(tappable(tester, 'key-esc'), isFalse);
     expect(tappable(tester, 'key-enter'), isFalse);
-    expect(find.text('Offline — showing the last screen'), findsOneWidget);
+    expect(find.text('Offline - showing the last screen'), findsOneWidget);
     expect(find.textContaining('Offline. Typing is off'), findsOneWidget);
     expect(backend.screenCancels, 1, reason: 'no stream while offline');
     // Back: nothing is allowed until a hash arrives on the new stream.
@@ -363,7 +363,7 @@ void main() {
   ) async {
     final backend = FakeBackend()
       ..pressError = const Unconfirmed(
-        "Couldn't tell if the keys landed — look at the screen",
+        "Couldn't tell if the keys landed - look at the screen",
       );
     final toasts = await open(tester, backend);
     await tester.tap(find.byKey(const Key('key-esc')));
@@ -371,7 +371,7 @@ void main() {
     await tester.pump();
     expect(
       toasts.message,
-      "Couldn't tell if the keys landed — look at the screen",
+      "Couldn't tell if the keys landed - look at the screen",
     );
     await tester.pumpWidget(const SizedBox());
   });
@@ -388,7 +388,7 @@ void main() {
     await tester.pump();
     expect(
       toasts.message,
-      "Couldn't tell if the keys landed — look at the screen",
+      "Couldn't tell if the keys landed - look at the screen",
     );
     await tester.pumpWidget(const SizedBox());
   });

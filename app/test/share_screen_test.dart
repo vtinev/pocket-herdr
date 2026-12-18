@@ -69,7 +69,7 @@ void main() {
     expect(find.text('https://example.com/a'), findsOneWidget);
     expect(find.textContaining('photo.png'), findsOneWidget);
     expect(find.textContaining('1.2 MB'), findsOneWidget);
-    expect(find.text('big.zip — Over 8 MB'), findsOneWidget);
+    expect(find.text('big.zip - Over 8 MB'), findsOneWidget);
   });
 
   testWidgets('new_agent_disabled_without_a_machine', (tester) async {

@@ -162,7 +162,7 @@ class _TerminalPaneState extends State<TerminalPane>
   /// Only the hash the refused key or line carried goes: a newer one that arrived while
   /// it was in flight is the screen now, and an idle prompt never sends another.
   void _lookAgain(String? refused) {
-    widget.toasts.show('The screen changed — look again');
+    widget.toasts.show('The screen changed - look again');
     if (_hash == refused) setState(() => _hash = null);
   }
 
@@ -280,7 +280,7 @@ class _TerminalPaneState extends State<TerminalPane>
       // It may have gone: never back into the box, where a tap would send it twice.
       widget.toasts.show(e.message);
     } on LinkError {
-      widget.toasts.show("Couldn't tell if it was sent — check the screen");
+      widget.toasts.show("Couldn't tell if it was sent - check the screen");
     } on Object catch (e) {
       giveBack();
       widget.toasts.show('Not sent: ${ChatViewModel.reasonOf(e)}');
@@ -332,7 +332,7 @@ class _TerminalPaneState extends State<TerminalPane>
             // What the screen shows; the line under it says why typing is off.
             note: widget.stale || closed == null
                 ? null
-                : 'Closed on the machine — showing the last screen',
+                : 'Closed on the machine - showing the last screen',
             onHash: _onHash,
             toasts: widget.toasts,
             onClosed: (reason) {

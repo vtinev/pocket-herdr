@@ -543,7 +543,7 @@ void main() {
     await show(tester);
     updates.add(const ScreenStart(60, 30));
     await tester.pump();
-    const note = 'Too fast to show — showing the latest screen';
+    const note = 'Too fast to show - showing the latest screen';
     expect(find.text(note), findsNothing);
     updates.add(const ScreenReset('slow'));
     await tester.pump();
@@ -559,7 +559,7 @@ void main() {
     await show(tester, paused: true);
     updates.add(const ScreenStart(60, 30));
     await tester.pump();
-    expect(find.text('Offline — showing the last screen'), findsOneWidget);
+    expect(find.text('Offline - showing the last screen'), findsOneWidget);
     expect(hashes.last, isNull);
     final dim = tester.widget<Opacity>(
       find.descendant(

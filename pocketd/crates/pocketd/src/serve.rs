@@ -252,7 +252,7 @@ fn forward_events(mut events: EventStream, tx: mpsc::UnboundedSender<Input>) {
 fn hc_error(e: &HcError) -> RpcError {
     match e {
         // hc may still carry it out after the bound: never "not done".
-        HcError::Timeout(_) => unsure("herdr-core did not answer in time — look again"),
+        HcError::Timeout(_) => unsure("herdr-core did not answer in time - look again"),
         HcError::NotRunning(p) => RpcError::new(HC_NOT_RUNNING, e.to_string())
             .with_data(json!({"socket": p.to_string_lossy()})),
         HcError::Api {
@@ -1078,7 +1078,7 @@ impl Session {
                         if maybe {
                             RpcError::new(
                                 UNCONFIRMED,
-                                "Couldn't tell if it was typed — look at the screen",
+                                "Couldn't tell if it was typed - look at the screen",
                             )
                         } else {
                             e
@@ -1103,7 +1103,7 @@ impl Session {
                     if maybe_typed {
                         return Err(RpcError::new(
                             UNCONFIRMED,
-                            "Couldn't tell if the keys landed — look at the screen",
+                            "Couldn't tell if the keys landed - look at the screen",
                         ));
                     }
                     // tmux has no slower way to press keys.
@@ -1589,7 +1589,7 @@ impl Session {
         entered: &mut bool,
         watch: &mut Option<LogWatch>,
     ) -> Result<&'static str, RpcError> {
-        let cant_check = || RpcError::new(HC_ERROR, "Couldn't check the screen — not sent");
+        let cant_check = || RpcError::new(HC_ERROR, "Couldn't check the screen - not sent");
         // Wait (a few reads at most) until the paste shows in the input box: an Enter right
         // behind it is read as a newline inside it. A paste that never shows there gets no
         // Enter: the keys may have gone into a dialog the phone cannot read, whose
@@ -1619,7 +1619,7 @@ impl Session {
                     return Err(unsure(UNSURE_SENT));
                 }
                 return Err(if e.code == PROMPT_SHOWING || e.code == SCREEN_CHANGED {
-                    RpcError::new(e.code, "Not sent — the prompt changed")
+                    RpcError::new(e.code, "Not sent - the prompt changed")
                         .with_data(e.data.unwrap_or(Value::Null))
                 } else {
                     cant_check()
@@ -1628,7 +1628,7 @@ impl Session {
             if never_shown {
                 return Err(RpcError::new(
                     HC_ERROR,
-                    "The text never showed in the agent's input — not sent",
+                    "The text never showed in the agent's input - not sent",
                 ));
             }
             *entered = true;
@@ -3390,7 +3390,7 @@ fn unsure(message: &str) -> RpcError {
     RpcError::new(UNCONFIRMED, message)
 }
 
-const UNSURE_SENT: &str = "Couldn't tell if it was sent — check the screen";
+const UNSURE_SENT: &str = "Couldn't tell if it was sent - check the screen";
 
 /// A paste that failed: unsure once its bytes went out (a re-send would type it twice).
 fn paste_error((e, maybe_typed): (RpcError, bool)) -> RpcError {

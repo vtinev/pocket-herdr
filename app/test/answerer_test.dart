@@ -177,7 +177,7 @@ void main() {
     await answerer.answer(a, '1');
     expect(
       answerer.refusalFor(a),
-      "Couldn't tell if it was answered — look again",
+      "Couldn't tell if it was answered - look again",
     );
     source.answerError = StateError('x');
     await answerer.answer(a, '1');

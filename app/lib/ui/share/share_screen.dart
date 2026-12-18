@@ -72,7 +72,7 @@ class ShareScreen extends StatelessWidget {
   /// Why [a] can't take the share; null when it can.
   static String? whyNot(MachineAgent a) {
     if (a.stale) return 'Offline';
-    if (!a.agent.hasChat) return 'No chat — open its terminal at the desk';
+    if (!a.agent.hasChat) return 'No chat - open its terminal at the desk';
     if (!a.agent.can('send')) return "Can't take a message now";
     return null;
   }
@@ -116,7 +116,7 @@ class ShareScreen extends StatelessWidget {
                 for (final x in r.rejected)
                   Padding(
                     padding: const EdgeInsets.only(top: Tk.s8),
-                    child: Text('${x.name} — ${x.reason}', style: muted),
+                    child: Text('${x.name} - ${x.reason}', style: muted),
                   ),
               ],
             ),

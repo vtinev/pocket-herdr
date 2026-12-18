@@ -94,13 +94,13 @@ void main() {
     expect(toasts.message, 'Not sent: the screen changed, look again');
     expect(vm.draft, 'ok, run it');
     backend.sendError = const Unconfirmed(
-      "Couldn't tell if it was sent — check the screen",
+      "Couldn't tell if it was sent - check the screen",
     );
     final before = toasts.message;
     await vm.send();
     expect(
       vm.outbox.last.reason,
-      "Couldn't tell if it was sent — check the screen",
+      "Couldn't tell if it was sent - check the screen",
       reason: 'pocketd\'s words alone: it does not say "Not sent"',
     );
     expect(toasts.message, before, reason: 'said under the message, no toast');

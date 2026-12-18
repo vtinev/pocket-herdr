@@ -103,8 +103,8 @@ void main() {
       agent('t1', phase: Phase.needsYou, title: 'Fix it'),
     );
     await show(tester, blind, taps: taps);
-    expect(find.text('Needs you — open it to answer'), findsOneWidget);
-    await tester.tap(find.text('Needs you — open it to answer'));
+    expect(find.text('Needs you - open it to answer'), findsOneWidget);
+    await tester.tap(find.text('Needs you - open it to answer'));
     expect(taps, ['screen'], reason: 'the real prompt is on the screen view');
   });
 
@@ -117,7 +117,7 @@ void main() {
       agent('t1', phase: Phase.needsYou, ask: ask()),
     );
     await show(tester, answered, taps: taps);
-    expect(find.text('Needs you — open it to answer'), findsNothing);
+    expect(find.text('Needs you - open it to answer'), findsNothing);
   });
 
   testWidgets('a_working_agent_has_no_such_line', (tester) async {
@@ -126,7 +126,7 @@ void main() {
       onMachine('a', agent('t1', phase: Phase.working)),
       taps: [],
     );
-    expect(find.text('Needs you — open it to answer'), findsNothing);
+    expect(find.text('Needs you - open it to answer'), findsNothing);
   });
 
   testWidgets('a_working_agent_quiet_for_hours_reads_as_quiet', (tester) async {

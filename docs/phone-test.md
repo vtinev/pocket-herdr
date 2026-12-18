@@ -219,7 +219,7 @@ Found and fixed:
    (8b4b7d4). With that build: "Working…" and Stop showed while Claude streamed with no
    status line, and Stop interrupted it ("[Request interrupted by user]").
 8. Closing the pane under an open screen said "It's gone" twice, above and below the screen
-   (bacd692: above says "Closed on the machine — showing the last screen", below why typing
+   (bacd692: above says "Closed on the machine - showing the last screen", below why typing
    is off).
 
 Noted: on the list a long question shows twice (the summary line and the card); the list
@@ -238,13 +238,13 @@ scrolls, so nothing is lost.
 | I3 Discard your edit?, .txt edits, .rs read-only | Passed. Finding: the folder list kept the old list (no new files, old size) after editing and after a pull; no stale mark; reopening the folder refreshed it |
 | Battery over a long background watch (§2) | Not run: skipped on the owner's call |
 | A2 single choice (Claude, from the New agent first message) | Passed: 3 options, no write-in; Green → "Answered Colour: Green" |
-| A5 send while working | Passed: box cleared, "Queued — the agent is busy", shown once when taken |
+| A5 send while working | Passed: box cleared, "Queued - the agent is busy", shown once when taken |
 | 0.14.0 stop button | Passed: the running Bash call was interrupted. Finding: Claude's "[Request interrupted by user for tool use]" shows as my own bubble, not a notice |
 | 0.14.0 New session here | Passed: opens New agent with the folder chosen |
 | 0.14.0 hold a session: Pin, Summarize (on-phone model), End and remove | Pin, End (tap nothing, hold ends, no process left) passed. Summarize ran, but the summary was wrong: it called the stopped `sleep 60` "still going" and a promise "Done". Machine CLIs not run |
 | New agent screen | Finding: with the keyboard up, Start is hidden under it |
 | L (share text via an intent, app in the background) | "Share to…" shows the text, the chats and New agent with this. Not put into a real chat, to leave the owner's drafts alone |
-| L8 New agent with this | Passed: Terminal off with "A terminal has no chat for what you shared"; "Shared: text — it waits in the new chat". Finding: Back from New agent skips "Share to…" (the share comes back on the next open, so nothing is lost); Discard drops it for good |
+| L8 New agent with this | Passed: Terminal off with "A terminal has no chat for what you shared"; "Shared: text - it waits in the new chat". Finding: Back from New agent skips "Share to…" (the share comes back on the next open, so nothing is lost); Discard drops it for good |
 | Settings cards | Present: Notifications, Appearance |
 
 ## A. Claude (scratch folder, e.g. ~/ph-test/claude1; trust in /tmp/0phtrust)
@@ -261,10 +261,10 @@ scrolls, so nothing is lost.
    Then the same with the second question multiSelect true: its button reads "Next".
 5. **Composer while working:** send "Run this with Bash and nothing else: for i in $(seq 1 25); do echo $i; sleep 1; done".
    While it works, send "then say done". Expect the box to clear at once and the message to show dimmed
-   with "Sending…", then "Queued — the agent is busy". When Claude takes it, the bubble goes and the
+   with "Sending…", then "Queued - the agent is busy". When Claude takes it, the bubble goes and the
    message shows once in the chat (no duplicate).
 6. **Right after start:** start a new Claude, send a message within ~2 s of it appearing.
-   Expect it arrives, or a clear "couldn't tell / check the screen" — never silent loss.
+   Expect it arrives, or a clear "couldn't tell / check the screen" - never silent loss.
 
 ## B. agy (folder ~/ph-test/d)
 1. New agent → agy. Hold Yes on trust.
@@ -291,7 +291,7 @@ End needs a hold and the terminal goes away.
 
 ## F. Screen keyboard
 On an agent with a prompt you cannot answer from a card (e.g. agy Write-in row): use the keyboard.
-While you look, change the screen at the desk, then press a key → "The screen changed — look again".
+While you look, change the screen at the desk, then press a key → "The screen changed - look again".
 
 ## G. Background and status
 1. Lock the phone, trigger a permission at the desk → a notification; tap it → lands on that card.

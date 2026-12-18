@@ -4,7 +4,7 @@ import '../../data/services/cache_store.dart';
 import '../../data/services/machine_store.dart';
 import '../theme/tokens.dart';
 
-/// Experimental AI features: each runs the model the person chose — on this phone,
+/// Experimental AI features: each runs the model the person chose - on this phone,
 /// through a custom OpenAI-compatible endpoint, or through a CLI on their own machine.
 /// A new feature reads [AiSettings.model], shows [AiBadge] + [AiExperimentalPill]
 /// beside its action and [aiCost] under it, and stays off while no model is chosen.

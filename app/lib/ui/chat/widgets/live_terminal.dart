@@ -472,7 +472,7 @@ class _LiveTerminalState extends State<LiveTerminal>
           children: [
             Expanded(
               child: Text(
-                'Frozen copy — the screen goes on behind it',
+                'Frozen copy - the screen goes on behind it',
                 style: TextStyle(color: Tk.muted, fontSize: 12),
               ),
             ),
@@ -525,7 +525,7 @@ class _LiveTerminalState extends State<LiveTerminal>
           Padding(
             padding: const EdgeInsets.symmetric(vertical: Tk.s4),
             child: Text(
-              widget.note ?? 'Offline — showing the last screen',
+              widget.note ?? 'Offline - showing the last screen',
               style: TextStyle(color: Tk.muted, fontSize: 13),
             ),
           ),
@@ -533,7 +533,7 @@ class _LiveTerminalState extends State<LiveTerminal>
           Padding(
             padding: const EdgeInsets.symmetric(vertical: Tk.s4),
             child: Text(
-              'Too fast to show — showing the latest screen',
+              'Too fast to show - showing the latest screen',
               style: TextStyle(color: Tk.muted, fontSize: 13),
             ),
           ),

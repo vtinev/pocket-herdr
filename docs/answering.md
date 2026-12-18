@@ -24,7 +24,7 @@ approving something the person did not see. Read this before changing
   no hold, never questions.
 - **Not offered:** "Type something else", "Write-in…" and "Other" rows, and any
   screen the phone cannot read safely. They show "Answer it at the desk". A
-  needs-you agent with no readable prompt says "Needs you — open it to answer".
+  needs-you agent with no readable prompt says "Needs you - open it to answer".
 
 ## Answering
 
@@ -52,7 +52,7 @@ approving something the person did not see. Read this before changing
 Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
 
 1. Reads hc status and the screen fresh, never from the cache; an hc error
-   refuses ("Couldn't check the screen — not sent").
+   refuses ("Couldn't check the screen - not sent").
 2. A readable prompt refuses ("Answer it from its card"), so typing can never
    skip a card's hold.
 3. A needs-you agent with an unreadable prompt takes keys only with the
@@ -67,7 +67,7 @@ Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
    the paste is awaited in the input (at most 10 reads, ~1 s: inside the `────`
    box when there is one, else on the last rows), steps 1–3 run again, then a
    separate Enter. A paste that never shows there gets no Enter ("The text never
-   showed in the agent's input — not sent", paste cleared, text kept): the keys
+   showed in the agent's input - not sent", paste cleared, text kept): the keys
    may have gone into a dialog the phone cannot read. Claude's placeholders for
    an image path (`[Image #`) and a collapsed paste (`[Pasted text #1 +12 lines]`,
    or `[Pasted text #2]` for one long line; captured from 2.1.348), and OpenCode's paste summary (`[Pasted ~4 lines]`, for 3+ lines or
@@ -84,7 +84,7 @@ Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
    guarded Enter. Without a log, the text leaving its row confirms it (750 ms).
    With a log, only the log (or the queued marker) confirms it: the text gone
    from its row but never in the log is unsure, because the paste may never
-   have landed. Neither: "Couldn't tell if it was sent — check the screen". A refusal before
+   have landed. Neither: "Couldn't tell if it was sent - check the screen". A refusal before
    any Enter clears the paste with Ctrl-U once per line plus two; after an
    Enter nothing is ever cleared.
 6. `agent.send` answers `{"sent": "seen" | "queued" | "trusted", "log_offset",
@@ -107,7 +107,7 @@ Every `agent.keys` and `agent.send` to an agent terminal (shells excepted):
 | -32020 | PROMPT_CHANGED | the card is replaced by what is on screen |
 | -32021 | NO_PROMPT | the prompt is gone (answered at the desk) |
 | -32022 | UNCONFIRMED | "look again" / "check the screen"; the card and text stay |
-| -32023 | SCREEN_CHANGED | "The screen changed — look again" |
+| -32023 | SCREEN_CHANGED | "The screen changed - look again" |
 | -32024 | PROMPT_SHOWING | "Answer it from its card" |
 
 ## Facts from real agents

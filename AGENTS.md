@@ -56,6 +56,9 @@ colours, never Claude's.
   - Agent log fixtures are captured from real agents, not written by hand.
   - Conventional Commits (`type(scope): summary`); they drive the changelog
     and versions (§7.9).
+  - No em dash anywhere: app text, docs, commit messages, code comments. Use a
+    regular hyphen (`-`). Captured fixtures stay as captured; code that must
+    match an agent's em dash writes it as an escape (`\u2014`), never literally.
 
 ## Commits
 

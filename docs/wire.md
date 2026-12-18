@@ -10,7 +10,7 @@ The code is the reference; this page is the map:
 | --- | --- |
 | Method dispatch | `pocketd/crates/pocketd/src/serve.rs` (`dispatch`, and the slow methods spawned in `handle`) |
 | Wire types (Rust) | `pocketd/crates/agents/src/wire.rs` |
-| Wire types (Dart) | `app/lib/data/wire/` — mirror the Rust types field for field |
+| Wire types (Dart) | `app/lib/data/wire/` - mirror the Rust types field for field |
 | Error codes | `pocketd/crates/pocketd/src/wire_io.rs`, `fs.rs`, `mods.rs` |
 | Shared samples | `fixtures/wire/*.json`, round-tripped by both test suites |
 | Client | `app/lib/data/services/pocketd_client.dart` |
