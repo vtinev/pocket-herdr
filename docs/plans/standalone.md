@@ -193,6 +193,6 @@ lingering, and with it would only add a start at boot, which is not promised. St
   when Ovchar is chosen. A supervisor of another wire version is named with its pid and the
   steps to restart it; pocketd never stops it itself.
 - The app shows pocketd's `-32052` sentences as they come; no per-kind text was needed.
-- Not done: Machines page and New agent on a real phone; the phone run below.
+- Phone run of all four backends, 2026-12-19: passed after five fixes found on the phone (see docs/phone-test.md, section M). Rollback was exercised by switching the test machine between all four sources.
 
-- [ ] Run (cd pocketd && cargo test -p pocketd --test standalone --test ovchar_serve), (cd app && flutter test test/installer_test.dart test/machine_form_test.dart test/new_agent_test.dart test/live_terminal_test.dart) and tool/check.sh. Exercise all three backends on a phone and record results in docs/phone-test.md. Rollback by switching backend after explicitly resolving owned sessions.
+- [x] Run (cd pocketd && cargo test -p pocketd --test standalone --test ovchar_serve), (cd app && flutter test test/installer_test.dart test/machine_form_test.dart test/new_agent_test.dart test/live_terminal_test.dart) and tool/check.sh. Exercise all three backends on a phone and record results in docs/phone-test.md. Rollback by switching backend after explicitly resolving owned sessions.

@@ -211,7 +211,7 @@ pane (`Ctrl-b %`) a plain shell. Keep that terminal on screen throughout.
 8. Cleanup: end the sessions, stop the supervisor by its pid, `rm -r
    ~/.local/state/pocketdevdesk ~/ph-test/ov`.
 
-### Results, 2026-12-19 (test build 0.19.90 `.rtest`, Ovchar only)
+### Results, 2026-12-19 (test build 0.19.90 `.rtest`)
 
 | Step | Result |
 | --- | --- |
@@ -221,8 +221,10 @@ pane (`Ctrl-b %`) a plain shell. Keep that terminal on screen throughout.
 | 4. Question card | Pass: Blue answered from the card, Claude replied "You picked blue." |
 | 5. Stop, End | Pass: interrupted `sleep 60`; a tap did nothing, the hold ended Claude |
 | 6. Terminal | Pass: `ovchar-42`; the shell ended with the supervisor, nothing orphaned |
-| 7. After a crash | Fixed, not rechecked to the end: the list said "No agents yet. Add a machine" and New agent offered no Start Ovchar. pocketd now sends `down` with agents updates; after the fix the list names the machine. Start Ovchar and the lost session were not seen on the phone: the run stopped there |
-| herdr-core, tmux, Both | Not run on this build |
+| 7. After a crash | Pass after three fixes. The list said "No agents yet. Add a machine" and New agent offered no Start Ovchar: pocketd now sends `down` with agents updates, and the list names the machine. The lost session showed as "agent · ended": it now keeps its folder and says why ("PocketDevDesk restarted on this machine: …"), on two lines. An open terminal said "Lost the screen… Typing is off." |
+| herdr-core | Pass: Test, the card's icon, the list, a scratch Terminal (`hc-42`), End with the hold |
+| tmux | Pass: a Terminal in `pocket:0.0` (`tmux-42`); End closed it, and the tmux server it started with it |
+| Both | Pass: both icons on the card, herdr-core's agents in the list |
 
 Cleanup: End all test agents from the phone, then `rm -r ~/ph-test /tmp/0phtrust`. In
 tmux, `tmux kill-session -t desk` and, if you keep nothing of your own there,
