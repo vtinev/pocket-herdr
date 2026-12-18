@@ -147,7 +147,7 @@ By default WSL sits behind Windows on an address of its own that changes every t
 2. **Mirrored networking (Windows 11 22H2 or later).** Open WSL Settings, Networking, and set Networking mode to Mirrored, then run `wsl --shutdown` and open WSL again. WSL now shares the PC's address. Let SSH in, from an administrator PowerShell:
 
    ```powershell
-   New-NetFirewallHyperVRule -Name PocketDevDesk-SSH -DisplayName "PocketDevDesk WSL SSH" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 22
+   New-NetFirewallHyperVRule -Name PocketDevDesk-SSH -DisplayName "PocketDevDesk WSL SSH" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 22 -Action Allow
    ```
 
    In the app, use the PC's address (`ipconfig` shows it) and port 22. If Windows runs its own SSH server on port 22, give sshd in WSL another port.

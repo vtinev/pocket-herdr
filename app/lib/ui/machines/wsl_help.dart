@@ -14,7 +14,7 @@ class WslHelp extends StatefulWidget {
       'New-NetFirewallHyperVRule -Name PocketDevDesk-SSH '
       '-DisplayName "PocketDevDesk WSL SSH" -Direction Inbound '
       "-VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' "
-      '-Protocol TCP -LocalPorts 22';
+      '-Protocol TCP -LocalPorts 22 -Action Allow';
   static final guide = Uri.parse(
     'https://github.com/vtinev/pocketdevdesk#wsl-on-windows',
   );

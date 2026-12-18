@@ -27,6 +27,10 @@ Not run yet (`docs/phone-test.md`):
   models in the released app (engine download, Gemma 4 and Qwen3 on the GPU were
   measured only in a test build on a Galaxy S24 Ultra); the CPU fallback on a phone
   whose GPU start fails; a custom endpoint over Tailscale.
+- WSL on Windows: the Add machine steps with mirrored networking on a fresh
+  Windows 11 PC (the Hyper-V firewall rule is checked only for its syntax), and
+  `tool/wsl-ssh.ps1` from the phone after a WSL restart (its path was checked
+  from Windows on 2026-12-18).
 - Older plans' device checks, still open: two Claude agents in one folder
   (chat follows the session), sending while the radio drops (unsure bubble and
   Send again), a powerline prompt, desk resize and a 50 MB flood in the screen
