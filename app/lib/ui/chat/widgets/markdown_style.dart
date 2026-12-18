@@ -79,12 +79,17 @@ class ChatMarkdown extends StatelessWidget {
               ),
               SpanNodeGeneratorWithTag(
                 tag: MarkdownTag.a.name,
-                generator: (e, _, _) => _Link(
-                  e.textContent,
-                  e.attributes['href'] ?? e.textContent,
-                  onLink,
-                  scale,
-                ),
+                generator: (e, _, _) {
+                  final href = e.attributes['href'] ?? e.textContent;
+                  // A link to a file on the agent's machine opens like a path chip.
+                  final file = paths == null ? null : linkedPath(href);
+                  return _Link(
+                    e.textContent,
+                    href,
+                    file == null ? onLink : (_) => paths!.open(file),
+                    scale,
+                  );
+                },
               ),
             ],
           ),

@@ -9,6 +9,8 @@ void main() {
       'lib/main.dart',
       'README.md',
       './tool/dev-apk.sh',
+      '/home/u/reports/Скрито LED осветление за перде.html',
+      '~/My notes.md',
     ]) {
       expect(looksLikePath(p), isTrue, reason: p);
     }
@@ -22,11 +24,27 @@ void main() {
       'v1.2',
       'https://example.com/a',
       'a/b c',
+      '/bin/sh -c run.sh',
+      '/home/u/my folder',
       'Phase.working',
       '',
     ]) {
       expect(looksLikePath(c), isFalse, reason: c);
     }
+  });
+
+  test('links_to_files_give_their_path_and_web_links_none', () {
+    expect(
+      linkedPath('file:///home/u/r/%D0%A1%20LED%20x.html'),
+      '/home/u/r/С LED x.html',
+    );
+    expect(linkedPath('file:///home/u/r/С%20LED.html'), '/home/u/r/С LED.html');
+    expect(linkedPath('/w/a%20b.html'), '/w/a b.html');
+    expect(linkedPath('reports/a.html'), 'reports/a.html');
+    expect(linkedPath('https://x.dev/a.html'), isNull);
+    expect(linkedPath('mailto:a@b.c'), isNull);
+    expect(linkedPath('file://host/x.html'), isNull);
+    expect(linkedPath('%zz.md'), isNull);
   });
 
   test('relative_paths_resolve_against_the_agents_folder', () {

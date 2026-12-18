@@ -91,6 +91,28 @@ void main() {
       expect(link, 'https://x.dev');
       expect(path, 'lib/a.dart');
     });
+
+    testWidgets('a_link_to_a_file_opens_its_path_not_the_browser', (
+      tester,
+    ) async {
+      String? link, path;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PathLinks(
+            open: (p) => path = p,
+            child: Scaffold(
+              body: AgentText(
+                text: '[the report](file:///w/r/My%20report.html)',
+                onLink: (u) => link = u,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('the report'));
+      expect(path, '/w/r/My report.html');
+      expect(link, isNull);
+    });
   });
 
   testWidgets('a_swipe_over_agent_text_still_scrolls_the_chat', (tester) async {
