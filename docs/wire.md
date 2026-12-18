@@ -24,13 +24,18 @@ answers `-32002 hello_required` before it. The app and pocketd must be the same
 version: a mismatch answers `-32010` with `data.pocketd_version`, and the app
 installs the matching pocketd (checked against the release's `SHA256SUMS`).
 
+`hello` answers `backend` (`hc`, `tmux`, `both` or `standalone`), `launch` (where
+`agent.start` goes, or `null`), `down` (sources that are not answering: `hc`, or
+`standalone` while its supervisor is not running), `unsupported` (methods the backend
+refuses on its sessions) and `experimental` (`true` for `standalone`: the app marks it so).
+
 ## Methods
 
 Notifications (no `id`) flow from pocketd to the phone after a subscribe.
 
 | Group | Methods | Notes |
 | --- | --- | --- |
-| Agents | `agents.subscribe` → `agents.changed`, `agents.kinds`, `agent.start`, `agent.end`, `agent.interrupt`, `agent.models`, `agent.set_model` | One list from herdr-core and tmux. |
+| Agents | `agents.subscribe` → `agents.changed`, `agents.kinds`, `agent.start`, `agent.end`, `agent.interrupt`, `agent.models`, `agent.set_model` | One list from herdr-core and tmux, or the supervisor's sessions (`sa-<id>`). |
 | Chat | `chat.subscribe` → `chat.events` and `chat.live`, `chat.older`, `chat.unsubscribe` | Mapped from the agent's own log; a later event with the same `type` and `id` replaces the earlier one. |
 | Typing | `agent.send`, `agent.type`, `agent.keys`, `agent.put`, `commands.list` | Guarded: read `docs/answering.md` first. |
 | Answers | `ask.answer {terminal, ask_id, choice_id}` | Refused with `-32020` if the prompt changed, `-32021` if none shows. |
@@ -39,9 +44,15 @@ Notifications (no `id`) flow from pocketd to the phone after a subscribe.
 | Mods | `mods.list`, `mods.run`, `mods.install`, `mods.fetch`, `gallery.status`, `gallery.install`, `gallery.remove` | See `docs/MODS.md`; errors `-32061`. |
 | AI | `agent.transcript`, `agent.summarize`, `project.info`, `project.context`, `project.ask` | Summaries and questions run the person's own CLI with its tools off. |
 | Preview | `preview.ports` | Listening ports for the web preview tunnel. |
+| Supervisor | `supervisor.start` | `--backend standalone` only, from an explicit tap: starts `pocketd supervisor --detach` and answers `{started, generation}` once it says hello (`started: false` when one already runs). Nothing else starts it. |
 
 ## Errors
 
 Codes are named constants in `wire_io.rs`. The app turns each into a sentence
 that says what happened and what to do (`docs/design.md`, principle 4); a new
 code needs that sentence too.
+
+`-32052` is the standalone supervisor: `data.kind` is `not_running`, `version`,
+`refused`, `failed`, `lost` (the session belonged to a supervisor that stopped; nothing
+reaches it) or `unsupported` (standalone sessions have no rendered screen yet). Its
+message is already the sentence; the app shows it as it comes until it names the kinds.

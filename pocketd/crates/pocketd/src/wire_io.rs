@@ -30,6 +30,9 @@ pub const LOG_UNREADABLE: i64 = -32043;
 pub const AGENT_CHANGED: i64 = -32044;
 /// tmux failed: data `{"kind": "missing" | "no_server" | "failed" | "timeout"}`.
 pub const TMUX_ERROR: i64 = -32051;
+/// The standalone supervisor failed or refused: data `{"kind": "not_running" | "version" |
+/// "refused" | "failed" | "unsupported" | "lost"}`.
+pub const SUPERVISOR_ERROR: i64 = -32052;
 /// A summary CLI ran and failed, or took too long.
 pub const SUMMARY_FAILED: i64 = -32053;
 

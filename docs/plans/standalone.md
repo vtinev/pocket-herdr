@@ -6,7 +6,7 @@ Build on release 2 backend contracts. R = pocketd/crates/pocketd/src, D = app/li
 
 - [x] Create pocketd/crates/pocketd/tests/standalone.rs with private runtime directory and labelled child processes. Start a supervisor, launch one scratch PTY, disconnect the client, reconnect from a second client and assert session identity and output remain. Await readiness and child events. Keep process handles, clean up only owned children. Simulate unavailable runtime dir, duplicate startup, malformed frames and supervisor crash.
 - [x] Add a supervisor subcommand in R/main.rs and R/supervisor.rs. Keep SSH serve short-lived. Use a user-private runtime directory, ownership checks, a single-instance lock and a local Unix socket with same-UID peer verification. Version the protocol. Cap frames and queues. Reject wrong versions without disturbing live sessions. No TCP listener.
-- [ ] Add R/backend/standalone.rs implementing list, read, launch and write via local RPC. Scope IDs to supervisor generation and child token. Ignore external sessions. Keep initial capability set empty until each operation passes tests. Use an explicit startup action and report missing supervisor without impairing other backends.
+- [x] Add R/backend/standalone.rs implementing list, read, launch and write via local RPC. Scope IDs to supervisor generation and child token. Ignore external sessions. Keep initial capability set empty until each operation passes tests. Use an explicit startup action and report missing supervisor without impairing other backends.
 - [ ] Verify on Linux and WSL after the last SSH connection closes. If logout reaps the process, offer an explicit user-service setup where supported and document limitations elsewhere. Do not silently change login settings or promise reboot recovery.
 
 ### Step 1 results, 2026-12-16
@@ -67,6 +67,26 @@ supervisor shutdown that refuses while children run, `R/backend/standalone.rs` m
 `serve` onto this protocol, launch request ids for retries, idle read timeouts for clients
 that send half a frame, and a real-SSH/native-Linux run of the lifetime check.
 
+### Box 3 results, 2026-12-18
+
+Built as `docs/plans/standalone-backend.md` planned, with these differences:
+
+- The mapping is `R/standalone.rs` and the client `R/supervisor/client.rs`; `backend.rs`
+  only gains the choice. One connection per call: the socket is local.
+- What a standalone agent cannot do is said on the agent too, with the existing
+  `capabilities` and `unavailable_reasons`: an agent grants `history` and `end`, a shell
+  `send` and `end`. `hello` also lists the refused methods in `unsupported`.
+- Refusals use a new code, `-32052`, with a `kind` (`docs/wire.md`). The app shows its
+  message as it comes until step 3 names the kinds.
+- `hello` says `experimental: true` for this backend (owner, 2026-12-18), and `launch` is
+  `null` while the supervisor is down.
+- A lost or exited session that ran an agent leaves the list as any ended agent does; only
+  a lost shell stays, ended. Step 3 must show a lost agent session (principle 7), not let it
+  vanish: say so on the machine, or keep it listed with its reason.
+
+Tests: `pocketd/crates/pocketd/tests/standalone_serve.rs` (3) and unit tests in
+`R/standalone.rs` and `R/backend.rs`.
+
 ## 2. PTY implementation
 
 - [ ] In pocketd/crates/pocketd/Cargo.toml and pocketd/Cargo.lock add reviewed PTY and terminal emulation dependencies after testing both supported Linux build targets with tool/build-pocketd.sh. Implement R/pty.rs. Spawn argv directly with explicit cwd, minimal inherited descriptors and validated environment. Start with fixed dimensions announced to the phone. Keep a bounded rendered screen and scrollback, drain output without viewers, and never persist raw scrollback by default.
@@ -76,6 +96,7 @@ that send half a frame, and a real-SSH/native-Linux run of the lifetime check.
 
 ## 3. Phone and distribution
 
+- [ ] Owner's request, 2026-12-18: the standalone backend is experimental. Its choice in U/machines/machine_form.dart and its machines carry the same "Experimental" pill as the AI features (`AiExperimentalPill`), read from `hello.experimental`, until the owner says it is done. It needs a name of its own before it reaches the app (owner, 2026-12-18); `standalone` stays the word on the wire and in code until one is chosen.
 - [ ] Extend D/models/machine_profile.dart, D/services/installer.dart and U/machines/machine_form.dart with standalone as a backend choice. Keep existing hc and tmux selections intact. In U/new_agent/new_agent_view_model.dart and U/new_agent/new_agent_screen.dart show the selected owner, directory and agent argv before launch. Disable unsupported controls with reasons.
 - [ ] Owner's request, 2026-12-18: in U/new_agent/new_agent_screen.dart give each agent choice (`ChoiceChip`) its logo, the same `ProviderLogo` (U/shell/provider_logo.dart) the agents list shows; Terminal keeps its terminal icon. The selected tick must not hide the logo. Test in app/test/new_agent_test.dart that each choice shows its logo and still reads its name.
 - [ ] Owner's request, 2026-12-18: restyle U/machines/machines_screen.dart with one icon per agents source: herdr-core, tmux, both, and standalone, each its own (both shows the herdr-core and tmux icons together). Each machine's row leads with its source's icon and names the source under the address, in the app's rounded cards rather than bare `ListTile`s. The "Agents from" choice in U/machines/machine_form.dart (`_backendLabel`, the `SegmentedButton`) shows the same icons, from one shared widget so the two never drift. Icons are the app's own, never another product's marks. Test in app/test/machine_form_test.dart and a machines screen test that each source shows its icon and still reads its name.

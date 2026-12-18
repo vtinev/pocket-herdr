@@ -46,8 +46,10 @@ impl AgentTable {
             };
             agent.ask = asks.get(&t.address).cloned();
             agent.run_id = run_id(&t, agent.kind, &proc);
-            if t.labels.get("pocket-backend").is_some_and(|b| b == "tmux") {
-                crate::tmux::mark(&mut agent);
+            match t.labels.get("pocket-backend").map(String::as_str) {
+                Some("tmux") => crate::tmux::mark(&mut agent),
+                Some("standalone") => crate::standalone::mark(&mut agent),
+                _ => {}
             }
             if let Some(why) = t.labels.get(STALE) {
                 agent.capabilities = Some(Vec::new());

@@ -68,6 +68,8 @@ fn backends(bin: &Path, home: &Path, socket: &Path, env: &[(&str, &str)]) -> Val
         .env("PATH", bin)
         .env("HOME", home)
         .env("POCKET_HC_SOCKET", socket)
+        // A supervisor directory of the test's own, where none runs.
+        .env("POCKET_SUPERVISOR_DIR", home.join("no-supervisor"))
         .envs(env.iter().copied())
         .output()
         .unwrap();
@@ -90,7 +92,7 @@ fn neither_backend_is_found() {
     let found = backends(&bin, dir.path(), &dir.path().join("none.sock"), &[]);
     assert_eq!(
         found,
-        json!({"hc": {"installed": false, "running": false}, "tmux": none()})
+        json!({"hc": {"installed": false, "running": false}, "tmux": none(), "standalone": {"running": false}})
     );
 }
 
@@ -103,7 +105,7 @@ fn herdr_core_alone_is_found_installed_and_running() {
     let found = backends(&bin, dir.path(), &hc.path, &[]);
     assert_eq!(
         found,
-        json!({"hc": {"installed": true, "running": true}, "tmux": none()})
+        json!({"hc": {"installed": true, "running": true}, "tmux": none(), "standalone": {"running": false}})
     );
 }
 
@@ -128,7 +130,8 @@ fn tmux_alone_is_found_with_and_without_a_server() {
     assert_eq!(
         found,
         json!({"hc": {"installed": false, "running": false},
-               "tmux": {"installed": true, "server": false, "version": "3.5a"}})
+               "tmux": {"installed": true, "server": false, "version": "3.5a"},
+               "standalone": {"running": false}})
     );
     // Only these two questions: nothing that starts a server.
     assert_eq!(tmux_calls(&bin), ["-V", "list-sessions"]);
@@ -156,7 +159,8 @@ fn both_backends_are_found() {
     assert_eq!(
         found,
         json!({"hc": {"installed": true, "running": true},
-               "tmux": {"installed": true, "server": true, "version": "3.5a"}})
+               "tmux": {"installed": true, "server": true, "version": "3.5a"},
+               "standalone": {"running": false}})
     );
     assert_eq!(tmux_calls(&bin), ["-V", "list-sessions"]);
 }

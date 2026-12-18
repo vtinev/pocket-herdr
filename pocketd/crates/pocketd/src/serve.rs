@@ -2,6 +2,7 @@
 
 use crate::backend::Backend;
 use crate::state::AgentTable;
+use crate::supervisor::client::{Client as SupervisorClient, SupervisorError};
 use crate::tmux::{PaneId, Tmux, TmuxError};
 use crate::wire_io::*;
 use agents::agy::{AgyLocator, AgyMapper};
@@ -87,6 +88,11 @@ struct Session {
     hc_terms: Vec<Terminal>,
     /// The records tmux gave last; kept, marked stale, when it stops answering.
     tmux_terms: Vec<Terminal>,
+    /// The supervisor's sessions last listed (`--backend standalone`); kept, marked stale,
+    /// when it stops answering.
+    sa_terms: Vec<Terminal>,
+    /// Where the supervisor listens (`--backend standalone`), or why it cannot be known.
+    supervisor_dir: Result<PathBuf, String>,
     /// Pane address -> (the state its screen shows, `working` or `ask:<id>` for a prompt,
     /// when that state was first seen).
     tmux_blocked: HashMap<String, (String, u64)>,
@@ -153,6 +159,8 @@ pub async fn run(session: &str, backend: Backend) -> i32 {
         tmux: Tmux::from_env(),
         hc_terms: Vec::new(),
         tmux_terms: Vec::new(),
+        sa_terms: Vec::new(),
+        supervisor_dir: crate::supervisor::runtime_dir(),
         tmux_blocked: HashMap::new(),
         tmux_launched: HashMap::new(),
         table: AgentTable::default(),
@@ -178,12 +186,12 @@ pub async fn run(session: &str, backend: Backend) -> i32 {
             activity_seen = tokio::time::Instant::now();
             session.refresh().await;
         }
-        // tmux says nothing when a pane changes: it is asked again on a timer, only while
-        // the list or a chat is watched.
-        let tmux = session.tmux_watched();
+        // tmux and the supervisor say nothing when a session changes: they are asked again
+        // on a timer, only while the list or a chat is watched.
+        let tmux = session.polled_watched();
         if tmux && tmux_seen.elapsed() >= tmux_poll {
             tmux_seen = tokio::time::Instant::now();
-            session.refresh_tmux().await;
+            session.refresh_polled().await;
         }
         // Watch the logs on a timer only while some chat is open.
         let chats = !session.subs.is_empty() || session.ask_pending();
@@ -853,6 +861,22 @@ impl Session {
             return Ok(json!({"ports": crate::preview::listening(&Proc::system())}));
         }
         self.ready()?;
+        if crate::standalone::UNSUPPORTED.contains(&method)
+            && params["terminal"]
+                .as_str()
+                .is_some_and(|t| t.starts_with(crate::standalone::PREFIX))
+        {
+            return Err(standalone_unsupported());
+        }
+        if method == "supervisor.start" {
+            if !self.backend.standalone() {
+                return Err(RpcError::new(
+                    INVALID_PARAMS,
+                    "the supervisor is for the standalone backend",
+                ));
+            }
+            return self.start_supervisor().await;
+        }
         if method == "ask.answer" {
             return self.answer(params).await;
         }
@@ -914,6 +938,9 @@ impl Session {
             "agent.start" => {
                 if self.backend == Backend::Tmux {
                     return self.start_in_tmux(params).await;
+                }
+                if self.backend.standalone() {
+                    return self.start_standalone(params).await;
                 }
                 let hc = connected(&self.hc)?;
                 let cwd = crate::fs::resolve(param_str(params, "cwd")?, &self.home)?;
@@ -981,9 +1008,13 @@ impl Session {
                 if data.len() > 8 * 1024 * 1024 / 3 * 4 + 4 {
                     return Err(RpcError::new(INVALID_PARAMS, "data: at most 8 MiB"));
                 }
-                if t.starts_with("tmux-") {
+                if t.starts_with("tmux-") || t.starts_with(crate::standalone::PREFIX) {
                     // Only a listed pane has a folder: never a path made of the address.
-                    self.pane_id(t)?;
+                    if t.starts_with("tmux-") {
+                        self.pane_id(t)?;
+                    } else if self.table.terminal(t).is_none() {
+                        return Err(RpcError::new(NO_SUCH_TERMINAL, format!("no session {t}")));
+                    }
                     let bytes = crate::fs::unbase64(data)
                         .ok_or_else(|| RpcError::new(INVALID_PARAMS, "data: base64"))?;
                     // Where hc keeps its own: one folder per terminal, never overwritten.
@@ -1689,6 +1720,10 @@ impl Session {
     /// The screen of `t` with its last `lines` of scrollback (0: the visible screen). A
     /// `tmux-` address is a tmux pane; anything else is read from herdr-core as before.
     async fn term_read(&self, t: &str, lines: u64) -> Result<String, RpcError> {
+        // No rendered screen yet: raw bytes are not what a person sees.
+        if t.starts_with(crate::standalone::PREFIX) {
+            return Err(standalone_unsupported());
+        }
         if t.starts_with("tmux-") {
             let pane = self.pane_id(t)?;
             return self
@@ -1716,6 +1751,14 @@ impl Session {
     /// written): only bytes that surely did not may be typed again another way. A `tmux-`
     /// address is a tmux pane; anything else is typed into herdr-core as before.
     async fn term_type(&self, t: &str, bytes: &[u8]) -> Result<(), (RpcError, bool)> {
+        if t.starts_with(crate::standalone::PREFIX) {
+            // Typing cannot be taken back: the session must still be running, ours, first.
+            let (mut c, id) = self.own_session(t).await.map_err(|e| (e, false))?;
+            return c
+                .write(&id, bytes)
+                .await
+                .map_err(|(e, landed)| (supervisor_error(e), landed));
+        }
         if t.starts_with("tmux-") {
             // Typing cannot be taken back: the pane must still be the listed one first.
             let pane = self.pane_id(t).map_err(|e| (e, false))?;
@@ -1737,6 +1780,9 @@ impl Session {
     /// Presses named keys (`down`, `space`, `enter` ...) on `t`. herdr-core presses each
     /// after a quiet moment. A `tmux-` address is a tmux pane.
     async fn term_keys(&self, t: &str, keys: &[String]) -> Result<(), RpcError> {
+        if t.starts_with(crate::standalone::PREFIX) {
+            return Err(standalone_unsupported());
+        }
         if t.starts_with("tmux-") {
             let mut bytes = Vec::new();
             for k in keys {
@@ -1755,6 +1801,9 @@ impl Session {
 
     /// Stops what the agent on `t` is doing (herdr-core: its own interrupt key).
     async fn term_interrupt(&self, t: &str) -> Result<(), RpcError> {
+        if t.starts_with(crate::standalone::PREFIX) {
+            return Err(standalone_unsupported());
+        }
         if t.starts_with("tmux-") {
             let kind = self
                 .table
@@ -1775,6 +1824,12 @@ impl Session {
 
     /// Ends the terminal `t` and what runs in it.
     async fn term_kill(&self, t: &str) -> Result<(), RpcError> {
+        if t.starts_with(crate::standalone::PREFIX) {
+            // Only a session of this supervisor's that still runs: its own child, reaped.
+            let (mut c, id) = self.own_session(t).await?;
+            c.stop(&id).await.map_err(supervisor_error)?;
+            return Ok(());
+        }
         if t.starts_with("tmux-") {
             let pane = self.pane_id(t)?;
             self.tmux.check(&pane).await.map_err(tmux_error)?;
@@ -1816,7 +1871,15 @@ impl Session {
     /// The record of `t` as its backend lists it now (herdr-core's `terminal.list`, or
     /// tmux's panes), never the cached table; `None` when it is not listed.
     async fn live_terminal(&self, t: &str) -> Result<Option<Terminal>, RpcError> {
-        let list = if t.starts_with("tmux-") {
+        let list = if t.starts_with(crate::standalone::PREFIX) {
+            let list = self
+                .supervisor()
+                .await?
+                .list()
+                .await
+                .map_err(supervisor_error)?;
+            crate::standalone::terminals(&list, &Proc::system())
+        } else if t.starts_with("tmux-") {
             self.tmux.list(&Proc::system()).await.map_err(tmux_error)?
         } else {
             connected(&self.hc)?
@@ -2408,6 +2471,9 @@ impl Session {
         if self.backend.tmux() {
             self.refresh_tmux().await;
         }
+        if self.backend.standalone() {
+            self.refresh_standalone().await;
+        }
         let hc_version = match self.hc.as_ref() {
             Some(hc) => {
                 let core: Value = hc
@@ -2422,7 +2488,14 @@ impl Session {
         // while it is connected.
         let launch = match self.backend {
             Backend::Tmux => Some("tmux"),
+            // Only while the supervisor runs: it is started from the phone, never here.
+            Backend::Standalone => (!self.down.contains(&"standalone")).then_some("standalone"),
             _ => self.hc.as_ref().map(|_| "hc"),
+        };
+        let unsupported: &[&str] = if self.backend.standalone() {
+            crate::standalone::UNSUPPORTED
+        } else {
+            &[]
         };
         Ok(json!({
             "pocketd_version": VERSION,
@@ -2432,6 +2505,9 @@ impl Session {
             "backend": self.backend.as_str(),
             "launch": launch,
             "down": self.down,
+            "unsupported": unsupported,
+            // Standalone is new: the app marks it experimental.
+            "experimental": self.backend.standalone(),
         }))
     }
 
@@ -2591,9 +2667,150 @@ impl Session {
         self.publish().await;
     }
 
-    /// tmux is asked on a timer only while its panes are on the phone's screen.
-    fn tmux_watched(&self) -> bool {
-        self.backend.tmux() && (self.agents_subscribed || !self.subs.is_empty())
+    /// tmux and the supervisor are asked on a timer only while their sessions are on the
+    /// phone's screen.
+    fn polled_watched(&self) -> bool {
+        (self.backend.tmux() || self.backend.standalone())
+            && (self.agents_subscribed || !self.subs.is_empty())
+    }
+
+    async fn refresh_polled(&mut self) {
+        if self.backend.tmux() {
+            self.refresh_tmux().await;
+        }
+        if self.backend.standalone() {
+            self.refresh_standalone().await;
+        }
+    }
+
+    /// Connects to the supervisor; it is never started here.
+    async fn supervisor(&self) -> Result<SupervisorClient, RpcError> {
+        let dir = self.supervisor_dir.as_ref().map_err(|e| {
+            RpcError::new(SUPERVISOR_ERROR, e.clone()).with_data(json!({"kind": "failed"}))
+        })?;
+        SupervisorClient::connect(dir)
+            .await
+            .map_err(supervisor_error)
+    }
+
+    /// Re-read the supervisor's sessions. One that is not running has none, and is `down`;
+    /// one that fails keeps its last sessions, stale.
+    async fn refresh_standalone(&mut self) {
+        let listed = match self.supervisor().await {
+            Ok(mut c) => c.list().await.map_err(supervisor_error),
+            Err(e) => Err(e),
+        };
+        match listed {
+            Ok(list) => {
+                self.down.retain(|d| *d != "standalone");
+                self.sa_terms = crate::standalone::terminals(&list, &Proc::system());
+            }
+            Err(e) if e.data.as_ref().is_some_and(|d| d["kind"] == "not_running") => {
+                if !self.down.contains(&"standalone") {
+                    self.down.push("standalone");
+                }
+                self.sa_terms.clear();
+            }
+            Err(e) => {
+                eprintln!("pocketd: supervisor list failed: {}", e.message);
+                stale(
+                    &mut self.sa_terms,
+                    "the supervisor isn't answering: this is the last state seen",
+                );
+            }
+        }
+        self.publish().await;
+    }
+
+    /// `supervisor.start`: runs `pocketd supervisor --detach` (this same binary, by argv),
+    /// which answers once the new supervisor says hello; one already running is left alone.
+    async fn start_supervisor(&mut self) -> Result<Value, RpcError> {
+        if let Ok(c) = self.supervisor().await {
+            return Ok(json!({"started": false, "generation": c.generation}));
+        }
+        let failed =
+            |m: String| RpcError::new(SUPERVISOR_ERROR, m).with_data(json!({"kind": "failed"}));
+        let dir = self.supervisor_dir.clone().map_err(failed)?;
+        let exe = std::env::current_exe().map_err(|e| failed(format!("own path: {e}")))?;
+        let out = tokio::process::Command::new(exe)
+            .arg("supervisor")
+            .arg("--runtime-dir")
+            .arg(&dir)
+            .arg("--detach")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .await
+            .map_err(|e| failed(format!("start: {e}")))?;
+        if !out.status.success() {
+            let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(failed(if why.is_empty() {
+                "the supervisor did not start".into()
+            } else {
+                why
+            }));
+        }
+        let c = self.supervisor().await?;
+        self.refresh_standalone().await;
+        Ok(json!({"started": true, "generation": c.generation}))
+    }
+
+    /// `agent.start` with `--backend standalone`: a known agent, or the login shell for
+    /// `shell`, launched by the supervisor. Templates are herdr-core's. The new session is
+    /// listed before the answer, so its chat can be read.
+    async fn start_standalone(&mut self, params: &Value) -> Result<Value, RpcError> {
+        let cwd = crate::fs::resolve(param_str(params, "cwd")?, &self.home)?;
+        if !cwd.is_dir() {
+            return Err(RpcError::new(INVALID_PARAMS, "cwd: not a folder")
+                .with_data(json!({"kind": "not_found"})));
+        }
+        if !params["template"].is_null() {
+            return Err(RpcError::new(INVALID_PARAMS, "templates need herdr-core"));
+        }
+        let kind = param_str(params, "kind")?;
+        let (argv, label) = if kind == "shell" {
+            let shell = std::env::var("SHELL")
+                .ok()
+                .filter(|s| s.starts_with('/'))
+                .unwrap_or_else(|| "/bin/sh".into());
+            (vec![shell, "-l".into()], crate::standalone::SHELL_LABEL)
+        } else {
+            (known_argv(kind).await?, kind)
+        };
+        let cwd = cwd.to_string_lossy().into_owned();
+        let r = self
+            .supervisor()
+            .await?
+            .launch(&argv, &cwd, label)
+            .await
+            .map_err(supervisor_error)?;
+        let id = r["id"]
+            .as_str()
+            .ok_or_else(|| RpcError::new(SUPERVISOR_ERROR, "the supervisor gave no id"))?;
+        self.refresh_standalone().await;
+        Ok(json!({"terminal": format!("{}{id}", crate::standalone::PREFIX)}))
+    }
+
+    /// The supervisor's id of `t`, while it runs now in the supervisor's current
+    /// generation: nothing is typed into or stopped on a session that is not its own.
+    async fn own_session(&self, t: &str) -> Result<(SupervisorClient, String), RpcError> {
+        let id = crate::standalone::session_id(t)
+            .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no session {t}")))?
+            .to_string();
+        let mut c = self.supervisor().await?;
+        if crate::standalone::generation_of(&id) != Some(c.generation) {
+            return Err(RpcError::new(SUPERVISOR_ERROR, crate::standalone::LOST)
+                .with_data(json!({"kind": "lost"})));
+        }
+        let list = c.list().await.map_err(supervisor_error)?;
+        let running = list["sessions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|s| s["id"] == id.as_str() && s["state"] == "running");
+        if !running {
+            return Err(RpcError::new(NO_SUCH_TERMINAL, format!("{t} has ended")));
+        }
+        Ok((c, id))
     }
 
     /// Both sources' last records as one list: herdr-core's first, then each tmux pane
@@ -2616,6 +2833,7 @@ impl Session {
                 })
                 .cloned(),
         );
+        terminals.extend(self.sa_terms.iter().cloned());
         let asks = self.read_asks(&terminals).await;
         let mut changes = self.table.replace(terminals, &asks);
         let active = self.log_times();
@@ -2890,6 +3108,11 @@ impl Session {
                 }
                 (sub.terminal.clone(), sub.live_reading)
             };
+            // No rendered screen to read a live part from yet.
+            if terminal.starts_with(crate::standalone::PREFIX) {
+                self.live_read(&id, None);
+                continue;
+            }
             match self.table.agent(&terminal) {
                 Some(a) if live_phase(a) && agents::live::has_live(a.kind) => {
                     if reading {
@@ -3357,6 +3580,26 @@ async fn opencode_rows(bin: &Path, cwd: &Path) -> Result<Vec<agents::models::Mod
 
 /// What a failed tmux command means to the phone: a pane that is gone, or is not the one
 /// listed, is `NO_SUCH_TERMINAL`; anything else `TMUX_ERROR` with its kind.
+fn supervisor_error(e: SupervisorError) -> RpcError {
+    let kind = match &e {
+        SupervisorError::NotRunning => "not_running",
+        SupervisorError::Version { .. } => "version",
+        SupervisorError::Refused(m) if m.starts_with("lost") => "lost",
+        SupervisorError::Refused(_) => "refused",
+        SupervisorError::Io(_) => "failed",
+    };
+    RpcError::new(SUPERVISOR_ERROR, e.message()).with_data(json!({"kind": kind}))
+}
+
+/// What a standalone session cannot do until its screen is rendered (step 2).
+fn standalone_unsupported() -> RpcError {
+    RpcError::new(
+        SUPERVISOR_ERROR,
+        "Standalone sessions don't show their screen yet, so this isn't available",
+    )
+    .with_data(json!({"kind": "unsupported"}))
+}
+
 fn tmux_error(e: TmuxError) -> RpcError {
     let (kind, message) = match e {
         TmuxError::NoPane => {

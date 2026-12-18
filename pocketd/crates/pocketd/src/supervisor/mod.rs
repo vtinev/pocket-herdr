@@ -8,6 +8,8 @@
 //! a 4-byte big-endian length then one JSON object. The first frame must be `hello` with
 //! [`VERSION`]. No TCP.
 
+pub mod client;
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -25,11 +27,11 @@ use std::time::{Duration, Instant};
 /// The protocol version `hello` must name.
 pub const VERSION: u32 = 1;
 /// The largest request frame accepted; a bigger one closes the connection.
-const MAX_REQUEST: usize = 64 * 1024;
+pub(crate) const MAX_REQUEST: usize = 64 * 1024;
 /// Output kept per session, oldest bytes dropped first.
 const RING: usize = 64 * 1024;
 /// Bytes one `write` may carry.
-const MAX_WRITE: usize = 4096;
+pub(crate) const MAX_WRITE: usize = 4096;
 /// Sessions (running or exited) kept at once.
 const MAX_SESSIONS: usize = 32;
 /// Lost sessions remembered from earlier generations.
@@ -44,10 +46,19 @@ const ROWS: u16 = 24;
 
 /// `pocketd supervisor [--runtime-dir DIR] [--detach]`; the process exit code.
 pub fn run(runtime_dir: Option<PathBuf>, detach: bool) -> i32 {
-    let dir = match runtime_dir.map(Ok).unwrap_or_else(default_dir) {
+    let named = runtime_dir.is_some();
+    let dir = match runtime_dir.map(Ok).unwrap_or_else(self::runtime_dir) {
         Ok(d) => d,
         Err(e) => return fail(&e, 2),
     };
+    // The default's parent (`~/.local/state`) may not exist yet; a named one must.
+    if !named {
+        if let Some(parent) = dir.parent() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                return fail(&format!("{}: {e}", parent.display()), 2);
+            }
+        }
+    }
     if let Err(e) = prepare_dir(&dir) {
         return fail(&e, 2);
     }
@@ -65,6 +76,15 @@ fn fail(msg: &str, code: i32) -> i32 {
     code
 }
 
+/// The runtime directory when none is named: `POCKET_SUPERVISOR_DIR` (tests), else
+/// [`default_dir`]. `serve` finds the supervisor there too. Only says where: creates nothing.
+pub(crate) fn runtime_dir() -> Result<PathBuf, String> {
+    match std::env::var_os("POCKET_SUPERVISOR_DIR") {
+        Some(d) => Ok(PathBuf::from(d)),
+        None => default_dir(),
+    }
+}
+
 /// `$XDG_RUNTIME_DIR/pocketdevdesk`, else `~/.local/state/pocketdevdesk`.
 fn default_dir() -> Result<PathBuf, String> {
     if let Some(x) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) {
@@ -76,9 +96,7 @@ fn default_dir() -> Result<PathBuf, String> {
         .map(PathBuf::from)
         .filter(|h| h.is_absolute())
         .ok_or("no XDG_RUNTIME_DIR and no absolute HOME for the runtime directory")?;
-    let parent = home.join(".local/state");
-    std::fs::create_dir_all(&parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-    Ok(parent.join("pocketdevdesk"))
+    Ok(home.join(".local/state/pocketdevdesk"))
 }
 
 /// Creates `dir` 0700 if missing; refuses one that is not a real directory, not ours, or
@@ -122,7 +140,7 @@ fn prepare_dir(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn socket_path(dir: &Path) -> PathBuf {
+pub(crate) fn socket_path(dir: &Path) -> PathBuf {
     dir.join("supervisor.sock")
 }
 

@@ -1,16 +1,18 @@
-//! Which terminals pocketd serves: herdr-core's, tmux's, or both.
+//! Which terminals pocketd serves: herdr-core's, tmux's, both, or the supervisor's own.
 
 use crate::tmux::{Tmux, TmuxError};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-/// `pocketd serve --backend hc|tmux|both`.
+/// `pocketd serve --backend hc|tmux|both|standalone`. Standalone is never mixed with the
+/// others: its sessions are the supervisor's own (`pocketd supervisor`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum Backend {
     Hc,
     Tmux,
     Both,
+    Standalone,
 }
 
 impl Backend {
@@ -24,12 +26,18 @@ impl Backend {
         matches!(self, Backend::Tmux | Backend::Both)
     }
 
+    /// The supervisor's sessions are served.
+    pub fn standalone(self) -> bool {
+        self == Backend::Standalone
+    }
+
     /// The flag's own word, as `hello` reports it.
     pub fn as_str(self) -> &'static str {
         match self {
             Backend::Hc => "hc",
             Backend::Tmux => "tmux",
             Backend::Both => "both",
+            Backend::Standalone => "standalone",
         }
     }
 }
@@ -78,9 +86,18 @@ pub async fn detect(session: &str) -> Value {
             (true, version, server)
         }
     };
+    // Asked for `hello` only: a supervisor that is not running is not started.
+    let standalone = match crate::supervisor::runtime_dir() {
+        Ok(dir) => match crate::supervisor::client::Client::connect(&dir).await {
+            Ok(c) => json!({"running": true, "generation": c.generation}),
+            Err(_) => json!({"running": false}),
+        },
+        Err(_) => json!({"running": false}),
+    };
     json!({
         "hc": {"installed": hc_installed(), "running": hc_running},
         "tmux": {"installed": installed, "server": server, "version": version},
+        "standalone": standalone,
     })
 }
 
@@ -92,12 +109,17 @@ mod tests {
     #[test]
     fn each_backend_says_what_it_serves() {
         let cases = [
-            (Backend::Hc, true, false, "hc"),
-            (Backend::Tmux, false, true, "tmux"),
-            (Backend::Both, true, true, "both"),
+            (Backend::Hc, true, false, false, "hc"),
+            (Backend::Tmux, false, true, false, "tmux"),
+            (Backend::Both, true, true, false, "both"),
+            (Backend::Standalone, false, false, true, "standalone"),
         ];
-        for (b, hc, tmux, word) in cases {
-            assert_eq!((b.hc(), b.tmux(), b.as_str()), (hc, tmux, word), "{b:?}");
+        for (b, hc, tmux, standalone, word) in cases {
+            assert_eq!(
+                (b.hc(), b.tmux(), b.standalone(), b.as_str()),
+                (hc, tmux, standalone, word),
+                "{b:?}"
+            );
             // The flag's word is the same word.
             assert_eq!(Backend::from_str(word, false), Ok(b));
         }

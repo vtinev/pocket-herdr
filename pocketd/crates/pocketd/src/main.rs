@@ -10,6 +10,7 @@ mod preview;
 mod project;
 mod screen;
 mod serve;
+mod standalone;
 mod start;
 mod state;
 mod summarize;
