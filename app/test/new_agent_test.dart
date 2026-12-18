@@ -10,6 +10,7 @@ import 'package:pocketdevdesk/data/wire/launch.dart';
 import 'package:pocketdevdesk/ui/chat/chat_view_model.dart';
 import 'package:pocketdevdesk/ui/new_agent/new_agent_screen.dart';
 import 'package:pocketdevdesk/ui/new_agent/new_agent_view_model.dart';
+import 'package:pocketdevdesk/ui/shell/provider_logo.dart';
 import 'package:pocketdevdesk/ui/shell/toast.dart';
 import 'package:pocketdevdesk/ui/theme/tokens.dart';
 
@@ -33,8 +34,31 @@ class FakeLaunch implements LaunchBackend {
   );
 
   @override
+  String? owner(String machineId) => 'me';
+
+  int ovcharStarts = 0;
+
+  @override
+  Future<void> startOvchar(String machineId) async => ovcharStarts++;
+
+  @override
   Future<String> start(String machineId, StartRequest r) async {
     starts.add(r);
+    return 't9';
+  }
+}
+
+/// Its first start fails as a lost answer would.
+class _FailingOnce extends FakeLaunch {
+  var _failed = false;
+
+  @override
+  Future<String> start(String machineId, StartRequest r) async {
+    starts.add(r);
+    if (!_failed) {
+      _failed = true;
+      throw StateError('This machine is not reachable.');
+    }
     return 't9';
   }
 }
@@ -124,6 +148,58 @@ void main() {
     expect(launch.starts.single.cwd, '/w/site');
     expect(launch.starts.single.kind, 'codex');
     expect(started?.terminal, 't9');
+  });
+
+  test('a_retry_after_a_failure_sends_the_same_request_id', () async {
+    final launch = _FailingOnce();
+    final v = vm(launch);
+    await v.load();
+    v
+      ..folder = '/w/app'
+      ..choice = const LaunchChoice.agent('claude');
+    expect(await v.start(), isNull);
+    expect(await v.start(), isNotNull);
+    final ids = launch.starts.map((r) => r.requestId).toList();
+    expect(ids[0], isNotNull);
+    expect(ids[1], ids[0]);
+    // Started: the next start is a new one.
+    await v.start();
+    expect(launch.starts.last.requestId, isNot(ids[0]));
+  });
+
+  testWidgets('each_agent_choice_shows_its_logo_and_reads_its_name', (
+    tester,
+  ) async {
+    final v = vm(FakeLaunch());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: NewAgentScreen(viewModel: v, onStarted: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final (kind, label) in [
+      ('claude', 'Claude Code'),
+      ('codex', 'Codex'),
+    ]) {
+      final chip = find.byKey(Key('agent-$kind'));
+      final logo = tester.widget<ProviderLogo>(
+        find.descendant(of: chip, matching: find.byType(ProviderLogo)),
+      );
+      expect(logo.kind, AgentKind.parse(kind));
+      expect(
+        find.descendant(of: chip, matching: find.text(label)),
+        findsOneWidget,
+      );
+      await tester.tap(chip);
+      await tester.pump();
+      expect(tester.widget<ChoiceChip>(chip).showCheckmark, isFalse);
+      expect(
+        find.descendant(of: chip, matching: find.byType(ProviderLogo)),
+        findsOneWidget,
+        reason: 'selected, the logo stays',
+      );
+    }
   });
 
   testWidgets('start_stays_above_the_keyboard', (tester) async {

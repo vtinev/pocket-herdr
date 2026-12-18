@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/repositories/files_repository.dart';
 import '../../data/services/incoming_share.dart';
+import '../../data/wire/agent.dart';
+import '../../data/wire/launch.dart';
 import '../files/files_screen.dart';
+import '../shell/provider_logo.dart';
 import '../theme/tokens.dart';
 import 'new_agent_view_model.dart';
 
@@ -101,6 +104,31 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                           key: const Key('start-off'),
                           style: TextStyle(color: Tk.muted),
                         ),
+                      )
+                    else if (vm.summary case final s?)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: Tk.s8),
+                        child: Text(
+                          s,
+                          key: const Key('start-summary'),
+                          style: TextStyle(color: Tk.textSoft),
+                        ),
+                      ),
+                    if (vm.via == LaunchVia.ovcharStopped)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: Tk.s8),
+                        child: OutlinedButton(
+                          key: const Key('start-ovchar'),
+                          onPressed: vm.startingOvchar ? null : vm.startOvchar,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(Tk.minTouch),
+                          ),
+                          child: Text(
+                            vm.startingOvchar
+                                ? 'Starting Ovchar…'
+                                : 'Start Ovchar',
+                          ),
+                        ),
                       ),
                     FilledButton(
                       key: const Key('start-agent'),
@@ -168,6 +196,15 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                   children: [
                     for (final a in kinds.agents)
                       ChoiceChip(
+                        key: Key('agent-${a.kind}'),
+                        // Selection shows as the fill: a tick would replace the logo.
+                        showCheckmark: false,
+                        avatar: ExcludeSemantics(
+                          child: ProviderLogo(
+                            AgentKind.parse(a.kind),
+                            size: 16,
+                          ),
+                        ),
                         label: Text(a.label),
                         selected: vm.choice == LaunchChoice.agent(a.kind),
                         onSelected: (_) =>
@@ -175,6 +212,7 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                       ),
                     for (final t in vm.templates)
                       ChoiceChip(
+                        showCheckmark: false,
                         avatar: const Icon(Icons.bookmark_outline, size: 16),
                         label: Text(t.name),
                         tooltip: t.description,
@@ -184,6 +222,7 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
                       ),
                     // Always there: the machine's own shell needs nothing installed.
                     ChoiceChip(
+                      showCheckmark: false,
                       avatar: const Icon(Icons.terminal, size: 16),
                       label: const Text('Terminal'),
                       selected: vm.choice == const LaunchChoice.terminal(),

@@ -10,6 +10,12 @@ abstract interface class LaunchBackend {
   /// Where [machineId] starts new agents.
   LaunchVia via(String machineId);
 
+  /// Who new agents on [machineId] run as, when its pocketd said.
+  String? owner(String machineId);
+
+  /// Starts Ovchar's supervisor on [machineId].
+  Future<void> startOvchar(String machineId);
+
   /// Returns the new agent's terminal.
   Future<String> start(String machineId, StartRequest request);
 }
@@ -33,6 +39,13 @@ class LaunchRepository implements LaunchBackend {
   @override
   LaunchVia via(String machineId) =>
       feed.clientFor(machineId)?.launchVia ?? LaunchVia.hc;
+
+  @override
+  String? owner(String machineId) => feed.clientFor(machineId)?.user;
+
+  @override
+  Future<void> startOvchar(String machineId) =>
+      _client(machineId).startOvchar();
 
   @override
   Future<String> start(String machineId, StartRequest request) =>

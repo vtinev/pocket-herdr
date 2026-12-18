@@ -11,7 +11,7 @@ import 'support/home_fakes.dart';
 /// A machine whose pocketd starts agents [launchVia], with one agent and one template.
 class _Launch implements LaunchBackend {
   _Launch(this.launchVia);
-  final LaunchVia launchVia;
+  LaunchVia launchVia;
   final starts = <StartRequest>[];
 
   @override
@@ -22,6 +22,14 @@ class _Launch implements LaunchBackend {
     agents: [AgentChoice(kind: 'claude', label: 'Claude Code')],
     templates: [TemplateChoice(name: 'reviewer', description: 'Review')],
   );
+
+  @override
+  String? owner(String machineId) => 'me';
+
+  int ovcharStarts = 0;
+
+  @override
+  Future<void> startOvchar(String machineId) async => ovcharStarts++;
 
   @override
   Future<String> start(String machineId, StartRequest r) async {
@@ -38,6 +46,11 @@ void main() {
     expect(LaunchVia.fromHello({'launch': 'tmux'}), LaunchVia.tmux);
     expect(LaunchVia.fromHello({'launch': null}), LaunchVia.none);
     expect(LaunchVia.fromHello({'launch': 'zellij'}), LaunchVia.none);
+    expect(LaunchVia.fromHello({'launch': 'ovchar'}), LaunchVia.ovchar);
+    expect(
+      LaunchVia.fromHello({'backend': 'ovchar', 'launch': null}),
+      LaunchVia.ovcharStopped,
+    );
   });
 
   test('the_launch_repository_reads_it_from_the_machines_link', () {
@@ -106,6 +119,44 @@ void main() {
       expect(find.text('Claude Code'), findsOneWidget);
       expect(find.text('reviewer'), findsNothing);
       expect(find.byKey(const Key('start-off')), findsNothing);
+    });
+
+    testWidgets('ovchar_stopped_offers_start_ovchar_then_starts_once', (
+      tester,
+    ) async {
+      final launch = _Launch(LaunchVia.ovcharStopped);
+      final vm = NewAgentViewModel(
+        launch: launch,
+        machines: const [('m1', 'WSL')],
+        agents: [onMachine('m1', agent('t1', cwd: '/w/app'))],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PocketTheme.current(),
+          home: NewAgentScreen(viewModel: vm, onStarted: (_) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('reviewer'), findsNothing, reason: 'templates are hc');
+      await tester.tap(find.text('/w/app'));
+      await tester.tap(find.text('Claude Code'));
+      await tester.pump();
+      final start = find.byKey(const Key('start-agent'));
+      expect(tester.widget<FilledButton>(start).onPressed, isNull);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('start-off'))).data,
+        NewAgentViewModel.ovcharStoppedText,
+      );
+      launch.launchVia = LaunchVia.ovchar;
+      await tester.tap(find.byKey(const Key('start-ovchar')));
+      await tester.pumpAndSettle();
+      expect(launch.ovcharStarts, 1);
+      expect(find.byKey(const Key('start-ovchar')), findsNothing);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('start-summary'))).data,
+        'Runs `claude` in /w/app on WSL as me',
+      );
+      expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
     });
 
     testWidgets('the_start_button_stays_dimmed_with_the_reason', (

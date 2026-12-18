@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../../data/repositories/agents_repository.dart';
@@ -74,6 +76,7 @@ class NewAgentViewModel extends ChangeNotifier {
   String? get folder => _folder;
   set folder(String? v) {
     _folder = v;
+    _requestId = null;
     notifyListeners();
   }
 
@@ -81,6 +84,7 @@ class NewAgentViewModel extends ChangeNotifier {
   LaunchChoice? get choice => _choice;
   set choice(LaunchChoice? v) {
     _choice = v;
+    _requestId = null;
     notifyListeners();
   }
 
@@ -111,12 +115,69 @@ class NewAgentViewModel extends ChangeNotifier {
 
   static const noLaunchText = "This machine can't start agents from the phone.";
 
-  /// Why Start is off on this machine whatever is picked; `null` when it can start.
-  String? get startOff => via == LaunchVia.none ? noLaunchText : null;
+  static const ovcharStoppedText =
+      "Ovchar isn't running on this machine. Start it, then start agents here.";
 
-  /// Templates are herdr-core's: none when agents start in tmux.
-  List<TemplateChoice> get templates =>
-      via == LaunchVia.tmux ? const [] : kinds?.templates ?? const [];
+  /// Why Start is off on this machine whatever is picked; `null` when it can start.
+  String? get startOff => switch (via) {
+    LaunchVia.none => noLaunchText,
+    LaunchVia.ovcharStopped => ovcharStoppedText,
+    _ => null,
+  };
+
+  /// Templates are herdr-core's: none when agents start in tmux or Ovchar.
+  List<TemplateChoice> get templates => switch (via) {
+    LaunchVia.tmux || LaunchVia.ovchar || LaunchVia.ovcharStopped => const [],
+    _ => kinds?.templates ?? const [],
+  };
+
+  /// Who, where and what, before Start: `null` until a folder and a choice are picked.
+  String? get summary {
+    final c = _choice;
+    final f = _folder;
+    if (c == null || f == null) return null;
+    final what = c.template != null
+        ? 'the ${c.template} template'
+        : c.isTerminal
+        ? 'a login shell'
+        : '`${c.kind}`';
+    final owner = machineId == null ? null : launch.owner(machineId!);
+    return [
+      'Runs $what in $f on $machineName',
+      if (owner != null) 'as $owner',
+    ].join(' ');
+  }
+
+  bool startingOvchar = false;
+
+  /// Starts Ovchar's supervisor; then agents start there.
+  Future<void> startOvchar() async {
+    final id = machineId;
+    if (id == null || startingOvchar) return;
+    startingOvchar = true;
+    error = null;
+    notifyListeners();
+    try {
+      await launch.startOvchar(id);
+      via = launch.via(id);
+    } on RpcException catch (e) {
+      error = e.message;
+    } on Object catch (e) {
+      error = e is StateError ? e.message : "Couldn't start Ovchar.";
+    } finally {
+      startingOvchar = false;
+      notifyListeners();
+    }
+  }
+
+  /// One id for a start and its retries, so a retry after a lost answer starts nothing
+  /// twice; a new one once the folder or choice changes, or it started.
+  String? _requestId;
+
+  static String _newRequestId() {
+    final r = Random.secure();
+    return List.generate(16, (_) => r.nextInt(16).toRadixString(16)).join();
+  }
 
   bool get canStart =>
       !starting &&
@@ -144,6 +205,7 @@ class NewAgentViewModel extends ChangeNotifier {
     machineId = id;
     _folder = null;
     _choice = null;
+    _requestId = null;
     await load();
   }
 
@@ -166,8 +228,10 @@ class NewAgentViewModel extends ChangeNotifier {
           template: c.template,
           // A template sends its first message itself; an agent gets it from the chat.
           message: c.template != null ? text : null,
+          requestId: _requestId ??= _newRequestId(),
         ),
       );
+      _requestId = null;
       return StartedAgent(
         machineId: machineId!,
         terminal: terminal,

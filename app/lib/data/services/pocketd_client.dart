@@ -526,7 +526,24 @@ class PocketdClient {
           as String;
 
   /// Where this machine starts new agents, as its pocketd said at hello.
-  LaunchVia get launchVia => LaunchVia.fromHello(_link.hello);
+  LaunchVia get launchVia {
+    final via = LaunchVia.fromHello(_link.hello);
+    return via == LaunchVia.ovcharStopped && _ovcharStarted
+        ? LaunchVia.ovchar
+        : via;
+  }
+
+  /// Ovchar's supervisor was started over this link after its hello.
+  bool _ovcharStarted = false;
+
+  /// The machine's user, as its pocketd said at hello: who new agents run as.
+  String? get user => _link.hello?['user'] as String?;
+
+  /// Starts Ovchar's supervisor on the machine; one already running is fine.
+  Future<void> startOvchar() async {
+    await _call('supervisor.start', {});
+    _ovcharStarted = true;
+  }
 
   /// The agents installed there and hc's templates.
   Future<Kinds> kinds() async =>

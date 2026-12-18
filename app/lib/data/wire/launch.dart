@@ -6,6 +6,12 @@ enum LaunchVia {
   /// A new tmux window; tmux has no templates.
   tmux,
 
+  /// An Ovchar session, kept by pocketd's own supervisor; no templates.
+  ovchar,
+
+  /// Ovchar, whose supervisor is not running: the person starts it first.
+  ovcharStopped,
+
   /// Nowhere: this machine cannot start agents from the phone.
   none;
 
@@ -15,6 +21,8 @@ enum LaunchVia {
     return switch (hello['launch']) {
       'hc' => hc,
       'tmux' => tmux,
+      'ovchar' => ovchar,
+      null when hello['backend'] == 'ovchar' => ovcharStopped,
       _ => none,
     };
   }
@@ -69,6 +77,7 @@ class StartRequest {
     this.kind,
     this.template,
     this.message,
+    this.requestId,
   });
 
   final String cwd;
@@ -76,10 +85,14 @@ class StartRequest {
   final String? template;
   final String? message;
 
+  /// The same for a retry of this start: Ovchar answers the session it already started.
+  final String? requestId;
+
   Map<String, Object?> toJson() => {
     'cwd': cwd,
     'kind': ?kind,
     'template': ?template,
     'message': ?message,
+    'request_id': ?requestId,
   };
 }
