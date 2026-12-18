@@ -48,16 +48,17 @@ void main() {
     bool paused = false,
     String? note,
     double width = 400,
+    double height = 800,
     TextScaler textScaler = TextScaler.noScaling,
   }) => tester.pumpWidget(
     Directionality(
       textDirection: TextDirection.ltr,
       child: MediaQuery(
-        data: MediaQueryData(size: Size(width, 800), textScaler: textScaler),
+        data: MediaQueryData(size: Size(width, height), textScaler: textScaler),
         child: Center(
           child: SizedBox(
             width: width,
-            height: 800,
+            height: height,
             child: LiveTerminal(
               updates: updates.stream,
               paused: paused,
@@ -140,6 +141,43 @@ void main() {
       reason: 'taller than the view',
     );
     expect(scroll.offset, 0, reason: 'the cursor row is at the top');
+  });
+
+  // Seen on the owner's phone: `less` on a long file pushed rows into the history in one
+  // write, and its prompt on the last row stayed under the keys until a swipe.
+  testWidgets('a_write_that_grows_the_history_still_shows_the_cursor_row', (
+    tester,
+  ) async {
+    await show(tester, height: 300);
+    updates.add(const ScreenStart(200, 60));
+    updates.add(
+      ScreenBytes(1, Uint8List.fromList('\$ less notes.md'.codeUnits)),
+    );
+    await tester.pump();
+    await tester.pump();
+    final lines = [for (var i = 0; i < 100; i++) 'line $i'].join('\r\n');
+    updates.add(
+      ScreenBytes(2, Uint8List.fromList('\r\n$lines\r\n(END)'.codeUnits)),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    // The keyboard closes: the view grows, and the cursor row must still show.
+    await show(tester, height: 600);
+    await tester.pump();
+    await tester.pump();
+    final t = terminalOf(tester);
+    final p = tester
+        .widget<TerminalView>(find.byType(TerminalView))
+        .scrollController!
+        .position;
+    final line = (p.maxScrollExtent + p.viewportDimension) / t.buffer.height;
+    final bottomOfCursorRow = (t.buffer.absoluteCursorY + 1) * line;
+    expect(
+      bottomOfCursorRow,
+      lessThanOrEqualTo(p.pixels + p.viewportDimension + 0.5),
+      reason: 'the (END) row is in view',
+    );
   });
 
   // Seen on the owner's phone: claude draws in the alternate screen, where xterm turns a

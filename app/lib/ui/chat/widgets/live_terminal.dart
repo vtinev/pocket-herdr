@@ -355,6 +355,22 @@ class _LiveTerminalState extends State<LiveTerminal>
     return true;
   }
 
+  /// The view changed size (the keyboard opened or closed): the cursor is followed again
+  /// once the new size is laid out, unless the person scrolled away to read.
+  bool _onResized(ScrollMetricsNotification n) {
+    final size = n.metrics.viewportDimension;
+    if (size == _lastViewport[n.metrics.axis]) return false;
+    _lastViewport[n.metrics.axis] = size;
+    if (_reading) return false;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _followCursor();
+    });
+    return false;
+  }
+
+  /// The last laid out viewport size, down and across.
+  final _lastViewport = <Axis, double>{};
+
   /// A swipe away from the cursor stops the following; one back to it starts it again.
   bool _onScroll(ScrollNotification n) {
     if (n is ScrollUpdateNotification && n.dragDetails != null) {
@@ -586,19 +602,22 @@ class _LiveTerminalState extends State<LiveTerminal>
           ),
         );
         final width = _charWidth * _cols;
-        return NotificationListener<ScrollNotification>(
-          onNotification: _onScroll,
-          child: width <= box.maxWidth
-              ? view
-              : SingleChildScrollView(
-                  controller: _scroll,
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                    width: width,
-                    height: box.maxHeight,
-                    child: view,
+        return NotificationListener<ScrollMetricsNotification>(
+          onNotification: _onResized,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: width <= box.maxWidth
+                ? view
+                : SingleChildScrollView(
+                    controller: _scroll,
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: width,
+                      height: box.maxHeight,
+                      child: view,
+                    ),
                   ),
-                ),
+          ),
         );
       },
     ),
