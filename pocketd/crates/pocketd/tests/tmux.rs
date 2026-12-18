@@ -92,7 +92,7 @@ fn neither_backend_is_found() {
     let found = backends(&bin, dir.path(), &dir.path().join("none.sock"), &[]);
     assert_eq!(
         found,
-        json!({"hc": {"installed": false, "running": false}, "tmux": none(), "standalone": {"running": false}})
+        json!({"hc": {"installed": false, "running": false}, "tmux": none(), "ovchar": {"running": false}})
     );
 }
 
@@ -105,7 +105,7 @@ fn herdr_core_alone_is_found_installed_and_running() {
     let found = backends(&bin, dir.path(), &hc.path, &[]);
     assert_eq!(
         found,
-        json!({"hc": {"installed": true, "running": true}, "tmux": none(), "standalone": {"running": false}})
+        json!({"hc": {"installed": true, "running": true}, "tmux": none(), "ovchar": {"running": false}})
     );
 }
 
@@ -131,7 +131,7 @@ fn tmux_alone_is_found_with_and_without_a_server() {
         found,
         json!({"hc": {"installed": false, "running": false},
                "tmux": {"installed": true, "server": false, "version": "3.5a"},
-               "standalone": {"running": false}})
+               "ovchar": {"running": false}})
     );
     // Only these two questions: nothing that starts a server.
     assert_eq!(tmux_calls(&bin), ["-V", "list-sessions"]);
@@ -160,7 +160,7 @@ fn both_backends_are_found() {
         found,
         json!({"hc": {"installed": true, "running": true},
                "tmux": {"installed": true, "server": true, "version": "3.5a"},
-               "standalone": {"running": false}})
+               "ovchar": {"running": false}})
     );
     assert_eq!(tmux_calls(&bin), ["-V", "list-sessions"]);
 }

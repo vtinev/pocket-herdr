@@ -1,5 +1,8 @@
 # Release 5, step 1 box 3: `serve --backend standalone`
 
+Done 2026-12-18 (`6e28d01`), then renamed: this backend is **Ovchar** (`--backend ovchar`,
+addresses `ov-<id>`, `R/ovchar.rs`, `tests/ovchar_serve.rs`). Below is the plan as written.
+
 Box 3 of `docs/plans/standalone.md`, written 2026-12-18 on main at f466057. R =
 `pocketd/crates/pocketd/src`. The supervisor (`R/supervisor.rs`, wire version 1) exists;
 this connects `serve` to it. Standalone is its **own** backend choice (owner, 2026-12-18):

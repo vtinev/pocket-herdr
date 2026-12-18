@@ -6,11 +6,11 @@ mod gallery;
 mod layout;
 mod mod_source;
 mod mods;
+mod ovchar;
 mod preview;
 mod project;
 mod screen;
 mod serve;
-mod standalone;
 mod start;
 mod state;
 mod summarize;
@@ -44,7 +44,7 @@ enum Command {
         #[arg(long, default_value = "default")]
         session: String,
     },
-    /// Own standalone sessions past the SSH connection: a private, single-instance,
+    /// Own Ovchar's sessions past the SSH connection: a private, single-instance,
     /// local-socket-only process. Foreground unless --detach.
     Supervisor {
         /// The private runtime directory (default: $XDG_RUNTIME_DIR/pocketdevdesk, else

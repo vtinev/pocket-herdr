@@ -5,14 +5,14 @@ use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-/// `pocketd serve --backend hc|tmux|both|standalone`. Standalone is never mixed with the
+/// `pocketd serve --backend hc|tmux|both|ovchar`. Ovchar is never mixed with the
 /// others: its sessions are the supervisor's own (`pocketd supervisor`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum Backend {
     Hc,
     Tmux,
     Both,
-    Standalone,
+    Ovchar,
 }
 
 impl Backend {
@@ -27,8 +27,8 @@ impl Backend {
     }
 
     /// The supervisor's sessions are served.
-    pub fn standalone(self) -> bool {
-        self == Backend::Standalone
+    pub fn ovchar(self) -> bool {
+        self == Backend::Ovchar
     }
 
     /// The flag's own word, as `hello` reports it.
@@ -37,7 +37,7 @@ impl Backend {
             Backend::Hc => "hc",
             Backend::Tmux => "tmux",
             Backend::Both => "both",
-            Backend::Standalone => "standalone",
+            Backend::Ovchar => "ovchar",
         }
     }
 }
@@ -87,7 +87,7 @@ pub async fn detect(session: &str) -> Value {
         }
     };
     // Asked for `hello` only: a supervisor that is not running is not started.
-    let standalone = match crate::supervisor::runtime_dir() {
+    let ovchar = match crate::supervisor::runtime_dir() {
         Ok(dir) => match crate::supervisor::client::Client::connect(&dir).await {
             Ok(c) => json!({"running": true, "generation": c.generation}),
             Err(_) => json!({"running": false}),
@@ -97,7 +97,7 @@ pub async fn detect(session: &str) -> Value {
     json!({
         "hc": {"installed": hc_installed(), "running": hc_running},
         "tmux": {"installed": installed, "server": server, "version": version},
-        "standalone": standalone,
+        "ovchar": ovchar,
     })
 }
 
@@ -112,12 +112,12 @@ mod tests {
             (Backend::Hc, true, false, false, "hc"),
             (Backend::Tmux, false, true, false, "tmux"),
             (Backend::Both, true, true, false, "both"),
-            (Backend::Standalone, false, false, true, "standalone"),
+            (Backend::Ovchar, false, false, true, "ovchar"),
         ];
-        for (b, hc, tmux, standalone, word) in cases {
+        for (b, hc, tmux, ovchar, word) in cases {
             assert_eq!(
-                (b.hc(), b.tmux(), b.standalone(), b.as_str()),
-                (hc, tmux, standalone, word),
+                (b.hc(), b.tmux(), b.ovchar(), b.as_str()),
+                (hc, tmux, ovchar, word),
                 "{b:?}"
             );
             // The flag's word is the same word.

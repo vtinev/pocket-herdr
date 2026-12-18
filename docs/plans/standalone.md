@@ -1,4 +1,9 @@
-# 5. Standalone sessions
+# 5. Ovchar: sessions PocketDevDesk keeps itself
+
+Owner, 2026-12-18: the standalone backend is named **Ovchar** (Bulgarian: shepherd). The
+word on the wire, the flag and in code is `ovchar` (`serve --backend ovchar`, addresses
+`ov-<id>`); the process it runs on stays `pocketd supervisor`. Older entries below say
+standalone.
 
 Build on release 2 backend contracts. R = pocketd/crates/pocketd/src, D = app/lib/data, U = app/lib/ui. Linux and WSL first. Explicitly document that SSH disconnect, host logout and machine reboot have different persistence guarantees.
 
@@ -71,7 +76,7 @@ that send half a frame, and a real-SSH/native-Linux run of the lifetime check.
 
 Built as `docs/plans/standalone-backend.md` planned, with these differences:
 
-- The mapping is `R/standalone.rs` and the client `R/supervisor/client.rs`; `backend.rs`
+- The mapping is `R/ovchar.rs` (named `R/standalone.rs` until the rename) and the client `R/supervisor/client.rs`; `backend.rs`
   only gains the choice. One connection per call: the socket is local.
 - What a standalone agent cannot do is said on the agent too, with the existing
   `capabilities` and `unavailable_reasons`: an agent grants `history` and `end`, a shell
@@ -84,8 +89,8 @@ Built as `docs/plans/standalone-backend.md` planned, with these differences:
   a lost shell stays, ended. Step 3 must show a lost agent session (principle 7), not let it
   vanish: say so on the machine, or keep it listed with its reason.
 
-Tests: `pocketd/crates/pocketd/tests/standalone_serve.rs` (3) and unit tests in
-`R/standalone.rs` and `R/backend.rs`.
+Tests: `pocketd/crates/pocketd/tests/ovchar_serve.rs` (3) and unit tests in
+`R/ovchar.rs` and `R/backend.rs`.
 
 ## 2. PTY implementation
 
@@ -96,10 +101,10 @@ Tests: `pocketd/crates/pocketd/tests/standalone_serve.rs` (3) and unit tests in
 
 ## 3. Phone and distribution
 
-- [ ] Owner's request, 2026-12-18: the standalone backend is experimental. Its choice in U/machines/machine_form.dart and its machines carry the same "Experimental" pill as the AI features (`AiExperimentalPill`), read from `hello.experimental`, until the owner says it is done. It needs a name of its own before it reaches the app (owner, 2026-12-18); `standalone` stays the word on the wire and in code until one is chosen.
-- [ ] Extend D/models/machine_profile.dart, D/services/installer.dart and U/machines/machine_form.dart with standalone as a backend choice. Keep existing hc and tmux selections intact. In U/new_agent/new_agent_view_model.dart and U/new_agent/new_agent_screen.dart show the selected owner, directory and agent argv before launch. Disable unsupported controls with reasons.
+- [ ] Owner's request, 2026-12-18: Ovchar is experimental. Its choice in U/machines/machine_form.dart and its machines carry the same "Experimental" pill as the AI features (`AiExperimentalPill`), read from `hello.experimental`, until the owner says it is done.
+- [ ] Extend D/models/machine_profile.dart, D/services/installer.dart and U/machines/machine_form.dart with Ovchar as a backend choice. Keep existing hc and tmux selections intact. In U/new_agent/new_agent_view_model.dart and U/new_agent/new_agent_screen.dart show the selected owner, directory and agent argv before launch. Disable unsupported controls with reasons.
 - [ ] Owner's request, 2026-12-18: in U/new_agent/new_agent_screen.dart give each agent choice (`ChoiceChip`) its logo, the same `ProviderLogo` (U/shell/provider_logo.dart) the agents list shows; Terminal keeps its terminal icon. The selected tick must not hide the logo. Test in app/test/new_agent_test.dart that each choice shows its logo and still reads its name.
-- [ ] Owner's request, 2026-12-18: restyle U/machines/machines_screen.dart with one icon per agents source: herdr-core, tmux, both, and standalone, each its own (both shows the herdr-core and tmux icons together). Each machine's row leads with its source's icon and names the source under the address, in the app's rounded cards rather than bare `ListTile`s. The "Agents from" choice in U/machines/machine_form.dart (`_backendLabel`, the `SegmentedButton`) shows the same icons, from one shared widget so the two never drift. Icons are the app's own, never another product's marks. Test in app/test/machine_form_test.dart and a machines screen test that each source shows its icon and still reads its name.
+- [ ] Owner's request, 2026-12-18: restyle U/machines/machines_screen.dart with one icon per agents source: herdr-core, tmux, both, and Ovchar, each its own (both shows the herdr-core and tmux icons together). Each machine's row leads with its source's icon and names the source under the address, in the app's rounded cards rather than bare `ListTile`s. The "Agents from" choice in U/machines/machine_form.dart (`_backendLabel`, the `SegmentedButton`) shows the same icons, from one shared widget so the two never drift. Icons are the app's own, never another product's marks. Test in app/test/machine_form_test.dart and a machines screen test that each source shows its icon and still reads its name.
 - [ ] Test in app/test/{installer,machine_form,new_agent,live_terminal}_test.dart. Cover absence of hc and tmux, stale owner after restart and duplicate launch after lost acknowledgment. Use a launch request ID and return the original result on retry within the same supervisor generation. Require reconciliation after generation changes.
 - [ ] Document startup, update, resource limits, SSH logout, host restart and uninstall in README.md and SECURITY.md. Upgrading the companion must leave an active supervisor running until its sessions finish. Show version incompatibility and explicit restart instructions.
-- [ ] Run (cd pocketd && cargo test -p pocketd --test standalone), (cd app && flutter test test/installer_test.dart test/machine_form_test.dart test/new_agent_test.dart test/live_terminal_test.dart) and tool/check.sh. Exercise all three backends on a phone and record results in docs/phone-test.md. Rollback by switching backend after explicitly resolving owned sessions.
+- [ ] Run (cd pocketd && cargo test -p pocketd --test standalone --test ovchar_serve), (cd app && flutter test test/installer_test.dart test/machine_form_test.dart test/new_agent_test.dart test/live_terminal_test.dart) and tool/check.sh. Exercise all three backends on a phone and record results in docs/phone-test.md. Rollback by switching backend after explicitly resolving owned sessions.

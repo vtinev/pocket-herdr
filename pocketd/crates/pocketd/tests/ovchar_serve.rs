@@ -1,4 +1,4 @@
-//! `serve --backend standalone`: the supervisor's sessions served as agents, through the real
+//! `serve --backend ovchar`: the supervisor's sessions served as agents, through the real
 //! `pocketd serve` over stdio and a real supervisor in a private runtime directory.
 //!
 //! Every supervisor here was started by this test: by `Command` (its `Child` kept) or by
@@ -133,7 +133,7 @@ fn phone(home: &Path, dir: &Path) -> Phone {
     Phone::start_serve(
         home,
         &home.join("no-hc.sock"),
-        &["--backend", "standalone"],
+        &["--backend", "ovchar"],
         &[
             ("POCKET_SUPERVISOR_DIR", dir.to_str().unwrap()),
             ("SHELL", "/bin/sh"),
@@ -154,8 +154,8 @@ fn down_until_started_then_a_shell_runs_types_and_ends() {
     let mut p = phone(home.path(), dir.path());
 
     let h = p.hello();
-    assert_eq!(h["result"]["backend"], "standalone");
-    assert_eq!(h["result"]["down"], json!(["standalone"]));
+    assert_eq!(h["result"]["backend"], "ovchar");
+    assert_eq!(h["result"]["down"], json!(["ovchar"]));
     assert_eq!(
         h["result"]["launch"],
         Value::Null,
@@ -185,14 +185,14 @@ fn down_until_started_then_a_shell_runs_types_and_ends() {
         .as_str()
         .expect("a terminal")
         .to_string();
-    assert!(t.starts_with("sa-g1-"), "{t}");
-    let id = t.strip_prefix("sa-").unwrap().to_string();
+    assert!(t.starts_with("ov-g1-"), "{t}");
+    let id = t.strip_prefix("ov-").unwrap().to_string();
 
     let listed = p.call("agents.subscribe", json!({}));
     let a = agent(&listed["result"]["agents"], &t).expect("listed");
     assert_eq!(a["kind"], "shell");
     assert_eq!(a["cwd"], work.to_str().unwrap());
-    assert_eq!(a["backend"], "standalone");
+    assert_eq!(a["backend"], "ovchar");
     assert_eq!(a["capabilities"], json!(["send", "end"]));
     assert!(a["unavailable_reasons"]["screen"].is_string());
 
@@ -233,7 +233,7 @@ fn after_a_crash_a_session_is_lost_and_nothing_reaches_it() {
     let mut p = phone(home.path(), dir.path());
     let h = p.hello();
     assert_eq!(h["result"]["down"], json!([]));
-    assert_eq!(h["result"]["launch"], "standalone");
+    assert_eq!(h["result"]["launch"], "ovchar");
     let r = p.call(
         "agent.start",
         json!({"cwd": home.path().to_str().unwrap(), "kind": "shell"}),

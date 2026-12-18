@@ -48,7 +48,7 @@ impl AgentTable {
             agent.run_id = run_id(&t, agent.kind, &proc);
             match t.labels.get("pocket-backend").map(String::as_str) {
                 Some("tmux") => crate::tmux::mark(&mut agent),
-                Some("standalone") => crate::standalone::mark(&mut agent),
+                Some("ovchar") => crate::ovchar::mark(&mut agent),
                 _ => {}
             }
             if let Some(why) = t.labels.get(STALE) {

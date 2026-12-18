@@ -1,6 +1,7 @@
-//! The supervisor's sessions (`pocketd supervisor`) as terminal records, so everything
+//! Ovchar (Bulgarian: shepherd), the backend of sessions PocketDevDesk keeps itself: the
+//! supervisor's sessions (`pocketd supervisor`) as terminal records, so everything
 //! built on herdr-core's records (agent detection, logs, chats) works on them. Address
-//! `sa-<id>`, the id carrying the supervisor's generation (`g<gen>-<n>`). What runs, where
+//! `ov-<id>`, the id carrying the supervisor's generation (`g<gen>-<n>`). What runs, where
 //! and since when come from `/proc`, as for a tmux pane.
 
 use agents::proc::Proc;
@@ -9,8 +10,8 @@ use hc::types::{Foreground, Status, Terminal};
 use serde_json::Value;
 use std::collections::HashMap;
 
-/// The address prefix of a standalone session.
-pub const PREFIX: &str = "sa-";
+/// The address prefix of an Ovchar session.
+pub const PREFIX: &str = "ov-";
 
 /// The launch label of the phone's shell.
 pub const SHELL_LABEL: &str = "shell";
@@ -19,16 +20,16 @@ pub const SHELL_LABEL: &str = "shell";
 /// adopted (by pid or otherwise), so it is not known to have finished well.
 pub const LOST: &str = "PocketDevDesk restarted on this machine: this session's state was lost";
 
-/// What a standalone agent can do now. Its screen is not rendered yet (no terminal
+/// What an Ovchar agent can do now. Its screen is not rendered yet (no terminal
 /// emulation), so nothing that reads it: no screen, keys, answers, interrupt or model, and
 /// a line goes only to a shell, whose input needs no screen to check.
 const AGENT_GRANTS: &[&str] = &["history", "end"];
 const SHELL_GRANTS: &[&str] = &["send", "end"];
 
 /// Why the rest is not granted, for the phone to show.
-const NOT_YET: &str = "Standalone sessions don't show their screen yet, so this isn't available";
+const NOT_YET: &str = "Ovchar sessions don't show their screen yet, so this isn't available";
 
-/// Methods `serve --backend standalone` refuses, as `hello` reports them.
+/// Methods `serve --backend ovchar` refuses, as `hello` reports them.
 pub const UNSUPPORTED: &[&str] = &[
     "screen.read",
     "screen.subscribe",
@@ -39,7 +40,7 @@ pub const UNSUPPORTED: &[&str] = &[
     "ask.answer",
 ];
 
-/// The supervisor's id in a `sa-` address.
+/// The supervisor's id in a `ov-` address.
 pub fn session_id(address: &str) -> Option<&str> {
     address.strip_prefix(PREFIX).filter(|id| !id.is_empty())
 }
@@ -117,7 +118,7 @@ pub fn terminals(list: &Value, proc: &Proc) -> Vec<Terminal> {
 /// The labels herdr-core gives a launch from the phone, and where it lives.
 fn labels(label: &str) -> HashMap<String, String> {
     let mut labels = HashMap::from([
-        ("pocket-backend".to_string(), "standalone".to_string()),
+        ("pocket-backend".to_string(), "ovchar".to_string()),
         ("pocket-label".to_string(), label.to_string()),
         (agents::STARTED_LABEL.to_string(), "1".to_string()),
     ]);
@@ -135,7 +136,7 @@ fn strings(v: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Marks a standalone agent: its backend, what it can do, and why not the rest. `launch`
+/// Marks an Ovchar agent: its backend, what it can do, and why not the rest. `launch`
 /// belongs to the machine, not to an agent.
 pub fn mark(agent: &mut Agent) {
     let grants = if agent.kind == agents::AgentKind::Shell {
@@ -143,7 +144,7 @@ pub fn mark(agent: &mut Agent) {
     } else {
         AGENT_GRANTS
     };
-    agent.backend = Some("standalone".into());
+    agent.backend = Some("ovchar".into());
     agent.capabilities = Some(grants.iter().map(|g| g.to_string()).collect());
     agent.unavailable_reasons = agents::CAPABILITIES
         .iter()
@@ -159,8 +160,8 @@ mod tests {
 
     #[test]
     fn ids_and_generations_come_from_the_address() {
-        assert_eq!(session_id("sa-g2-7"), Some("g2-7"));
-        assert_eq!(session_id("sa-"), None);
+        assert_eq!(session_id("ov-g2-7"), Some("g2-7"));
+        assert_eq!(session_id("ov-"), None);
         assert_eq!(session_id("tmux-%1"), None);
         assert_eq!(generation_of("g2-7"), Some(2));
         assert_eq!(generation_of("g-7"), None);
@@ -176,7 +177,7 @@ mod tests {
         let ts = terminals(&list, &Proc::at(std::path::Path::new("/nonexistent")));
         assert_eq!(ts.len(), 2);
         let shell = &ts[0];
-        assert_eq!(shell.address, "sa-g1-1");
+        assert_eq!(shell.address, "ov-g1-1");
         assert_eq!(shell.state, "finished");
         assert_eq!(shell.exit_code, None);
         assert_eq!(
@@ -198,7 +199,7 @@ mod tests {
              "exit": {"code": 2, "signal": null}}
         ]});
         let ts = terminals(&list, &Proc::at(std::path::Path::new("/nonexistent")));
-        assert_eq!(ts[0].address, "sa-g1-3");
+        assert_eq!(ts[0].address, "ov-g1-3");
         assert_eq!(ts[0].state, "finished");
         assert_eq!(ts[0].exit_code, Some(2));
         assert_eq!(ts[0].cwd, "/tmp");

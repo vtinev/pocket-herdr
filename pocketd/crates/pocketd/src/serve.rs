@@ -88,10 +88,10 @@ struct Session {
     hc_terms: Vec<Terminal>,
     /// The records tmux gave last; kept, marked stale, when it stops answering.
     tmux_terms: Vec<Terminal>,
-    /// The supervisor's sessions last listed (`--backend standalone`); kept, marked stale,
+    /// The supervisor's sessions last listed (`--backend ovchar`); kept, marked stale,
     /// when it stops answering.
     sa_terms: Vec<Terminal>,
-    /// Where the supervisor listens (`--backend standalone`), or why it cannot be known.
+    /// Where the supervisor listens (`--backend ovchar`), or why it cannot be known.
     supervisor_dir: Result<PathBuf, String>,
     /// Pane address -> (the state its screen shows, `working` or `ask:<id>` for a prompt,
     /// when that state was first seen).
@@ -861,18 +861,18 @@ impl Session {
             return Ok(json!({"ports": crate::preview::listening(&Proc::system())}));
         }
         self.ready()?;
-        if crate::standalone::UNSUPPORTED.contains(&method)
+        if crate::ovchar::UNSUPPORTED.contains(&method)
             && params["terminal"]
                 .as_str()
-                .is_some_and(|t| t.starts_with(crate::standalone::PREFIX))
+                .is_some_and(|t| t.starts_with(crate::ovchar::PREFIX))
         {
-            return Err(standalone_unsupported());
+            return Err(ovchar_unsupported());
         }
         if method == "supervisor.start" {
-            if !self.backend.standalone() {
+            if !self.backend.ovchar() {
                 return Err(RpcError::new(
                     INVALID_PARAMS,
-                    "the supervisor is for the standalone backend",
+                    "the supervisor is for the ovchar backend",
                 ));
             }
             return self.start_supervisor().await;
@@ -939,8 +939,8 @@ impl Session {
                 if self.backend == Backend::Tmux {
                     return self.start_in_tmux(params).await;
                 }
-                if self.backend.standalone() {
-                    return self.start_standalone(params).await;
+                if self.backend.ovchar() {
+                    return self.start_ovchar(params).await;
                 }
                 let hc = connected(&self.hc)?;
                 let cwd = crate::fs::resolve(param_str(params, "cwd")?, &self.home)?;
@@ -1008,7 +1008,7 @@ impl Session {
                 if data.len() > 8 * 1024 * 1024 / 3 * 4 + 4 {
                     return Err(RpcError::new(INVALID_PARAMS, "data: at most 8 MiB"));
                 }
-                if t.starts_with("tmux-") || t.starts_with(crate::standalone::PREFIX) {
+                if t.starts_with("tmux-") || t.starts_with(crate::ovchar::PREFIX) {
                     // Only a listed pane has a folder: never a path made of the address.
                     if t.starts_with("tmux-") {
                         self.pane_id(t)?;
@@ -1721,8 +1721,8 @@ impl Session {
     /// `tmux-` address is a tmux pane; anything else is read from herdr-core as before.
     async fn term_read(&self, t: &str, lines: u64) -> Result<String, RpcError> {
         // No rendered screen yet: raw bytes are not what a person sees.
-        if t.starts_with(crate::standalone::PREFIX) {
-            return Err(standalone_unsupported());
+        if t.starts_with(crate::ovchar::PREFIX) {
+            return Err(ovchar_unsupported());
         }
         if t.starts_with("tmux-") {
             let pane = self.pane_id(t)?;
@@ -1751,7 +1751,7 @@ impl Session {
     /// written): only bytes that surely did not may be typed again another way. A `tmux-`
     /// address is a tmux pane; anything else is typed into herdr-core as before.
     async fn term_type(&self, t: &str, bytes: &[u8]) -> Result<(), (RpcError, bool)> {
-        if t.starts_with(crate::standalone::PREFIX) {
+        if t.starts_with(crate::ovchar::PREFIX) {
             // Typing cannot be taken back: the session must still be running, ours, first.
             let (mut c, id) = self.own_session(t).await.map_err(|e| (e, false))?;
             return c
@@ -1780,8 +1780,8 @@ impl Session {
     /// Presses named keys (`down`, `space`, `enter` ...) on `t`. herdr-core presses each
     /// after a quiet moment. A `tmux-` address is a tmux pane.
     async fn term_keys(&self, t: &str, keys: &[String]) -> Result<(), RpcError> {
-        if t.starts_with(crate::standalone::PREFIX) {
-            return Err(standalone_unsupported());
+        if t.starts_with(crate::ovchar::PREFIX) {
+            return Err(ovchar_unsupported());
         }
         if t.starts_with("tmux-") {
             let mut bytes = Vec::new();
@@ -1801,8 +1801,8 @@ impl Session {
 
     /// Stops what the agent on `t` is doing (herdr-core: its own interrupt key).
     async fn term_interrupt(&self, t: &str) -> Result<(), RpcError> {
-        if t.starts_with(crate::standalone::PREFIX) {
-            return Err(standalone_unsupported());
+        if t.starts_with(crate::ovchar::PREFIX) {
+            return Err(ovchar_unsupported());
         }
         if t.starts_with("tmux-") {
             let kind = self
@@ -1824,7 +1824,7 @@ impl Session {
 
     /// Ends the terminal `t` and what runs in it.
     async fn term_kill(&self, t: &str) -> Result<(), RpcError> {
-        if t.starts_with(crate::standalone::PREFIX) {
+        if t.starts_with(crate::ovchar::PREFIX) {
             // Only a session of this supervisor's that still runs: its own child, reaped.
             let (mut c, id) = self.own_session(t).await?;
             c.stop(&id).await.map_err(supervisor_error)?;
@@ -1871,14 +1871,14 @@ impl Session {
     /// The record of `t` as its backend lists it now (herdr-core's `terminal.list`, or
     /// tmux's panes), never the cached table; `None` when it is not listed.
     async fn live_terminal(&self, t: &str) -> Result<Option<Terminal>, RpcError> {
-        let list = if t.starts_with(crate::standalone::PREFIX) {
+        let list = if t.starts_with(crate::ovchar::PREFIX) {
             let list = self
                 .supervisor()
                 .await?
                 .list()
                 .await
                 .map_err(supervisor_error)?;
-            crate::standalone::terminals(&list, &Proc::system())
+            crate::ovchar::terminals(&list, &Proc::system())
         } else if t.starts_with("tmux-") {
             self.tmux.list(&Proc::system()).await.map_err(tmux_error)?
         } else {
@@ -2471,8 +2471,8 @@ impl Session {
         if self.backend.tmux() {
             self.refresh_tmux().await;
         }
-        if self.backend.standalone() {
-            self.refresh_standalone().await;
+        if self.backend.ovchar() {
+            self.refresh_ovchar().await;
         }
         let hc_version = match self.hc.as_ref() {
             Some(hc) => {
@@ -2489,11 +2489,11 @@ impl Session {
         let launch = match self.backend {
             Backend::Tmux => Some("tmux"),
             // Only while the supervisor runs: it is started from the phone, never here.
-            Backend::Standalone => (!self.down.contains(&"standalone")).then_some("standalone"),
+            Backend::Ovchar => (!self.down.contains(&"ovchar")).then_some("ovchar"),
             _ => self.hc.as_ref().map(|_| "hc"),
         };
-        let unsupported: &[&str] = if self.backend.standalone() {
-            crate::standalone::UNSUPPORTED
+        let unsupported: &[&str] = if self.backend.ovchar() {
+            crate::ovchar::UNSUPPORTED
         } else {
             &[]
         };
@@ -2506,8 +2506,8 @@ impl Session {
             "launch": launch,
             "down": self.down,
             "unsupported": unsupported,
-            // Standalone is new: the app marks it experimental.
-            "experimental": self.backend.standalone(),
+            // Ovchar is new: the app marks it experimental.
+            "experimental": self.backend.ovchar(),
         }))
     }
 
@@ -2670,7 +2670,7 @@ impl Session {
     /// tmux and the supervisor are asked on a timer only while their sessions are on the
     /// phone's screen.
     fn polled_watched(&self) -> bool {
-        (self.backend.tmux() || self.backend.standalone())
+        (self.backend.tmux() || self.backend.ovchar())
             && (self.agents_subscribed || !self.subs.is_empty())
     }
 
@@ -2678,8 +2678,8 @@ impl Session {
         if self.backend.tmux() {
             self.refresh_tmux().await;
         }
-        if self.backend.standalone() {
-            self.refresh_standalone().await;
+        if self.backend.ovchar() {
+            self.refresh_ovchar().await;
         }
     }
 
@@ -2695,19 +2695,19 @@ impl Session {
 
     /// Re-read the supervisor's sessions. One that is not running has none, and is `down`;
     /// one that fails keeps its last sessions, stale.
-    async fn refresh_standalone(&mut self) {
+    async fn refresh_ovchar(&mut self) {
         let listed = match self.supervisor().await {
             Ok(mut c) => c.list().await.map_err(supervisor_error),
             Err(e) => Err(e),
         };
         match listed {
             Ok(list) => {
-                self.down.retain(|d| *d != "standalone");
-                self.sa_terms = crate::standalone::terminals(&list, &Proc::system());
+                self.down.retain(|d| *d != "ovchar");
+                self.sa_terms = crate::ovchar::terminals(&list, &Proc::system());
             }
             Err(e) if e.data.as_ref().is_some_and(|d| d["kind"] == "not_running") => {
-                if !self.down.contains(&"standalone") {
-                    self.down.push("standalone");
+                if !self.down.contains(&"ovchar") {
+                    self.down.push("ovchar");
                 }
                 self.sa_terms.clear();
             }
@@ -2750,14 +2750,14 @@ impl Session {
             }));
         }
         let c = self.supervisor().await?;
-        self.refresh_standalone().await;
+        self.refresh_ovchar().await;
         Ok(json!({"started": true, "generation": c.generation}))
     }
 
-    /// `agent.start` with `--backend standalone`: a known agent, or the login shell for
+    /// `agent.start` with `--backend ovchar`: a known agent, or the login shell for
     /// `shell`, launched by the supervisor. Templates are herdr-core's. The new session is
     /// listed before the answer, so its chat can be read.
-    async fn start_standalone(&mut self, params: &Value) -> Result<Value, RpcError> {
+    async fn start_ovchar(&mut self, params: &Value) -> Result<Value, RpcError> {
         let cwd = crate::fs::resolve(param_str(params, "cwd")?, &self.home)?;
         if !cwd.is_dir() {
             return Err(RpcError::new(INVALID_PARAMS, "cwd: not a folder")
@@ -2772,7 +2772,7 @@ impl Session {
                 .ok()
                 .filter(|s| s.starts_with('/'))
                 .unwrap_or_else(|| "/bin/sh".into());
-            (vec![shell, "-l".into()], crate::standalone::SHELL_LABEL)
+            (vec![shell, "-l".into()], crate::ovchar::SHELL_LABEL)
         } else {
             (known_argv(kind).await?, kind)
         };
@@ -2786,19 +2786,19 @@ impl Session {
         let id = r["id"]
             .as_str()
             .ok_or_else(|| RpcError::new(SUPERVISOR_ERROR, "the supervisor gave no id"))?;
-        self.refresh_standalone().await;
-        Ok(json!({"terminal": format!("{}{id}", crate::standalone::PREFIX)}))
+        self.refresh_ovchar().await;
+        Ok(json!({"terminal": format!("{}{id}", crate::ovchar::PREFIX)}))
     }
 
     /// The supervisor's id of `t`, while it runs now in the supervisor's current
     /// generation: nothing is typed into or stopped on a session that is not its own.
     async fn own_session(&self, t: &str) -> Result<(SupervisorClient, String), RpcError> {
-        let id = crate::standalone::session_id(t)
+        let id = crate::ovchar::session_id(t)
             .ok_or_else(|| RpcError::new(NO_SUCH_TERMINAL, format!("no session {t}")))?
             .to_string();
         let mut c = self.supervisor().await?;
-        if crate::standalone::generation_of(&id) != Some(c.generation) {
-            return Err(RpcError::new(SUPERVISOR_ERROR, crate::standalone::LOST)
+        if crate::ovchar::generation_of(&id) != Some(c.generation) {
+            return Err(RpcError::new(SUPERVISOR_ERROR, crate::ovchar::LOST)
                 .with_data(json!({"kind": "lost"})));
         }
         let list = c.list().await.map_err(supervisor_error)?;
@@ -3109,7 +3109,7 @@ impl Session {
                 (sub.terminal.clone(), sub.live_reading)
             };
             // No rendered screen to read a live part from yet.
-            if terminal.starts_with(crate::standalone::PREFIX) {
+            if terminal.starts_with(crate::ovchar::PREFIX) {
                 self.live_read(&id, None);
                 continue;
             }
@@ -3591,11 +3591,11 @@ fn supervisor_error(e: SupervisorError) -> RpcError {
     RpcError::new(SUPERVISOR_ERROR, e.message()).with_data(json!({"kind": kind}))
 }
 
-/// What a standalone session cannot do until its screen is rendered (step 2).
-fn standalone_unsupported() -> RpcError {
+/// What an Ovchar session cannot do until its screen is rendered (step 2).
+fn ovchar_unsupported() -> RpcError {
     RpcError::new(
         SUPERVISOR_ERROR,
-        "Standalone sessions don't show their screen yet, so this isn't available",
+        "Ovchar sessions don't show their screen yet, so this isn't available",
     )
     .with_data(json!({"kind": "unsupported"}))
 }
