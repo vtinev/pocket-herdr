@@ -28,7 +28,8 @@ class TerminalRow extends StatelessWidget {
             a.cwd,
             ?a.paneLabel,
             item.machineName,
-            if (ended) 'ended',
+            // A session's reason when it has one (Ovchar's lost ones say why).
+            if (ended) a.activity ?? 'ended',
           ].join(' · '),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

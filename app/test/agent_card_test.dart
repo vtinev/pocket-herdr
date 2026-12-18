@@ -194,4 +194,36 @@ void main() {
     );
     expect(find.text('/home/me/proj · tmux 1:0.0 · WSL'), findsOneWidget);
   });
+
+  testWidgets('an_ended_terminal_says_why_when_it_knows', (tester) async {
+    Future<void> row(String? activity) => tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: Scaffold(
+          body: TerminalRow(
+            item: MachineAgent(
+              machineId: 'a',
+              machineName: 'WSL',
+              agent: agent(
+                'ov-g1-2',
+                kind: AgentKind.shell,
+                phase: Phase.done,
+                cwd: '/w/app',
+                activity: activity,
+              ),
+              stale: false,
+            ),
+            onOpen: () {},
+          ),
+        ),
+      ),
+    );
+    await row('PocketDevDesk restarted on this machine');
+    expect(
+      find.text('/w/app · WSL · PocketDevDesk restarted on this machine'),
+      findsOneWidget,
+    );
+    await row(null);
+    expect(find.text('/w/app · WSL · ended'), findsOneWidget);
+  });
 }
