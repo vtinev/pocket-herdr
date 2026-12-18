@@ -11,7 +11,11 @@ pub const STARTED_LABEL: &str = "pocketdevdesk";
 pub fn agent_from_terminal(t: &Terminal) -> Option<Agent> {
     let phone_shell = t.labels.get("pocket-kind").is_some_and(|k| k == "shell");
     if t.state == "finished" {
-        return phone_shell.then(|| shell(t, Phase::Done));
+        // One the phone started that ended in an error (an Ovchar session whose
+        // supervisor stopped) stays too, saying why, whatever ran in it.
+        let failed = t.labels.contains_key(STARTED_LABEL)
+            && t.status.as_ref().is_some_and(|s| s.state == "error");
+        return (phone_shell || failed).then(|| shell(t, Phase::Done));
     }
     let status_app = t.status.as_ref().and_then(|s| s.app.as_deref());
     let kind = if phone_shell {
@@ -114,7 +118,11 @@ fn shell(t: &Terminal, phase: Phase) -> Agent {
         workspace: workspace(t),
         phase,
         phase_since_ms: t.finished_ms.or(t.status_ms).unwrap_or(t.created_ms),
-        activity: None,
+        // Only an ended one's: a running shell's status is not news.
+        activity: (phase == Phase::Done)
+            .then(|| t.status.as_ref()?.msg.clone())
+            .flatten()
+            .filter(|m| !m.is_empty()),
         active_ms: None,
         ask: None,
         has_chat: false,
@@ -289,6 +297,25 @@ mod tests {
         assert_eq!((a.kind, a.phase), (AgentKind::Shell, Phase::Done));
         let other = term(json!({"state": "finished"}));
         assert!(agent_from_terminal(&other).is_none());
+    }
+
+    #[test]
+    fn a_session_the_phone_started_that_failed_stays_with_its_reason() {
+        let lost = term(
+            json!({"state": "finished", "labels": {"pocketdevdesk": "1"},
+            "status": {"state": "error", "msg": "its state was lost"}}),
+        );
+        let a = agent_from_terminal(&lost).unwrap();
+        assert_eq!(a.phase, Phase::Done);
+        assert_eq!(a.activity.as_deref(), Some("its state was lost"));
+        // Not the phone's: still gone.
+        let theirs = term(json!({"state": "finished",
+            "status": {"state": "error", "msg": "boom"}}));
+        assert!(agent_from_terminal(&theirs).is_none());
+        // A running shell's status is no activity line.
+        let running = term(json!({"labels": {"pocket-kind": "shell"},
+            "status": {"state": "error", "msg": "x"}}));
+        assert_eq!(agent_from_terminal(&running).unwrap().activity, None);
     }
 
     #[test]
