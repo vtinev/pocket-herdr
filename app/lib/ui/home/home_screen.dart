@@ -258,13 +258,25 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
               ?top,
+              if (viewModel.ovcharDown case final down when down.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(Tk.s16, Tk.s8, Tk.s16, 0),
+                  child: Text(
+                    "Ovchar isn't running on ${down.join(', ')}. "
+                    'Start it from New agent.',
+                    key: const Key('ovchar-down'),
+                    style: TextStyle(color: Tk.attention),
+                  ),
+                ),
               Expanded(
                 child: sections.isEmpty && viewModel.terminals.isEmpty
                     ? Center(
                         child: Padding(
                           padding: EdgeInsets.all(Tk.s24),
                           child: Text(
-                            'No agents yet. Add a machine, and start an agent on it, to see it here.',
+                            viewModel.ovcharDown.isEmpty
+                                ? 'No agents yet. Add a machine, and start an agent on it, to see it here.'
+                                : 'No agents here yet.',
                             textAlign: TextAlign.center,
                             style: TextStyle(color: Tk.muted),
                           ),

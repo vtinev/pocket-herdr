@@ -19,6 +19,9 @@ import 'support/home_fakes.dart';
 
 /// A source the test can push new agent lists into, and whose answers it can refuse.
 class LiveSource implements AgentsSource {
+  @override
+  List<String> ovcharDown = const [];
+
   LiveSource(this.list);
   List<MachineAgent> list;
   final ctl = StreamController<List<MachineAgent>>.broadcast();

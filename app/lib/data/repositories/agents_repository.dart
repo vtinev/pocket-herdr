@@ -44,6 +44,10 @@ abstract interface class AgentsSource {
   Stream<List<MachineAgent>> get agents;
   Future<void> answer(MachineAgent agent, String choiceId);
   Future<void> answerMany(MachineAgent agent, List<String> choiceIds);
+
+  /// Names of connected machines whose Ovchar is not running: their agents are not
+  /// missing, Ovchar is.
+  List<String> get ovcharDown;
 }
 
 /// Every machine's agents in one list. Starts from the saved copy, goes live per
@@ -66,6 +70,14 @@ class AgentsRepository with WidgetsBindingObserver implements AgentsSource {
 
   final _byMachine = <String, Map<String, Agent>>{};
   final _live = <String>{};
+
+  @override
+  List<String> get ovcharDown => [
+    for (final m in feed.machines)
+      if (feed.linkStates[m.id] == LinkState.ready &&
+          (feed.clientFor(m.id)?.down.contains('ovchar') ?? false))
+        m.name,
+  ];
   final _subs = <String, StreamSubscription<AgentsChanged>>{};
 
   /// The client each subscription in [_subs] listens to.

@@ -154,6 +154,9 @@ MachineAgent onMachine(
 );
 
 class FakeSource implements AgentsSource {
+  @override
+  List<String> ovcharDown = const [];
+
   FakeSource(this.list);
   List<MachineAgent> list;
   Object? answerError;

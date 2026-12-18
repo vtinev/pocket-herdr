@@ -114,6 +114,9 @@ class HomeViewModel extends ChangeNotifier {
     });
   }
 
+  /// Connected machines whose Ovchar is not running, by name.
+  List<String> get ovcharDown => source.ovcharDown;
+
   static String _key(MachineAgent a) => '${a.machineId}/${a.agent.terminal}';
 
   // shortcut: pins of agents that are gone stay saved (a few bytes each); pruning

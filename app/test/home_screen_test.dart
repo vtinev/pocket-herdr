@@ -48,6 +48,25 @@ void main() {
     expect(opened, 1);
   });
 
+  testWidgets('a_machine_whose_ovchar_is_down_is_named_not_hidden', (
+    tester,
+  ) async {
+    final source = sourceOf([])..ovcharDown = ['Desk'];
+    final m = HomeViewModel(
+      source: source,
+      prefs: MemoryPrefs(),
+      toasts: Toasts(),
+    );
+    await m.load();
+    await tester.pumpWidget(app(m));
+    await tester.pump();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('ovchar-down'))).data,
+      "Ovchar isn't running on Desk. Start it from New agent.",
+    );
+    expect(find.textContaining('Add a machine'), findsNothing);
+  });
+
   testWidgets('renders_needs_you_card_with_command', (tester) async {
     final a = onMachine(
       'a',

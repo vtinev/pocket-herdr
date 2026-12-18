@@ -273,6 +273,9 @@ void main() {
 }
 
 class _GatedSource implements AgentsSource {
+  @override
+  List<String> ovcharDown = const [];
+
   _GatedSource(this.inner, this.gate);
   final FakeSource inner;
   final Completer<void> gate;

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pocketdevdesk/data/repositories/agents_repository.dart';
 import 'package:pocketdevdesk/data/repositories/launch_repository.dart';
 import 'package:pocketdevdesk/data/wire/launch.dart';
 import 'package:pocketdevdesk/ui/new_agent/new_agent_screen.dart';
@@ -63,6 +64,33 @@ void main() {
     link.hello = {'launch': null};
     expect(launch.via('m1'), LaunchVia.none);
     expect(launch.via('nowhere'), LaunchVia.hc);
+  });
+
+  test('ovchar_follows_whether_its_supervisor_runs_after_hello', () async {
+    final feed = FakeFeed();
+    final link = feed.add('m1');
+    link.hello = {'backend': 'ovchar', 'launch': 'ovchar', 'down': <String>[]};
+    final launch = LaunchRepository(feed: feed);
+    final agents = AgentsRepository(feed: feed, cache: MemoryCache());
+    await agents.start();
+    await pumpEventQueue();
+    expect(launch.via('m1'), LaunchVia.ovchar);
+    expect(agents.ovcharDown, isEmpty);
+
+    // The supervisor stops: pocketd says so with an agents update, nothing else changed.
+    link.notify('agents.changed', {
+      'upsert': <Object?>[],
+      'removed': <Object?>[],
+      'down': ['ovchar'],
+    });
+    await pumpEventQueue();
+    expect(launch.via('m1'), LaunchVia.ovcharStopped);
+    expect(agents.ovcharDown, ['machine m1']);
+
+    link.handlers['supervisor.start'] = (_) => {'started': true};
+    await launch.startOvchar('m1');
+    expect(launch.via('m1'), LaunchVia.ovchar);
+    expect(agents.ovcharDown, isEmpty);
   });
 
   group('new agent', () {
@@ -154,7 +182,7 @@ void main() {
       expect(find.byKey(const Key('start-ovchar')), findsNothing);
       expect(
         tester.widget<Text>(find.byKey(const Key('start-summary'))).data,
-        'Runs `claude` in /w/app on WSL as me',
+        'Runs claude in /w/app on WSL as me',
       );
       expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
     });

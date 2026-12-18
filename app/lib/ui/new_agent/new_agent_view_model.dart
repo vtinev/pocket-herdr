@@ -140,7 +140,7 @@ class NewAgentViewModel extends ChangeNotifier {
         ? 'the ${c.template} template'
         : c.isTerminal
         ? 'a login shell'
-        : '`${c.kind}`';
+        : c.kind!;
     final owner = machineId == null ? null : launch.owner(machineId!);
     return [
       'Runs $what in $f on $machineName',

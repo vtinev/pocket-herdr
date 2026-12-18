@@ -251,25 +251,34 @@ class PocketdClient {
       ?ChatEvent.tryFromJson(e as Map<String, Object?>),
   ];
 
+  /// Sources that are not answering (`hc`, `ovchar`), as pocketd last said: at hello,
+  /// then with each agents update.
+  List<String> get down => _down ?? _strings(_link.hello?['down']) ?? const [];
+  List<String>? _down;
+
+  static List<String>? _strings(Object? v) =>
+      v is List ? [for (final s in v) s as String] : null;
+
   Future<List<Agent>> subscribeAgents() async {
     final r = await _call('agents.subscribe', {});
+    _down = _strings(r['down']) ?? _down;
     return [
       for (final a in r['agents']! as List)
         Agent.fromJson(a as Map<String, Object?>),
     ];
   }
 
-  Stream<AgentsChanged> get agentChanges => _link.notifications
-      .where((n) => n.method == 'agents.changed')
-      .map(
-        (n) => AgentsChanged(
+  Stream<AgentsChanged> get agentChanges =>
+      _link.notifications.where((n) => n.method == 'agents.changed').map((n) {
+        _down = _strings(n.params['down']) ?? _down;
+        return AgentsChanged(
           upsert: [
             for (final a in n.params['upsert']! as List)
               Agent.fromJson(a as Map<String, Object?>),
           ],
           removed: [for (final t in n.params['removed']! as List) t as String],
-        ),
-      );
+        );
+      });
 
   /// [subagent] is the tool call that started a subagent: its own thread, not the agent's.
   Future<ChatWindow> subscribeChat(
@@ -526,15 +535,9 @@ class PocketdClient {
           as String;
 
   /// Where this machine starts new agents, as its pocketd said at hello.
-  LaunchVia get launchVia {
-    final via = LaunchVia.fromHello(_link.hello);
-    return via == LaunchVia.ovcharStopped && _ovcharStarted
-        ? LaunchVia.ovchar
-        : via;
-  }
-
-  /// Ovchar's supervisor was started over this link after its hello.
-  bool _ovcharStarted = false;
+  LaunchVia get launchVia => _link.hello?['backend'] == 'ovchar'
+      ? (down.contains('ovchar') ? LaunchVia.ovcharStopped : LaunchVia.ovchar)
+      : LaunchVia.fromHello(_link.hello);
 
   /// The machine's user, as its pocketd said at hello: who new agents run as.
   String? get user => _link.hello?['user'] as String?;
@@ -542,7 +545,7 @@ class PocketdClient {
   /// Starts Ovchar's supervisor on the machine; one already running is fine.
   Future<void> startOvchar() async {
     await _call('supervisor.start', {});
-    _ovcharStarted = true;
+    _down = [...down]..remove('ovchar');
   }
 
   /// The agents installed there and hc's templates.
