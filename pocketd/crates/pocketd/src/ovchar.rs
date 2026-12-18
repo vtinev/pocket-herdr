@@ -71,7 +71,7 @@ pub fn terminals(list: &Value, proc: &Proc) -> Vec<Terminal> {
         out.push(Terminal {
             address: format!("{PREFIX}{id}"),
             argv: Vec::new(),
-            cwd: String::new(),
+            cwd: l["cwd"].as_str().unwrap_or_default().to_string(),
             created_ms: 0,
             name: None,
             title: None,
@@ -208,13 +208,15 @@ mod tests {
     #[test]
     fn a_lost_session_is_finished_with_its_reason_and_no_exit_code() {
         let list = json!({"generation": 2, "sessions": [], "lost": [
-            {"id": "g1-1", "generation": 1, "label": "shell", "state": "lost"},
+            {"id": "g1-1", "generation": 1, "label": "shell", "cwd": "/w/app", "state": "lost"},
             {"id": "g1-2", "generation": 1, "label": "claude", "state": "lost"}
         ]});
         let ts = terminals(&list, &Proc::at(std::path::Path::new("/nonexistent")));
         assert_eq!(ts.len(), 2);
         let shell = &ts[0];
         assert_eq!(shell.address, "ov-g1-1");
+        assert_eq!(shell.cwd, "/w/app", "which one it was");
+        assert_eq!(ts[1].cwd, "", "a record from before cwd was kept");
         assert_eq!(shell.state, "finished");
         assert_eq!(shell.exit_code, None);
         assert_eq!(

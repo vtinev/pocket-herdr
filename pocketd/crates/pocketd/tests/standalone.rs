@@ -415,8 +415,10 @@ fn a_crash_reports_lost_ownership_and_never_adopts_the_orphan() {
     let l = c.call(json!({"op": "list"}));
     let lost = l["lost"].as_array().unwrap();
     assert!(
-        lost.iter()
-            .any(|s| s["id"] == id && s["generation"] == 1 && s["state"] == "lost"),
+        lost.iter().any(|s| s["id"] == id
+            && s["generation"] == 1
+            && s["state"] == "lost"
+            && s["cwd"] == "/"),
         "{l}"
     );
     assert!(

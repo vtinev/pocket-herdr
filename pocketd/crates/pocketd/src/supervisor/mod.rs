@@ -267,6 +267,10 @@ struct Lost {
     id: String,
     generation: u64,
     label: String,
+    /// Where it ran, so the phone can still say which one it was; empty from a
+    /// supervisor before it was kept.
+    #[serde(default)]
+    cwd: String,
 }
 
 #[derive(Default, serde::Serialize, Deserialize)]
@@ -317,6 +321,7 @@ impl Shared {
                     id: s.id.clone(),
                     generation: self.generation,
                     label: s.label.clone(),
+                    cwd: s.cwd.clone(),
                 })
                 .collect(),
             lost: st.lost.clone(),
@@ -587,7 +592,7 @@ fn handle(shared: &Arc<Shared>, req: Request) -> Value {
                 .iter()
                 .map(|l| {
                     json!({"id": l.id, "generation": l.generation, "label": l.label,
-                                "state": "lost"})
+                           "cwd": l.cwd, "state": "lost"})
                 })
                 .collect();
             json!({"ok": true, "generation": shared.generation, "sessions": sessions,
