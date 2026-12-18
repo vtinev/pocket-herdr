@@ -393,47 +393,54 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
     }
     final nav = services.navigatorKey.currentState;
     if (nav == null || !mounted) return;
-    // Made once: a builder that rebuilds must not subscribe again.
-    final agents = services.agents.agents;
-    final picked = await nav.push<Object>(
-      MaterialPageRoute(
-        builder: (context) => LiveShareScreen(
-          receipt: r,
-          agents: agents,
-          links: services.machines.links,
-          linksNow: services.machines.linkStates,
-          onAgent: (a) => Navigator.of(context).pop(a),
-          onNewAgent: () => Navigator.of(context).pop(_ShareTo.newAgent),
-          onDiscard: () => Navigator.of(context).pop(_ShareTo.discard),
-        ),
-      ),
-    );
-    if (picked == null) return;
-    if (picked == _ShareTo.discard) {
-      await shares.acknowledge(r.id);
-      services.toasts.show('Discarded');
-      return;
-    }
-    nav.popUntil((route) => route.isFirst);
-    final context = services.navigatorKey.currentContext;
-    if (context == null || !context.mounted) return;
-    if (picked == _ShareTo.newAgent) return _newAgent(context, share: r);
-    // Done once the chat has taken it (or been left), so the next share waits.
-    final taken = Completer<void>();
-    unawaited(
-      nav.push(
-        MaterialPageRoute<void>(
-          builder: (_) => _ChatRoute(
-            onNewHere: _newHere,
-            services: services,
-            item: picked as MachineAgent,
-            share: r,
-            shareTaken: taken,
+    // Back from New agent without starting one comes back here, not to the app.
+    while (true) {
+      // Made once per screen: a builder that rebuilds must not subscribe again.
+      final agents = services.agents.agents;
+      final picked = await nav.push<Object>(
+        MaterialPageRoute(
+          builder: (context) => LiveShareScreen(
+            receipt: r,
+            agents: agents,
+            links: services.machines.links,
+            linksNow: services.machines.linkStates,
+            onAgent: (a) => Navigator.of(context).pop(a),
+            onNewAgent: () => Navigator.of(context).pop(_ShareTo.newAgent),
+            onDiscard: () => Navigator.of(context).pop(_ShareTo.discard),
           ),
         ),
-      ),
-    );
-    await taken.future;
+      );
+      if (picked == null) return;
+      if (picked == _ShareTo.discard) {
+        await shares.acknowledge(r.id);
+        services.toasts.show('Discarded');
+        return;
+      }
+      nav.popUntil((route) => route.isFirst);
+      final context = services.navigatorKey.currentContext;
+      if (context == null || !context.mounted) return;
+      if (picked == _ShareTo.newAgent) {
+        if (await _newAgent(context, share: r) || !mounted) return;
+        continue;
+      }
+      // Done once the chat has taken it (or been left), so the next share waits.
+      final taken = Completer<void>();
+      unawaited(
+        nav.push(
+          MaterialPageRoute<void>(
+            builder: (_) => _ChatRoute(
+              onNewHere: _newHere,
+              services: services,
+              item: picked as MachineAgent,
+              share: r,
+              shareTaken: taken,
+            ),
+          ),
+        ),
+      );
+      await taken.future;
+      return;
+    }
   }
 
   /// A tapped notification opens that agent's chat, once hc has reported it.
@@ -632,7 +639,8 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
     if (ctx != null) _newAgent(ctx, machineId: machineId, folder: folder);
   }
 
-  Future<void> _newAgent(
+  /// Opens New agent; true once it started one.
+  Future<bool> _newAgent(
     BuildContext context, {
     String? machineId,
     String? folder,
@@ -640,11 +648,12 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
   }) async {
     // On the first open there is nothing to start an agent on: add a machine instead.
     if (services.machines.machines.isEmpty && share == null) {
-      return openMachineForm(
+      await openMachineForm(
         context,
         services.machines,
         toasts: services.toasts,
       );
+      return false;
     }
     final ready = [
       for (final m in services.machines.machines)
@@ -653,10 +662,10 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
     ];
     if (ready.isEmpty) {
       services.toasts.show('No machine is reachable right now.');
-      return;
+      return false;
     }
     final agents = await services.agents.agents.first;
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     final nav = Navigator.of(context);
     final vm = NewAgentViewModel(
       launch: services.launch,
@@ -666,6 +675,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
       folder: folder,
       remembered: services.projects.remembered,
     );
+    var started = false;
     await nav.push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: newAgentRoute),
@@ -674,6 +684,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
           files: services.files,
           share: share,
           onStarted: (s) async {
+            started = true;
             if (vm.folder case final f? when f.startsWith('/')) {
               unawaited(services.projects.remember(s.machineId, f));
             }
@@ -712,6 +723,7 @@ class _PocketDevDeskAppState extends State<PocketDevDeskApp> {
       ),
     );
     vm.dispose();
+    return started;
   }
 
   @override

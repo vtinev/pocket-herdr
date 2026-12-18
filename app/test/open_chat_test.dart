@@ -12,6 +12,7 @@ import 'package:pocketdevdesk/data/services/machine_store.dart';
 import 'package:pocketdevdesk/data/wire/agent.dart';
 import 'package:pocketdevdesk/ui/chat/chat_screen.dart';
 import 'package:pocketdevdesk/ui/home/ask_card.dart';
+import 'package:pocketdevdesk/ui/new_agent/new_agent_screen.dart';
 import 'package:pocketdevdesk/ui/share/share_screen.dart';
 
 import 'support/chat_fakes.dart';
@@ -351,6 +352,30 @@ void main() {
       links.expand((l) => l.calls).map((c) => c.$1),
       isNot(contains('agent.send')),
     );
+    await tester.pumpWidget(PocketDevDeskApp(services: services));
+  });
+
+  testWidgets('back_from_a_new_agent_for_a_share_returns_to_share_to', (
+    tester,
+  ) async {
+    final shares = _Shares([
+      const ShareReceipt(id: 's1', text: 'https://example.com'),
+    ]);
+    final services = await _appWith(
+      tester,
+      agent('t1', title: 'Fix the build'),
+      'p2-2',
+      const Stream.empty(),
+      shares: shares,
+    );
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('share-new-agent')));
+    await _settle(tester);
+    expect(find.byType(NewAgentScreen), findsOneWidget);
+    await tester.pageBack();
+    await _settle(tester);
+    expect(find.byType(ShareScreen), findsOneWidget);
+    expect(shares.acked, isEmpty, reason: 'nothing was done with it yet');
     await tester.pumpWidget(PocketDevDeskApp(services: services));
   });
 
