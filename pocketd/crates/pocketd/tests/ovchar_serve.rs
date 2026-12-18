@@ -213,7 +213,11 @@ fn down_until_started_then_a_shell_runs_types_and_ends() {
     let text = loop {
         let r = p.call("screen.read", json!({"terminal": t}));
         if let Some(text) = r["result"]["text"].as_str() {
-            if text.lines().any(|l| l == "pdd-typed") {
+            // After a prompt when the shell starts after the typing (`$ pdd-typed`).
+            if text
+                .lines()
+                .any(|l| l.ends_with("pdd-typed") && !l.contains("echo"))
+            {
                 break text.to_string();
             }
         }
