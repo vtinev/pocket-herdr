@@ -42,9 +42,10 @@ fn parse_trust(lines: &[&str]) -> Option<Parsed> {
     if row_text(first) != TRUST_ROWS[0] || row_text(second) != TRUST_ROWS[1] {
         return None;
     }
+    // The heading changed in Claude Code 2.1.353; both are still out there.
     let head = lines[..first]
         .iter()
-        .rposition(|l| l.trim() == "Accessing workspace:")?;
+        .rposition(|l| matches!(l.trim(), "Accessing workspace:" | "Trust this folder?"))?;
     let folder = super::paragraph_after(lines, head, first)?;
     let cursor = [first, second]
         .iter()

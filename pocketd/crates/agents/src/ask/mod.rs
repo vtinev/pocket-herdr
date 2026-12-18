@@ -452,6 +452,20 @@ mod tests {
     }
 
     #[test]
+    fn the_trust_screen_with_its_newer_heading_is_the_same_choice() {
+        let p = parse_prompt(
+            AgentKind::Claude,
+            &screen("claude/trust-folder-heading/screens/01-blocked.txt"),
+        )
+        .unwrap();
+        assert_eq!(p.ask.subject, "/tmp/0phtrust/ov1");
+        assert_eq!(p.ask.risk, Risk::High);
+        assert_eq!(p.keys_for["1"], ["esc"]);
+        assert_eq!(p.keys_for["2"], ["down", "enter"]);
+        assert_eq!(p.cursor_on.as_deref(), Some("1"));
+    }
+
+    #[test]
     fn trust_text_inside_tool_output_is_not_a_trust_prompt() {
         let trust = screen("claude/bash-permission/screens/02-blocked.txt");
         let indented: String = trust.lines().map(|l| format!("    {l}\n")).collect();
