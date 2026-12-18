@@ -198,6 +198,56 @@ fn a_session_outlives_its_client_and_a_second_client_sees_it() {
 }
 
 #[test]
+fn a_session_is_drawn_on_its_own_screen() {
+    let dir = private_dir();
+    let sv = Supervisor::start(dir.path());
+    let mut c = sv.client();
+    // Drawn over: what the screen shows is the second word, the cursor after it.
+    let r = c.launch("scratch-screen", "printf 'first\\033[2J\\033[Hsecond'; cat");
+    let id = r["id"].as_str().unwrap().to_string();
+    let s = until("the redraw on the screen", || {
+        let s = c.call(json!({"op": "screen", "id": id}));
+        (s["text"] == "second").then_some(s)
+    });
+    assert_eq!(
+        (s["cols"].clone(), s["rows"].clone()),
+        (json!(80), json!(24))
+    );
+    assert_eq!((s["x"].clone(), s["y"].clone()), (json!(6), json!(0)));
+    assert_eq!(s["formatted"].as_array().unwrap().len(), 24);
+    let gone = c.call(json!({"op": "screen", "id": "g9-9"}));
+    assert_eq!(gone["ok"], false);
+    c.stop(&id);
+}
+
+#[test]
+fn clients_that_come_and_go_leak_nothing() {
+    let dir = private_dir();
+    let sv = Supervisor::start(dir.path());
+    let fds = |pid: u32| {
+        std::fs::read_dir(format!("/proc/{pid}/fd"))
+            .unwrap()
+            .count()
+    };
+    let threads = |pid: u32| {
+        std::fs::read_dir(format!("/proc/{pid}/task"))
+            .unwrap()
+            .count()
+    };
+    let pid = sv.child.id();
+    sv.client().call(json!({"op": "list"}));
+    let (fds0, threads0) = (fds(pid), threads(pid));
+    // Over three times the 16 clients it takes at once: a leaked one would lock others out.
+    for _ in 0..50 {
+        let mut c = sv.client();
+        assert_eq!(c.call(json!({"op": "list"}))["ok"], true);
+    }
+    until("each client's thread and socket to go", || {
+        (fds(pid) <= fds0 && threads(pid) <= threads0).then_some(())
+    });
+}
+
+#[test]
 fn a_shared_or_unusable_runtime_dir_is_refused() {
     let d = private_dir();
     std::fs::set_permissions(d.path(), std::fs::Permissions::from_mode(0o755)).unwrap();

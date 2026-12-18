@@ -20,26 +20,6 @@ pub const SHELL_LABEL: &str = "shell";
 /// adopted (by pid or otherwise), so it is not known to have finished well.
 pub const LOST: &str = "PocketDevDesk restarted on this machine: this session's state was lost";
 
-/// What an Ovchar agent can do now. Its screen is not rendered yet (no terminal
-/// emulation), so nothing that reads it: no screen, keys, answers, interrupt or model, and
-/// a line goes only to a shell, whose input needs no screen to check.
-const AGENT_GRANTS: &[&str] = &["history", "end"];
-const SHELL_GRANTS: &[&str] = &["send", "end"];
-
-/// Why the rest is not granted, for the phone to show.
-const NOT_YET: &str = "Ovchar sessions don't show their screen yet, so this isn't available";
-
-/// Methods `serve --backend ovchar` refuses, as `hello` reports them.
-pub const UNSUPPORTED: &[&str] = &[
-    "screen.read",
-    "screen.subscribe",
-    "agent.keys",
-    "agent.interrupt",
-    "agent.models",
-    "agent.set_model",
-    "ask.answer",
-];
-
 /// The supervisor's id in a `ov-` address.
 pub fn session_id(address: &str) -> Option<&str> {
     address.strip_prefix(PREFIX).filter(|id| !id.is_empty())
@@ -136,21 +116,10 @@ fn strings(v: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Marks an Ovchar agent: its backend, what it can do, and why not the rest. `launch`
-/// belongs to the machine, not to an agent.
+/// Marks an Ovchar agent: its backend, and that it can do all a tmux pane can.
 pub fn mark(agent: &mut Agent) {
-    let grants = if agent.kind == agents::AgentKind::Shell {
-        SHELL_GRANTS
-    } else {
-        AGENT_GRANTS
-    };
+    crate::tmux::mark(agent);
     agent.backend = Some("ovchar".into());
-    agent.capabilities = Some(grants.iter().map(|g| g.to_string()).collect());
-    agent.unavailable_reasons = agents::CAPABILITIES
-        .iter()
-        .filter(|c| **c != "launch" && !grants.contains(c))
-        .map(|c| (c.to_string(), NOT_YET.to_string()))
-        .collect();
 }
 
 /// Whether a logout ends Ovchar's sessions on this host, read from `root` (`/`), changing

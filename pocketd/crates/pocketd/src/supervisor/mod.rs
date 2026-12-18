@@ -2,7 +2,7 @@
 //! so a child outlives the SSH connection that launched it.
 //!
 //! Step 1 of the standalone plan: lifetime only. Children get a real PTY (libc), output is
-//! kept as plain bytes in a bounded ring; there is no terminal emulation yet.
+//! kept as plain bytes in a bounded ring and drawn on a screen of its own (`vt100`).
 //!
 //! Wire: a local Unix socket in a private runtime directory, same-UID peers only, frames of
 //! a 4-byte big-endian length then one JSON object. The first frame must be `hello` with
@@ -40,7 +40,9 @@ const MAX_LOST: usize = 64;
 const MAX_CLIENTS: usize = 16;
 /// How long `stop` waits after SIGTERM, then after SIGKILL.
 const STOP_GRACE: Duration = Duration::from_secs(5);
-/// Fixed PTY size until step 2 announces sizes to the phone.
+/// Rows of history kept above each screen, in memory only.
+const SCROLLBACK: usize = 1000;
+/// Fixed PTY size, announced to the phone with each screen.
 const COLS: u16 = 80;
 const ROWS: u16 = 24;
 
@@ -253,6 +255,8 @@ struct Session {
     child: Option<Child>,
     master: Arc<File>,
     ring: VecDeque<u8>,
+    /// The output drawn as a terminal shows it.
+    screen: vt100::Parser,
     /// Bytes ever read from the PTY.
     total: u64,
     exit: Option<Exit>,
@@ -468,6 +472,9 @@ enum Request {
     Stop {
         id: String,
     },
+    Screen {
+        id: String,
+    },
 }
 
 /// One connection: frames until EOF, an oversized frame, a wrong version or a write error.
@@ -579,6 +586,20 @@ fn handle(shared: &Arc<Shared>, req: Request) -> Value {
             }
         }
         Request::Stop { id } => stop(shared, &id),
+        Request::Screen { id } => {
+            let st = shared.lock();
+            let Some(s) = find(&st, &id) else {
+                return missing(&st, &id);
+            };
+            let screen = s.screen.screen();
+            let (rows, cols) = screen.size();
+            let (y, x) = screen.cursor_position();
+            let formatted: Vec<String> = screen.rows_formatted(0, cols.get()).collect();
+            // shortcut: the visible screen only, no history; add it when a reader needs rows
+            // that scrolled off (prompts and status lines are on screen).
+            json!({"ok": true, "id": s.id, "text": screen.contents(), "formatted": formatted,
+                   "cols": cols, "rows": rows, "x": x, "y": y, "exit": s.exit.map(Exit::json)})
+        }
     }
 }
 
@@ -674,6 +695,11 @@ fn launch(
             child: Some(child),
             master,
             ring: VecDeque::new(),
+            screen: vt100::Parser::new(
+                ROWS.try_into().expect("rows"),
+                COLS.try_into().expect("cols"),
+                SCROLLBACK,
+            ),
             total: 0,
             exit: None,
         });
@@ -703,6 +729,7 @@ fn drain(shared: &Shared, id: &str, mut pty: File) {
                     return;
                 };
                 s.ring.extend(&buf[..n]);
+                s.screen.process(&buf[..n]);
                 let excess = s.ring.len().saturating_sub(RING);
                 s.ring.drain(..excess);
                 s.total += n as u64;

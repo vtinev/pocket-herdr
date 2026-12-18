@@ -26,8 +26,8 @@ installs the matching pocketd (checked against the release's `SHA256SUMS`).
 
 `hello` answers `backend` (`hc`, `tmux`, `both` or `ovchar`), `launch` (where
 `agent.start` goes, or `null`), `down` (sources that are not answering: `hc`, or
-`ovchar` while its supervisor is not running), `unsupported` (methods the backend
-refuses on its sessions) and `experimental` (`true` for `ovchar`: the app marks it so).
+`ovchar` while its supervisor is not running) and `experimental` (`true` for `ovchar`:
+the app marks it so). An Ovchar session can do all a tmux pane can; its screen is 80x24.
 
 ## Methods
 
@@ -53,6 +53,6 @@ that says what happened and what to do (`docs/design.md`, principle 4); a new
 code needs that sentence too.
 
 `-32052` is Ovchar's supervisor: `data.kind` is `not_running`, `version`,
-`refused`, `failed`, `lost` (the session belonged to a supervisor that stopped; nothing
-reaches it) or `unsupported` (Ovchar's sessions have no rendered screen yet). Its
+`refused`, `failed` or `lost` (the session belonged to a supervisor that stopped;
+nothing reaches it). Its
 message is already the sentence; the app shows it as it comes until it names the kinds.

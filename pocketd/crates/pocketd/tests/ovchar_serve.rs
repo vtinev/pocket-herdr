@@ -162,10 +162,6 @@ fn down_until_started_then_a_shell_runs_types_and_ends() {
         "nothing starts it but the phone"
     );
     assert_eq!(h["result"]["experimental"], true);
-    assert!(h["result"]["unsupported"]
-        .as_array()
-        .unwrap()
-        .contains(&json!("screen.subscribe")));
     assert!(!dir.path().join("supervisor.sock").exists());
     assert_eq!(
         p.call("agents.subscribe", json!({}))["result"]["agents"],
@@ -193,8 +189,11 @@ fn down_until_started_then_a_shell_runs_types_and_ends() {
     assert_eq!(a["kind"], "shell");
     assert_eq!(a["cwd"], work.to_str().unwrap());
     assert_eq!(a["backend"], "ovchar");
-    assert_eq!(a["capabilities"], json!(["send", "end"]));
-    assert!(a["unavailable_reasons"]["screen"].is_string());
+    assert!(a["capabilities"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("screen")));
+    assert_eq!(a["unavailable_reasons"], Value::Null);
 
     let typed = p.call(
         "agent.type",
@@ -207,9 +206,22 @@ fn down_until_started_then_a_shell_runs_types_and_ends() {
             .then_some(())
     });
 
+    // The screen as a terminal draws it: the line typed, then, after Enter, what it printed.
+    let keys = p.call("agent.keys", json!({"terminal": t, "keys": ["enter"]}));
+    assert_eq!(keys["result"], json!({}), "{keys}");
+    let text = until("the command's output on the screen", || {
+        let r = p.call("screen.read", json!({"terminal": t}));
+        let text = r["result"]["text"].as_str()?.to_string();
+        text.lines().any(|l| l == "pdd-typed").then_some(text)
+    });
+    assert!(text.contains("echo pdd-typed"), "{text}");
+
     let screen = p.call("screen.subscribe", json!({"terminal": t}));
-    assert_eq!(screen["error"]["code"], -32052);
-    assert_eq!(screen["error"]["data"]["kind"], "unsupported");
+    assert_eq!(screen["result"]["cols"], 80, "{screen}");
+    assert_eq!(screen["result"]["rows"], 24);
+    let data = p.notification("screen.data");
+    assert_eq!(data["params"]["sub"], screen["result"]["sub"]);
+    assert!(p.notification("screen.hash")["params"]["hash"].is_string());
 
     let ended = p.call("agent.end", json!({"terminal": t}));
     assert_eq!(ended["result"], json!({}), "{ended}");
@@ -279,7 +291,6 @@ fn other_backends_refuse_the_supervisor() {
         ],
     );
     let h = p.hello();
-    assert_eq!(h["result"]["unsupported"], json!([]));
     assert_eq!(h["result"]["experimental"], false);
     let r = p.call("supervisor.start", json!({}));
     assert_eq!(r["error"]["code"], -32602);

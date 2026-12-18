@@ -861,13 +861,6 @@ impl Session {
             return Ok(json!({"ports": crate::preview::listening(&Proc::system())}));
         }
         self.ready()?;
-        if crate::ovchar::UNSUPPORTED.contains(&method)
-            && params["terminal"]
-                .as_str()
-                .is_some_and(|t| t.starts_with(crate::ovchar::PREFIX))
-        {
-            return Err(ovchar_unsupported());
-        }
         if method == "supervisor.start" {
             if !self.backend.ovchar() {
                 return Err(RpcError::new(
@@ -1137,8 +1130,8 @@ impl Session {
                             "Couldn't tell if the keys landed - look at the screen",
                         ));
                     }
-                    // tmux has no slower way to press keys.
-                    if t.starts_with("tmux-") {
+                    // tmux and Ovchar have no slower way to press keys.
+                    if t.starts_with("tmux-") || t.starts_with(crate::ovchar::PREFIX) {
                         return Err(e);
                     }
                     // terminal.keys presses after ~3 s of quiet: no gap before an Enter,
@@ -1718,11 +1711,17 @@ impl Session {
     }
 
     /// The screen of `t` with its last `lines` of scrollback (0: the visible screen). A
-    /// `tmux-` address is a tmux pane; anything else is read from herdr-core as before.
+    /// `tmux-` address is a tmux pane, an `ov-` one an Ovchar session (its visible screen
+    /// only); anything else is read from herdr-core as before.
     async fn term_read(&self, t: &str, lines: u64) -> Result<String, RpcError> {
-        // No rendered screen yet: raw bytes are not what a person sees.
-        if t.starts_with(crate::ovchar::PREFIX) {
-            return Err(ovchar_unsupported());
+        if let Some(id) = crate::ovchar::session_id(t) {
+            let s = self
+                .supervisor()
+                .await?
+                .screen(id)
+                .await
+                .map_err(supervisor_error)?;
+            return Ok(s["text"].as_str().unwrap_or_default().to_string());
         }
         if t.starts_with("tmux-") {
             let pane = self.pane_id(t)?;
@@ -1780,10 +1779,7 @@ impl Session {
     /// Presses named keys (`down`, `space`, `enter` ...) on `t`. herdr-core presses each
     /// after a quiet moment. A `tmux-` address is a tmux pane.
     async fn term_keys(&self, t: &str, keys: &[String]) -> Result<(), RpcError> {
-        if t.starts_with(crate::ovchar::PREFIX) {
-            return Err(ovchar_unsupported());
-        }
-        if t.starts_with("tmux-") {
+        if t.starts_with("tmux-") || t.starts_with(crate::ovchar::PREFIX) {
             let mut bytes = Vec::new();
             for k in keys {
                 let b = crate::tmux::key_bytes(k)
@@ -1801,10 +1797,7 @@ impl Session {
 
     /// Stops what the agent on `t` is doing (herdr-core: its own interrupt key).
     async fn term_interrupt(&self, t: &str) -> Result<(), RpcError> {
-        if t.starts_with(crate::ovchar::PREFIX) {
-            return Err(ovchar_unsupported());
-        }
-        if t.starts_with("tmux-") {
+        if t.starts_with("tmux-") || t.starts_with(crate::ovchar::PREFIX) {
             let kind = self
                 .table
                 .agent(t)
@@ -2492,11 +2485,6 @@ impl Session {
             Backend::Ovchar => (!self.down.contains(&"ovchar")).then_some("ovchar"),
             _ => self.hc.as_ref().map(|_| "hc"),
         };
-        let unsupported: &[&str] = if self.backend.ovchar() {
-            crate::ovchar::UNSUPPORTED
-        } else {
-            &[]
-        };
         Ok(json!({
             "pocketd_version": VERSION,
             "hc_version": hc_version,
@@ -2505,7 +2493,6 @@ impl Session {
             "backend": self.backend.as_str(),
             "launch": launch,
             "down": self.down,
-            "unsupported": unsupported,
             // Ovchar is new: the app marks it experimental.
             "experimental": self.backend.ovchar(),
         }))
@@ -2616,13 +2603,17 @@ impl Session {
             let Some(app) = prompt_app(kind) else {
                 continue;
             };
-            let Some(pane) = PaneId::of(t) else {
-                continue;
+            let read = match PaneId::of(t) {
+                Some(pane) => self.tmux.read(&pane, 0, false).await.map_err(tmux_error),
+                None if t.address.starts_with(crate::ovchar::PREFIX) => {
+                    self.term_read(&t.address, 0).await
+                }
+                None => continue,
             };
-            let text = match self.tmux.read(&pane, 0, false).await {
+            let text = match read {
                 Ok(text) => text,
                 Err(e) => {
-                    eprintln!("pocketd: reading {} failed: {e:?}", t.address);
+                    eprintln!("pocketd: reading {} failed: {}", t.address, e.message);
                     continue;
                 }
             };
@@ -2703,7 +2694,9 @@ impl Session {
         match listed {
             Ok(list) => {
                 self.down.retain(|d| *d != "ovchar");
-                self.sa_terms = crate::ovchar::terminals(&list, &Proc::system());
+                // Status read from each agent's screen, as for a tmux pane.
+                let list = crate::ovchar::terminals(&list, &Proc::system());
+                self.sa_terms = self.blocked(list).await;
             }
             Err(e) if e.data.as_ref().is_some_and(|d| d["kind"] == "not_running") => {
                 if !self.down.contains(&"ovchar") {
@@ -3108,9 +3101,21 @@ impl Session {
                 }
                 (sub.terminal.clone(), sub.live_reading)
             };
-            // No rendered screen to read a live part from yet.
+            // The supervisor is local and quick: read here, not off the session loop.
             if terminal.starts_with(crate::ovchar::PREFIX) {
-                self.live_read(&id, None);
+                let kind = match self.table.agent(&terminal) {
+                    Some(a) if live_phase(a) && agents::live::has_live(a.kind) => Some(a.kind),
+                    _ => None,
+                };
+                let text = match kind {
+                    Some(kind) => self
+                        .term_read(&terminal, 0)
+                        .await
+                        .ok()
+                        .and_then(|t| agents::live::live_text(kind, &t)),
+                    None => None,
+                };
+                self.live_read(&id, text);
                 continue;
             }
             match self.table.agent(&terminal) {
@@ -3413,6 +3418,30 @@ impl Session {
     async fn screen_subscribe(&mut self, params: &Value) -> Result<Value, RpcError> {
         let terminal = param_str(params, "terminal")?;
         self.screens.retain(|_, s| !s.finished());
+        if let Some(id) = crate::ovchar::session_id(terminal) {
+            let s = self
+                .supervisor()
+                .await?
+                .screen(id)
+                .await
+                .map_err(supervisor_error)?;
+            let n = |k: &str| s[k].as_u64().unwrap_or(0) as u16;
+            let size = (n("cols"), n("rows"));
+            let dir = self.supervisor_dir.clone().map_err(|e| {
+                RpcError::new(SUPERVISOR_ERROR, e).with_data(json!({"kind": "failed"}))
+            })?;
+            let sub = format!("s{}", self.next_sub);
+            self.next_sub += 1;
+            let stream = crate::screen::Stream::ovchar(
+                sub.clone(),
+                dir,
+                id.to_string(),
+                self.out.clone(),
+                size,
+            );
+            self.screens.insert(sub.clone(), stream);
+            return Ok(json!({"sub": sub, "cols": size.0, "rows": size.1}));
+        }
         if terminal.starts_with("tmux-") {
             let pane = self.pane_id(terminal)?;
             let shape = self.tmux.shape(&pane).await.map_err(tmux_error)?;
@@ -3589,15 +3618,6 @@ fn supervisor_error(e: SupervisorError) -> RpcError {
         SupervisorError::Io(_) => "failed",
     };
     RpcError::new(SUPERVISOR_ERROR, e.message()).with_data(json!({"kind": kind}))
-}
-
-/// What an Ovchar session cannot do until its screen is rendered (step 2).
-fn ovchar_unsupported() -> RpcError {
-    RpcError::new(
-        SUPERVISOR_ERROR,
-        "Ovchar sessions don't show their screen yet, so this isn't available",
-    )
-    .with_data(json!({"kind": "unsupported"}))
 }
 
 fn tmux_error(e: TmuxError) -> RpcError {

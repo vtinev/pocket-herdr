@@ -129,10 +129,38 @@ lingering, and with it would only add a start at boot, which is not promised. St
 
 ## 2. PTY implementation
 
-- [ ] In pocketd/crates/pocketd/Cargo.toml and pocketd/Cargo.lock add reviewed PTY and terminal emulation dependencies after testing both supported Linux build targets with tool/build-pocketd.sh. Implement R/pty.rs. Spawn argv directly with explicit cwd, minimal inherited descriptors and validated environment. Start with fixed dimensions announced to the phone. Keep a bounded rendered screen and scrollback, drain output without viewers, and never persist raw scrollback by default.
-- [ ] Test ANSI redraw, split UTF-8, output flood, slow readers, EOF, exit codes, two agents in one folder and literal shell metacharacters. Compare prompt rendering with captured agent fixtures. Do not expose quick answers until docs/answering.md invariants hold. Never treat a generic process exit as task success.
-- [ ] In R/start.rs and R/serve.rs map backend operations to validated run identities. Stop requires an explicit hold and a live match. Signal only the owned child with verified ownership, reap it and surface its outcome. Refuse normal supervisor shutdown while children are active. On crash report lost ownership and never adopt by PID alone. No automatic replay.
-- [ ] Limit idle work to required PTY drainage and child lifecycle events. Stop phone subscriptions when unwatched. Test repeated connection churn for leaked readers, children and descriptors.
+- [x] In pocketd/crates/pocketd/Cargo.toml and pocketd/Cargo.lock add reviewed PTY and terminal emulation dependencies after testing both supported Linux build targets with tool/build-pocketd.sh. Implement R/pty.rs. Spawn argv directly with explicit cwd, minimal inherited descriptors and validated environment. Start with fixed dimensions announced to the phone. Keep a bounded rendered screen and scrollback, drain output without viewers, and never persist raw scrollback by default.
+- [x] Test ANSI redraw, split UTF-8, output flood, slow readers, EOF, exit codes, two agents in one folder and literal shell metacharacters. Compare prompt rendering with captured agent fixtures. Do not expose quick answers until docs/answering.md invariants hold. Never treat a generic process exit as task success.
+- [x] In R/start.rs and R/serve.rs map backend operations to validated run identities. Stop requires an explicit hold and a live match. Signal only the owned child with verified ownership, reap it and surface its outcome. Refuse normal supervisor shutdown while children are active. On crash report lost ownership and never adopt by PID alone. No automatic replay.
+- [x] Limit idle work to required PTY drainage and child lifecycle events. Stop phone subscriptions when unwatched. Test repeated connection churn for leaked readers, children and descriptors.
+
+### Step 2 results, 2026-12-19
+
+- The PTY stays the supervisor's own libc code from step 1. Terminal emulation is `vt100`
+  0.18 (pure Rust; brings `vte`, `unicode-width`, `itoa`, `arrayvec`, `memchr`). Both musl
+  targets build with `cargo zigbuild` (x86_64 6.5 MB, aarch64 5.9 MB). No other crate was
+  added: writing an emulator is not worth it, and none was already in the tree.
+- Each session's output also goes into its own `vt100::Parser` (80x24, 1000 rows of history
+  in memory, never written to disk). A new supervisor op, `screen {id}`, answers the plain
+  text, each row with its colours, the size and the cursor.
+- `serve` reads an `ov-` session as it reads a tmux pane: `screen.read`, `screen.subscribe`
+  (polled on the same timer, a full redraw when it changed), `agent.keys`, `agent.interrupt`
+  (Esc for an agent, Ctrl-C for a shell), the live status line, and the status from the
+  screen (blocked, working), so prompt cards and `ask.answer` work. Every capability is
+  granted, as for tmux; `hello.unsupported` and the `unsupported` refusal are gone.
+- A real Claude Code 2.1.353 drew its trust screen correctly at 80x24 (`vt100` answers no
+  terminal queries; Claude did not wait on one). It found a parser gap on every backend:
+  this version's heading is `Trust this folder?`, not `Accessing workspace:`, so no trust
+  card showed. Fixed, with the screen captured as `fixtures/claude/trust-folder-heading`.
+  Then the card showed (`needs_you`, high risk, the folder) and "No, exit" through
+  `ask.answer` ended Claude.
+- Run identities, the hold on End and stop of only an owned, running child were already
+  there (`check_run`, `own_session`). There is no supervisor shutdown method to refuse.
+- Idle: the supervisor drains PTYs and reaps children only; `serve` asks it on a timer only
+  while the list or a chat is watched. 50 clients connecting and going leave its descriptors
+  and threads where they were.
+- Not done: history rows in `screen` (the visible screen only; nothing reads more yet),
+  resizing to the phone (fixed 80x24), terminal query replies.
 
 ## 3. Phone and distribution
 

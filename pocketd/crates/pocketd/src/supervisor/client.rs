@@ -162,6 +162,12 @@ impl Client {
         Ok(())
     }
 
+    /// The screen of `id` as a terminal shows it: `{text, formatted, cols, rows, x, y}`,
+    /// `formatted` one row each with its colours.
+    pub async fn screen(&mut self, id: &str) -> Result<Value, SupervisorError> {
+        self.call(json!({"op": "screen", "id": id})).await
+    }
+
     /// Ends `id`, its own child only: `{code, signal}`.
     pub async fn stop(&mut self, id: &str) -> Result<Value, SupervisorError> {
         self.call(json!({"op": "stop", "id": id})).await

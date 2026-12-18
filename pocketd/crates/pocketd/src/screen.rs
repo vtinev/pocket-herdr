@@ -135,7 +135,14 @@ impl Stream {
     /// tmux is only read: nothing is attached, resized or selected.
     pub fn tmux(sub: String, tmux: Tmux, pane: PaneId, out: Out, size: (u16, u16)) -> Stream {
         Stream {
-            task: tokio::spawn(run_tmux(tmux, pane, sub, out, size)),
+            task: tokio::spawn(run_polled(Source::Tmux(tmux, pane), sub, out, size)),
+        }
+    }
+
+    /// A viewed Ovchar session: its screen asked of the supervisor on the same timer.
+    pub fn ovchar(sub: String, dir: PathBuf, id: String, out: Out, size: (u16, u16)) -> Stream {
+        Stream {
+            task: tokio::spawn(run_polled(Source::Ovchar(dir, id), sub, out, size)),
         }
     }
 
@@ -276,24 +283,77 @@ fn tmux_screen_poll() -> Duration {
         .map_or(Duration::from_millis(250), Duration::from_millis)
 }
 
-async fn run_tmux(tmux: Tmux, pane: PaneId, sub: String, out: Out, mut size: (u16, u16)) {
+/// A screen read on a timer: a tmux pane, or an Ovchar session.
+enum Source {
+    Tmux(Tmux, PaneId),
+    Ovchar(PathBuf, String),
+}
+
+impl Source {
+    /// The screen with its colours, the same as plain text (what `screen.read` hashes) and
+    /// its shape; `Err` with why the view closes (`gone`, `lost`).
+    async fn capture(&self) -> Result<(String, String, Shape), &'static str> {
+        match self {
+            Source::Tmux(tmux, pane) => {
+                // The screen, then who the pane is: a pane replaced meanwhile is never sent.
+                let read = match tmux.capture(pane.pane, 0, true).await {
+                    Ok(text) => tmux.shape(pane).await.map(|shape| (text, shape)),
+                    Err(e) => Err(e),
+                };
+                match read {
+                    Ok((text, shape)) => Ok((text.clone(), strip_escapes(&text), shape)),
+                    Err(TmuxError::NoPane) => Err("gone"),
+                    Err(e) => {
+                        eprintln!("pocketd: viewing pane %{}: {e:?}", pane.pane);
+                        Err("lost")
+                    }
+                }
+            }
+            Source::Ovchar(dir, id) => {
+                let read = match crate::supervisor::client::Client::connect(dir).await {
+                    Ok(mut c) => c.screen(id).await,
+                    Err(e) => Err(e),
+                };
+                let s = match read {
+                    // An ended session's view closes, as herdr-core's does.
+                    Ok(s) if s["exit"].is_null() => s,
+                    Ok(_) | Err(crate::supervisor::client::SupervisorError::Refused(_)) => {
+                        return Err("gone")
+                    }
+                    Err(e) => {
+                        eprintln!("pocketd: viewing {id}: {}", e.message());
+                        return Err("lost");
+                    }
+                };
+                let n = |k: &str| s[k].as_u64().unwrap_or(0) as u16;
+                let rows: Vec<&str> = s["formatted"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect();
+                let shape = Shape {
+                    cols: n("cols"),
+                    rows: n("rows"),
+                    x: n("x"),
+                    y: n("y"),
+                };
+                let text = s["text"].as_str().unwrap_or_default().to_string();
+                Ok((rows.join("\n"), text, shape))
+            }
+        }
+    }
+}
+
+async fn run_polled(source: Source, sub: String, out: Out, mut size: (u16, u16)) {
     let poll = tmux_screen_poll();
     let flight = Arc::new(Flight::default());
     let mut seq = 0u64;
     let mut shown: Option<String> = None;
     loop {
-        // The screen, then who the pane is: text of a pane replaced meanwhile is never sent.
-        let read = match tmux.capture(pane.pane, 0, true).await {
-            Ok(text) => tmux.shape(&pane).await.map(|shape| (text, shape)),
-            Err(e) => Err(e),
-        };
-        let (text, shape) = match read {
+        let (text, plain, shape) = match source.capture().await {
             Ok(r) => r,
-            Err(TmuxError::NoPane) => return closed(&out, &sub, "gone"),
-            Err(e) => {
-                eprintln!("pocketd: viewing pane %{}: {e:?}", pane.pane);
-                return closed(&out, &sub, "lost");
-            }
+            Err(reason) => return closed(&out, &sub, reason),
         };
         if (shape.cols, shape.rows) != size {
             size = (shape.cols, shape.rows);
@@ -321,11 +381,11 @@ async fn run_tmux(tmux: Tmux, pane: PaneId, sub: String, out: Out, mut size: (u1
                 shown = None;
                 continue;
             }
-            // The hash `screen.read` gives for this screen: of the very text sent, minus
-            // its escapes (a second capture could already be another screen).
+            // The hash `screen.read` gives for this screen: of the very screen sent, as
+            // plain text (a second capture could already be another screen).
             out.notify(
                 "screen.hash",
-                json!({"sub": sub, "seq": seq, "hash": screen_hash(&strip_escapes(&text))}),
+                json!({"sub": sub, "seq": seq, "hash": screen_hash(&plain)}),
             );
             shown = Some(frame);
         }
