@@ -85,17 +85,24 @@ pub(crate) fn runtime_dir() -> Result<PathBuf, String> {
     }
 }
 
-/// `$XDG_RUNTIME_DIR/pocketdevdesk`, else `~/.local/state/pocketdevdesk`.
+/// `$XDG_STATE_HOME/pocketdevdesk`, else `~/.local/state/pocketdevdesk`.
 fn default_dir() -> Result<PathBuf, String> {
-    if let Some(x) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) {
-        if x.is_absolute() && x.is_dir() {
-            return Ok(x.join("pocketdevdesk"));
-        }
+    dir_for(
+        std::env::var_os("XDG_STATE_HOME").map(PathBuf::from),
+        std::env::var_os("HOME").map(PathBuf::from),
+    )
+}
+
+/// Never `$XDG_RUNTIME_DIR`: logind removes it at the last logout of a user who does not
+/// linger, socket and lock with it, while the supervisor and its sessions live on. The
+/// next start would then be a second supervisor, the first one's sessions out of reach.
+fn dir_for(state_home: Option<PathBuf>, home: Option<PathBuf>) -> Result<PathBuf, String> {
+    if let Some(s) = state_home.filter(|s| s.is_absolute()) {
+        return Ok(s.join("pocketdevdesk"));
     }
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
+    let home = home
         .filter(|h| h.is_absolute())
-        .ok_or("no XDG_RUNTIME_DIR and no absolute HOME for the runtime directory")?;
+        .ok_or("no absolute XDG_STATE_HOME or HOME for the runtime directory")?;
     Ok(home.join(".local/state/pocketdevdesk"))
 }
 
@@ -819,6 +826,26 @@ fn open_pty() -> io::Result<(OwnedFd, OwnedFd)> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_runtime_directory_outlives_a_logout() {
+        let p = |s: &str| Some(PathBuf::from(s));
+        assert_eq!(
+            dir_for(p("/s"), p("/h")),
+            Ok(PathBuf::from("/s/pocketdevdesk"))
+        );
+        assert_eq!(
+            dir_for(p("relative"), p("/h")),
+            Ok(PathBuf::from("/h/.local/state/pocketdevdesk"))
+        );
+        assert_eq!(
+            dir_for(None, p("/h")),
+            Ok(PathBuf::from("/h/.local/state/pocketdevdesk"))
+        );
+        assert!(dir_for(None, None).is_err());
+        assert!(dir_for(None, p("h")).is_err());
+    }
+
     use super::*;
 
     #[test]

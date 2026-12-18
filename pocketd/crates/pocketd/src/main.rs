@@ -47,8 +47,8 @@ enum Command {
     /// Own Ovchar's sessions past the SSH connection: a private, single-instance,
     /// local-socket-only process. Foreground unless --detach.
     Supervisor {
-        /// The private runtime directory (default: $XDG_RUNTIME_DIR/pocketdevdesk, else
-        /// ~/.local/state/pocketdevdesk).
+        /// The private runtime directory (default: $XDG_STATE_HOME/pocketdevdesk, else
+        /// ~/.local/state/pocketdevdesk; never $XDG_RUNTIME_DIR, which logout can remove).
         #[arg(long)]
         runtime_dir: Option<std::path::PathBuf>,
         /// Start it in its own session away from this terminal, print its pid, return.
