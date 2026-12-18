@@ -164,10 +164,35 @@ lingering, and with it would only add a start at boot, which is not promised. St
 
 ## 3. Phone and distribution
 
-- [ ] Owner's request, 2026-12-18: Ovchar is experimental. Its choice in U/machines/machine_form.dart and its machines carry the same "Experimental" pill as the AI features (`AiExperimentalPill`), read from `hello.experimental`, until the owner says it is done.
-- [ ] Extend D/models/machine_profile.dart, D/services/installer.dart and U/machines/machine_form.dart with Ovchar as a backend choice. Keep existing hc and tmux selections intact. In U/new_agent/new_agent_view_model.dart and U/new_agent/new_agent_screen.dart show the selected owner, directory and agent argv before launch. Disable unsupported controls with reasons.
-- [ ] Owner's request, 2026-12-18: in U/new_agent/new_agent_screen.dart give each agent choice (`ChoiceChip`) its logo, the same `ProviderLogo` (U/shell/provider_logo.dart) the agents list shows; Terminal keeps its terminal icon. The selected tick must not hide the logo. Test in app/test/new_agent_test.dart that each choice shows its logo and still reads its name.
-- [ ] Owner's request, 2026-12-18: restyle U/machines/machines_screen.dart with one icon per agents source: herdr-core, tmux, both, and Ovchar, each its own (both shows the herdr-core and tmux icons together). Each machine's row leads with its source's icon and names the source under the address, in the app's rounded cards rather than bare `ListTile`s. The "Agents from" choice in U/machines/machine_form.dart (`_backendLabel`, the `SegmentedButton`) shows the same icons, from one shared widget so the two never drift. Icons are the app's own, never another product's marks. Test in app/test/machine_form_test.dart and a machines screen test that each source shows its icon and still reads its name.
-- [ ] Test in app/test/{installer,machine_form,new_agent,live_terminal}_test.dart. Cover absence of hc and tmux, stale owner after restart and duplicate launch after lost acknowledgment. Use a launch request ID and return the original result on retry within the same supervisor generation. Require reconciliation after generation changes.
-- [ ] Document startup, update, resource limits, SSH logout, host restart and uninstall in README.md and SECURITY.md. Upgrading the companion must leave an active supervisor running until its sessions finish. Show version incompatibility and explicit restart instructions.
+- [x] Owner's request, 2026-12-18: Ovchar is experimental. Its choice in U/machines/machine_form.dart and its machines carry the same "Experimental" pill as the AI features (`AiExperimentalPill`), read from `hello.experimental`, until the owner says it is done.
+- [x] Extend D/models/machine_profile.dart, D/services/installer.dart and U/machines/machine_form.dart with Ovchar as a backend choice. Keep existing hc and tmux selections intact. In U/new_agent/new_agent_view_model.dart and U/new_agent/new_agent_screen.dart show the selected owner, directory and agent argv before launch. Disable unsupported controls with reasons.
+- [x] Owner's request, 2026-12-18: in U/new_agent/new_agent_screen.dart give each agent choice (`ChoiceChip`) its logo, the same `ProviderLogo` (U/shell/provider_logo.dart) the agents list shows; Terminal keeps its terminal icon. The selected tick must not hide the logo. Test in app/test/new_agent_test.dart that each choice shows its logo and still reads its name.
+- [x] Owner's request, 2026-12-18: restyle U/machines/machines_screen.dart with one icon per agents source: herdr-core, tmux, both, and Ovchar, each its own (both shows the herdr-core and tmux icons together). Each machine's row leads with its source's icon and names the source under the address, in the app's rounded cards rather than bare `ListTile`s. The "Agents from" choice in U/machines/machine_form.dart (`_backendLabel`, the `SegmentedButton`) shows the same icons, from one shared widget so the two never drift. Icons are the app's own, never another product's marks. Test in app/test/machine_form_test.dart and a machines screen test that each source shows its icon and still reads its name.
+- [x] Test in app/test/{installer,machine_form,new_agent,live_terminal}_test.dart. Cover absence of hc and tmux, stale owner after restart and duplicate launch after lost acknowledgment. Use a launch request ID and return the original result on retry within the same supervisor generation. Require reconciliation after generation changes.
+- [x] Document startup, update, resource limits, SSH logout, host restart and uninstall in README.md and SECURITY.md. Upgrading the companion must leave an active supervisor running until its sessions finish. Show version incompatibility and explicit restart instructions.
+### Step 3 results, 2026-12-19
+
+- Ovchar is a fourth "Agents from" choice. The form's choice is now a card of four rows
+  (icon, name, one line; Ovchar with the Experimental pill), since four segments do not fit
+  a phone. The Machines list is rounded cards that lead with the same icon and name the
+  source under the address. Icons are Material's: hub (herdr-core), quilt (tmux), both of
+  them together (Both), cottage (Ovchar, a sheepfold). One `BackendIcon` and `BackendLook`
+  serve both screens.
+- The pill follows the machine's saved backend, not `hello.experimental`: the two say the
+  same, and the list must show it before a connect.
+- New agent: each agent chip has its `ProviderLogo` and no tick (selection is the fill).
+  A line above Start says what runs, where, and as whom (hello's `user`). On an Ovchar
+  machine whose supervisor is down, Start is off with the reason, and **Start Ovchar**
+  calls `supervisor.start`. Templates are hidden for tmux and Ovchar.
+- Launch request ids: the app sends `request_id`, kept across retries until a start
+  succeeds or the folder or choice changes. The supervisor remembers the last 256 for its
+  generation: the same id answers the first reply, one still starting is refused, a failed
+  one may be tried again. A new generation knows none of them; the lost list is the
+  reconciliation.
+- Test's "Found" line says whether a logout ends Ovchar's sessions, with pocketd's reason,
+  when Ovchar is chosen. A supervisor of another wire version is named with its pid and the
+  steps to restart it; pocketd never stops it itself.
+- The app shows pocketd's `-32052` sentences as they come; no per-kind text was needed.
+- Not done: Machines page and New agent on a real phone; the phone run below.
+
 - [ ] Run (cd pocketd && cargo test -p pocketd --test standalone --test ovchar_serve), (cd app && flutter test test/installer_test.dart test/machine_form_test.dart test/new_agent_test.dart test/live_terminal_test.dart) and tool/check.sh. Exercise all three backends on a phone and record results in docs/phone-test.md. Rollback by switching backend after explicitly resolving owned sessions.

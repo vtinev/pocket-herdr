@@ -89,13 +89,14 @@ The app installs its companion `pocketd` into `~/.pocketdevdesk/bin` after check
 
 ## Backends
 
-Each machine serves its agents from herdr-core, from tmux, or from both. Test looks for both and proposes what it found; you confirm it under "Agents from" before Save, and the machine keeps it until you change it.
+Each machine serves its agents from herdr-core, from tmux, from both, or from Ovchar (experimental). Test looks for herdr-core and tmux and proposes what it found; you confirm it under "Agents from" before Save, and the machine keeps it until you change it.
 
 | Agents from | What the phone gets |
 |---|---|
 | **herdr-core** | Sessions managed by herdr-core, including native chat for supported agents and live terminal access. |
 | **tmux** | Every pane of your tmux server as an agent: the list, the chat, the live screen, sending messages and keys, attaching photos and files, switching the model, answering prompts, Stop, End (with a hold), and New agent. |
 | **Both** | herdr-core's agents and tmux's panes in one list. An agent herdr-core runs inside a tmux pane is listed once, as herdr-core's. New agents start in herdr-core. |
+| **Ovchar** (experimental) | Sessions PocketDevDesk keeps itself, with nothing else installed: pocketd's own supervisor runs each agent in a terminal of its own. The phone gets what tmux gives, except templates. |
 
 What tmux cannot do yet:
 
@@ -106,6 +107,18 @@ What tmux cannot do yet:
 - The live screen is redrawn from tmux about four times a second.
 - pocketd never attaches, resizes or changes focus. A new agent opens in a window of a session named `pocket`, behind its current window. End closes that pane and nothing else.
 - When tmux stops answering, its panes stay listed, dimmed, as the last state seen.
+
+### Ovchar
+
+Ovchar (Bulgarian for "shepherd") is a small supervisor inside `pocketd`. It is new, so the app marks it experimental.
+
+- **Startup.** Nothing starts it but you: on a machine set to Ovchar, New agent offers **Start Ovchar** while it is not running. It runs as you, detached from the SSH login, and keeps its socket, state and log in `~/.local/state/pocketdevdesk/` (or `$XDG_STATE_HOME/pocketdevdesk/`), private to you.
+- **Before Start** New agent shows what it runs, where and as whom, such as ``Runs `claude` in ~/app on Desk as you``. A retried Start after a lost connection returns the session the first one started, never a second one.
+- **Limits.** At most 32 sessions (the oldest finished one is forgotten first) and 16 connections at once. Each terminal is 80 by 24, keeps the last 64 KiB of output and 1,000 rows of history, in memory only: nothing it prints is written to disk.
+- **SSH logout.** Sessions keep running after you log out, unless logind is set to kill your processes then (`KillUserProcesses=yes`). Test says which, under the machine's "Found" line.
+- **Host restart.** Sessions end with the machine. After a restart, or if the supervisor stops, its sessions stay listed as lost, with the reason, and nothing reaches them: a new supervisor never takes over the old processes.
+- **Update.** Updating the app installs the new `pocketd` beside the old one. A supervisor that is running stays as it is, with its sessions. If the new `pocketd` cannot talk to it, the app says so, with the supervisor's pid: end its sessions, then `kill <pid>` on the machine and Start Ovchar again.
+- **Uninstall.** End its sessions from the phone, `kill` the supervisor's pid (`ps -u "$USER" -o pid,args | grep 'pocketd-.* supervisor'` finds it), then remove `~/.local/state/pocketdevdesk/` and `~/.pocketdevdesk/`.
 
 **Back to herdr-core only:** edit the machine, set "Agents from" to herdr-core, Test and Save. pocketd then serves exactly as before (`pocketd serve` without `--backend` is herdr-core only), and nothing on the machine needs undoing.
 

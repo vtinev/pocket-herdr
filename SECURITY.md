@@ -29,6 +29,12 @@ your machines, so its security matters as much as its features.
   program line and the files before a hold installs it. Every install or update arrives
   switched off, so a new version never runs because the old one was on. Read a mod before
   you switch it on.
+- **Ovchar runs as you, and only for you.** Its supervisor starts only when you tap
+  Start Ovchar. Its socket and state are in a folder only you can open (`0700`), and it
+  refuses a folder anyone else can. It starts the agents pocketd knows by argv, never
+  through a command string, and stops only the children it started itself, with End's
+  hold. A session from an earlier supervisor is shown as lost and never adopted. Terminal
+  output stays in memory; the log holds only the supervisor's own errors.
 - **AI features are off until you pick a model.**
   - **Your CLI.** Summaries and project questions can run your own CLI (Claude, Codex,
     OpenCode) on the machine, in an empty folder, with its tools switched off. The text
