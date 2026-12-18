@@ -126,6 +126,25 @@ void main() {
     expect(started?.terminal, 't9');
   });
 
+  testWidgets('start_stays_above_the_keyboard', (tester) async {
+    final v = vm(FakeLaunch());
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PocketTheme.current(),
+        home: NewAgentScreen(viewModel: v, onStarted: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The keyboard takes the lower 300 logical pixels of the 780.
+    tester.view.viewInsets = FakeViewPadding(bottom: 300 * 3);
+    await tester.pumpAndSettle();
+    final start = tester.getRect(find.byKey(const Key('start-agent')));
+    expect(start.bottom, lessThanOrEqualTo(780 - 300));
+  });
+
   testWidgets('new_agent_offers_a_terminal_and_starts_a_shell', (tester) async {
     final launch = FakeLaunch();
     final v = vm(launch);

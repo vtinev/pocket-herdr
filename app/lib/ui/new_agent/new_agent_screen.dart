@@ -80,36 +80,43 @@ class _NewAgentScreenState extends State<NewAgentScreen> {
         final kinds = vm.kinds;
         return Scaffold(
           appBar: AppBar(title: const Text('New agent')),
-          bottomNavigationBar: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(Tk.s12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (vm.startOff case final why?)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: Tk.s8),
-                      child: Text(
-                        why,
-                        key: const Key('start-off'),
-                        style: TextStyle(color: Tk.muted),
+          // A bottom bar does not move for the keyboard by itself: lift it, so Start
+          // stays reachable while the first message is typed.
+          bottomNavigationBar: Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(Tk.s12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (vm.startOff case final why?)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: Tk.s8),
+                        child: Text(
+                          why,
+                          key: const Key('start-off'),
+                          style: TextStyle(color: Tk.muted),
+                        ),
                       ),
+                    FilledButton(
+                      key: const Key('start-agent'),
+                      onPressed: vm.canStart
+                          ? () async {
+                              final s = await vm.start();
+                              if (s != null) widget.onStarted(s);
+                            }
+                          : null,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(Tk.minTouch + 4),
+                      ),
+                      child: Text(vm.starting ? 'Starting…' : 'Start'),
                     ),
-                  FilledButton(
-                    key: const Key('start-agent'),
-                    onPressed: vm.canStart
-                        ? () async {
-                            final s = await vm.start();
-                            if (s != null) widget.onStarted(s);
-                          }
-                        : null,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(Tk.minTouch + 4),
-                    ),
-                    child: Text(vm.starting ? 'Starting…' : 'Start'),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
