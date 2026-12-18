@@ -213,8 +213,17 @@ void main() {
       expect(half.commands.last, endsWith('serve --backend both'));
     });
 
+    test('ovchar_needs_neither_herdr_core_nor_tmux', () async {
+      final host = FakeHost(hasHc: false);
+      final session = await establish(host, backend: MachineBackend.ovchar);
+      expect(session.found.proposal, isNull);
+      expect(host.commands.last, endsWith('serve --backend ovchar'));
+    });
+
     test('neither', () async {
-      for (final b in MachineBackend.values) {
+      for (final b in MachineBackend.values.where(
+        (b) => b != MachineBackend.ovchar,
+      )) {
         final host = FakeHost(hasHc: false);
         final seen = <BackendsFound>[];
         final e = await failure(establish(host, backend: b, onFound: seen.add));

@@ -106,7 +106,7 @@ class Installer {
 
   /// Starts the helper. A herdr-core session other than `default` is named with
   /// `--session`; like the version, it is validated before it can reach the command.
-  /// The backend is one of three literal flags, never text from the person.
+  /// The backend is one of four literal flags, never text from the person.
   String serveCommand(
     String version, {
     String session = 'default',
@@ -117,6 +117,7 @@ class Installer {
       MachineBackend.hc => '',
       MachineBackend.tmux => ' --backend tmux',
       MachineBackend.both => ' --backend both',
+      MachineBackend.ovchar => ' --backend ovchar',
     };
     return 'exec "$_dir/pocketd-${_checked(version)}" serve$flags$backendFlag';
   }

@@ -182,7 +182,13 @@ void main() {
         reason: '$bad',
       );
     }
-    expect(MachineBackend.values.map((b) => b.flag), ['hc', 'tmux', 'both']);
+    expect(MachineBackend.parse('ovchar'), MachineBackend.ovchar);
+    expect(MachineBackend.values.map((b) => b.flag), [
+      'hc',
+      'tmux',
+      'both',
+      'ovchar',
+    ]);
   });
 
   test('parses a SHA256SUMS file', () {

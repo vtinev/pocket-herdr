@@ -5,8 +5,10 @@ import '../../data/models/machine_profile.dart';
 import '../../data/repositories/machines_repository.dart';
 import '../../data/services/backends_found.dart';
 import '../../data/services/link.dart';
+import '../ai/ai.dart';
 import '../shell/hold_button.dart';
 import '../theme/tokens.dart';
+import 'backend_icon.dart';
 import 'machine_form_view_model.dart';
 import 'wsl_help.dart';
 
@@ -165,15 +167,10 @@ class _MachineFormState extends State<MachineForm> {
                 style: Theme.of(context).textTheme.labelLarge,
               ),
               const SizedBox(height: 4),
-              SegmentedButton<MachineBackend>(
+              BackendChoice(
                 key: const Key('backend-choice'),
-                showSelectedIcon: false,
-                segments: [
-                  for (final b in MachineBackend.values)
-                    ButtonSegment(value: b, label: Text(_backendLabel(b))),
-                ],
-                selected: {vm.backend},
-                onSelectionChanged: (s) => vm.chooseBackend(s.first),
+                selected: vm.backend,
+                onChanged: vm.chooseBackend,
               ),
               const SizedBox(height: 16),
               OutlinedButton(
@@ -209,12 +206,6 @@ class _MachineFormState extends State<MachineForm> {
     );
   }
 
-  static String _backendLabel(MachineBackend b) => switch (b) {
-    MachineBackend.hc => 'herdr-core',
-    MachineBackend.tmux => 'tmux',
-    MachineBackend.both => 'Both',
-  };
-
   /// What the Test found, and what to choose: proposed, never switched for the person.
   Widget _found(BackendsFound f) {
     final proposal = f.proposal;
@@ -225,6 +216,20 @@ class _MachineFormState extends State<MachineForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(MachineFormViewModel.foundText(f)),
+          if (vm.backend == MachineBackend.ovchar)
+            if (MachineFormViewModel.ovcharLogoutText(f) case final t?)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  t,
+                  key: const Key('ovchar-logout'),
+                  style: TextStyle(
+                    color: f.ovcharLogout == 'keeps'
+                        ? Tk.textSoft
+                        : Tk.attention,
+                  ),
+                ),
+              ),
           if (proposal == null)
             const Text('Or install tmux and start it, then choose tmux.')
           else if (proposal != vm.backend)
@@ -233,7 +238,7 @@ class _MachineFormState extends State<MachineForm> {
               child: TextButton(
                 key: const Key('use-proposal'),
                 onPressed: () => vm.chooseBackend(proposal),
-                child: Text('Use ${_backendLabel(proposal).toLowerCase()}'),
+                child: Text('Use ${proposal.label.toLowerCase()}'),
               ),
             ),
         ],
@@ -389,4 +394,61 @@ class _StepRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Agents from": each source a row with its icon, name and one line, in one card.
+class BackendChoice extends StatelessWidget {
+  const BackendChoice({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final MachineBackend selected;
+  final ValueChanged<MachineBackend> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Tk.surface,
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Tk.radiusCard),
+      side: BorderSide(color: Tk.line),
+    ),
+    child: Column(
+      children: [
+        for (final (i, b) in MachineBackend.values.indexed) ...[
+          if (i > 0) Divider(height: 1, indent: Tk.s16, color: Tk.line),
+          Semantics(
+            selected: b == selected,
+            inMutuallyExclusiveGroup: true,
+            child: ListTile(
+              key: Key('backend-${b.flag}'),
+              leading: SizedBox(
+                width: 32,
+                child: Center(child: BackendIcon(b)),
+              ),
+              // A Wrap: at large text sizes the pill goes under the name.
+              title: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(b.label),
+                  if (b.experimental) const AiExperimentalPill(),
+                ],
+              ),
+              subtitle: Text(b.blurb),
+              trailing: AnimatedOpacity(
+                opacity: b == selected ? 1 : 0,
+                duration: const Duration(milliseconds: 150),
+                child: Icon(Icons.check, color: Tk.accent),
+              ),
+              onTap: () => onChanged(b),
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
 }

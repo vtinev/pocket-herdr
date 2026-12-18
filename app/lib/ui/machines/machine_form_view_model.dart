@@ -149,6 +149,20 @@ class MachineFormViewModel extends ChangeNotifier {
         : 'Found ${parts.join(' and ')}.';
   }
 
+  /// Whether Ovchar's sessions outlive a logout there; `null` when pocketd did not say.
+  static String? ovcharLogoutText(BackendsFound f) => switch (f.ovcharLogout) {
+    'keeps' => 'Ovchar sessions keep running after you log out.',
+    'ends' => [
+      'Ovchar sessions end when you log out.',
+      ?f.ovcharLogoutReason,
+    ].join(' '),
+    'unknown' => [
+      "Couldn't tell whether Ovchar sessions outlive a logout.",
+      ?f.ovcharLogoutReason,
+    ].join(' '),
+    _ => null,
+  };
+
   Future<void> generateKey() async {
     final key = await Keys.generateEd25519();
     _set(() {

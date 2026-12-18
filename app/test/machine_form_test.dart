@@ -8,6 +8,8 @@ import 'package:pocketdevdesk/data/services/machine_store.dart';
 import 'package:pocketdevdesk/ui/machines/machine_form.dart';
 import 'package:pocketdevdesk/ui/machines/machine_form_view_model.dart';
 import 'package:pocketdevdesk/ui/machines/wsl_help.dart';
+import 'package:pocketdevdesk/ui/machines/backend_icon.dart';
+import 'package:pocketdevdesk/ui/ai/ai.dart';
 import 'package:pocketdevdesk/ui/shell/hold_button.dart';
 import 'package:pocketdevdesk/ui/shell/toast.dart';
 
@@ -318,29 +320,30 @@ void main() {
     expect(vm.valid, isFalse);
   });
 
-  testWidgets('the WSL steps stay closed until asked, and open when unreachable', (
-    tester,
-  ) async {
-    final vm = viewModel(failure: LinkFailure.unreachable);
-    await tester.pumpWidget(MaterialApp(home: MachineForm(viewModel: vm)));
-    expect(find.text('Connecting to WSL on Windows?'), findsOneWidget);
-    expect(find.text(WslHelp.firewallCommand), findsNothing);
-    await tester.ensureVisible(find.byKey(const Key('wsl-help-toggle')));
-    await tester.tap(find.byKey(const Key('wsl-help-toggle')));
-    await tester.pumpAndSettle();
-    expect(find.text(WslHelp.firewallCommand), findsOneWidget);
-    await tester.tap(find.byKey(const Key('wsl-help-toggle')));
-    await tester.pumpAndSettle();
-    expect(find.text(WslHelp.firewallCommand), findsNothing);
+  testWidgets(
+    'the WSL steps stay closed until asked, and open when unreachable',
+    (tester) async {
+      final vm = viewModel(failure: LinkFailure.unreachable);
+      await tester.pumpWidget(MaterialApp(home: MachineForm(viewModel: vm)));
+      expect(find.text('Connecting to WSL on Windows?'), findsOneWidget);
+      expect(find.text(WslHelp.firewallCommand), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('wsl-help-toggle')));
+      await tester.tap(find.byKey(const Key('wsl-help-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text(WslHelp.firewallCommand), findsOneWidget);
+      await tester.tap(find.byKey(const Key('wsl-help-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text(WslHelp.firewallCommand), findsNothing);
 
-    fillValid(vm);
-    await tester.pump();
-    await tester.ensureVisible(find.byKey(const Key('test-button')));
-    await tester.tap(find.byKey(const Key('test-button')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('WSL on Windows needs'), findsOneWidget);
-    expect(find.text(WslHelp.firewallCommand), findsOneWidget);
-  });
+      fillValid(vm);
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('test-button')));
+      await tester.tap(find.byKey(const Key('test-button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('WSL on Windows needs'), findsOneWidget);
+      expect(find.text(WslHelp.firewallCommand), findsOneWidget);
+    },
+  );
 
   testWidgets('the form shows the failure and keeps what was typed', (
     tester,
@@ -673,6 +676,26 @@ void main() {
       expect((await vm.save())!.backend, MachineBackend.tmux);
     });
 
+    test('ovchar_says_whether_its_sessions_outlive_a_logout', () {
+      final f = BackendsFound.parse(
+        '{"hc":{"installed":false},"tmux":{"installed":false},'
+        '"ovchar":{"running":false,"logout":"ends",'
+        '"logout_reason":"logind kills user processes at logout."}}',
+      );
+      expect(
+        MachineFormViewModel.ovcharLogoutText(f),
+        'Ovchar sessions end when you log out. '
+        'logind kills user processes at logout.',
+      );
+      expect(
+        MachineFormViewModel.ovcharLogoutText(
+          BackendsFound.parse('{"ovchar":{"logout":"keeps"}}'),
+        ),
+        'Ovchar sessions keep running after you log out.',
+      );
+      expect(MachineFormViewModel.ovcharLogoutText(BackendsFound.none), isNull);
+    });
+
     test('what_was_found_reads_as_one_line', () {
       expect(MachineFormViewModel.foundText(hcOnly), 'Found herdr-core.');
       expect(
@@ -713,10 +736,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(vm.backend, MachineBackend.tmux);
       expect(find.byKey(const Key('use-proposal')), findsNothing);
-      final choice = tester.widget<SegmentedButton<MachineBackend>>(
+      final choice = tester.widget<BackendChoice>(
         find.byKey(const Key('backend-choice')),
       );
-      expect(choice.selected, {MachineBackend.tmux});
+      expect(choice.selected, MachineBackend.tmux);
     });
 
     testWidgets('the_choice_control_changes_the_backend', (tester) async {
@@ -727,6 +750,32 @@ void main() {
       await tester.tap(find.text('Both'));
       await tester.pumpAndSettle();
       expect(vm.backend, MachineBackend.both);
+    });
+
+    testWidgets('each_source_shows_its_icon_and_name_and_ovchar_is_marked', (
+      tester,
+    ) async {
+      final vm = viewModel();
+      await tester.pumpWidget(MaterialApp(home: MachineForm(viewModel: vm)));
+      for (final b in MachineBackend.values) {
+        final row = find.byKey(Key('backend-${b.flag}'));
+        await tester.ensureVisible(row);
+        expect(
+          find.descendant(of: row, matching: find.byType(BackendIcon)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: row, matching: find.text(b.label)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: row, matching: find.byType(AiExperimentalPill)),
+          b == MachineBackend.ovchar ? findsOneWidget : findsNothing,
+        );
+      }
+      await tester.tap(find.byKey(const Key('backend-ovchar')));
+      await tester.pumpAndSettle();
+      expect(vm.backend, MachineBackend.ovchar);
     });
 
     testWidgets('neither_found_shows_the_install_hint_and_tmux', (

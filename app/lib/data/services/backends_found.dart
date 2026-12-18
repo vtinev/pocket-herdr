@@ -10,6 +10,8 @@ class BackendsFound {
     this.tmuxInstalled = false,
     this.tmuxServer = false,
     this.tmuxVersion,
+    this.ovcharLogout,
+    this.ovcharLogoutReason,
   });
 
   /// Nothing found, also what output that cannot be read means.
@@ -27,6 +29,11 @@ class BackendsFound {
     if (json is! Map<String, Object?>) return none;
     final hc = json['hc'];
     final tmux = json['tmux'];
+    final ovchar = json['ovchar'];
+    String? text(Object? part, String key) =>
+        part is Map<String, Object?> && part[key] is String
+        ? part[key]! as String
+        : null;
     bool flag(Object? part, String key) =>
         part is Map<String, Object?> && part[key] == true;
     return BackendsFound(
@@ -34,9 +41,9 @@ class BackendsFound {
       hcRunning: flag(hc, 'running'),
       tmuxInstalled: flag(tmux, 'installed'),
       tmuxServer: flag(tmux, 'server'),
-      tmuxVersion: tmux is Map<String, Object?> && tmux['version'] is String
-          ? tmux['version']! as String
-          : null,
+      tmuxVersion: text(tmux, 'version'),
+      ovcharLogout: text(ovchar, 'logout'),
+      ovcharLogoutReason: text(ovchar, 'logout_reason'),
     );
   }
 
@@ -49,6 +56,13 @@ class BackendsFound {
 
   /// `tmux -V` without the `tmux ` prefix, e.g. `3.5a`.
   final String? tmuxVersion;
+
+  /// Whether a logout ends Ovchar's sessions there: `keeps`, `ends` or `unknown`;
+  /// `null` from a pocketd before Ovchar.
+  final String? ovcharLogout;
+
+  /// Why, when it is not `keeps`: pocketd's own sentence.
+  final String? ovcharLogoutReason;
 
   /// What to offer the person: what is installed, or `null` when nothing is.
   MachineBackend? get proposal => switch ((hcInstalled, tmuxInstalled)) {

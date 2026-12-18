@@ -38,11 +38,13 @@ class PasswordAuth extends MachineAuth {
   Map<String, Object?> toJson() => {'type': 'password', 'password': password};
 }
 
-/// What pocketd watches on a machine: herdr-core, tmux, or both.
+/// What pocketd watches on a machine: herdr-core, tmux, both, or Ovchar, the sessions
+/// pocketd's own supervisor keeps (experimental).
 enum MachineBackend {
   hc,
   tmux,
-  both;
+  both,
+  ovchar;
 
   /// The value of pocketd's `--backend` flag, and of the profile's `backend` key.
   String get flag => name;
@@ -52,6 +54,7 @@ enum MachineBackend {
     null || 'hc' => hc,
     'tmux' => tmux,
     'both' => both,
+    'ovchar' => ovchar,
     final other => throw FormatException('unknown machine backend: $other'),
   };
 }
