@@ -80,6 +80,7 @@ class _FilesScreenState extends State<FilesScreen> {
     }
   }
 
+  /// Lists the folder. The last list stays on screen until the new one arrives.
   Future<void> _load() async {
     setState(() => _error = null);
     try {
@@ -101,8 +102,10 @@ class _FilesScreenState extends State<FilesScreen> {
   /// The folder above, from the real path (`~` is the home folder, whose parent is not `/`).
   void _up(String parent) => _push(parent, FsKind.dir);
 
-  void _push(String path, FsKind kind, {FsListing? listing}) {
-    Navigator.of(context).push(
+  /// Opens [path]; back here, the folder lists again: a file may have been saved, or
+  /// the machine changed what is in it meanwhile.
+  Future<void> _push(String path, FsKind kind, {FsListing? listing}) async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => kind == FsKind.dir
             ? FilesScreen(
@@ -121,6 +124,7 @@ class _FilesScreenState extends State<FilesScreen> {
               ),
       ),
     );
+    if (mounted) await _load();
   }
 
   @override
@@ -235,57 +239,74 @@ class _FilesScreenState extends State<FilesScreen> {
         onRetry: _load,
       ),
       (_, null) => const Center(child: CircularProgressIndicator()),
-      (_, final List<FsEntry> list) when list.isEmpty => Center(
-        child: Text(
-          !_isPath && _typed.trim().isNotEmpty
-              ? 'Nothing matches'
-              : hiddenCount > 0
-              ? 'Only dotfiles here'
-              : 'Empty folder',
-          style: TextStyle(color: Tk.muted),
+      (_, final List<FsEntry> list) when list.isEmpty => RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(Tk.s16),
+              child: Center(
+                child: Text(
+                  !_isPath && _typed.trim().isNotEmpty
+                      ? 'Nothing matches'
+                      : hiddenCount > 0
+                      ? 'Only dotfiles here'
+                      : 'Empty folder',
+                  style: TextStyle(color: Tk.muted),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
-      (_, final List<FsEntry> list) => ListView.builder(
-        itemCount: list.length + (listing!.truncated ? 1 : 0),
-        itemBuilder: (context, i) {
-          if (i == list.length) {
-            return Padding(
-              padding: EdgeInsets.all(Tk.s16),
-              child: Text(
-                'Showing the first 2000 entries',
-                style: TextStyle(color: Tk.muted),
+      (_, final List<FsEntry> list) => RefreshIndicator(
+        onRefresh: _load,
+        child: ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          itemCount: list.length + (listing!.truncated ? 1 : 0),
+          itemBuilder: (context, i) {
+            if (i == list.length) {
+              return Padding(
+                padding: EdgeInsets.all(Tk.s16),
+                child: Text(
+                  'Showing the first 2000 entries',
+                  style: TextStyle(color: Tk.muted),
+                ),
+              );
+            }
+            final e = list[i];
+            final dir = e.kind == FsKind.dir;
+            return ListTile(
+              minTileHeight: Tk.minTouch + 8,
+              leading: Icon(
+                dir ? Icons.folder_rounded : Icons.description_outlined,
+                color: dir ? Tk.accent : Tk.muted,
+                size: 22,
               ),
+              title: Text(
+                e.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15,
+                  color: e.hidden || (pick != null && !dir)
+                      ? Tk.muted
+                      : Tk.text,
+                ),
+              ),
+              trailing: e.size == null
+                  ? (dir
+                        ? Icon(Icons.chevron_right_rounded, color: Tk.muted)
+                        : null)
+                  : Text(
+                      formatSize(e.size!),
+                      style: TextStyle(color: Tk.muted, fontSize: 12),
+                    ),
+              onTap: () => _open(e),
             );
-          }
-          final e = list[i];
-          final dir = e.kind == FsKind.dir;
-          return ListTile(
-            minTileHeight: Tk.minTouch + 8,
-            leading: Icon(
-              dir ? Icons.folder_rounded : Icons.description_outlined,
-              color: dir ? Tk.accent : Tk.muted,
-              size: 22,
-            ),
-            title: Text(
-              e.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 15,
-                color: e.hidden || (pick != null && !dir) ? Tk.muted : Tk.text,
-              ),
-            ),
-            trailing: e.size == null
-                ? (dir
-                      ? Icon(Icons.chevron_right_rounded, color: Tk.muted)
-                      : null)
-                : Text(
-                    formatSize(e.size!),
-                    style: TextStyle(color: Tk.muted, fontSize: 12),
-                  ),
-            onTap: () => _open(e),
-          );
-        },
+          },
+        ),
       ),
     };
   }

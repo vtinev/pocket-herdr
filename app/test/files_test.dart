@@ -44,6 +44,33 @@ void main() {
     expect(find.text('Title'), findsOneWidget, reason: 'Markdown is rendered');
   });
 
+  testWidgets('back_from_a_file_or_a_pull_shows_the_folder_as_it_is_now', (
+    tester,
+  ) async {
+    files.dirs['/w'] = [file('notes.md', 336)];
+    files.files['/w/notes.md'] = textFile('/w/notes.md', 'body');
+    await show(
+      tester,
+      FilesScreen(files: files, machineId: 'm', machineName: 'WSL', path: '/w'),
+    );
+    await tester.tap(find.text('notes.md'));
+    await tester.pumpAndSettle();
+    files.dirs['/w'] = [file('a.txt', 6), file('notes.md', 85)];
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('a.txt'), findsOneWidget);
+    expect(find.text('85 B'), findsOneWidget);
+
+    files.dirs['/w'] = [
+      file('a.txt', 6),
+      file('b.rs', 13),
+      file('notes.md', 85),
+    ];
+    await tester.fling(find.text('a.txt'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('b.rs'), findsOneWidget);
+  });
+
   testWidgets('use_this_folder_waits_for_the_real_path', (tester) async {
     files
       ..resolved['~/x'] = '/home/me/x'
