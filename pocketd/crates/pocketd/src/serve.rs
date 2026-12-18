@@ -82,6 +82,8 @@ struct Session {
     ready: bool,
     /// Sources that failed at hello (`both` only): their agents are missing, not gone.
     down: Vec<&'static str>,
+    /// `down` as the phone last heard it, so a change alone is sent too.
+    down_sent: Vec<&'static str>,
     /// tmux, run by argv (`POCKET_TMUX` names another binary in tests).
     tmux: Tmux,
     /// The records herdr-core gave last; kept, marked stale, when it stops answering.
@@ -156,6 +158,7 @@ pub async fn run(session: &str, backend: Backend) -> i32 {
         backend,
         ready: false,
         down: Vec::new(),
+        down_sent: Vec::new(),
         tmux: Tmux::from_env(),
         hc_terms: Vec::new(),
         tmux_terms: Vec::new(),
@@ -885,7 +888,8 @@ impl Session {
         match method {
             "agents.subscribe" => {
                 self.agents_subscribed = true;
-                Ok(json!({"agents": self.table.agents()}))
+                self.down_sent = self.down.clone();
+                Ok(json!({"agents": self.table.agents(), "down": self.down}))
             }
             "chat.subscribe" => self.chat_subscribe(params),
             "chat.older" => self.chat_older(params),
@@ -2844,10 +2848,14 @@ impl Session {
         self.unsettled
             .retain(|(t, id)| asks.get(t).is_some_and(|a| a.id == *id));
 
-        if self.agents_subscribed && !changes.is_empty() {
+        // `down` rides along, and alone sends one: a source that stops or starts answering
+        // changes what the phone says even with no agent to add or remove.
+        if self.agents_subscribed && (!changes.is_empty() || self.down != self.down_sent) {
+            self.down_sent = self.down.clone();
             self.out.notify(
                 "agents.changed",
-                json!({"upsert": changes.upsert, "removed": changes.removed}),
+                json!({"upsert": changes.upsert, "removed": changes.removed,
+                       "down": self.down}),
             );
         }
         self.poll_chats().await;

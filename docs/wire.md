@@ -35,7 +35,7 @@ Notifications (no `id`) flow from pocketd to the phone after a subscribe.
 
 | Group | Methods | Notes |
 | --- | --- | --- |
-| Agents | `agents.subscribe` → `agents.changed`, `agents.kinds`, `agent.start`, `agent.end`, `agent.interrupt`, `agent.models`, `agent.set_model` | One list from herdr-core and tmux, or Ovchar's sessions (`ov-<id>`). |
+| Agents | `agents.subscribe` → `agents.changed`, `agents.kinds`, `agent.start`, `agent.end`, `agent.interrupt`, `agent.models`, `agent.set_model` | One list from herdr-core and tmux, or Ovchar's sessions (`ov-<id>`). The snapshot and each update carry `down`, as in `hello`; an update is sent when only `down` changed. |
 | Chat | `chat.subscribe` → `chat.events` and `chat.live`, `chat.older`, `chat.unsubscribe` | Mapped from the agent's own log; a later event with the same `type` and `id` replaces the earlier one. |
 | Typing | `agent.send`, `agent.type`, `agent.keys`, `agent.put`, `commands.list` | Guarded: read `docs/answering.md` first. |
 | Answers | `ask.answer {terminal, ask_id, choice_id}` | Refused with `-32020` if the prompt changed, `-32021` if none shows. |

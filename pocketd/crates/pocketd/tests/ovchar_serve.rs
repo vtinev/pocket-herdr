@@ -255,13 +255,20 @@ fn after_a_crash_a_session_is_lost_and_nothing_reaches_it() {
         .expect("a terminal")
         .to_string();
 
+    let sub = p.call("agents.subscribe", json!({}));
+    assert_eq!(sub["result"]["down"], json!([]));
     first.crash();
+    // The phone hears that Ovchar is down, even with nothing else changed.
+    until("ovchar reported down", || {
+        let changed = p.notification("agents.changed");
+        (changed["params"]["down"] == json!(["ovchar"])).then_some(())
+    });
     let second = Owned::start(dir.path());
 
     // The next look at the supervisor (on a timer while the list is watched) finds it lost.
-    p.call("agents.subscribe", json!({}));
     let a = until("the session listed as ended", || {
         let changed = p.notification("agents.changed");
+        assert!(changed["params"]["down"].is_array(), "{changed}");
         agent(&changed["params"]["upsert"], &t).cloned()
     });
     assert_eq!(a["phase"], "done");
