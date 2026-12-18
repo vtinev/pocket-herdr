@@ -7,6 +7,7 @@ import 'package:pocketdevdesk/data/services/link.dart';
 import 'package:pocketdevdesk/data/services/machine_store.dart';
 import 'package:pocketdevdesk/ui/machines/machine_form.dart';
 import 'package:pocketdevdesk/ui/machines/machine_form_view_model.dart';
+import 'package:pocketdevdesk/ui/machines/wsl_help.dart';
 import 'package:pocketdevdesk/ui/shell/hold_button.dart';
 import 'package:pocketdevdesk/ui/shell/toast.dart';
 
@@ -315,6 +316,30 @@ void main() {
       ..privateKeyText = 'hello';
     expect(vm.errorFor(MachineField.auth), isNotNull);
     expect(vm.valid, isFalse);
+  });
+
+  testWidgets('the WSL steps stay closed until asked, and open when unreachable', (
+    tester,
+  ) async {
+    final vm = viewModel(failure: LinkFailure.unreachable);
+    await tester.pumpWidget(MaterialApp(home: MachineForm(viewModel: vm)));
+    expect(find.text('Connecting to WSL on Windows?'), findsOneWidget);
+    expect(find.text(WslHelp.firewallCommand), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('wsl-help-toggle')));
+    await tester.tap(find.byKey(const Key('wsl-help-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text(WslHelp.firewallCommand), findsOneWidget);
+    await tester.tap(find.byKey(const Key('wsl-help-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text(WslHelp.firewallCommand), findsNothing);
+
+    fillValid(vm);
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('test-button')));
+    await tester.tap(find.byKey(const Key('test-button')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('WSL on Windows needs'), findsOneWidget);
+    expect(find.text(WslHelp.firewallCommand), findsOneWidget);
   });
 
   testWidgets('the form shows the failure and keeps what was typed', (

@@ -4,9 +4,11 @@ import 'package:flutter/services.dart';
 import '../../data/models/machine_profile.dart';
 import '../../data/repositories/machines_repository.dart';
 import '../../data/services/backends_found.dart';
+import '../../data/services/link.dart';
 import '../shell/hold_button.dart';
 import '../theme/tokens.dart';
 import 'machine_form_view_model.dart';
+import 'wsl_help.dart';
 
 /// Add or edit a machine: fields, a sign-in method, Test, Save.
 class MachineForm extends StatefulWidget {
@@ -188,6 +190,10 @@ class _MachineFormState extends State<MachineForm> {
                 if (vm.testFailureDetail case final d? when d.isNotEmpty)
                   Text(d, style: Theme.of(context).textTheme.bodySmall),
               ],
+              WslHelp(
+                key: ValueKey(vm.testFailure == LinkFailure.unreachable),
+                initiallyOpen: vm.testFailure == LinkFailure.unreachable,
+              ),
               if (vm.found case final f?) _found(f),
               if (vm.keyChange case final change?) _keyChange(change),
               const SizedBox(height: 16),

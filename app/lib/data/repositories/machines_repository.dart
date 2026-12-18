@@ -423,7 +423,8 @@ class MachinesRepository with WidgetsBindingObserver implements MachineFeed {
   /// What to do next, in words a person can act on.
   static String nextStepText(LinkFailure kind) => switch (kind) {
     LinkFailure.unreachable =>
-      'Check the address and port, and that the machine is on and reachable.',
+      'Check the address and port, and that the machine is on and reachable. '
+      'WSL on Windows needs a one-time setup, shown below.',
     LinkFailure.authFailed => 'The machine refused this sign-in. Check the user name and the key or password.',
     LinkFailure.hostKeyChanged => 'A key changed since the first connection. Compare the fingerprints before trusting the new one.',
     LinkFailure.unsupportedArch =>

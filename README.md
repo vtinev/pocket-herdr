@@ -139,6 +139,22 @@ You need:
 3. **Test it.** Test checks SSH, installs `pocketd`, and looks for herdr-core and tmux. Confirm where the agents come from (see [Backends](#backends)) and Save. If anything fails it says what and what to do.
 4. **Watch.** Your agents appear on the Agents tab. Turn on notifications in Settings to hear about the ones that need you.
 
+### WSL on Windows
+
+By default WSL sits behind Windows on an address of its own that changes every time WSL starts, so the phone cannot reach it directly. Set this up once:
+
+1. **Start SSH in WSL:** `sudo apt install openssh-server` if it is missing, then `sudo systemctl enable --now ssh`.
+2. **Mirrored networking (Windows 11 22H2 or later).** Open WSL Settings, Networking, and set Networking mode to Mirrored, then run `wsl --shutdown` and open WSL again. WSL now shares the PC's address. Let SSH in, from an administrator PowerShell:
+
+   ```powershell
+   New-NetFirewallHyperVRule -Name PocketDevDesk-SSH -DisplayName "PocketDevDesk WSL SSH" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 22
+   ```
+
+   In the app, use the PC's address (`ipconfig` shows it) and port 22. If Windows runs its own SSH server on port 22, give sshd in WSL another port.
+3. **Without mirrored networking (Windows 10).** Download [`tool/wsl-ssh.ps1`](tool/wsl-ssh.ps1) and run it from an administrator PowerShell. It forwards port 2222 on the PC into WSL in a way that survives WSL's address changing, allows that port from your local network (`-AllowFrom` narrows it), and checks that sshd answers through it. In the app, use the address it prints and port 2222. `-Remove` undoes it.
+
+Either way WSL has to be running for the phone to connect.
+
 ## Mods
 
 A mod is a folder on a machine with a `mod.json` and any program that prints JSON. The app draws meters, stats, charts, lists and buttons from it, and can put a line on the app's home screen or a widget on the phone's. Nothing runs until you turn the mod on for that machine.
