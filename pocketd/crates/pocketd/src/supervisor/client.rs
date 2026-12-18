@@ -20,7 +20,7 @@ pub enum SupervisorError {
     /// No supervisor listens in the runtime directory.
     NotRunning,
     /// It speaks another version of the wire.
-    Version { supported: u64 },
+    Version { supported: u64, pid: Option<u64> },
     /// It answered, and said no.
     Refused(String),
     /// The connection failed or timed out.
@@ -31,8 +31,12 @@ impl SupervisorError {
     pub fn message(&self) -> String {
         match self {
             SupervisorError::NotRunning => "PocketDevDesk's supervisor isn't running".into(),
-            SupervisorError::Version { supported } => format!(
-                "the supervisor speaks version {supported}, this pocketd {VERSION}: restart it"
+            // Never stopped for the person: its sessions are theirs to end first.
+            SupervisorError::Version { supported, pid } => format!(
+                "Ovchar's supervisor is from another pocketd (version {supported}, this one \
+                 {VERSION}). End its sessions, then stop it with `kill {}` on the machine, \
+                 and start Ovchar again",
+                pid.map_or("<its pid>".into(), |p| p.to_string())
             ),
             SupervisorError::Refused(e) => e.clone(),
             SupervisorError::Io(e) => format!("the supervisor isn't answering: {e}"),
@@ -74,7 +78,10 @@ impl Client {
             .await?;
         if hello["ok"] != true {
             if let Some(supported) = hello["supported"].as_u64() {
-                return Err(SupervisorError::Version { supported });
+                return Err(SupervisorError::Version {
+                    supported,
+                    pid: hello["pid"].as_u64(),
+                });
             }
             return Err(refused(&hello));
         }
@@ -125,14 +132,20 @@ impl Client {
     }
 
     /// `{id, generation, pid}` of a new session running `argv` in `cwd`.
+    /// Starts `argv` in `cwd`. The same `request` again in this generation answers the
+    /// session it started, never a second one.
     pub async fn launch(
         &mut self,
         argv: &[String],
         cwd: &str,
         label: &str,
+        request: Option<&str>,
     ) -> Result<Value, SupervisorError> {
-        self.call(json!({"op": "launch", "argv": argv, "cwd": cwd, "label": label}))
-            .await
+        self.call(
+            json!({"op": "launch", "argv": argv, "cwd": cwd, "label": label,
+                         "request": request}),
+        )
+        .await
     }
 
     /// Output of `id` from byte `since`: `{start, end, bytes, exit}`.

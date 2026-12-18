@@ -2773,7 +2773,7 @@ impl Session {
         let r = self
             .supervisor()
             .await?
-            .launch(&argv, &cwd, label)
+            .launch(&argv, &cwd, label, params["request_id"].as_str())
             .await
             .map_err(supervisor_error)?;
         let id = r["id"]

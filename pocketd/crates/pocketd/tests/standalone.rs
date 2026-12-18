@@ -221,6 +221,32 @@ fn a_session_is_drawn_on_its_own_screen() {
 }
 
 #[test]
+fn a_retried_launch_request_answers_the_session_it_started() {
+    let dir = private_dir();
+    let sv = Supervisor::start(dir.path());
+    let mut c = sv.client();
+    let launch = json!({"op": "launch", "argv": ["/bin/sh", "-c", "cat"], "cwd": "/",
+                        "label": "scratch-retry", "request": "r-1"});
+    let first = c.call(launch.clone());
+    assert_eq!(first["ok"], true, "{first}");
+    // The reply was lost: a new client asks again.
+    let again = sv.client().call(launch);
+    assert_eq!(again, first);
+    let list = c.call(json!({"op": "list"}));
+    let running: Vec<_> = list["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["label"] == "scratch-retry")
+        .collect();
+    assert_eq!(running.len(), 1, "{list}");
+    let bad = c.call(json!({"op": "launch", "argv": ["/bin/true"], "cwd": "/",
+                            "label": "x", "request": "r 1; id"}));
+    assert_eq!(bad["ok"], false);
+    c.stop(first["id"].as_str().unwrap());
+}
+
+#[test]
 fn clients_that_come_and_go_leak_nothing() {
     let dir = private_dir();
     let sv = Supervisor::start(dir.path());
@@ -320,6 +346,7 @@ fn bad_frames_and_versions_are_refused_without_disturbing_sessions() {
     let r = c.call(json!({"op": "hello", "version": 999}));
     assert_eq!(r["ok"], false);
     assert_eq!(r["supported"], 1);
+    assert!(r["pid"].is_u64(), "{r}");
     assert!(c.recv().is_none());
 
     // Bad launches change nothing.

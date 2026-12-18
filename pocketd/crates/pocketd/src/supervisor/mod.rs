@@ -285,7 +285,13 @@ struct State {
     next: u64,
     lost: Vec<Lost>,
     clients: usize,
+    /// Launches by their request id, this generation only: `None` while one is starting,
+    /// then its reply, so a retry after a lost reply gets the same session.
+    requests: VecDeque<(String, Option<Value>)>,
 }
+
+/// How many launch request ids are remembered.
+const REQUESTS: usize = 256;
 
 struct Shared {
     generation: u64,
@@ -372,6 +378,7 @@ fn serve(dir: &Path) -> Result<(), (String, i32)> {
             next: 1,
             lost,
             clients: 0,
+            requests: VecDeque::new(),
         }),
         changed: Condvar::new(),
     });
@@ -458,6 +465,8 @@ enum Request {
         argv: Vec<String>,
         cwd: String,
         label: String,
+        #[serde(default)]
+        request: Option<String>,
     },
     List,
     Read {
@@ -507,7 +516,7 @@ fn client(shared: &Arc<Shared>, mut conn: UnixStream) {
             }
             Ok(Request::Hello { version }) => (
                 json!({"ok": false, "error": format!("unsupported version {version}"),
-                       "supported": VERSION}),
+                       "supported": VERSION, "pid": std::process::id()}),
                 true,
             ),
             Ok(_) if !greeted => (err("hello first"), true),
@@ -522,10 +531,45 @@ fn client(shared: &Arc<Shared>, mut conn: UnixStream) {
 fn handle(shared: &Arc<Shared>, req: Request) -> Value {
     match req {
         Request::Hello { .. } => unreachable!("handled by client"),
-        Request::Launch { argv, cwd, label } => match launch(shared, argv, cwd, label) {
-            Ok(v) => v,
-            Err(e) => err(&e),
-        },
+        Request::Launch {
+            argv,
+            cwd,
+            label,
+            request,
+        } => {
+            if let Some(r) = &request {
+                if r.is_empty()
+                    || r.len() > 64
+                    || !r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                {
+                    return err("request: 1-64 of letters, digits and -");
+                }
+                let mut st = shared.lock();
+                match st.requests.iter().find(|(k, _)| k == r) {
+                    Some((_, Some(reply))) => return reply.clone(),
+                    Some((_, None)) => return err("that launch is still starting"),
+                    None => {
+                        if st.requests.len() >= REQUESTS {
+                            st.requests.pop_front();
+                        }
+                        st.requests.push_back((r.clone(), None));
+                    }
+                }
+            }
+            let reply = launch(shared, argv, cwd, label).unwrap_or_else(|e| err(&e));
+            if let Some(r) = request {
+                let mut st = shared.lock();
+                if let Some(i) = st.requests.iter().position(|(k, _)| *k == r) {
+                    // A failed launch started nothing: its retry may try again.
+                    if reply["ok"] == true {
+                        st.requests[i].1 = Some(reply.clone());
+                    } else {
+                        st.requests.remove(i);
+                    }
+                }
+            }
+            reply
+        }
         Request::List => {
             let st = shared.lock();
             let sessions: Vec<Value> = st
