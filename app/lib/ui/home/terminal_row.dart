@@ -31,7 +31,8 @@ class TerminalRow extends StatelessWidget {
             // A session's reason when it has one (Ovchar's lost ones say why).
             if (ended) a.activity ?? 'ended',
           ].join(' · '),
-          maxLines: 1,
+          // Two lines once ended: the reason must fit beside the folder.
+          maxLines: ended ? 2 : 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(color: Tk.muted, fontSize: 12),
         ),
