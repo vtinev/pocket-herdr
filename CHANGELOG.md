@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.19.0](https://github.com/vtinev/pocketdevdesk/compare/v0.18.1...v0.19.0) (2026-12-18)
+
+
+### Features
+
+* **chat:** ask about the project from the chat menu ([a5bb0a1](https://github.com/vtinev/pocketdevdesk/commit/a5bb0a10d9d36452b4336908c0d43f06bd24bc45))
+* **machines:** add ovchar as a source and give each source its icon ([40ee49e](https://github.com/vtinev/pocketdevdesk/commit/40ee49e160c860eaa9ad69459f13f32a85efd962))
+* **machines:** show how to reach wsl on windows from the phone ([a3696ca](https://github.com/vtinev/pocketdevdesk/commit/a3696cacc97002401530a54131e5d27450aae24a))
+* **new-agent:** show logos, what runs where, and start ovchar ([58ca788](https://github.com/vtinev/pocketdevdesk/commit/58ca7883a6a8a48920b49167d45c167880402497))
+* **pocketd:** a supervisor that keeps sessions past the ssh connection ([ad8a685](https://github.com/vtinev/pocketdevdesk/commit/ad8a68519a286cc065d984c8b283f6873d0b4e76))
+* **pocketd:** draw ovchar sessions and serve their screens ([bec0f46](https://github.com/vtinev/pocketdevdesk/commit/bec0f46832d4d8e94635b0be10b996f9abb461d6))
+* **pocketd:** say whether a logout ends ovchar's sessions ([ff596b9](https://github.com/vtinev/pocketdevdesk/commit/ff596b94b5f3c1f8872442a54a7365d8c2c68cda))
+* **pocketd:** serve the supervisor's sessions as a backend ([5a103c4](https://github.com/vtinev/pocketdevdesk/commit/5a103c4e35a2cb462bb3baba4aef055df676aa11))
+* **pocketd:** start an ovchar launch once per request id ([6fbbf4d](https://github.com/vtinev/pocketdevdesk/commit/6fbbf4d7ee84d0e61f0e9619b9eabdb4e9d231e7))
+* **update:** let people opt into pre-releases from settings ([20144b4](https://github.com/vtinev/pocketdevdesk/commit/20144b4a526e76af480438a928a943956e431f5c))
+
+
+### Fixes
+
+* **agents:** keep a failed session the phone started, with its reason ([718ed06](https://github.com/vtinev/pocketdevdesk/commit/718ed06b9a69bbd1c26c4d80be1e266086b0ffec))
+* **agents:** read claude's trust prompt with its newer heading ([1f2e1f8](https://github.com/vtinev/pocketdevdesk/commit/1f2e1f892ab144d9f8b184eab28208751bad1c05))
+* **ai:** tell the summary what ran, how it ended and that it was stopped ([b404c23](https://github.com/vtinev/pocketdevdesk/commit/b404c2359ac59246e0a7ba6563e054970a60eb11))
+* **app:** say when ovchar is down and offer to start it again ([78411d0](https://github.com/vtinev/pocketdevdesk/commit/78411d0e0f8b5c0340c617c106dfee155d3ec618))
+* **chat:** open file links and paths with spaces on the machine ([0b5522c](https://github.com/vtinev/pocketdevdesk/commit/0b5522cec51bf3fc8b6b3f27f54cb7ba8e2c41d6))
+* **chat:** show a stopped turn as a notice, not as my message ([608a8ea](https://github.com/vtinev/pocketdevdesk/commit/608a8eac5b01e7b6a0d8bbed6d421df768cda8ae))
+* **chat:** show another agent's report as a notice, not as my message ([1ece307](https://github.com/vtinev/pocketdevdesk/commit/1ece307acc419aae9a873410892b553a845da102))
+* **files:** list a folder again on coming back and on a pull ([15a68b1](https://github.com/vtinev/pocketdevdesk/commit/15a68b1ea7b01e9793f77e60d11fa9d91c10beba))
+* **home:** give an ended terminal's reason a second line ([55d2bb1](https://github.com/vtinev/pocketdevdesk/commit/55d2bb15cfb41a9d0c0167b360f9a1c6bf96bfd4))
+* **home:** show why an ended terminal ended ([f51354e](https://github.com/vtinev/pocketdevdesk/commit/f51354e7d4caa3b3cb71d83a0ade3eed0d7e2a13))
+* **machines:** allow ssh explicitly in the wsl firewall command ([e27e760](https://github.com/vtinev/pocketdevdesk/commit/e27e76023f6a04ddbc1729de23bdd1fc4a65cf5f))
+* **machines:** give the address the card's width ([21df121](https://github.com/vtinev/pocketdevdesk/commit/21df121aaf5c6587a6910924f550fae24f4b0e5b))
+* **new-agent:** keep start above the keyboard ([2505c1f](https://github.com/vtinev/pocketdevdesk/commit/2505c1fc352067c1ffe94a64dcacd857adb24cc8))
+* **pocketd:** keep ovchar's socket where a logout leaves it ([6ac1ee6](https://github.com/vtinev/pocketdevdesk/commit/6ac1ee606f88847a2e6699844a9dbcc4bc87541e))
+* **pocketd:** keep where a lost ovchar session ran ([7e9ee07](https://github.com/vtinev/pocketdevdesk/commit/7e9ee07d4cfca6b34ad39e4c72eeb5eb57707281))
+* **pocketd:** tell the phone when a source stops or starts answering ([ed00601](https://github.com/vtinev/pocketdevdesk/commit/ed0060135901ba7d77f545ec45ce747873c5ce4f))
+* **share:** fill in machines and agents as they connect ([074ef3f](https://github.com/vtinev/pocketdevdesk/commit/074ef3f785768aa3107f156b135256a55dda2653))
+* **share:** go back to share to from a new agent that was not started ([9b5451e](https://github.com/vtinev/pocketdevdesk/commit/9b5451e72d32c9f544030682aeb0b70e91726007))
+* **terminal:** keep the cursor row in view when the keyboard closes ([dd047f7](https://github.com/vtinev/pocketdevdesk/commit/dd047f79f4937fc110a01ab85b81d51fd1b0a23d))
+* write a hyphen instead of an em dash in app text, docs and code ([ead129f](https://github.com/vtinev/pocketdevdesk/commit/ead129f9a51091bcbc2f8d4f7bdc8bba8749a93e))
+
 ## [0.18.1](https://github.com/vtinev/pocketdevdesk/compare/v0.18.0...v0.18.1) (2026-12-16)
 
 
