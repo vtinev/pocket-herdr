@@ -10,7 +10,7 @@ Each linked plan names files, tests and acceptance checks. Paths start at the re
 2. **Done.** Backend support and tmux: the full first tmux release (see, type, answer, start, end), built read-first and tested against a real tmux. Its open questions were settled on 2026-12-14.
 3. **Done.** Web preview and mods anyone can make has two independent releases. Its open questions were settled on 2026-12-14.
 4. **Done.** Outcome notifications and Android sharing uses stable destinations. Share receipt handling can start independently.
-5. **Next, not started.** [Ovchar, the standalone PTY supervisor](standalone.md) depends on the backend contract in step 2. Start the lifetime experiment once that contract is stable.
+5. **Done, not released.** [Ovchar, the standalone PTY supervisor](standalone.md): sessions PocketDevDesk keeps itself, marked experimental. Its phone run passed on 2026-12-19.
 
 The plans of releases 1–4 are in git history. Releases 1 to 3 are decided and get execution plans now, in that order. Releases 4 and 5 and the rename stay outlines until their turn.
 
