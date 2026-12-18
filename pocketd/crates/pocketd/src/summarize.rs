@@ -6,7 +6,7 @@
 
 use crate::child::{kill_group, read_capped};
 use crate::wire_io::*;
-use agents::{ChatEvent, Role};
+use agents::{ChatEvent, Role, ToolStatus};
 use serde_json::{json, Value};
 use std::process::Stdio;
 use std::time::Duration;
@@ -41,8 +41,13 @@ pub fn check(cli: &str, model: &str) -> Result<(), RpcError> {
     Ok(())
 }
 
-/// The messages of the chat as `User:` / `Agent:` lines, the last `max_chars` characters,
-/// plus whether earlier characters were dropped.
+/// A tool call's title is cut to this many characters in the log.
+const TOOL_TITLE_CHARS: usize = 200;
+
+/// The chat as `User:` / `Agent:` lines, each tool call with how it ended and each event
+/// (a stop, a compaction), the last `max_chars` characters, plus whether earlier
+/// characters were dropped. Without the calls and events a model reads the agent's
+/// promises ("it runs in the background") as what happened.
 pub fn log_text_capped(events: &[ChatEvent], max_chars: usize) -> (String, bool) {
     let text: String = events
         .iter()
@@ -51,6 +56,16 @@ pub fn log_text_capped(events: &[ChatEvent], max_chars: usize) -> (String, bool)
                 let who = if *role == Role::User { "User" } else { "Agent" };
                 Some(format!("{who}: {text}\n\n"))
             }
+            ChatEvent::Tool { title, status, .. } => {
+                let how = match status {
+                    ToolStatus::Ok => "done",
+                    ToolStatus::Error => "failed or stopped",
+                    ToolStatus::Running => "still running",
+                };
+                let title: String = title.chars().take(TOOL_TITLE_CHARS).collect();
+                Some(format!("Tool: {title} ({how})\n\n"))
+            }
+            ChatEvent::Notice { text, .. } => Some(format!("Event: {text}\n\n")),
             _ => None,
         })
         .collect();
@@ -198,6 +213,50 @@ async fn run_cli(cli: &str, model: &str, input: &str) -> Result<String, RpcError
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_says_what_ran_how_it_ended_and_that_it_was_stopped() {
+        use agents::ToolKind;
+        let tool = |title: &str, status| ChatEvent::Tool {
+            id: title.into(),
+            name: "Bash".into(),
+            kind: ToolKind::Bash,
+            title: title.into(),
+            status,
+            summary: None,
+            diff: None,
+            output_tail: None,
+            truncated: false,
+        };
+        let events = [
+            ChatEvent::Message {
+                id: "u".into(),
+                role: Role::User,
+                text: "Run sleep 60".into(),
+            },
+            tool("ls", ToolStatus::Ok),
+            tool("sleep 60", ToolStatus::Error),
+            tool("cargo build", ToolStatus::Running),
+            ChatEvent::Notice {
+                id: "n".into(),
+                text: "Stopped".into(),
+                detail: None,
+                markdown: false,
+            },
+            ChatEvent::Thinking {
+                id: "t".into(),
+                text: "private".into(),
+            },
+        ];
+        assert_eq!(
+            log_text(&events),
+            "User: Run sleep 60\n\n\
+             Tool: ls (done)\n\n\
+             Tool: sleep 60 (failed or stopped)\n\n\
+             Tool: cargo build (still running)\n\n\
+             Event: Stopped\n\n"
+        );
+    }
 
     #[test]
     fn every_cli_starts_with_its_tools_off() {
